@@ -232,7 +232,6 @@ test("a division no reviewer can be sent on leaves the review incomplete before 
     [{ ...TWO_SHARES[0] }, { ...TWO_SHARES[1], id: "a" }],
     [TWO_SHARES[0], { ...TWO_SHARES[1], focus: " " }],
     [TWO_SHARES[0], { ...TWO_SHARES[1], paths: [] }],
-    [TWO_SHARES[0], { ...TWO_SHARES[1], paths: ["internal/a.go"] }],
     [TWO_SHARES[0], { ...TWO_SHARES[1], paths: ["internal/unchanged.go"] }],
   ];
   for (const shares of malformed) {
@@ -241,6 +240,14 @@ test("a division no reviewer can be sent on leaves the review incomplete before 
     assert.match(result.incomplete.join("\n"), /division/);
     assert.equal((await adjudicateEnvelope(t, result)).status, "incomplete");
   }
+});
+
+test("a division that covers every path and lists one twice is incomplete", async (t) => {
+  const shares = [TWO_SHARES[0], { ...TWO_SHARES[1], paths: ["internal/a.go", "internal/b.go"] }];
+  const { calls, result } = await invokeWorkflow(script, ARGS, responder({ whole: wholeChangeResult({ shares }) }));
+  assert.deepEqual(calls.map((call) => call.opts.label), ["general-codex"]);
+  assert.match(result.incomplete.join("\n"), /every changed path in exactly one share/);
+  assert.equal((await adjudicateEnvelope(t, result)).status, "incomplete");
 });
 
 test("a division that omits a changed path leaves the review incomplete before any share is dispatched", async (t) => {
