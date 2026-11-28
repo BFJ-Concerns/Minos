@@ -58,7 +58,10 @@ run-body = "/opt/minos/run-body/run-body"
 				guard = state.guard()
 				sawCleanMarker = func() bool {
 					writes := state.operationWrites()
-					return len(writes) == 2 && writes[1].path == "/repos/acme/widgets/issues/7/reactions" && writes[1].payload["content"] == "+1"
+					state.mu.Lock()
+					reads := state.statusReads
+					state.mu.Unlock()
+					return reads == 0 && len(writes) == 2 && writes[1].path == "/repos/acme/widgets/issues/7/reactions" && writes[1].payload["content"] == "+1"
 				}
 			}
 			t.Setenv("MINOS_CONFIG", root)

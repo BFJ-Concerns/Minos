@@ -137,6 +137,9 @@ printf '%s\\n' '{"outcome":"applied","written":1}'
       }
       if (operation === "status" && args[2] === refusedStatus)
         return { outcome: "uncertain", reason: "status write could not be confirmed" };
+      // `minos forge status` publishes outcomes only, as production does.
+      if (operation === "status" && ["working", "continuation"].includes(args[2]))
+        return { outcome: "not-needed", reason: "commit statuses report outcomes" };
       if (operation === "review") {
         if (movedOnReview) {
           headMoved = true;

@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/BFJ-Concerns/Minos/internal/product"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -74,7 +75,9 @@ type githubFixtureState struct {
 	statuses           []map[string]any
 	// statusesAt are the statuses of earlier heads, by commit; any other
 	// commit is answered with statuses.
-	statusesAt     map[string][]map[string]any
+	statusesAt map[string][]map[string]any
+	// statusReads counts the reads of any commit's statuses.
+	statusReads    int
 	reviews        []map[string]any
 	reviewComments map[int64][]map[string]any
 	// issueComments are the pull request's conversation comments.
@@ -394,6 +397,7 @@ func (s *githubFixtureState) handle(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && strings.HasPrefix(path, "/repos/acme/widgets/branches/"):
 		writeFixtureJSON(s.t, w, map[string]any{"name": "main", "commit": map[string]any{"sha": s.baseTip}})
 	case r.Method == http.MethodGet && strings.HasPrefix(path, "/repos/acme/widgets/commits/") && strings.HasSuffix(path, "/statuses"):
+		s.statusReads++
 		if earlier, kept := s.statusesAt[strings.TrimSuffix(strings.TrimPrefix(path, "/repos/acme/widgets/commits/"), "/statuses")]; kept {
 			writeFixtureArray(s.t, w, s.pagedCollection(r, earlier))
 			return
@@ -1181,7 +1185,13 @@ func (s *githubFixtureState) handleOperations(w http.ResponseWriter, r *http.Req
 			id := strings.TrimPrefix(path, "/repos/acme/widgets/issues/comments/")
 			for _, comment := range s.issueComments {
 				if fmt.Sprint(comment["id"]) == id {
-					if s.summaryWrites != summaryWriteDropped {
+					answer := comment
+					if s.summaryWrites == summaryWriteDropped {
+						// A lost edit is answered as if it held: only
+						// reading the comment back shows the loss.
+						answer = maps.Clone(comment)
+						answer["body"], answer["updated_at"] = payload["body"], s.tick()
+					} else {
 						comment["body"] = payload["body"]
 						comment["updated_at"] = s.tick()
 					}
@@ -1189,7 +1199,7 @@ func (s *githubFixtureState) handleOperations(w http.ResponseWriter, r *http.Req
 						http.Error(w, `{"message":"gateway timeout"}`, http.StatusGatewayTimeout)
 						return true
 					}
-					writeFixtureJSON(s.t, w, comment)
+					writeFixtureJSON(s.t, w, answer)
 					return true
 				}
 			}

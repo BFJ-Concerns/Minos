@@ -22,7 +22,8 @@ type summaryWriteMode int
 const (
 	// summaryWriteKept keeps the body and answers the write.
 	summaryWriteKept summaryWriteMode = iota
-	// summaryWriteDropped answers the write and keeps nothing.
+	// summaryWriteDropped answers the write with the requested text, as a
+	// write that held would read, and keeps nothing.
 	summaryWriteDropped
 	// summaryWriteAnswerLost keeps the body and answers with a server
 	// error, as a response lost on the way back would read.
@@ -224,6 +225,9 @@ func TestHeadCompletionReadsTheSummaryCommentThenTheReviewAndStatus(t *testing.T
 		{name: "a review submitted after an incomplete summary of the head", snapshot: forge.Snapshot{Summary: editedAt(summary("head", product.SummaryIncomplete)), Reviews: reviewAt("2026-11-27T10:05:00Z")}, want: product.Attention(), completed: true},
 		{name: "a status written before an incomplete summary of the head", snapshot: forge.Snapshot{Summary: editedAt(summary("head", product.SummaryIncomplete)), Statuses: statusAt("2026-11-27T09:55:00Z")}},
 		{name: "a review submitted before an incomplete summary of the head", snapshot: forge.Snapshot{Summary: editedAt(summary("head", product.SummaryIncomplete)), Reviews: reviewAt("2026-11-27T09:55:00Z")}},
+		{name: "a review submitted in the second the incomplete summary was edited", snapshot: forge.Snapshot{Summary: editedAt(summary("head", product.SummaryIncomplete)), Reviews: reviewAt("2026-11-27T10:00:00Z")}},
+		{name: "a review of unknown age beside an incomplete summary of the head", snapshot: forge.Snapshot{Summary: editedAt(summary("head", product.SummaryIncomplete)), Reviews: reviewAt("")}},
+		{name: "an older review beside an incomplete summary whose edit time is unknown", snapshot: forge.Snapshot{Summary: summary("head", product.SummaryIncomplete), Reviews: reviewAt("2026-11-27T09:55:00Z")}},
 		{name: "a status of unknown age beside an incomplete summary of the head", snapshot: forge.Snapshot{Summary: editedAt(summary("head", product.SummaryIncomplete)), Statuses: statusAt("")}},
 		{name: "a request for changes followed by an advice review", snapshot: forge.Snapshot{Reviews: requestChangesThenAdvice}, want: product.Attention(), completed: true},
 		{name: "a status another pull request on the commit was given", snapshot: forge.Snapshot{Statuses: otherPullRequestsStatus}},

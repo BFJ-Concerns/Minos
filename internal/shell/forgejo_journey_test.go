@@ -3034,14 +3034,20 @@ func (s *forgejoFixtureState) handle(w http.ResponseWriter, r *http.Request) {
 		id := strings.TrimPrefix(path, "/api/v1/repos/minos-e2e-owner/subject/issues/comments/")
 		for _, comment := range s.issueComments {
 			if fmt.Sprint(comment["id"]) == id {
-				if s.summaryWrites != summaryWriteDropped {
+				answer := comment
+				if s.summaryWrites == summaryWriteDropped {
+					// A lost edit is answered as if it held: only reading
+					// the comment back shows the loss.
+					answer = maps.Clone(comment)
+					answer["body"] = payload["body"]
+				} else {
 					comment["body"] = payload["body"]
 				}
 				if s.summaryWrites == summaryWriteAnswerLost {
 					http.Error(w, `{"message":"gateway timeout"}`, http.StatusGatewayTimeout)
 					return
 				}
-				writeFixtureJSON(s.t, w, comment)
+				writeFixtureJSON(s.t, w, answer)
 				return
 			}
 		}
