@@ -87,13 +87,19 @@ function sections({ sections = [] }) {
 // The gating findings of earlier reviews that still stand, as
 // settle-earlier-findings settles them: where each sits and the head it
 // was raised on.
-function outstanding({ outstanding = [] }) {
+// `listed`, where the comment has no room for every finding, is how many
+// are listed: the rest are counted, and stay where each was raised on the
+// pull request.
+function outstanding({ outstanding = [], listed }) {
   checkOutstanding(outstanding);
   if (outstanding.length === 0) return "";
+  const shown = listed === undefined ? outstanding : outstanding.slice(0, listed);
+  const more = outstanding.length - shown.length;
   return [
     `**${plural(outstanding.length, "earlier blocking finding")} still outstanding:**`, "",
-    ...outstanding.map(({ path, line, head, title }) =>
+    ...shown.map(({ path, line, head, title }) =>
       `- ${title ? codeSpan(title) + " at " : ""}${codeSpan(`${path}:${line}`)}, raised at \`${short(head)}\``),
+    ...(more > 0 ? [`- and ${more} more, each still open where it was raised on this pull request`] : []),
   ].join("\n");
 }
 
@@ -164,8 +170,12 @@ export const REQUIRED_PARTS = ["state", "outstanding"];
 export const MAXIMUM_SUMMARY_CHARACTERS = 64_000;
 
 // What gives way, in order, when the comment would be too long: the
-// walkthrough, then the sections table. The state and the outstanding
-// findings never do.
+// walkthrough, then the sections table, then a repository's own template,
+// whose literal text the shipped one does not carry, then the listing of
+// the outstanding findings, which keeps their count and the first that
+// fit. The state never gives way, and a text that still does not fit is
+// cut at the limit, so the write the verdict rests on is never refused
+// for its length.
 const YIELDS = ["walkthrough", "sections"];
 
 // The comment's text for `facts`: `state` (one of STATES), `head` and
@@ -174,24 +184,60 @@ const YIELDS = ["walkthrough", "sections"];
 // `walkthrough`. `settings` are the run's output settings
 // (publication-layout.mjs). Returns `{ text, shown, problems }`: a part
 // whose facts are malformed is left out, a template that fails its checks
-// gives way to the shipped one, and a text too long for the forge drops
-// what yields first, each named among the problems. Throws only where the
+// gives way to the shipped one, and a text too long for the forge gives
+// way as above, each named among the problems. Throws only where the
 // shipped template cannot be read.
 export function composeSummary(facts, { settings = outputSettings() } = {}) {
-  const compose = (hide) => composeText(SUMMARY_COMMENT, PARTS, facts, { required: REQUIRED_PARTS, settings, hide });
-  let composed = compose([]);
+  const fits = ({ text }) => text.length <= MAXIMUM_SUMMARY_CHARACTERS;
+  const tooLong = `the comment would be longer than ${MAXIMUM_SUMMARY_CHARACTERS} characters`;
+  const compose = (layout, hide, given = facts) =>
+    composeText(SUMMARY_COMMENT, PARTS, given, { required: REQUIRED_PARTS, settings: layout, hide });
+  let layout = settings;
+  let composed = compose(layout, []);
   const left = [];
-  for (const part of YIELDS) {
-    if (composed.text.length <= MAXIMUM_SUMMARY_CHARACTERS) break;
-    if (!composed.shown.has(part)) continue;
-    left.push(part);
-    composed = compose(left);
-  }
-  return {
-    ...composed,
-    problems: [...composed.problems, ...left.map((part) =>
-      `The summary comment's ${part} part was left out: the comment would be longer than ${MAXIMUM_SUMMARY_CHARACTERS} characters.`)],
+  const yielded = [];
+  const shed = () => {
+    for (const part of YIELDS) {
+      if (fits(composed)) return;
+      if (!composed.shown.has(part) || left.includes(part)) continue;
+      left.push(part);
+      yielded.push(`The summary comment's ${part} part was left out: ${tooLong}.`);
+      composed = compose(layout, left);
+    }
   };
+  shed();
+  if (!fits(composed) && layout.templates !== "") {
+    layout = { ...layout, templates: "" };
+    yielded.push(`The summary comment was laid out by the shipped template: ${tooLong} in the repository's own.`);
+    composed = compose(layout, left);
+    shed();
+  }
+  const count = Array.isArray(facts.outstanding) ? facts.outstanding.length : 0;
+  if (!fits(composed) && count > 0) {
+    // The most findings listed that still fit, found by halving.
+    let low = 0;
+    let high = count - 1;
+    let listed = 0;
+    let best = compose(layout, left, { ...facts, listed });
+    while (low <= high) {
+      const middle = Math.floor((low + high) / 2);
+      const attempt = compose(layout, left, { ...facts, listed: middle });
+      if (fits(attempt)) {
+        best = attempt;
+        listed = middle;
+        low = middle + 1;
+      } else {
+        high = middle - 1;
+      }
+    }
+    composed = best;
+    yielded.push(`The summary comment lists ${plural(listed, "earlier blocking finding")} of ${count} still outstanding and counts the rest: ${tooLong}.`);
+  }
+  if (!fits(composed)) {
+    composed = { ...composed, text: composed.text.slice(0, MAXIMUM_SUMMARY_CHARACTERS) };
+    yielded.push(`The summary comment was cut at ${MAXIMUM_SUMMARY_CHARACTERS} characters: it was still too long with every other part given way.`);
+  }
+  return { ...composed, problems: [...composed.problems, ...yielded] };
 }
 
 // The comment's text where even the shipped template cannot be read: every

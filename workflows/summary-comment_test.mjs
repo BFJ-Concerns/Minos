@@ -159,6 +159,30 @@ test("a comment too long for the forge leaves out the walkthrough first, then th
   assert.equal((full.text.match(/raised at/g) ?? []).length, 300);
 });
 
+test("a repository's template too long for the forge gives way to the shipped one", (t) => {
+  const facts = { state: CLEAN, head, target };
+  const { text, problems } = composeSummary(facts, { settings: ownTemplate(t, `{{state}}\n\n{{outstanding}}\n\n${"x".repeat(66_000)}\n`) });
+  assert.equal(text, summary(facts));
+  assert.deepEqual(problems, [`The summary comment was laid out by the shipped template: the comment would be longer than ${MAXIMUM_SUMMARY_CHARACTERS} characters in the repository's own.`]);
+});
+
+test("outstanding findings too many to list are listed as far as they fit and the rest counted", () => {
+  const outstanding = Array.from({ length: 400 }, (_, index) => ({ path: `pkg/${"p".repeat(80)}.go`, line: index + 1, head: raisedOn, title: "t".repeat(60) }));
+  const { text, problems } = composeSummary({ state: CHANGES_REQUESTED, head, target, outstanding }, { settings: shipped });
+  assert.ok(text.length <= MAXIMUM_SUMMARY_CHARACTERS);
+  assert.match(text, /\*\*400 earlier blocking findings still outstanding:\*\*/);
+  const listed = (text.match(/raised at/g) ?? []).length;
+  assert.ok(listed > 300 && listed < 400, String(listed));
+  assert.match(text, new RegExp(`- and ${400 - listed} more, each still open where it was raised on this pull request$`));
+  assert.deepEqual(problems, [`The summary comment lists ${listed} earlier blocking findings of 400 still outstanding and counts the rest: the comment would be longer than ${MAXIMUM_SUMMARY_CHARACTERS} characters.`]);
+});
+
+test("a comment that still does not fit is cut at the limit", () => {
+  const { text, problems } = composeSummary({ state: INCOMPLETE, head, target, condition: "c".repeat(70_000) }, { settings: shipped });
+  assert.equal(text.length, MAXIMUM_SUMMARY_CHARACTERS);
+  assert.match(problems.at(-1), /was cut at 64000 characters/);
+});
+
 test("a part's text is never read for slots", () => {
   const text = summary({ state: CLEAN, head, target, sections: [{ kind: BRIEF, name: "{{state}}", findings: 0 }] });
   assert.match(text, /\| Brief `\{\{state\}\}` \| none \|/);

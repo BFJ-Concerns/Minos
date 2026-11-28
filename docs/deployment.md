@@ -1094,8 +1094,10 @@ Some lines are not laid out by any template, because later runs read them
 back: the summary comment's first line, the record binding its state to a
 head, and each finding comment's first line, which says whether the finding
 blocks, its severity and its title. A summary comment too long for the forge
-leaves out its walkthrough first and then its sections table, and the run
-report says so.
+gives way until it fits: its walkthrough, then its sections table, then a
+repository's own template for the shipped one, then the listing of
+outstanding findings, which keeps their count and lists as many as fit.
+The run report names each step.
 
 ## Filing deduplication
 

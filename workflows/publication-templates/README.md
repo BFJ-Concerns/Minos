@@ -52,6 +52,8 @@ something reads it back:
   head-and-target record.
 
 A summary comment longer than the forge takes (64,000 characters, inside
-GitHub's 65,536) leaves out its walkthrough first and then its sections
-table, and the run report says so; the state and the outstanding findings
-stay.
+GitHub's 65,536) gives way in this order until it fits: its walkthrough,
+its sections table, a repository's own template for the shipped one, and
+then the listing of outstanding findings, which keeps their count and lists
+as many as fit; each finding stays open where it was raised. A text that
+still does not fit is cut at the limit. The run report names each step.
