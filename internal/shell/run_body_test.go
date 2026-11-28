@@ -1012,6 +1012,42 @@ process.kill(process.pid, "SIGKILL");
 	}
 }
 
+func TestRunBodyPreservesJudgedOutcomeAfterSupervisorStopsDriver(t *testing.T) {
+	for _, verdict := range []string{"clean", "changes-requested"} {
+		t.Run(verdict, func(t *testing.T) {
+			fixture := scriptedDriverFixture(t, `
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+const runDir = process.env.MINOS_RUN_DIR;
+writeFileSync(join(runDir, "lead-complete"), process.env.MINOS_TEST_COMPLETION_MARKER + "\n");
+writeFileSync(join(runDir, "driver-pids"), process.pid + "\n");
+setInterval(() => {}, 1000);
+`)
+			pidFile := filepath.Join(fixture.runDir, "driver-pids")
+			t.Cleanup(func() { killRecordedProcesses(pidFile) })
+			if err := os.Remove(filepath.Join(fixture.runDir, appliedStatusFile)); err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+			defer cancel()
+			cmd := fixture.command(ctx, map[string]string{
+				"MINOS_TEST_COMPLETION_MARKER": verdict,
+				"MINOS_LEAD_SILENCE_TIMEOUT":   "1",
+				"MINOS_LEAD_POLL_SECONDS":      "0.05",
+			})
+			cmd.WaitDelay = time.Second
+			output, err := cmd.CombinedOutput()
+			if err != nil {
+				t.Fatalf("supervised run exit = %v, want 0\n%s", err, output)
+			}
+			assertContainsFile(t, filepath.Join(fixture.runDir, "stage-stopped"), "no run activity for 1 seconds")
+			assertContainsFile(t, filepath.Join(fixture.runDir, "lead-complete"), verdict)
+			assertProcessesGone(t, recordedPIDs(t, pidFile))
+			assertFileEmpty(t, fixture.failureLog)
+		})
+	}
+}
+
 func TestRunBodyKeepsAnActiveScriptedStagePastTheSilenceTimeout(t *testing.T) {
 	fixture := scriptedDriverFixture(t, `
 import { spawn } from "node:child_process";
