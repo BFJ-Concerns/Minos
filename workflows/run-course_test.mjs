@@ -527,7 +527,7 @@ test("a summary whose text cannot be composed still records the verdict, with th
   assert.equal((await f.drive()).outcome, "changes-requested");
   assert.equal(f.summaries.at(-1).state, "changes-requested");
   assert.equal(f.summaries.at(-1).body, `**Changes requested.**\n\nHead \`${f.run.head.slice(0, 7)}\` against target \`${target.slice(0, 7)}\`.\n`);
-  assert.match(f.read("report.md"), /summary comment was written without its layout: a summary section names a concern or a brief/);
+  assert.match(f.read("report.md"), /summary comment was written without its layout: a summary section names a concern, the general review or a brief/);
 });
 
 test("a head move that the terminal summary write discovers leaves no later summary", async (t) => {
