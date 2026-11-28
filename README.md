@@ -36,7 +36,16 @@ author, and the forge's own CI remains the build evidence.
    files gets a full review.
 4. An exploration pass plans the review and dispatches the specialists the
    change gives work to: logic, failure handling, security, tests, and fit
-   with the project. Findings that one fix would resolve are merged, and a
+   with the project. A repository set to the quick review
+   (`review.mode = "quick"`) has no plan and no specialists: one general
+   reviewer reads the change for every kind of problem, and divides it
+   among several general reviewers only when it is too large for one. A
+   repository set to `automatic` has an agent read each head's change
+   first and choose: the specialist review where the change carries
+   enough risk to justify it, the quick review otherwise, and the
+   specialist review where the agent gives no usable answer. The run's
+   report gives the choice and its reason.
+   Either way, findings that one fix would resolve are merged, and a
    verifier checks each of the rest against the code and finds it confirmed,
    refuted or unsettled. Only a confirmed finding is treated as a defect; an
    unsettled one is filed as an open question where the filing destination
@@ -57,8 +66,8 @@ author, and the forge's own CI remains the build evidence.
    filed as a safeguard request, marked apart from defects.
 
 If any reviewer fails to finish, or any finding lacks a complete verifier
-verdict, the run is incomplete: Minos publishes no review and sets no clean
-status, and the sweep picks the pull request up again on a later pass.
+verdict, the run is incomplete. Minos publishes no review, and the sweep
+can pick the pull request up on a later pass.
 
 With both engines available, specialists propose findings on Codex
 (`gpt-6.2-astra`) and the verifier checks them on Claude (`claude-opus-5-5`),
@@ -81,27 +90,36 @@ inspecting, reviewing, finished clean, requesting changes or incomplete.
 For an incomplete run it tells you which part of the run stopped.
 
 The table gives one row for each dispatched specialist concern and each
-repository review brief. A completed section counts the confirmed findings
+repository review brief; a quick review's general reviewers share one row. A completed section counts the confirmed findings
 it contributed, including advisory findings. If several write-ups merge
 into one finding, it counts once per section that contributed a write-up.
 Skipped sections give the reason they were skipped. If inspection finishes
 the head without sending it to review, there is no section table.
 
+Where the repository enables it, the comment also carries a walkthrough of
+the pull request: what changed, grouped with the files each group touched,
+with sequence diagrams of the flows it touches where those are enabled too.
+
 The comment lists earlier blocking findings that still stand, with their
 original locations, heads and any titles from the earlier review. Those
 findings can keep the result at changes requested even when inspection
 called for no new review. A request-changes review carries the round's new
-blocking findings.
+blocking findings. Starting with the third distinct head that receives a
+request for changes, the review also states the round number and suggests
+reconsidering the approach. Set `review.request-changes-rounds` to choose
+another threshold.
 
-Minos also reports through a commit status (`Minos` by default), a reaction
-or label on the pull request, and a review when it has new blocking
-findings or needs to supersede a previous request for changes. Installations
-using the resident lead report through these surfaces.
+Both run modes record the verdict in the summary comment and use reactions
+or labels as additional signals. The resident lead uses a short summary.
+An optional commit status uses the context `Minos` by default. After an
+update it is off until enabled with `review.commit-status = true` in
+the repository's configuration or the service-wide review settings. The
+status is informational. Keep it out of required branch protection checks.
 
-| Outcome | Status | On the pull request |
+| Outcome | Status when enabled | On the pull request |
 |---------|--------|---------------------|
-| Under review | `pending` — Reviewing changes | The in-flight marker (an `eyes` reaction by default) |
-| Continuing | `pending` — Review continuing in a fresh run | The in-flight marker stays while a fresh run carries on the review |
+| Under review | — | The in-flight marker (an `eyes` reaction by default) |
+| Continuing | — | The in-flight marker stays while a fresh run carries on the review |
 | Changes needed | `failure` — Changes need attention | New blockers go in a request-changes review, inline where they can be anchored to the diff and in the review body otherwise. Minos adds the attention marker if one is configured |
 | Clean | `success` — Changes approved | The clean marker (a `+1` reaction by default), and an approving review where Minos's latest verdict on the pull request had requested changes |
 | Incomplete | `error` — Review incomplete | The next sweep can retry an eligible head. A run that fails during setup writes no status |
@@ -257,12 +275,16 @@ Per-repository settings take their defaults from `[repositories]` in
 |---------|---------|--------|
 | `admission` | Ready pull requests from the same repository | Filters by labels, author, base branch, draft state, title, touched paths and fork source. [Admission settings](docs/deployment.md#pull-request-admission) |
 | `review.threshold` | `High` | Severity threshold the lead weighs when classifying: `Critical`, `High`, `Medium` or `Low` |
+| `review.depth` | `standard` | How widely exploration plans and how far each reviewer reads around the change: `light`, `standard` or `thorough`; it never bounds the findings a review returns |
+| `review.mode` | `specialist` | Which review a head gets: `specialist`, planned by exploration with a specialist for each concern; `quick`, made by general reviewers with no concerns; or `automatic`, where an agent reads each head's change and chooses between the two by its risk. Both reviews merge and verify every finding alike |
 | `review.file-safeguard-requests` | `false` | Whether a confirmed request for a safeguard against a failure nobody has observed goes to the filing destination, marked as a safeguard request; it never gates either way |
 | `push-inspection.outcomes` | `["no-review", "increment", "full"]` | Which reviews Minos may choose for a new head before reviewing it: none, only what changed since the head it last finished on, or the whole pull request; `full` is always among them |
 | `filing-destination.kind` | `pull-request-comment` | Where findings that do not block go: committed to a `file` in a repository, filed as an `issue`, posted as a `pull-request-comment`, or `none` |
 | `markers` | `eyes` in flight, `+1` clean | The reactions or labels Minos puts on a pull request |
 | `work-in-progress-branch-prefixes` | none | Branch prefixes Minos leaves unreviewed |
 | `guidance-sources` | first non-empty of `AGENTS.md`, `CLAUDE.md`, `README.md` | The documents a review is grounded on |
+| `walkthrough.enabled` | `false` | Whether each reviewed head's summary comment carries a walkthrough of the pull request, grouped by what changed with the files each group touched. [Walkthroughs](docs/deployment.md#walkthroughs) |
+| `walkthrough.diagrams` | `false` | Whether the walkthrough carries sequence diagrams of the flows the change touches |
 | `description.enabled` | `false` | Whether Minos keeps a description of the repository's structure, written again each time its default branch moves, and shows it to reviewers beside the guidance. [Repository descriptions](docs/deployment.md#repository-descriptions) |
 
 `runs.max-concurrent` (default `1`) sets how many reviews run at once. The

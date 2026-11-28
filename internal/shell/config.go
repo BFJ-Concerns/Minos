@@ -158,17 +158,21 @@ type RoleRouting struct {
 // under Concerns the specialist concerns that propose on routing of their
 // own, by concern name.
 type Routing struct {
-	Exploration  RoleRouting            `toml:"exploration"`
-	Proposer     RoleRouting            `toml:"proposer"`
-	Verifier     RoleRouting            `toml:"verifier"`
-	Judgement    RoleRouting            `toml:"judgement"`
-	Description  RoleRouting            `toml:"description"`
-	BriefPlanner RoleRouting            `toml:"brief-planner"`
-	Concerns     map[string]RoleRouting `toml:"concerns"`
+	Exploration  RoleRouting `toml:"exploration"`
+	Proposer     RoleRouting `toml:"proposer"`
+	Verifier     RoleRouting `toml:"verifier"`
+	Judgement    RoleRouting `toml:"judgement"`
+	Description  RoleRouting `toml:"description"`
+	BriefPlanner RoleRouting `toml:"brief-planner"`
+	// Walkthrough writes a pull request's walkthrough, and
+	// WalkthroughDiagrams traces the flows its diagrams show.
+	Walkthrough         RoleRouting            `toml:"walkthrough"`
+	WalkthroughDiagrams RoleRouting            `toml:"walkthrough-diagrams"`
+	Concerns            map[string]RoleRouting `toml:"concerns"`
 }
 
 // routingRoles names the workflow roles in the order they are listed.
-var routingRoles = []string{"exploration", "proposer", "verifier", "brief-planner", "judgement", "description"}
+var routingRoles = []string{"exploration", "proposer", "verifier", "brief-planner", "judgement", "description", "walkthrough", "walkthrough-diagrams"}
 
 // role is the named role's routing field, for reading and replacing it.
 func (r *Routing) role(name string) *RoleRouting {
@@ -185,6 +189,10 @@ func (r *Routing) role(name string) *RoleRouting {
 		return &r.Judgement
 	case "description":
 		return &r.Description
+	case "walkthrough":
+		return &r.Walkthrough
+	case "walkthrough-diagrams":
+		return &r.WalkthroughDiagrams
 	}
 	panic("unknown routing role " + name)
 }
@@ -307,16 +315,26 @@ type RepositoryKnobs struct {
 	Admission                    AdmissionRules `toml:"admission"`
 	WorkInProgressBranchPrefixes []string       `toml:"work-in-progress-branch-prefixes"`
 	Review                       struct {
-		Threshold string `toml:"threshold"`
+		Threshold            string `toml:"threshold"`
+		CommitStatus         bool   `toml:"commit-status"`
+		RequestChangesRounds *int   `toml:"request-changes-rounds"`
 		// FileSafeguardRequests sends the confirmed findings the lead classes
 		// as requests for a safeguard against a failure nobody has observed
 		// to the filing destination, each marked as such. Off, they are
 		// published and filed nowhere.
 		FileSafeguardRequests bool `toml:"file-safeguard-requests"`
-		// Depth is the review depth preset: how wide exploration plans and
-		// how deeply the specialists read, one of reviewDepths. It never
-		// bounds the findings a review returns.
+		// Depth is the review depth preset, one of reviewDepths: how wide
+		// exploration plans and how deeply the specialists read in the
+		// specialist review, and how deeply the general reviewers read in
+		// the quick review. It never bounds the findings a review returns.
 		Depth string `toml:"depth"`
+		// Mode is the review a head gets, one of reviewModes: the
+		// specialist review, planned by exploration and proposed on by a
+		// specialist for each concern; the quick review, proposed on by
+		// general reviewers with no concerns; or automatic, where an agent
+		// reads each head's change and chooses between the two. Either
+		// review is merged and verified alike.
+		Mode string `toml:"mode"`
 	} `toml:"review"`
 	PushInspection struct {
 		// Outcomes are the push-inspection outcomes a run may choose
@@ -330,6 +348,15 @@ type RepositoryKnobs struct {
 		// any kept one is removed.
 		Enabled bool `toml:"enabled"`
 	} `toml:"description"`
+	Walkthrough struct {
+		// Enabled has each reviewed head's run write a walkthrough of the
+		// pull request's change into its summary comment once the head is
+		// finished. Off, none is written and a kept one is removed.
+		Enabled bool `toml:"enabled" json:"enabled"`
+		// Diagrams adds sequence diagrams of the flows the change touches to
+		// the walkthrough. It applies only where the walkthrough is on.
+		Diagrams bool `toml:"diagrams" json:"diagrams"`
+	} `toml:"walkthrough"`
 	// GuidanceSources is the ordered list of documents that carry the
 	// reviewed project's declared intent. Empty means the reviewed
 	// repository's own checked-in guidance.
@@ -562,7 +589,7 @@ func readRepoConfigFile(path string) (RepoConfig, toml.MetaData, error) {
 	}
 	repo.Path = path
 	if repo.Forge == "" || repo.Owner == "" || repo.Repo == "" || repo.Adaptation.RunBody == "" {
-		return RepoConfig{}, metadata, fmt.Errorf("%s: forge, owner, repo and adaptation.run-body are required", path)
+		return RepoConfig{}, metadata, missingRepositoryIdentity(path)
 	}
 	if err := validateRepositoryKnobs(path, repo.RepositoryKnobs); err != nil {
 		return RepoConfig{}, metadata, err
@@ -571,6 +598,10 @@ func readRepoConfigFile(path string) (RepoConfig, toml.MetaData, error) {
 		return RepoConfig{}, metadata, err
 	}
 	return repo, metadata, nil
+}
+
+func missingRepositoryIdentity(path string) error {
+	return fmt.Errorf("%s: forge, owner, repo and adaptation.run-body are required", path)
 }
 
 // resolveRepositoryKnobs layers a repository file's knobs over the service
@@ -586,6 +617,12 @@ func resolveRepositoryKnobs(defaults, own RepositoryKnobs, defined func(...strin
 	if defined("work-in-progress-branch-prefixes") {
 		knobs.WorkInProgressBranchPrefixes = own.WorkInProgressBranchPrefixes
 	}
+	if defined("review", "commit-status") {
+		knobs.Review.CommitStatus = own.Review.CommitStatus
+	}
+	if defined("review", "request-changes-rounds") {
+		knobs.Review.RequestChangesRounds = own.Review.RequestChangesRounds
+	}
 	if defined("review", "threshold") {
 		knobs.Review.Threshold = own.Review.Threshold
 	}
@@ -595,11 +632,20 @@ func resolveRepositoryKnobs(defaults, own RepositoryKnobs, defined func(...strin
 	if defined("review", "depth") {
 		knobs.Review.Depth = own.Review.Depth
 	}
+	if defined("review", "mode") {
+		knobs.Review.Mode = own.Review.Mode
+	}
 	if defined("push-inspection", "outcomes") {
 		knobs.PushInspection.Outcomes = own.PushInspection.Outcomes
 	}
 	if defined("description", "enabled") {
 		knobs.Description.Enabled = own.Description.Enabled
+	}
+	if defined("walkthrough", "enabled") {
+		knobs.Walkthrough.Enabled = own.Walkthrough.Enabled
+	}
+	if defined("walkthrough", "diagrams") {
+		knobs.Walkthrough.Diagrams = own.Walkthrough.Diagrams
 	}
 	if defined("guidance-sources") {
 		knobs.GuidanceSources = own.GuidanceSources
@@ -615,6 +661,9 @@ func resolveRepositoryKnobs(defaults, own RepositoryKnobs, defined func(...strin
 	}
 	if knobs.Review.Depth == "" {
 		knobs.Review.Depth = defaultReviewDepth
+	}
+	if knobs.Review.Mode == "" {
+		knobs.Review.Mode = defaultReviewMode
 	}
 	if knobs.PushInspection.Outcomes == nil {
 		knobs.PushInspection.Outcomes = slices.Clone(pushInspectionOutcomes)
@@ -635,6 +684,9 @@ func resolveRepositoryKnobs(defaults, own RepositoryKnobs, defined func(...strin
 // leave a knob unset, so a threshold or filing kind is checked only when
 // present; the resolved repository level always carries both.
 func validateRepositoryKnobs(where string, knobs RepositoryKnobs) error {
+	if rounds := knobs.Review.RequestChangesRounds; rounds != nil && *rounds < 1 {
+		return fmt.Errorf("%s: review.request-changes-rounds must be positive", where)
+	}
 	if err := knobs.Admission.validate(); err != nil {
 		return fmt.Errorf("%s: admission.%w", where, err)
 	}
@@ -643,6 +695,9 @@ func validateRepositoryKnobs(where string, knobs RepositoryKnobs) error {
 	}
 	if knobs.Review.Depth != "" && !slices.Contains(reviewDepths, knobs.Review.Depth) {
 		return fmt.Errorf("%s: review.depth must be one of %s", where, strings.Join(reviewDepths, ", "))
+	}
+	if knobs.Review.Mode != "" && !slices.Contains(reviewModes, knobs.Review.Mode) {
+		return fmt.Errorf("%s: review.mode must be one of %s", where, strings.Join(reviewModes, ", "))
 	}
 	if knobs.PushInspection.Outcomes != nil {
 		if err := validPushInspectionOutcomes(knobs.PushInspection.Outcomes); err != nil {
@@ -742,13 +797,31 @@ func validPushInspectionOutcomes(outcomes []string) error {
 	return nil
 }
 
+const defaultRequestChangesRounds = 3
+
+func (knobs RepositoryKnobs) requestChangesRounds() int {
+	if knobs.Review.RequestChangesRounds == nil {
+		return defaultRequestChangesRounds
+	}
+	return *knobs.Review.RequestChangesRounds
+}
+
 const defaultReviewDepth = "standard"
 
 // reviewDepths are the review depth presets, from the narrowest plan and
 // shallowest reading to the widest and deepest. Each names the passages
-// workflows/review-briefs/exploration-depth/ and specialist-depth/ hold for
-// it, and workflows/prompt-settings.mjs lists the same values.
+// workflows/review-briefs/exploration-depth/, specialist-depth/ and
+// general-depth/ hold for it, and workflows/prompt-settings.mjs lists the
+// same values.
 var reviewDepths = []string{"light", "standard", "thorough"}
+
+const defaultReviewMode = "specialist"
+
+// reviewModes are the values review.mode takes: the review every head of
+// the repository gets, or automatic, which leaves it to be chosen for each
+// head. workflows/review-mode.mjs lists the same values as MODE_SETTINGS
+// and names each mode's workflow.
+var reviewModes = []string{"specialist", "quick", "automatic"}
 
 func validReviewThreshold(value string) bool {
 	switch value {

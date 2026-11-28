@@ -2,7 +2,7 @@ import "./isolate-from-live-run.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { BRIEF, CONCERN, INSPECTING, PARTS, REVIEWING, STATES, composeSummary, plainSummary, shippedTemplate } from "./summary-comment.mjs";
+import { BRIEF, CONCERN, GENERAL, GENERAL_SECTION, INSPECTING, PARTS, REVIEWING, STATES, composeSummary, plainSummary, shippedTemplate } from "./summary-comment.mjs";
 import { slotNames } from "./review-prompts.mjs";
 import { CHANGES_REQUESTED, CLEAN, INCOMPLETE } from "./run-endings.mjs";
 
@@ -49,6 +49,14 @@ test("a judged head shows its sections and the earlier findings that stand", () 
   ].join("\n"));
 });
 
+test("a quick review's general reviewers show as one section", () => {
+  const text = composeSummary({
+    state: CHANGES_REQUESTED, head, target,
+    sections: [{ kind: GENERAL, name: GENERAL_SECTION, findings: 3 }, { kind: BRIEF, name: ".review/api.md", findings: 0 }],
+  });
+  assert.match(text, /\| Section \| Findings \|\n\|---\|---\|\n\| General review \| 3 \|\n\| Brief `\.review\/api\.md` \| none \|/);
+});
+
 test("a part with nothing to say leaves no gap", () => {
   assert.equal(composeSummary({ state: CLEAN, head, target }),
     "**No blocking findings.**\n\nHead `aaaaaaa` against target `bbbbbbb`.");
@@ -79,10 +87,10 @@ test("facts the parts cannot render and slots that name no part are refused", ()
   assert.throws(() => composeSummary({ state: CLEAN, head, target, sections: [{ kind: CONCERN, name: "x" }] }), /its count of findings, why it was skipped, or both/);
   assert.throws(() => composeSummary({ state: CLEAN, head, target, sections: [{ kind: CONCERN, name: "x", findings: -1, skipped: "why" }] }), /its count of findings/);
   assert.throws(() => composeSummary({ state: CLEAN, head, target, sections: [{ kind: CONCERN, name: "x", findings: 1, skipped: " " }] }), /its count of findings/);
-  assert.throws(() => composeSummary({ state: CLEAN, head, target, sections: [{ kind: "stage", name: "x", findings: 1 }] }), /names a concern or a brief/);
+  assert.throws(() => composeSummary({ state: CLEAN, head, target, sections: [{ kind: "stage", name: "x", findings: 1 }] }), /names a concern, the general review or a brief/);
   assert.throws(() => composeSummary({ state: CLEAN, head, target, outstanding: [{ path: "a.go" }] }), /names its path, line and head/);
-  assert.throws(() => composeSummary({ state: CLEAN, head, target }, { template: "{{state}}\n\n{{walkthrough}}" }), /no part named walkthrough/);
-  assert.throws(() => composeSummary({ state: CLEAN, head, target }, { hidden: ["walkthrough"] }), /no part named walkthrough/);
+  assert.throws(() => composeSummary({ state: CLEAN, head, target }, { template: "{{state}}\n\n{{banner}}" }), /no part named banner/);
+  assert.throws(() => composeSummary({ state: CLEAN, head, target }, { hidden: ["banner"] }), /no part named banner/);
 });
 
 test("the plain text is the headline alone and needs no template", () => {

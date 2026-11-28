@@ -35,7 +35,17 @@ func NewAdapter(runner Runner, serviceLogin, statusContext string) (*Adapter, er
 }
 
 func (a *Adapter) Snapshot(ctx context.Context, repository Repository, pullRequest int64) (Snapshot, error) {
-	out, err := a.runner.Run(ctx, RunRequest{Operation: "snapshot", Arguments: []string{repository.Owner, repository.Name, strconv.FormatInt(pullRequest, 10)}})
+	return a.snapshot(ctx, repository, pullRequest, nil)
+}
+
+// SnapshotWithoutStatuses reads pull-request evidence without querying commit statuses.
+func (a *Adapter) SnapshotWithoutStatuses(ctx context.Context, repository Repository, pullRequest int64) (Snapshot, error) {
+	return a.snapshot(ctx, repository, pullRequest, []string{"without-statuses"})
+}
+
+func (a *Adapter) snapshot(ctx context.Context, repository Repository, pullRequest int64, options []string) (Snapshot, error) {
+	args := append([]string{repository.Owner, repository.Name, strconv.FormatInt(pullRequest, 10)}, options...)
+	out, err := a.runner.Run(ctx, RunRequest{Operation: "snapshot", Arguments: args})
 	if err != nil {
 		return Snapshot{}, err
 	}
@@ -347,6 +357,31 @@ func (a *Adapter) WriteSummary(ctx context.Context, guard Guard, body string) Wr
 // AddMarker writes one marker in its configured form under the guard.
 func (a *Adapter) AddMarker(ctx context.Context, guard Guard, marker Marker) WriteResult {
 	return a.markerWrite(ctx, guard, marker, "guarded-add-reaction", "guarded-add-label")
+}
+
+// FiledIssue is an open issue carrying the service's filing marker.
+type FiledIssue struct {
+	Title string `json:"title"`
+	Body  string `json:"body"`
+}
+
+// FiledIssues reads the open issues filed by the service in the destination repository.
+func (a *Adapter) FiledIssues(ctx context.Context, repository Repository) ([]FiledIssue, error) {
+	out, err := a.runner.Run(ctx, RunRequest{
+		Operation: "filed-issues",
+		Arguments: []string{repository.Owner, repository.Name, a.serviceLogin},
+	})
+	if err != nil {
+		return nil, err
+	}
+	var issues []FiledIssue
+	if err := json.Unmarshal(out, &issues); err != nil {
+		return nil, fmt.Errorf("decode forge filed issues: %w", err)
+	}
+	if issues == nil {
+		return nil, fmt.Errorf("forge filed issues must be a JSON array")
+	}
+	return issues, nil
 }
 
 // FileIssue delivers one marked entry to its configured repository. Its

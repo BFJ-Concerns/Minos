@@ -20,9 +20,10 @@
 
 import { readFileSync } from "node:fs";
 
-import { plural, short } from "./finding-presentation.mjs";
+import { codeSpan, plural, short } from "./finding-presentation.mjs";
 import { fillPrompt, slotNames } from "./review-prompts.mjs";
 import { CHANGES_REQUESTED, CLEAN, INCOMPLETE } from "./run-endings.mjs";
+import { renderWalkthrough } from "./walkthrough.mjs";
 
 // What the comment says of the head it names. The three a run can end on
 // are the endings' own names (run-endings.mjs); these two are shown while
@@ -31,9 +32,13 @@ export const INSPECTING = "inspecting";
 export const REVIEWING = "reviewing";
 export const STATES = [INSPECTING, REVIEWING, CLEAN, CHANGES_REQUESTED, INCOMPLETE];
 
-// The kinds of section a review has.
+// The kinds of section a review has: a specialist concern, a repository
+// brief, or the quick review's general reviewers taken together, whose
+// section is named GENERAL_SECTION.
 export const CONCERN = "concern";
 export const BRIEF = "brief";
+export const GENERAL = "general";
+export const GENERAL_SECTION = "General review";
 
 const HEADLINE = {
   [INSPECTING]: "looking at what changed",
@@ -56,7 +61,8 @@ function state({ state, head, target, condition }) {
   return lines.join("\n");
 }
 
-// The review's sections, one row each: a specialist concern or a brief,
+// The review's sections, one row each: a specialist concern, the general
+// review or a brief,
 // with the count of findings it returned, that it found none, or why it
 // was skipped. A skipped section is never shown as one that found none,
 // and one that was skipped and still returned a finding, as a specialist
@@ -87,15 +93,15 @@ function outstanding({ outstanding = [] }) {
   ].join("\n");
 }
 
-// Literal titles and paths may themselves contain Markdown code spans.
-function codeSpan(text) {
-  const value = text.replace(/[\r\n]+/g, " ");
-  const longest = Math.max(0, ...[...value.matchAll(/`+/g)].map(([run]) => run.length));
-  const fence = "`".repeat(longest + 1);
-  return longest === 0 ? `${fence}${value}${fence}` : `${fence} ${value} ${fence}`;
+// The walkthrough of the pull request's change, where the writer hands one
+// over: a record walkthrough.mjs has checked, shown under the head it
+// describes. It is the one part a state does not decide: a kept
+// walkthrough rides every write until a newer one replaces it.
+function walkthrough({ walkthrough, head }) {
+  return walkthrough ? renderWalkthrough(walkthrough, head) : "";
 }
 
-export const PARTS = { state, sections, outstanding };
+export const PARTS = { state, sections, outstanding, walkthrough };
 
 // Text inside one table cell: a bar would end the cell and a line break
 // the row.
@@ -132,8 +138,8 @@ function checkFacts(facts) {
     const counted = Number.isInteger(section?.findings) && section.findings >= 0;
     const skipped = typeof section?.skipped === "string" && section.skipped.trim() !== "";
     const malformed = (section?.findings !== undefined && !counted) || (section?.skipped !== undefined && !skipped);
-    if (![CONCERN, BRIEF].includes(section?.kind) || typeof section.name !== "string" || section.name === "" || malformed || !(counted || skipped))
-      throw new Error(`a summary section names a concern or a brief and its count of findings, why it was skipped, or both: ${JSON.stringify(section)}`);
+    if (![CONCERN, GENERAL, BRIEF].includes(section?.kind) || typeof section.name !== "string" || section.name === "" || malformed || !(counted || skipped))
+      throw new Error(`a summary section names a concern, the general review or a brief and its count of findings, why it was skipped, or both: ${JSON.stringify(section)}`);
   }
   for (const finding of outstanding)
     if (typeof finding?.path !== "string" || !Number.isInteger(finding.line) || typeof finding.head !== "string")

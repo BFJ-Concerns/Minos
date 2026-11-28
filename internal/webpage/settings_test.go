@@ -297,6 +297,29 @@ func TestSwitchSetOnThePageIsWrittenAsABoolean(t *testing.T) {
 	}
 }
 
+// The walkthrough's two switches are listed for a repository, each off at
+// its default, and either set on the page is written to the repository's
+// [walkthrough] table.
+func TestWalkthroughSwitchesAreListedAndSaved(t *testing.T) {
+	root, read, write := configurationRoot(t)
+	site, _ := testSite(t, read, write)
+	session := signIn(t, site)
+	page := "/repositories/forgejo/bfj/estate/settings"
+	body := visit(site, page, session).Body.String()
+	for _, name := range []string{"walkthrough.enabled", "walkthrough.diagrams"} {
+		if row := settingRowHTML(t, body, name); !strings.Contains(row, "<option selected>false</option>") {
+			t.Errorf("%s at its default does not open on false:\n%s", name, row)
+		}
+		response := submit(site, page, url.Values{"setting": {name}, "value": {"true"}, "action": {"set"}}, session)
+		if response.Code != http.StatusSeeOther {
+			t.Fatalf("turning %s on answered %d:\n%s", name, response.Code, response.Body)
+		}
+	}
+	if got := fileText(t, filepath.Join(root, "repos", "estate.toml")); !strings.Contains(got, "[walkthrough]\n") || !strings.Contains(got, "enabled = true\n") || !strings.Contains(got, "diagrams = true\n") {
+		t.Errorf("the repository file does not hold both walkthrough switches:\n%s", got)
+	}
+}
+
 func TestOneEngineConcurrencySetFromTheDefaultsIsSaved(t *testing.T) {
 	for _, engine := range []string{"claude", "codex"} {
 		t.Run(engine, func(t *testing.T) {
@@ -467,5 +490,84 @@ func TestSettingsIndexNamesLoaderRefusalAfterSavingAnotherFile(t *testing.T) {
 	index = visit(site, "/settings", session)
 	if index.Code != http.StatusOK || strings.Contains(index.Body.String(), "Minos cannot load its configuration") {
 		t.Fatalf("index still reports a loader error after repair: %s", index.Body)
+	}
+}
+
+func TestSettingsIndexShowsEachConfigurationFaultOnce(t *testing.T) {
+	root, read, write := configurationRoot(t)
+	site, _ := testSite(t, read, write)
+	session := signIn(t, site)
+	path := filepath.Join(root, "repos", "missing-owner.toml")
+	if err := os.WriteFile(path, []byte("forge = \"forgejo\"\nrepo = \"missing-owner\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	index := visit(site, "/settings", session)
+	if count := strings.Count(index.Body.String(), path); index.Code != http.StatusOK || count != 1 {
+		t.Fatalf("index answered %d and listed the repository fault %d times", index.Code, count)
+	}
+
+	servicePath := filepath.Join(root, "service.toml")
+	if err := os.WriteFile(servicePath, []byte(fileText(t, servicePath)+"max-concurrent = -1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	refused := submit(site, "/settings", url.Values{"setting": {"runs.recent-timings-cache-seconds"}, "value": {"2"}}, session)
+	page := refused.Body.String()
+	row := settingRowHTML(t, page, "runs.recent-timings-cache-seconds")
+	const fault = "runs max-concurrent must be"
+	if count := strings.Count(page, fault); refused.Code != http.StatusUnprocessableEntity || count != 1 || !strings.Contains(row, fault) {
+		t.Fatalf("settings refusal answered %d and listed the fault %d times, row %q", refused.Code, count, row)
+	}
+}
+
+func TestSettingsPagesSaveAndInheritReviewPublicationSettings(t *testing.T) {
+	root, read, write := configurationRoot(t)
+	site, _ := testSite(t, read, write)
+	session := signIn(t, site)
+	const repository = "/repositories/forgejo/bfj/estate/settings"
+	service := visit(site, "/settings", session)
+	assertMonitoringPage(t, service.Code, service.Body.String(), "review.commit-status", "review.request-changes-rounds")
+
+	for _, test := range []struct{ page, key, value string }{
+		{"/settings", "review.commit-status", "true"},
+		{"/settings", "review.request-changes-rounds", "5"},
+		{repository, "review.commit-status", "false"},
+	} {
+		saved := submit(site, test.page, url.Values{"setting": {test.key}, "value": {test.value}}, session)
+		if saved.Code != http.StatusSeeOther {
+			t.Fatalf("saving %s answered %d: %s", test.key, saved.Code, saved.Body)
+		}
+	}
+	cfg, err := shell.LoadServiceConfig(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo, err := shell.FindRepoConfig(cfg, shell.Facts{Forge: "forgejo", Owner: "bfj", Repo: "estate"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.Repositories.Review.CommitStatus || repo.Review.CommitStatus || repo.Review.RequestChangesRounds == nil || *repo.Review.RequestChangesRounds != 5 {
+		t.Fatalf("service and repository settings loaded as %#v and %#v", cfg.Repositories.Review, repo.Review)
+	}
+	bad := submit(site, repository, url.Values{"setting": {"review.request-changes-rounds"}, "value": {"0"}}, session)
+	if bad.Code != http.StatusUnprocessableEntity || !strings.Contains(bad.Body.String(), "review.request-changes-rounds must be positive") {
+		t.Fatalf("zero threshold answered %d: %s", bad.Code, bad.Body)
+	}
+}
+
+func TestReviewModeIsChosenOnTheRepositoryPage(t *testing.T) {
+	root, read, write := configurationRoot(t)
+	site, _ := testSite(t, read, write)
+	session := signIn(t, site)
+	page := "/repositories/forgejo/bfj/estate/settings"
+	row := settingRowHTML(t, visit(site, page, session).Body.String(), "review.mode")
+	if !strings.Contains(row, "<option selected>specialist</option>") || !strings.Contains(row, "<option>quick</option>") || !strings.Contains(row, "<option>automatic</option>") {
+		t.Errorf("the review mode does not open on the specialist review with quick and automatic offered:\n%s", row)
+	}
+	response := submit(site, page, url.Values{"setting": {"review.mode"}, "value": {"quick"}, "action": {"set"}}, session)
+	if response.Code != http.StatusSeeOther {
+		t.Fatalf("choosing the quick review answered %d:\n%s", response.Code, response.Body)
+	}
+	if got := fileText(t, filepath.Join(root, "repos", "estate.toml")); !strings.Contains(got, `mode = "quick"`) {
+		t.Errorf("the repository file does not hold the quick review:\n%s", got)
 	}
 }

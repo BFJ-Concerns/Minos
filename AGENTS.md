@@ -55,7 +55,16 @@ Claude Code by default or on Codex (`MINOS_LEAD_ENGINE`).
   installed launcher and adjudication wrapper (`workflows/review.js`, then
   `workflows/review-briefs.js` for the reviewed repository's `.review/`
   briefs). In the main review an exploration leg plans the review and
-  concern specialists propose findings over the selected range. In the
+  concern specialists propose findings over the selected range; a
+  repository whose `review.mode` is `quick` gets `workflows/quick-review.js`
+  in its place, where general reviewers with no concern propose, divided
+  into shares only when the reviewer given the whole change judges it too
+  large for one (`workflows/review-mode.mjs`). Under `automatic` the
+  scripted driver asks the `review-mode` judgement stage which of the two
+  a head gets, except where a carried verdict already settles it, and
+  gives the head the specialist review where the stage has no usable
+  answer; the resident lead gives every such head the specialist review.
+  In the
   brief stage a planner selects the briefs the change gives work to and
   divides them into units, each proposed on by its own leg.
   Both then merge, where one leg groups the findings one fix would
@@ -127,6 +136,15 @@ Claude Code by default or on Codex (`MINOS_LEAD_ENGINE`).
   which is no run and takes no run place; a run is handed a copy of the
   kept record, which its legs are shown beside the guidance and never as
   the project's intent.
+- A repository with `walkthrough.enabled` on gets a walkthrough of the
+  pull request in the summary comment of each head the scripted driver
+  reviewed and finished (`workflows/walkthrough.mjs`, the
+  `write-walkthrough` closing duty), and sequence diagrams inside it with
+  `walkthrough.diagrams` on too. The duty runs after `withdraw`; a fault
+  in either stage is an anomaly in the report and never changes how the
+  run ended. The service keeps the last one per pull request beside its
+  other records and names it in `MINOS_WALKTHROUGH_RECORD`; the resident
+  lead writes none.
 - Each pull request has one summary comment: a conversation comment the
   service creates at the first claim and edits in place ever after
   (`minos forge summary`, each adaptation's `guarded-write-summary`). Its

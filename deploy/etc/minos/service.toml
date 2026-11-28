@@ -53,7 +53,7 @@ signature-header = "X-Forgejo-Signature"
 # Per-repository knobs, set once here for every opted-in repository; any
 # repository's own file under repos/ overrides a knob whole. Unset at both
 # levels, a repository gets: threshold High, no safeguard requests filed,
-# standard review depth, its own checked-in guidance (the first present of
+# standard review depth, the specialist review, its own checked-in guidance (the first present of
 # AGENTS.md, CLAUDE.md, README.md), a pull-request comment as its filing
 # destination, and no work-in-progress prefixes.
 [repositories]
@@ -71,14 +71,30 @@ signature-header = "X-Forgejo-Signature"
 # allow-forks = false
 # [repositories.review]
 # threshold = "High"
+# Publish informational commit statuses. Off unless enabled, including after an update.
+# commit-status = false
+# Suggest reconsidering the approach from this many request-changes heads.
+# request-changes-rounds = 3
 # A confirmed request for a safeguard against a failure nobody has observed
 # never gates; set true, it goes to the filing destination marked as a
 # safeguard request, and unset or false it is filed nowhere.
 # file-safeguard-requests = false
-# The review depth preset steers how wide the exploration leg plans and how
-# deeply the specialists read: light, standard or thorough. It never bounds
-# the findings a review returns.
+# The review depth preset steers how far a review reads around the change:
+# light, standard or thorough. In the specialist review it sets how wide the
+# exploration leg plans and how deeply the specialists read, and in the quick
+# review how deeply the general reviewers read. It never bounds the findings
+# a review returns.
 # depth = "standard"
+# The review mode says which review a head gets: specialist, where an
+# exploration leg plans the review and a specialist reads for each concern;
+# quick, where one general reviewer reads the change for every kind of
+# problem, dividing it among several only when it is too large for one; or
+# automatic, where an agent reads each head's change first and chooses the
+# specialist review where its risk justifies one and the quick review
+# otherwise. Where that agent gives no usable answer the head gets the
+# specialist review. Either way every finding is merged and verified before
+# it is published.
+# mode = "specialist"
 # Push inspection reads each new head before any review and chooses no
 # review, a review of what changed since the head Minos last finished on,
 # or a full review. Outcomes lists the ones it may choose; full is required.
@@ -91,6 +107,15 @@ signature-header = "X-Forgejo-Signature"
 # written and a kept one is removed.
 # [repositories.description]
 # enabled = false
+# The walkthrough: an overview of each reviewed head's pull request, grouped
+# by what changed with the files each group touched, which the summary
+# comment carries once the head is finished. Diagrams adds sequence diagrams
+# of the flows the change touches, and applies only where the walkthrough is
+# on. Each is off unless enabled, and a walkthrough that cannot be written
+# is reported in the run's report and never changes how the run ended.
+# [repositories.walkthrough]
+# enabled = false
+# diagrams = false
 # Guidance sources: the documents that carry each project's declared intent,
 # read in this order. A source names a path in the reviewed repository, or a
 # path in a named secondary repository on the same forge (cloned read-only
@@ -116,12 +141,14 @@ signature-header = "X-Forgejo-Signature"
 # attention = {label = "REPLACE_WITH_ATTENTION_LABEL"}
 
 # Workflow role routing: which engine, model and effort each role runs on.
-# Roles: exploration, proposer, verifier, brief-planner, judgement and
-# description.
+# Roles: exploration, proposer, verifier, brief-planner, judgement,
+# description, walkthrough and walkthrough-diagrams.
 # With both engines provisioned, proposing and planning roles default to
 # Codex. The proposer uses gpt-6.2-astra and the planning roles gpt-6.1-sol.
 # The verifier, the judgement stages and the description stage default to
-# Claude at medium effort (claude-opus-5-5). With one engine provisioned
+# Claude at medium effort (claude-opus-5-5). The walkthrough defaults to
+# Claude and its diagrams to Codex (gpt-6.1-sol), both at xhigh effort.
+# With one engine provisioned
 # every role runs on it. The verifier's routing also carries the finding
 # merge. A model needs its engine named.
 #

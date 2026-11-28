@@ -38,7 +38,8 @@ function fixture(t, {
   skip = false, outstanding = false, blocking = false, briefBlocks = false, advisory = false,
   refusedReview = false, refusedMarker = false, failedSettlement = false, incomplete = false,
   pressure = false, pressureOnPublish = false, moved = false, movedAtSnapshot, movedOnReview = false,
-  carry = false, killedFirstReview = false, refusedSummary, refusedStatus, movedOnSummary,
+  carry = false, killedFirstReview = false, refusedSummary, refusedStatus, movedOnSummary, movedOnMarker,
+  reviewMode, modeAnswer,
   unrenderableSection = false,
 } = {}) {
   const runDir = operationRoot(t, "minos-course-");
@@ -63,10 +64,17 @@ function fixture(t, {
     incomplete: [], confirmedFindings: [], ran: [], skipped: [],
   };
   write("orientation.json", {
-    repository: workspace, source: { owner: "owner", repo: "repo" },
+    repository: workspace, source: { owner: "owner", repo: "repo", pr: "7", date: "2026-11-27" },
     guidance: [{ source: { path: "AGENTS.md" }, location: guidance, origin: "checked-in" }],
     misconfigurations: [],
   });
+  const filingAttempts = join(runDir, "filing-attempts");
+  const minos = join(runDir, "minos");
+  writeFileSync(minos, `#!/bin/sh
+[ "$1:$2:$3" = "forge:file-issue:owner/issues" ] || exit 2
+printf '%s\\n' 'attempted' >> "$MINOS_RUN_DIR/filing-attempts"
+printf '%s\\n' '{"outcome":"applied","written":1}'
+`, { mode: 0o700 });
   const setup = fileURLToPath(new URL("../scripts/run-body/setup-workspace", import.meta.url));
   const failureLog = join(runDir, "failure-log");
   const calls = [];
@@ -75,13 +83,14 @@ function fixture(t, {
   let snapshots = 0;
   let headMoved = moved;
   const env = {
-    ...process.env, MINOS_SETUP_WORKSPACE: setup, MINOS_ORIENTATION: orientation, MINOS_WORKSPACE: workspace,
+    ...process.env, MINOS_BIN: minos, MINOS_SETUP_WORKSPACE: setup, MINOS_ORIENTATION: orientation, MINOS_WORKSPACE: workspace,
     MINOS_REVIEW_THRESHOLD: "High", MINOS_PROVISIONED_ENGINES: "claude", MINOS_ROUTING: "{}",
     MINOS_RUN_DIR: runDir, MINOS_HANDOFF: join(runDir, "handoff.json"), MINOS_FAILURE_LOG: failureLog,
     MINOS_FILING_DESTINATION: advisory ? '{"kind":"issue","repository":"owner/issues"}' : '{"kind":"none"}', MINOS_COMMIT_AUTHOR_NAME: "Minos",
     MINOS_COMMIT_AUTHOR_EMAIL: "minos@example.test", MINOS_OWNER: "owner", MINOS_REPO_NAME: "repo",
     MINOS_HEAD_BRANCH: "work", MINOS_PR: "7",
     MINOS_PUSH_INSPECTION_OUTCOMES: '["no-review","increment","full"]',
+    ...(reviewMode === undefined ? {} : { MINOS_REVIEW_MODE: reviewMode }),
   };
   // Give the input builders real Git coordinates and leave a distinct
   // target pinned for all forge operations.
@@ -99,6 +108,7 @@ function fixture(t, {
           reviews: [{ id: 7, user: "minos", commit_id: run.head }, { id: 12, user: "author", commit_id: run.head }],
         };
       }
+      if (operation === "filed-issues") return [];
       if (operation === "earlier") return {
         head: briefBase, ancestor: true, outcome: "clean", changed_paths: ["parser.go"],
       };
@@ -136,6 +146,10 @@ function fixture(t, {
         drafts.push(JSON.parse(readFileSync(args[4], "utf8")));
         if (pressureOnPublish) writeFileSync(join(runDir, "memory-pressure"), "fixture pressure");
       }
+      if (operation === "marker" && args[2] === movedOnMarker && args[3] === "add") {
+        headMoved = true;
+        return { outcome: "rejected", reason: "head moved" };
+      }
       if (operation === "marker" && args[2] === "attention" && args[3] === "add" && refusedMarker)
         return { outcome: "uncertain", reason: "reaction write failed" };
       if (operation === "marker" && args[3] === "remove" && (blocking || incomplete || headMoved || outstanding)) {
@@ -160,6 +174,12 @@ function fixture(t, {
               main: findingDecision(blocking, advisory),
               brief: findingDecision(briefBlocks),
             };
+            break;
+          case "review-mode":
+            assert.equal(args.input.target, briefBase);
+            assert.equal(args.input.head, run.head);
+            if (modeAnswer instanceof Error) throw modeAnswer;
+            answer = modeAnswer;
             break;
           case "earlier-findings":
             assert.deepEqual(args.input.findings.map(({ path, head, replies }) => [path, head, replies]),
@@ -198,11 +218,12 @@ function fixture(t, {
       return result;
     },
   };
+  // A carried verdict names its mode, as an adjudicated one does.
   if (carry) write("carried-review-result.json", carry === "wrong-base"
-    ? { ...verdict, reviewed: { ...verdict.reviewed, target: run.head } }
-    : verdict);
+    ? { ...verdict, mode: "specialist", reviewed: { ...verdict.reviewed, target: run.head } }
+    : { ...verdict, mode: "quick" });
   return {
-    calls, drafts, summaries, run, json, failureLog, runDir,
+    calls, drafts, summaries, run, json, failureLog, runDir, filingAttempts,
     drive: () => driveRun(run, { complete: true }),
     read: (name) => readFileSync(join(runDir, name), "utf8"),
   };
@@ -315,6 +336,13 @@ test("a brief's blocker alone publishes a request for changes", async (t) => {
   assert.equal(existsSync(join(f.runDir, "judgements/earlier-findings.json")), false);
 });
 
+test("a current advisory-only run files its finding", async (t) => {
+  const f = fixture(t, { advisory: true });
+  assert.deepEqual(await f.drive(), { outcome: "clean" });
+  assert.equal(f.read("filing-attempts"), "attempted\n");
+  assert.equal(f.json("triage-result.json").written, 1);
+});
+
 test("a moved head observed during classification, settlement or filing stops an advisory-only run", async (t) => {
   for (const [movedAtSnapshot, step] of [[2, "classify"], [3, "settleEarlierFindings"], [4, "publish"]]) {
     const f = fixture(t, { advisory: true, movedAtSnapshot });
@@ -322,6 +350,7 @@ test("a moved head observed during classification, settlement or filing stops an
     assert.equal(ending.outcome, "superseded");
     assert.equal(ending.step, step);
     assert.equal(existsSync(join(f.runDir, "triage-result.json")), false);
+    assert.equal(existsSync(f.filingAttempts), false, "no filing was attempted for the moved head");
     assert.equal(f.calls.some(([op]) => op === "review" || op === "approve"), false);
     assert.deepEqual(f.calls.at(-1), ["marker", head, reviewBase, "in-flight", "remove"]);
   }
@@ -345,11 +374,35 @@ test("a missing terminal reaction is reported after a durable blocking review", 
   assert.equal(f.calls.some(([op, , , state]) => op === "status" && state === "incomplete"), false);
 });
 
+test("a terminal marker refused after a head move withdraws the superseded run", async (t) => {
+  const f = fixture(t, { blocking: true, movedOnMarker: "attention" });
+  assert.deepEqual(await f.drive(), { outcome: "superseded", step: "conclude", cause: "forge marker: head moved" });
+  assert.equal(f.drafts.length, 1);
+  assert.deepEqual(f.calls.slice(-3), [
+    ["marker", f.run.head, target, "attention", "add"],
+    ["snapshot"],
+    ["marker", head, reviewBase, "in-flight", "remove"],
+  ]);
+  assert.equal(f.read("lead-complete"), "non-clean\n");
+});
+
 test("a memory handoff records durable progress and keeps in-flight for the successor", async (t) => {
   const f = fixture(t, { pressure: true });
+  const predecessorProgress = { stage: "review", head: f.run.head, latestReview: 6 };
+  f.run.env.MINOS_PREDECESSOR_PROGRESS = JSON.stringify(predecessorProgress);
   assert.deepEqual(await f.drive(), { outcome: "continuation", step: "review", cause: "memory pressure" });
   assert.deepEqual(f.calls.slice(-2), [["snapshot"], ["status", f.run.head, reviewBase, "continuation"]]);
-  assert.deepEqual(f.json("handoff.json").progress, { stage: "review", head: f.run.head, latestReview: 7 });
+  const { writtenAt, ...handoff } = f.json("handoff.json");
+  assert.ok(Number.isFinite(Date.parse(writtenAt)));
+  assert.deepEqual(handoff, {
+    kind: "minos-run-handoff-v1",
+    pullRequest: { owner: "owner", repo: "repo", number: "7" },
+    head: f.run.head,
+    runDir: f.runDir,
+    stoppedAt: "review",
+    predecessorProgress,
+    progress: { stage: "review", head: f.run.head, latestReview: 7 },
+  });
   assert.equal(f.read("lead-complete"), "continuation\n");
   assert.deepEqual(f.summaries.map(({ state }) => state), ["inspecting", "reviewing"]);
   assert.equal(existsSync(f.failureLog), false);
@@ -382,6 +435,60 @@ test("an earlier verdict for the same head but another base is dispatched again"
   assert.equal(f.json("stale-review-result.json").reviewed.target, f.run.head);
   assert.deepEqual(f.calls.filter(([op]) => op === "dispatch").map(([, name]) => name), ["review", "review-brief"]);
   assert.notEqual(f.json("review-args.json").target, f.run.head);
+});
+
+// Each mode followed from the setting through the course to the input its
+// builder made and the workflow dispatched: the specialist review's input
+// carries its concerns and the exploration prompt, the quick review's
+// neither.
+function mainReview(f) {
+  const [, name, workflow] = f.calls.find(([op, name]) => op === "dispatch" && name === "review");
+  const args = f.json(`${name}-args.json`);
+  return { workflow, concerns: args.concerns !== undefined, exploration: args.prompts.exploration !== undefined };
+}
+
+test("each review mode the setting names reaches its own input builder and workflow, and the report names it", async (t) => {
+  for (const [setting, expected] of [
+    [undefined, { workflow: "review.js", concerns: true, exploration: true, mode: "specialist" }],
+    ["specialist", { workflow: "review.js", concerns: true, exploration: true, mode: "specialist" }],
+    ["quick", { workflow: "quick-review.js", concerns: false, exploration: false, mode: "quick" }],
+  ]) {
+    const f = fixture(t, { reviewMode: setting });
+    assert.deepEqual(await f.drive(), { outcome: "clean" });
+    const { mode, ...review } = expected;
+    assert.deepEqual(mainReview(f), review, `review.mode ${setting}`);
+    assert.ok(f.read("report.md").includes(`- Main review in the **${mode}** mode.`));
+    assert.ok(!f.calls.some(([op, name]) => op === "judge" && name === "review-mode"), "no review-mode stage is asked");
+  }
+});
+
+test("under automatic the review-mode stage's choice is the review dispatched, with its reason in the report", async (t) => {
+  for (const mode of ["quick", "specialist"]) {
+    const f = fixture(t, { reviewMode: "automatic", modeAnswer: { mode, reason: `Fixture chose ${mode}.` } });
+    assert.deepEqual(await f.drive(), { outcome: "clean" });
+    assert.equal(mainReview(f).workflow, mode === "quick" ? "quick-review.js" : "review.js");
+    assert.deepEqual(f.calls.filter(([op]) => op === "judge").map(([, name]) => name).slice(0, 2), ["push-inspection", "review-mode"]);
+    assert.equal(f.json("judgements/review-mode.json").answer.mode, mode);
+    const report = f.read("report.md");
+    assert.ok(report.includes(`- Main review in the **${mode}** mode.`));
+    assert.ok(report.includes(`the review-mode stage chose it. Fixture chose ${mode}.`), report);
+  }
+});
+
+test("under automatic a stage with no usable answer gives the head the specialist review and reports why", async (t) => {
+  const f = fixture(t, { reviewMode: "automatic", modeAnswer: { mode: "quick", reason: " " } });
+  assert.deepEqual(await f.drive(), { outcome: "clean" });
+  assert.equal(mainReview(f).workflow, "review.js");
+  const report = f.read("report.md");
+  assert.match(report, /no choice was made; the specialist review stood in/);
+  assert.match(report, /## Anomalies[\s\S]*review-mode stage gave no usable answer[\s\S]*reason is blank/);
+});
+
+test("under automatic a carried main verdict is reused without asking the review-mode stage", async (t) => {
+  const f = fixture(t, { reviewMode: "automatic", carry: true, modeAnswer: new Error("the stage was asked") });
+  assert.deepEqual(await f.drive(), { outcome: "clean" });
+  assert.ok(!f.calls.some(([op, name]) => op === "judge" && name === "review-mode"));
+  assert.match(f.read("report.md"), /the reused review settled it, and no choice was asked for/);
 });
 
 test("a killed dispatch retries once and keeps both attempts' input", async (t) => {

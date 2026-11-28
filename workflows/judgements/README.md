@@ -8,6 +8,7 @@ answer the driver carries out as given.
 | Stage | Decides | Driver step |
 |---|---|---|
 | `push-inspection` | how much review a head needs: none, the increment since the head Minos last finished on, or the whole pull request | `run-steps/inspect-push.mjs` |
+| `review-mode` | which review a head gets, specialist or quick, where the repository's `review.mode` is `automatic` | `run-steps/choose-review-mode.mjs` |
 | `verdict-classification` | which confirmed findings of the main and brief verdicts gate, take a never-gating class or are advisory | `run-steps/classify.mjs` |
 | `earlier-findings` | whether each blocking finding of an earlier Minos review still stands: answered by the author, gone from the code, or not | `run-steps/settle-earlier-findings.mjs` |
 
@@ -20,6 +21,16 @@ One stage serves no run and decides nothing about one:
 It is defined as the others are, in the same two files, and runs through
 the same workflow and runner, so a record of its input replays it as one
 replays theirs. *A stage asked outside a run* below says what differs.
+
+Two stages are asked by a run and decide nothing about it. They write the
+walkthrough the summary comment carries where a repository enables one:
+
+| Stage | Writes | Closing duty |
+|---|---|---|
+| `walkthrough` | the overview of a pull request's change, the groups it falls into with the files each touched, and the flows worth drawing | `run-steps/write-walkthrough.mjs` |
+| `walkthrough-diagrams` | each of those flows as a sequence: its participants and the steps between them | `run-steps/write-walkthrough.mjs` |
+
+*Stages that write for a run* below says what differs for them.
 
 ## A stage's files
 
@@ -89,6 +100,13 @@ A stage that gives no answer, or one its `answerProblem` refuses, fails
 the step that asked, and the run ends incomplete. No default answer stands
 in: a default would be the driver deciding.
 
+`review-mode` is the one exception. Where it gives no usable answer the
+head gets the specialist review, the one a repository gets unless set, and
+the run goes on with the failure among the report's anomalies. Neither of
+its answers is wrong for any change, and the specialist review is the one
+that misses less, so taking it decides nothing about the change that the
+stage was asked to decide.
+
 The step then carries the answer out. What an answer makes the run do is
 the step's code and never the stage's.
 
@@ -103,9 +121,15 @@ the step's code and never the stage's.
   "stage": "NAME",
   "input": {},
   "answer": {},
-  "routing": { "engine": "", "model": "", "effort": "" }
+  "routing": { "engine": "", "model": "", "effort": "" },
+  "answeredBy": ""
 }
 ```
+
+`routing` is what the stage was sent on and `answeredBy` the model that
+answered, which differs where the runtime fell back to another; the
+driver keeps the same name in `run.judgementModels` for a step that
+credits the model, as the walkthrough does.
 
 The run's archive carries the directory. A record's `input` is all a stage
 needs to answer again, so a stage is run alone on a recorded head with:
@@ -139,8 +163,38 @@ repository (`internal/shell/repository_description.go`), and a pull
 request's run is shown the record it was set up with
 (`workflows/repository-description.mjs`).
 
+## Stages that write for a run
+
+`walkthrough` and `walkthrough-diagrams` are asked once a head has been
+judged, by a closing duty, so the verdict never waits for them. Each runs
+on a role of its own under its own name, so a deployment routes the
+writing of the walkthrough and the tracing of its diagrams apart from each
+other and from the judgements of a run.
+
+Their answers are published and gate nothing, so the rule that a stage
+with no answer ends the run incomplete does not hold for them. The duty
+records a stage that gave no usable answer as an anomaly in the run's
+report and the head keeps the result it already has. What the two answers
+are made into, where it is kept and how it reaches the summary comment are
+in `workflows/walkthrough.mjs`.
+
+The two settings reach them as the stages' rule for settings has it.
+`walkthrough.diagrams` changes what `walkthrough` is asked for, the flows
+worth drawing, so it is a field of that stage's input and a slot of its
+prompt. `walkthrough.enabled` changes only whether the duty asks at all.
+
 ## Adding a stage
 
 Write `NAME.md` and `NAME.mjs` here, the step that gathers its input and
 carries out its answer under `workflows/run-steps/`, and a row in the
 table above.
+
+Add a sample to `judgementSamples` in
+`workflows/runtime_bundle_compatibility_test.mjs`: an `input` and an
+`answer` the stage could give to it. The input need hold only the fields
+the stage's `answerSchema` reads. The compatibility check builds the
+stage's answer schema from the input, compiles it under the installed
+runtime, as given and as a Codex output schema, and validates the answer
+against both, so a sample without an answer leaves the stage unchecked. A
+stage whose schema narrows with the input can be given a sample for each shape
+it can take.
