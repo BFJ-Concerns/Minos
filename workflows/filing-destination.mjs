@@ -127,7 +127,7 @@ export function validFilingDestination(destination) {
 // loop (a test's fixture) must not be blocked while it is asked.
 async function askForge(...args) {
   if (!process.env.MINOS_BIN) throw new Error("MINOS_BIN is required to reach the forge");
-  const { stdout } = await execFileAsync(process.env.MINOS_BIN, ["forge", ...args], { encoding: "utf8", maxBuffer: 1 << 20 });
+  const { stdout } = await execFileAsync(process.env.MINOS_BIN, ["forge", ...args], { encoding: "utf8", maxBuffer: Infinity });
   return stdout;
 }
 
@@ -311,7 +311,7 @@ async function deliverToIssue({ destination, entries, attribution, reviewedRepos
       writeFileSync(bodyFile, `${markedFilingEntry(entry, attribution, reviewedRepository)}\n`, { mode: 0o600 });
       const result = JSON.parse(execFileSync(process.env.MINOS_BIN,
         ["forge", "file-issue", location, titleFile, bodyFile],
-        { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }));
+        { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: Infinity }));
       if (result.outcome !== "applied" || ![0, 1].includes(result.written))
         throw new Error(result.reason || "issue write was not confirmed");
       written += result.written;
