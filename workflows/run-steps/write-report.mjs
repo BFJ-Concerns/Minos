@@ -13,6 +13,7 @@ export async function writeReport(run, settled, ending, closingProblems = []) {
     settled.workingStatusProblem, settled.summaryLayoutProblem, settled.terminalStatusProblem, settled.terminalMarkerProblem,
     settled.reviewMode?.problem && `The review-mode stage gave no usable answer, so the head got the specialist review: ${settled.reviewMode.problem}`,
     settled.reviewDispatchProblem, settled.briefDispatchProblem, publication?.filingRecordProblem,
+    ...(publication?.plan.problems ?? []),
     ...(publication?.filing.outcome === "unfiled" ? [publication.filing.reason] : []),
   ].filter(Boolean);
   try {

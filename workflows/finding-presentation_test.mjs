@@ -1,12 +1,26 @@
 import "./isolate-from-live-run.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import {
   findingComment,
   issueLogEntry,
+  readFindingOpening,
   reviewBody,
 } from "./finding-presentation.mjs";
+import { outputSettings } from "./publication-layout.mjs";
+
+// Output settings naming a templates directory that holds `templates`, a
+// file name for each text, with `toggles` beside it.
+function ownTemplates(t, templates, toggles = {}) {
+  const directory = mkdtempSync(join(tmpdir(), "minos-templates-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  for (const [name, text] of Object.entries(templates)) writeFileSync(join(directory, name), text);
+  return outputSettings({ MINOS_OUTPUT: JSON.stringify({ templates: directory, ...toggles }) });
+}
 
 // The presentation module is the single authority for review and triage
 // text. These tests pin the author-facing contract: a payload carries the
@@ -115,7 +129,7 @@ test("a blocking review body carries its warrant: verdict, what blocks, and the 
   ];
   assert.equal(
     reviewBody({ reviewed, findings }),
-    "**Minos: changes need attention.**\n" +
+    "**Changes need attention.**\n" +
       "\n" +
       "Reviewed head `2c51898` against target `0981206`.\n" +
       "2 blocking findings (1 Critical, 1 High) in `internal/review.go`, `internal/store.go`, each anchored inline where the diff allows; they must be resolved before this review approves.\n" +
@@ -131,10 +145,89 @@ test("the review body names the briefs applied", () => {
     findings,
     briefsRan: [".review/money-safety.md"],
   });
-  assert.match(body, /^\*\*Minos: changes need attention\.\*\*\n/);
+  assert.match(body, /^\*\*Changes need attention\.\*\*\n/);
+  assert.doesNotMatch(body, /Minos:/);
   assert.match(body, /\nBriefs applied: `\.review\/money-safety\.md`\.\n/);
   assert.match(body, /1 blocking finding \(1 High\) in `pkg\/money\.go`/);
   assert.doesNotMatch(body, /approved/);
+});
+
+test("a repository's review-body template lays the body out, and a toggle leaves the briefs out", (t) => {
+  const findings = [{ id: "x", title: "Float in money path", severity: "High", path: "pkg/money.go", line: 3 }];
+  const facts = { reviewed, findings, briefsRan: [".review/money-safety.md"] };
+  const problems = [];
+  const body = reviewBody(facts, { settings: ownTemplates(t, { "review-body.md": "Our review.\n\n{{findings}}\n\n{{briefs}}\n" }), problems });
+  assert.equal(body, "Our review.\n\n1 blocking finding (1 High) in `pkg/money.go`, each anchored inline where the diff allows; it must be resolved before this review approves.\n\nBriefs applied: `.review/money-safety.md`.");
+  assert.deepEqual(problems, []);
+  assert.doesNotMatch(reviewBody(facts, { settings: ownTemplates(t, {}, { "review-briefs": false }) }), /Briefs applied/);
+});
+
+test("a review-body template that leaves out what blocks gives way to the shipped one", (t) => {
+  const findings = [{ id: "x", title: "Float in money path", severity: "High", path: "pkg/money.go", line: 3 }];
+  const problems = [];
+  const body = reviewBody({ reviewed, findings }, { settings: ownTemplates(t, { "review-body.md": "{{headline}}\n" }), problems });
+  assert.equal(body, reviewBody({ reviewed, findings }, { settings: outputSettings({}) }));
+  assert.deepEqual(problems, ["The review body was laid out by the shipped template: the repository's review-body template was not used: it does not place findings, which every layout shows."]);
+});
+
+test("a finding-comment template restyles what follows the opening line and never moves that line", (t) => {
+  const finding = { ...confirmed, alsoAt: ["internal/other.go:9"] };
+  const problems = [];
+  const comment = findingComment(finding, { gating: true }, {
+    settings: ownTemplates(t, { "finding-comment.md": "> {{explanation}}\n\n{{attribution}}\n\n_{{also-at}}_\n" }), problems,
+  });
+  assert.equal(comment.body,
+    "**Blocking · High: Lost update on concurrent write**\n\n" +
+    "> Two writers read the same revision and the later write wins silently.\n\n" +
+    "Proposed by `gpt-6.1-sol-served` (pinned `gpt-6.1-sol`); verified by `claude-opus-5-5`.\n\n" +
+    "_Also at: `internal/other.go:9`._");
+  assert.deepEqual(problems, []);
+  assert.deepEqual(readFindingOpening(comment.body), { blocking: true, title: "Lost update on concurrent write" });
+});
+
+test("no finding-comment template drops a finding's explanation or its models", (t) => {
+  for (const template of ["{{attribution}}\n", "{{explanation}}\n", "{{explanation}} {{attribution}} {{verdict}}"]) {
+    const problems = [];
+    const comment = findingComment(confirmed, { gating: true }, { settings: ownTemplates(t, { "finding-comment.md": template }), problems });
+    assert.equal(comment.body, findingComment(confirmed, { gating: true }, { settings: outputSettings({}) }).body, template);
+    assert.equal(problems.length, 1, template);
+  }
+});
+
+test("a repository's template that makes a review or a finding comment too long for the forge gives way to the shipped one", (t) => {
+  const findings = [{ ...confirmed }];
+  const settings = ownTemplates(t, {
+    "review-body.md": `${"x".repeat(66_000)}\n\n{{findings}}\n`,
+    "finding-comment.md": `${"x".repeat(66_000)}\n\n{{explanation}}\n\n{{attribution}}\n`,
+  });
+  const problems = [];
+  const body = reviewBody({ reviewed, findings }, { settings, problems });
+  const comment = findingComment(confirmed, { gating: true }, { settings, problems });
+  assert.equal(body, reviewBody({ reviewed, findings }, { settings: outputSettings({}) }));
+  assert.equal(comment.body, findingComment(confirmed, { gating: true }, { settings: outputSettings({}) }).body);
+  assert.equal(problems.length, 2);
+  assert.match(problems[0], /^The review body was laid out by the shipped template: the repository's review-body template made it longer than 62000 characters\.$/);
+  assert.match(problems[1], /^The finding comment was laid out by the shipped template: the repository's finding-comment template made it longer than \d+ characters\.$/);
+});
+
+test("a review-body template is held to the room left with every finding comment folded below it", (t) => {
+  const finding = { ...confirmed, explanation: "e".repeat(7_000) };
+  const comments = [findingComment(finding, { gating: true }, { settings: outputSettings({}) })];
+  const settings = ownTemplates(t, { "review-body.md": `${"x".repeat(59_000)}\n\n{{findings}}\n` });
+  const problems = [];
+  const body = reviewBody({ reviewed, findings: [finding] }, { settings, problems, comments });
+  assert.equal(body, reviewBody({ reviewed, findings: [finding] }, { settings: outputSettings({}) }));
+  assert.match(problems[0], /review-body template made it longer than \d+ characters/);
+  const folded = comments[0].body.length + comments[0].path.length + 40;
+  assert.ok(59_100 + folded > 64_000);
+  assert.deepEqual((() => { const none = []; reviewBody({ reviewed, findings: [finding] }, { settings, problems: none }); return none; })(), []);
+});
+
+test("the opening line says whether a finding blocks and, read whole, its title", () => {
+  assert.deepEqual(readFindingOpening("**Blocking · High: Lost update**\n\nWhy."), { blocking: true, title: "Lost update" });
+  assert.deepEqual(readFindingOpening("  **Advisory · Low: Naming**"), { blocking: false, title: "Naming" });
+  assert.deepEqual(readFindingOpening("**Blocking · High: split\ntitle**"), { blocking: true });
+  assert.deepEqual(readFindingOpening("Some other comment"), { blocking: false });
 });
 
 const attribution = "Filed by Minos from owner/repository#17, 2026-09-12";

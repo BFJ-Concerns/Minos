@@ -43,20 +43,20 @@ export function findingsToRead({ snapshot, threads, comments }) {
 export async function settleEarlierFindings(run) {
   const snapshot = await currentSnapshot(run);
   const threads = await run.forge("threads");
-  const needsComments = earlierMinosFindings(snapshot, threads)
+  const earlier = earlierMinosFindings(snapshot, threads);
+  const needsComments = earlier
     .some((finding) => finding.blocking && finding.where === REVIEW_BODY);
   const comments = needsComments ? await run.forge("comments") : [];
   const findings = findingsToRead({ snapshot, threads, comments });
   if (findings.length === 0) return { outstanding: [] };
 
   const answer = await run.judge(earlierFindings, { head: run.head, findings });
-  const byKey = new Map(findings.map((finding) => [finding.key, finding]));
+  const byKey = new Map(earlier.map((finding) => [finding.key, finding]));
   return {
     outstanding: answer.findings
       .filter((entry) => entry.outcome === STANDS)
       .map(({ key, reason }) => {
-        const { where, path, line, head, finding } = byKey.get(key);
-        const title = finding.match(/^\*\*Blocking · [^:\r\n]+: (.+)\*\*(?:\r?\n|$)/)?.[1];
+        const { where, path, line, head, title } = byKey.get(key);
         return { key, where, path, line, head, ...(title ? { title } : {}), reason };
       }),
   };

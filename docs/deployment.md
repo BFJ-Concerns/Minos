@@ -1055,6 +1055,51 @@ Starting a run with the walkthrough off also removes both files. The
 record is a cache. Removing it costs the display of the earlier
 walkthrough until the next reviewed head.
 
+### Output settings
+
+A repository's `[output]` settings, or `[repositories.output]` in
+`service.toml`, choose how what a run posts is laid out. Every key has a
+default, so a repository that sets none gets the shipped layout.
+
+`output.templates` names a directory, read from the configuration
+directory where it is relative. A `summary-comment.md`, `review-body.md` or
+`finding-comment.md` there lays that text out in place of the shipped
+template of the same name; a text with no file there keeps the shipped
+one. A template is Markdown with `{{name}}` slots, one per part of the text.
+[`workflows/publication-templates/README.md`](../workflows/publication-templates/README.md)
+lists each template's slots and the parts every layout must place: the
+summary comment's state and its earlier findings that still stand, the
+review body's count of blocking findings, and each finding's explanation and
+the models that proposed and verified it. A template that names an unknown
+slot, leaves out a required part, cannot be read or makes its text longer
+than the forge takes is not used: the run
+posts that text in the shipped layout and its report says why. A templates
+directory that does not exist is reported the same way.
+
+Each toggle hides one part of one text and is on unless set to `false`:
+
+| Setting | Hides |
+|---------|-------|
+| `output.summary-sections` | The summary comment's table of the review's sections |
+| `output.review-briefs` | The review body's line naming the repository briefs applied |
+
+The other things a run posts have settings of their own: the walkthrough
+and its diagrams (`walkthrough.enabled`, `walkthrough.diagrams`), the
+commit status (`review.commit-status`), the reactions or labels
+(`markers`), and where advice is filed (`filing-destination`, whose `none`
+kind files nothing). The sentence that suggests stepping back from the
+configured round on (`review.request-changes-rounds`) is added by the
+service as it posts the review, below the template's text.
+
+Some lines are not laid out by any template, because later runs read them
+back: the summary comment's first line, the record binding its state to a
+head, and each finding comment's first line, which says whether the finding
+blocks, its severity and its title. A summary comment too long for the forge
+gives way until it fits: its walkthrough, then its sections table, then a
+repository's own template for the shipped one, then the listing of
+outstanding findings, which keeps their count and lists as many as fit.
+The run report names each step.
+
 ## Filing deduplication
 
 Each filed entry — whether to a file, an issue, or a pull-request comment —

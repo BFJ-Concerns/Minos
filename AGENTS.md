@@ -32,10 +32,13 @@ Claude Code by default or on Codex (`MINOS_LEAD_ENGINE`).
 - `workflows/judgements/` — the one-shot judgement stages, each a prompt
   and a definition of one name; its `README.md` says what a stage is, how
   one runs and how one is replayed on a recorded input.
-- `workflows/summary-comment.mjs` and `workflows/publication-templates/` —
-  the summary comment's text: the named parts it is made of and the
-  Markdown template that places them; the directory's `README.md` maps
-  each template to its composer and slots.
+- `workflows/publication-templates/` and `workflows/publication-layout.mjs`
+  — the templates that lay out the summary comment, the review body and
+  the finding comments, and how a repository's `[output]` settings replace
+  a template or switch a part off. The parts themselves are composed in
+  `workflows/summary-comment.mjs` and `workflows/finding-presentation.mjs`;
+  the directory's `README.md` maps each template to its composer, slots and
+  the parts every layout must show.
 - `runtime/` — the vendored Ensemble runtime (below).
 - `scripts/adaptations/` — one directory of forge scripts per forge
   (`forgejo`, `github`).
@@ -61,11 +64,11 @@ Claude Code by default or on Codex (`MINOS_LEAD_ENGINE`).
   into shares only when the reviewer given the whole change judges it too
   large for one (`workflows/review-mode.mjs`). Under `automatic` the
   scripted driver asks the `review-mode` judgement stage which of the two
-  a head gets, except where a carried verdict already settles it, and
-  gives the head the specialist review where the stage has no usable
-  answer; the resident lead gives every such head the specialist review.
-  In the
-  brief stage a planner selects the briefs the change gives work to and
+  a head gets, except where a carried verdict already settles it. A stage
+  that gives no usable answer leads to the specialist review. If the
+  supervisor stops the stage, the run ends incomplete. The resident lead
+  uses the specialist review in automatic mode.
+  In the brief stage a planner selects the briefs the change gives work to and
   divides them into units, each proposed on by its own leg.
   Both then merge, where one leg groups the findings one fix would
   resolve, and verify, where verifier legs give each merged finding one

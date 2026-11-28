@@ -261,6 +261,7 @@ func SpawnRun(ctx context.Context, cfg ServiceConfig, repo RepoConfig, facts Fac
 		"MINOS_MARKERS":                  repo.Markers,
 		"MINOS_PUSH_INSPECTION_OUTCOMES": repo.PushInspection.Outcomes,
 		"MINOS_WALKTHROUGH":              repo.Walkthrough,
+		"MINOS_OUTPUT":                   repo.Output.forRun(cfg.Root),
 	} {
 		encoded, marshalErr := json.Marshal(value)
 		if marshalErr != nil {
@@ -406,7 +407,7 @@ func stopStalledContinuation(ctx context.Context, cfg ServiceConfig, repo RepoCo
 		}
 	}
 	if runDir, contained := containedRunDirectory(cfg, unit, handoff.RunDir); contained {
-		if err := os.WriteFile(filepath.Join(runDir, "lead-complete"), []byte("non-clean\n"), 0o600); err != nil && !os.IsNotExist(err) {
+		if err := os.WriteFile(filepath.Join(runDir, "lead-complete"), []byte("incomplete\n"), 0o600); err != nil && !os.IsNotExist(err) {
 			return SpawnResult{}, fmt.Errorf("mark stalled continuation terminal: %w", err)
 		}
 	}

@@ -32,7 +32,8 @@
 // Writes OUTPUT_DIR/publication-plan.json — an ordered list of posts, each
 // naming its body file, comments file and the verdict argument for
 // `minos forge review`, and the triage entries file — beside the files it
-// names. ORIENTATION is setup's workspace record: each configured guidance
+// names, and the presentation problems the repository's output settings
+// met (`problems`). ORIENTATION is setup's workspace record: each configured guidance
 // source it could not read becomes a configuration diagnostic for the filing
 // destination on any published outcome, never a finding. A decision that does not validate against its verdict stops the
 // composer with exit 1 and nothing written: nothing leaves the run from an
@@ -43,6 +44,7 @@ import { join } from "node:path";
 
 import { findingComment, reviewBody } from "./finding-presentation.mjs";
 import { promptSettingsFromEnvironment } from "./prompt-settings.mjs";
+import { outputSettings } from "./publication-layout.mjs";
 import { SEVERITY, alreadyRaised, declaredOutOfScope, findingKey, normalisedTitle, speculativeHardening, validateVerdictDecision, verdictDigest } from "./verdict-classification.mjs";
 
 const argv = process.argv.slice(2);
@@ -303,17 +305,29 @@ for (const finding of blocking) {
   if (neighbours.length > 0) finding.crossReferences = neighbours.map((other) => other.title);
 }
 
+// The repository's output settings lay the review out; what a template
+// or a setting could not be used for is a presentation problem the plan
+// carries for the run report, never a reason to stop.
+const layout = { problems: [] };
+try {
+  layout.settings = outputSettings();
+} catch (error) {
+  layout.settings = outputSettings({});
+  layout.problems.push(`The output settings could not be read, so the shipped layout was used: ${error.message}`);
+}
+
 const reviewed = main.verdict.reviewed;
 mkdirSync(outputDir, { recursive: true });
 const posts = [];
 if (verdict === "request-changes") {
   const body = join(outputDir, "main-review.md");
   const comments = join(outputDir, "main-review-comments.json");
+  const findingComments = blocking.map((finding) => findingComment(finding, dispositionOf(finding), layout));
   writeFileSync(body, `${reviewBody({
     reviewed, findings: blocking,
     briefsRan: (brief?.verdict.ran || []).map((entry) => entry.brief),
-  })}\n`);
-  writeFileSync(comments, `${JSON.stringify(blocking.map((finding) => findingComment(finding, dispositionOf(finding))))}\n`);
+  }, { ...layout, comments: findingComments })}\n`);
+  writeFileSync(comments, `${JSON.stringify(findingComments)}\n`);
   posts.push({ review: "main", verdict, body, comments });
 }
 
@@ -355,6 +369,7 @@ const planDocument = {
   head: reviewed.head,
   target: reviewed.target,
   posts,
+  problems: [...new Set(layout.problems)],
   alreadyRaised: confirmed.filter((finding) => alreadyRaised(dispositionOf(finding))).length,
   speculativeHardening: confirmed.filter((finding) => speculativeHardening(dispositionOf(finding))).length,
   declaredOutOfScope: confirmed.filter((finding) => declaredOutOfScope(dispositionOf(finding))).length,

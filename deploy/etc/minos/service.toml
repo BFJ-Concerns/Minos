@@ -91,9 +91,10 @@ signature-header = "X-Forgejo-Signature"
 # problem, dividing it among several only when it is too large for one; or
 # automatic, where an agent reads each head's change first and chooses the
 # specialist review where its risk justifies one and the quick review
-# otherwise. Where that agent gives no usable answer the head gets the
-# specialist review. Either way every finding is merged and verified before
-# it is published.
+# otherwise. If the agent gives no usable answer, the head gets the
+# specialist review. If the supervisor stops the choosing stage, the run
+# ends incomplete. In either review mode every finding is merged and
+# verified before it is published.
 # mode = "specialist"
 # Push inspection reads each new head before any review and chooses no
 # review, a review of what changed since the head Minos last finished on,
@@ -116,6 +117,17 @@ signature-header = "X-Forgejo-Signature"
 # [repositories.walkthrough]
 # enabled = false
 # diagrams = false
+# Output settings: how what a run posts is laid out. Templates names a
+# directory (relative paths are read from this directory) whose
+# summary-comment.md, review-body.md or finding-comment.md replaces the
+# shipped template of that name; workflows/publication-templates/README.md
+# in the release lists each template's slots. Each toggle hides one part and
+# is on unless set false. No setting hides a blocking finding or the earlier
+# findings that still stand.
+# [repositories.output]
+# templates = "templates"
+# summary-sections = true
+# review-briefs = true
 # Guidance sources: the documents that carry each project's declared intent,
 # read in this order. A source names a path in the reviewed repository, or a
 # path in a named secondary repository on the same forge (cloned read-only

@@ -357,6 +357,9 @@ type RepositoryKnobs struct {
 		// the walkthrough. It applies only where the walkthrough is on.
 		Diagrams bool `toml:"diagrams" json:"diagrams"`
 	} `toml:"walkthrough"`
+	// Output lays out what a run posts: the repository's own templates and
+	// the parts of them it switches off (workflows/publication-layout.mjs).
+	Output OutputSettings `toml:"output"`
 	// GuidanceSources is the ordered list of documents that carry the
 	// reviewed project's declared intent. Empty means the reviewed
 	// repository's own checked-in guidance.
@@ -368,6 +371,30 @@ type RepositoryKnobs struct {
 	// reaction or a label each. In-flight and clean are always set; an unset
 	// attention marker is never written.
 	Markers Markers `toml:"markers"`
+}
+
+// OutputSettings choose how what a run posts is laid out. Templates is a
+// directory whose summary-comment.md, review-body.md and finding-comment.md
+// replace the shipped templates of those names, each file that is absent
+// taking the shipped one; a relative path is read from the configuration
+// directory. Each toggle switches off one part of one text and is on unless
+// set false. No setting here can hide what blocks a pull request: the
+// summary's state and outstanding findings, a review's count of blocking
+// findings and a finding's explanation and attribution are in every
+// layout.
+type OutputSettings struct {
+	Templates       string `toml:"templates" json:"templates"`
+	SummarySections *bool  `toml:"summary-sections" json:"summary-sections,omitempty"`
+	ReviewBriefs    *bool  `toml:"review-briefs" json:"review-briefs,omitempty"`
+}
+
+// forRun is the settings as a run reads them, with the templates directory
+// made absolute against the configuration directory.
+func (output OutputSettings) forRun(configRoot string) OutputSettings {
+	if output.Templates != "" && !filepath.IsAbs(output.Templates) {
+		output.Templates = filepath.Join(configRoot, output.Templates)
+	}
+	return output
 }
 
 // Markers names the in-flight, clean and attention markers' forms.
@@ -646,6 +673,15 @@ func resolveRepositoryKnobs(defaults, own RepositoryKnobs, defined func(...strin
 	}
 	if defined("walkthrough", "diagrams") {
 		knobs.Walkthrough.Diagrams = own.Walkthrough.Diagrams
+	}
+	if defined("output", "templates") {
+		knobs.Output.Templates = own.Output.Templates
+	}
+	if defined("output", "summary-sections") {
+		knobs.Output.SummarySections = own.Output.SummarySections
+	}
+	if defined("output", "review-briefs") {
+		knobs.Output.ReviewBriefs = own.Output.ReviewBriefs
 	}
 	if defined("guidance-sources") {
 		knobs.GuidanceSources = own.GuidanceSources

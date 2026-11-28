@@ -96,6 +96,9 @@ func TestOperatorRecentRunsShowArchivedEvidenceAndLegacyTimings(t *testing.T) {
 			{Unit: "incomplete-unit", Timings: json.RawMessage(`{
 				"run_summary":{"outcome":"incomplete"}
 			}`)},
+			{Unit: "superseded-unit", Timings: json.RawMessage(`{
+				"run_summary":{"outcome":"superseded","failure_reason":"stage=review cause=the pull request head changed"}
+			}`)},
 			{Unit: "recovered-unit", Timings: json.RawMessage(`{
 				"run_summary":{"outcome":"failed","salvaged":true,"report_excerpt":"Predecessor report","review_skipped":true,"skip_reason":"Predecessor reason"},
 				"commands":[{"started_at":"2026-11-27T04:00:00Z","ended_at":"2026-11-27T04:00:29Z"}],
@@ -110,6 +113,11 @@ func TestOperatorRecentRunsShowArchivedEvidenceAndLegacyTimings(t *testing.T) {
 		"&lt;script&gt;archive text&lt;/script&gt;", "legacy-unit", "Unknown", "45s of recorded activity",
 		"<dt>Outcome</dt><dd>Changes requested</dd>", "<dt>Reason</dt><dd>During conclude — blocking findings stand</dd>",
 		"<dt>Outcome</dt><dd>Incomplete</dd>")
+	_, superseded, _ := strings.Cut(body, "<h2>superseded-unit</h2>")
+	superseded, _, _ = strings.Cut(superseded, "</section>")
+	assertMonitoringPage(t, response.Code, superseded,
+		"<dt>Outcome</dt><dd>Superseded</dd>",
+		"<dt>Reason</dt><dd>During review — the pull request head changed</dd>")
 	_, recovered, found := strings.Cut(body, "<h2>recovered-unit</h2>")
 	if !found || !strings.Contains(recovered, "<dt>Duration</dt><dd>Unavailable</dd>") || strings.Contains(recovered, "Predecessor") {
 		t.Fatalf("recovered run showed evidence from its predecessor:\n%s", body)

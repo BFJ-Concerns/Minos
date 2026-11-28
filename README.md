@@ -42,9 +42,10 @@ author, and the forge's own CI remains the build evidence.
    among several general reviewers only when it is too large for one. A
    repository set to `automatic` has an agent read each head's change
    first and choose: the specialist review where the change carries
-   enough risk to justify it, the quick review otherwise, and the
-   specialist review where the agent gives no usable answer. The run's
-   report gives the choice and its reason.
+   enough risk to justify it and the quick review otherwise. If the agent
+   gives no usable answer, the head gets the specialist review. If the
+   supervisor stops the choosing stage, the run ends incomplete. The
+   run's report gives the choice and its reason when a review is chosen.
    Either way, findings that one fix would resolve are merged, and a
    verifier checks each of the rest against the code and finds it confirmed,
    refuted or unsettled. Only a confirmed finding is treated as a defect; an
@@ -127,7 +128,10 @@ status is informational. Keep it out of required branch protection checks.
 Each finding comment opens with **Blocking** and its severity, and closes
 with the models that proposed and verified it (for example, *Proposed by
 `gpt-6.2-astra`; verified by `claude-opus-5-5`.*). The review body names the
-briefs it applied and the lead model that signed it.
+briefs it applied and the lead model that signed it. A repository's
+[output settings](docs/deployment.md#output-settings) can restyle the
+summary comment, the review body and the finding comments, but never hide
+a blocking finding or the list of those still standing.
 
 On either outcome, confirmed findings that do not block go to the
 [filing destination](#configuration) instead of the review, by default a
@@ -285,6 +289,9 @@ Per-repository settings take their defaults from `[repositories]` in
 | `guidance-sources` | first non-empty of `AGENTS.md`, `CLAUDE.md`, `README.md` | The documents a review is grounded on |
 | `walkthrough.enabled` | `false` | Whether each reviewed head's summary comment carries a walkthrough of the pull request, grouped by what changed with the files each group touched. [Walkthroughs](docs/deployment.md#walkthroughs) |
 | `walkthrough.diagrams` | `false` | Whether the walkthrough carries sequence diagrams of the flows the change touches |
+| `output.templates` | the shipped templates | A directory of the repository's own templates for the summary comment, the review body and the finding comments. [Output settings](docs/deployment.md#output-settings) |
+| `output.summary-sections` | `true` | Whether the summary comment shows the table of the review's sections |
+| `output.review-briefs` | `true` | Whether a review requesting changes names the repository briefs it applied |
 | `description.enabled` | `false` | Whether Minos keeps a description of the repository's structure, written again each time its default branch moves, and shows it to reviewers beside the guidance. [Repository descriptions](docs/deployment.md#repository-descriptions) |
 
 `runs.max-concurrent` (default `1`) sets how many reviews run at once. The
