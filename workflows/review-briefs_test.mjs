@@ -711,6 +711,10 @@ test("a verifier's discovery inherits either kind of brief only within its direc
         ]);
       }
       const [changeEntry, wholeEntry] = entries;
+      const inherited = entries.find((entry) => entry.title === "command change fault");
+      const raisedFromInherited = label.startsWith("verify-brief-round-2")
+        ? [finding({ title: "another command fault", path: "cmd/main.go", line: 8, foundWhileChecking: inherited.id })]
+        : [];
       const { foundWhileChecking: _omitted, ...unnamed } = finding({ title: "unnamed fault", path: "pkg/unnamed.go", line: 6 });
       return {
         verdicts: entries.map((entry) => verdictFor(entry.id, firstRound
@@ -723,7 +727,7 @@ test("a verifier's discovery inherits either kind of brief only within its direc
           finding({ title: "command fault", path: "cmd/main.go", line: 3, foundWhileChecking: wholeEntry.id }),
           finding({ title: "misnamed fault", path: "pkg/other.go", line: 5, foundWhileChecking: "nothing-in-the-batch" }),
           unnamed,
-        ] : [],
+        ] : raisedFromInherited,
         outOfScopeObservations: [],
       };
     },
@@ -744,8 +748,13 @@ test("a verifier's discovery inherits either kind of brief only within its direc
   assert.deepEqual(shown.map(scopeOf), expected);
   assert.ok(shown.every((entry) => !("briefScope" in entry)));
   assert.ok(shown.every((entry) => !("foundWhileChecking" in entry)), "the next verifier is not shown the provenance name");
+  const inheritedAgain = { title: "another command fault", wholeScope: undefined, brief: diff.path };
+  const thirdRound = calls.filter((call) => call.opts.label?.startsWith("verify-brief-round-3"));
+  assert.equal(thirdRound.length, 1);
+  assert.deepEqual(findingsFromVerifierPrompt(thirdRound[0].prompt).map(scopeOf), [inheritedAgain]);
+
   const raised = result.proposedFindings.filter((entry) => entry.source === "verification");
-  assert.deepEqual(raised.map(scopeOf), expected);
+  assert.deepEqual(raised.map(scopeOf), [...expected, inheritedAgain]);
   assert.ok(raised.every((entry) => !("foundWhileChecking" in entry)), "the run record carries no provenance name");
 });
 
