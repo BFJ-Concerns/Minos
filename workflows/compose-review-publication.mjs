@@ -322,11 +322,12 @@ const posts = [];
 if (verdict === "request-changes") {
   const body = join(outputDir, "main-review.md");
   const comments = join(outputDir, "main-review-comments.json");
+  const findingComments = blocking.map((finding) => findingComment(finding, dispositionOf(finding), layout));
   writeFileSync(body, `${reviewBody({
     reviewed, findings: blocking,
     briefsRan: (brief?.verdict.ran || []).map((entry) => entry.brief),
-  }, layout)}\n`);
-  writeFileSync(comments, `${JSON.stringify(blocking.map((finding) => findingComment(finding, dispositionOf(finding), layout)))}\n`);
+  }, { ...layout, comments: findingComments })}\n`);
+  writeFileSync(comments, `${JSON.stringify(findingComments)}\n`);
   posts.push({ review: "main", verdict, body, comments });
 }
 

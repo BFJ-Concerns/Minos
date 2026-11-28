@@ -208,17 +208,22 @@ test("facts the state cannot render are named, and the rest is still shown", () 
   assert.match(composeSummary({ state: CLEAN, head, target, outstanding: [{ path: "a.go" }] }, { settings: shipped }).problems[0], /names its path, line and head/);
 });
 
-test("the text with no template is the state and the findings that stand, within the limit", () => {
+test("the text with no template is every part that renders, in the shipped order, within the limit", () => {
   assert.deepEqual(plainSummary({ state: CHANGES_REQUESTED, head, target, sections: "unreadable", outstanding: [{ path: "lexer.go", line: 5, head: raisedOn }] }), {
     text: "**Changes requested.**\n\nHead `aaaaaaa` against target `bbbbbbb`.\n\n**1 earlier blocking finding still outstanding:**\n\n- `lexer.go:5`, raised at `ccccccc`",
     problems: [],
   });
+  assert.match(plainSummary({ state: CHANGES_REQUESTED, head, target, sections: [{ kind: BRIEF, name: ".review/security.md", findings: 2 }] }).text,
+    /\| Brief `\.review\/security\.md` \| 2 \|/);
   assert.match(plainSummary({ state: INCOMPLETE, head, target, condition: "a verifier did not finish" }).text,
     /This head has not been judged: a verifier did not finish\.$/);
   const outstanding = Array.from({ length: 400 }, (_, index) => ({ path: `pkg/${"p".repeat(83)}.go`, line: index + 1, head: raisedOn, title: "t".repeat(60) }));
-  const { text, problems } = plainSummary({ state: CHANGES_REQUESTED, head, target, outstanding });
+  const sections = Array.from({ length: 50 }, (_, index) => ({ kind: BRIEF, name: `.review/b-${index}.md`, findings: 1 }));
+  const { text, problems } = plainSummary({ state: CHANGES_REQUESTED, head, target, outstanding, sections });
   assert.ok(text.length <= MAXIMUM_SUMMARY_CHARACTERS);
   assert.match(text, /\*\*400 earlier blocking findings still outstanding:\*\*/);
   assert.match(text, /- and \d+ more, each still open where it was raised on this pull request$/);
-  assert.match(problems[0], /^The summary comment lists \d+ earlier blocking findings of 400 still outstanding/);
+  assert.doesNotMatch(text, /\| Section \|/);
+  assert.match(problems[0], /^The summary comment's sections part was left out/);
+  assert.match(problems[1], /^The summary comment lists \d+ earlier blocking findings of 400 still outstanding/);
 });

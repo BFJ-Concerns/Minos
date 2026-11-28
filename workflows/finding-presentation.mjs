@@ -165,17 +165,29 @@ const REVIEW_PARTS = {
 // review body states.
 const REVIEW_REQUIRED = ["findings"];
 
-// The longest review body the composer writes: the forge's limit less room
-// for what the service appends when it posts the review.
-const MAXIMUM_REVIEW_BODY_CHARACTERS = MAXIMUM_COMMENT_CHARACTERS - 4_000;
+// Room left below the review body for what the service appends when it
+// posts the review besides folded findings: the folded section's heading,
+// the round advice, the signing model and the head-and-target record.
+const REVIEW_FOOTER_ALLOWANCE = 2_000;
+
+// What one finding comment adds to the review body if the service cannot
+// anchor it inline and folds it there under a `#### `path` lines N-M`
+// heading (`foldedReviewComments` in internal/shell/review_anchoring.go).
+function foldedLength(comment) {
+  return comment.path.length + comment.body.length + 40;
+}
 
 // The review body for `reviewed`, `findings` and `briefsRan`, laid out by
 // the review-body template under `settings`; each presentation problem met
 // is pushed onto `problems`. The service appends what it adds at write
 // time below it: the round advice, the findings it could not anchor inline
-// and the head-and-target record.
-export function reviewBody(facts, { settings = outputSettings(), problems = [] } = {}) {
-  const composed = composeText(REVIEW_BODY, REVIEW_PARTS, facts, { required: REVIEW_REQUIRED, settings, maximum: MAXIMUM_REVIEW_BODY_CHARACTERS });
+// and the head-and-target record. Which findings fold is known only then,
+// so a repository's template is held to the room left with every one of
+// `comments` (the review's finding comments) folded.
+export function reviewBody(facts, { settings = outputSettings(), problems = [], comments = [] } = {}) {
+  const folded = comments.reduce((total, comment) => total + foldedLength(comment), 0);
+  const maximum = Math.max(0, MAXIMUM_COMMENT_CHARACTERS - REVIEW_FOOTER_ALLOWANCE - folded);
+  const composed = composeText(REVIEW_BODY, REVIEW_PARTS, facts, { required: REVIEW_REQUIRED, settings, maximum });
   problems.push(...composed.problems);
   return composed.text;
 }

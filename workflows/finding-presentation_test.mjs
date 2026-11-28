@@ -206,8 +206,21 @@ test("a repository's template that makes a review or a finding comment too long 
   assert.equal(body, reviewBody({ reviewed, findings }, { settings: outputSettings({}) }));
   assert.equal(comment.body, findingComment(confirmed, { gating: true }, { settings: outputSettings({}) }).body);
   assert.equal(problems.length, 2);
-  assert.match(problems[0], /^The review body was laid out by the shipped template: the repository's review-body template made it longer than 60000 characters\.$/);
+  assert.match(problems[0], /^The review body was laid out by the shipped template: the repository's review-body template made it longer than 62000 characters\.$/);
   assert.match(problems[1], /^The finding comment was laid out by the shipped template: the repository's finding-comment template made it longer than \d+ characters\.$/);
+});
+
+test("a review-body template is held to the room left with every finding comment folded below it", (t) => {
+  const finding = { ...confirmed, explanation: "e".repeat(7_000) };
+  const comments = [findingComment(finding, { gating: true }, { settings: outputSettings({}) })];
+  const settings = ownTemplates(t, { "review-body.md": `${"x".repeat(59_000)}\n\n{{findings}}\n` });
+  const problems = [];
+  const body = reviewBody({ reviewed, findings: [finding] }, { settings, problems, comments });
+  assert.equal(body, reviewBody({ reviewed, findings: [finding] }, { settings: outputSettings({}) }));
+  assert.match(problems[0], /review-body template made it longer than \d+ characters/);
+  const folded = comments[0].body.length + comments[0].path.length + 40;
+  assert.ok(59_100 + folded > 64_000);
+  assert.deepEqual((() => { const none = []; reviewBody({ reviewed, findings: [finding] }, { settings, problems: none }); return none; })(), []);
 });
 
 test("the opening line says whether a finding blocks and, read whole, its title", () => {

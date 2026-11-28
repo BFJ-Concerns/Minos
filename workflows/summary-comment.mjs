@@ -252,12 +252,13 @@ function fitted(composed, facts, compose, problems) {
   return composed;
 }
 
-// The comment's text where even the shipped template cannot be read: the
-// state and the findings that stand, in the shipped order, fitted within
-// the limit as composeSummary fits a comment. Returns `{ text, problems }`.
+// The comment's text where even the shipped template cannot be read: every
+// part that renders, in the shipped order, fitted within the limit as
+// composeSummary fits a comment: the walkthrough and then the sections give
+// way first. Returns `{ text, problems }`.
 export function plainSummary(facts) {
-  const compose = (given) => ({
-    text: [PARTS.state, PARTS.outstanding].map((render) => {
+  const compose = (given, hide = []) => ({
+    text: Object.entries(PARTS).filter(([name]) => !hide.includes(name)).map(([, render]) => {
       try {
         return render(given);
       } catch {
@@ -266,6 +267,15 @@ export function plainSummary(facts) {
     }).filter((text) => text !== "").join("\n\n"),
   });
   const problems = [];
-  const { text } = fitted(compose(facts), facts, compose, problems);
+  const left = [];
+  let composed = compose(facts);
+  for (const part of YIELDS) {
+    if (composed.text.length <= MAXIMUM_SUMMARY_CHARACTERS) break;
+    if (compose(facts, [...left, part]).text === composed.text) continue;
+    left.push(part);
+    problems.push(`The summary comment's ${part} part was left out: ${TOO_LONG}.`);
+    composed = compose(facts, left);
+  }
+  const { text } = fitted(composed, facts, (given) => compose(given, left), problems);
   return { text, problems };
 }
