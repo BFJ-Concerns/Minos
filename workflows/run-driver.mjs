@@ -32,7 +32,7 @@
 // leaves the head eligible for a periodic sweep.
 
 import { execFile, spawn } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -107,8 +107,10 @@ export async function driveRun(run, { course = COURSE, closing = CLOSING, report
     // A judged head already has its verdict on the forge. A failed
     // withdrawal or report cannot undo it.
     if (completionPending && (terminalWorkComplete || spendsHead(ending))) {
-      const marker = ending.outcome === CLEAN || ending.outcome === CONTINUATION ? ending.outcome : "non-clean";
-      writeFileSync(join(run.runDir, "lead-complete"), `${marker}\n`);
+      const marker = join(run.runDir, "lead-complete");
+      // A killed driver must leave either a whole outcome or no record.
+      writeFileSync(`${marker}.partial`, `${ending.outcome}\n`);
+      renameSync(`${marker}.partial`, marker);
     }
     completionPending = false;
   };

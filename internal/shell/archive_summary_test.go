@@ -40,6 +40,32 @@ func TestArchiveRunSummaryBindsFailureToTheInvocation(t *testing.T) {
 	}
 }
 
+func TestArchiveRunSummaryUsesTheRecordedOutcome(t *testing.T) {
+	t.Setenv("MINOS_RUN_STARTED_AT", "")
+	for _, tc := range []struct {
+		marker, status, want string
+	}{
+		{"changes-requested", "", "changes-requested"},
+		{"incomplete", "", "incomplete"},
+		{"superseded", "", "superseded"},
+		{"changes-requested", "incomplete", "changes-requested"},
+		{"incomplete", "attention", "incomplete"},
+		{"non-clean", "attention", "attention"},
+		{"non-clean", "", "non-clean"},
+	} {
+		t.Run(tc.marker+"/"+tc.status, func(t *testing.T) {
+			root := t.TempDir()
+			writeTestFile(t, filepath.Join(root, "lead-complete"), tc.marker+"\n")
+			if tc.status != "" {
+				writeTestFile(t, filepath.Join(root, "forge-status"), tc.status+"\n")
+			}
+			if summary := runArchiveSummary(t, root, false); summary["outcome"] != tc.want {
+				t.Fatalf("outcome = %v, want %s", summary["outcome"], tc.want)
+			}
+		})
+	}
+}
+
 func TestArchiveRunSummaryKeepsSkipEvidence(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("MINOS_RUN_STARTED_AT", "")

@@ -114,10 +114,14 @@ func archivedOutcome(outcome string) string {
 		return "Clean"
 	case "non-clean":
 		return "Non-clean"
+	case "changes-requested":
+		return "Changes requested"
 	case "attention":
 		return "Changes need attention"
 	case "incomplete":
 		return "Incomplete"
+	case "superseded":
+		return "Superseded"
 	case "failed":
 		return "Failed"
 	case "continuation":
