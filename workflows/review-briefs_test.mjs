@@ -690,13 +690,13 @@ test("a whole-scope finding keeps its scope through the merge when a finding abo
   ]);
 });
 
-test("a verifier's discovery inherits its diff brief or the whole-scope brief for a path within that scope", async () => {
+test("a verifier's discovery inherits either kind of brief only within its directory", async () => {
   const diff = brief(".review/cmd/check-two.md", "---\nrelevance: Command changes.\n---\nJudge the command concern.");
   const whole = brief(".review/pkg/errors.md", "---\nextent: full\n---\n# Errors\nJudge error paths.");
   const { result, calls } = await run(args({
     briefs: [diff, whole],
-    changedPaths: ["pkg/x.go", "cmd/main.go"],
-    trackedFiles: [{ path: "pkg/x.go" }, { path: "pkg/legacy.go" }, { path: "cmd/main.go" }],
+    changedPaths: ["pkg/x.go", "cmd/main.go", "cmdtools/x.go"],
+    trackedFiles: [{ path: "pkg/x.go" }, { path: "pkg/legacy.go" }, { path: "cmd/main.go" }, { path: "cmdtools/x.go" }],
   }), responder({
     specialist: (_label, prompt) => specialistResult([
       finding({ title: prompt.includes(whole.path) ? "guard the retry" : "change finding" }),
@@ -718,7 +718,8 @@ test("a verifier's discovery inherits its diff brief or the whole-scope brief fo
           : { confidence: 92, reason: "confirmed" })),
         newFindings: firstRound ? [
           finding({ title: "legacy retry fault", path: "pkg/legacy.go", line: 11, foundWhileChecking: wholeEntry.id }),
-          finding({ title: "change-named fault", path: "pkg/x.go", line: 4, foundWhileChecking: changeEntry.id }),
+          finding({ title: "command change fault", path: "cmd/main.go", line: 4, foundWhileChecking: changeEntry.id }),
+          finding({ title: "sibling change fault", path: "cmdtools/x.go", line: 4, foundWhileChecking: changeEntry.id }),
           finding({ title: "command fault", path: "cmd/main.go", line: 3, foundWhileChecking: wholeEntry.id }),
           finding({ title: "misnamed fault", path: "pkg/other.go", line: 5, foundWhileChecking: "nothing-in-the-batch" }),
           unnamed,
@@ -730,7 +731,8 @@ test("a verifier's discovery inherits its diff brief or the whole-scope brief fo
 
   const expected = [
     { title: "legacy retry fault", wholeScope: "pkg/", brief: whole.path },
-    { title: "change-named fault", wholeScope: undefined, brief: diff.path },
+    { title: "command change fault", wholeScope: undefined, brief: diff.path },
+    { title: "sibling change fault", wholeScope: undefined, brief: undefined },
     { title: "command fault", wholeScope: undefined, brief: undefined },
     { title: "misnamed fault", wholeScope: undefined, brief: undefined },
     { title: "unnamed fault", wholeScope: undefined, brief: undefined },
@@ -740,6 +742,7 @@ test("a verifier's discovery inherits its diff brief or the whole-scope brief fo
   assert.equal(secondRound.length, 1);
   const shown = findingsFromVerifierPrompt(secondRound[0].prompt);
   assert.deepEqual(shown.map(scopeOf), expected);
+  assert.ok(shown.every((entry) => !("briefScope" in entry)));
   assert.ok(shown.every((entry) => !("foundWhileChecking" in entry)), "the next verifier is not shown the provenance name");
   const raised = result.proposedFindings.filter((entry) => entry.source === "verification");
   assert.deepEqual(raised.map(scopeOf), expected);
