@@ -39,6 +39,11 @@ Claude Code by default or on Codex (`MINOS_LEAD_ENGINE`).
   `workflows/summary-comment.mjs` and `workflows/finding-presentation.mjs`;
   the directory's `README.md` maps each template to its composer, slots and
   the parts every layout must show.
+- `workflows/compose-summary.mjs` — the same composer for the service,
+  which writes the summary comment itself where no run holds the head:
+  `composeSummaryText` (`internal/shell/summary_compose.go`) asks it
+  through `scripts/run-body/compose-summary`, and its caller keeps plain
+  words of its own for when no text comes back.
 - `runtime/` — the vendored Ensemble runtime (below).
 - `scripts/adaptations/` — one directory of forge scripts per forge
   (`forgejo`, `github`).
