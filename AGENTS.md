@@ -153,7 +153,7 @@ Claude Code by default or on Codex (`MINOS_LEAD_ENGINE`).
   (`minos forge summary`, each adaptation's `guarded-write-summary`). Its
   first line is the summary record (`internal/product/summary.go`), which
   names a head and its state — inspecting, reviewing, clean, changes
-  requested or incomplete — and carries the last head a run finished on
+  requested, incomplete or stopped — and carries the last head a run finished on
   while a later one is in hand. The command writes the record; a run names
   a state and composes the text below it.
 - Webhooks and the sweep both reconcile current forge state. The
@@ -169,7 +169,9 @@ Claude Code by default or on Codex (`MINOS_LEAD_ENGINE`).
   `internal/shell/spawn.go`): the summary record says the head is
   stopped, which holds it with the commit status off as with it on, and
   carries the last judged head on as a later head's baseline; with the
-  status on, admission writes `attention` as well. Which pull request a
+  status on, admission writes `attention` as well. A stop whose summary
+  is written is carried through on a later pass where it stopped short
+  (`finishStoppedHead`), so its handoff never outlives it. Which pull request a
   status was written for is the adaptation's reading of its address
   (`forge.Status.PullRequest`), and every reader of a status keeps to its
   own pull request's.

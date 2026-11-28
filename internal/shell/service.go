@@ -250,9 +250,16 @@ func reconcilePullRequestSnapshot(ctx context.Context, cfg ServiceConfig, repo R
 			DeferralReasons: append([]string{skippedByCommandReason}, eligibility.reasons...), TerminalOutcome: eligibility.terminalOutcome,
 		}, nil
 	}
+	if headStopped(snapshot) {
+		if err := finishStoppedHead(ctx, cfg, repo, facts, adapter, guard, stopStatusWritten(snapshot, botLogin, cfg.Service.StatusContext)); err != nil {
+			return ReconcileResult{}, fmt.Errorf("carry through the stop of %s: %w", snapshot.HeadSHA, err)
+		}
+	}
 	if effect.reviewRequested {
 		eligibility.completedRun = false
-		eligibility.reasons = slices.DeleteFunc(eligibility.reasons, func(reason string) bool { return reason == "completed-marker" })
+		eligibility.reasons = slices.DeleteFunc(eligibility.reasons, func(reason string) bool {
+			return reason == CompletedMarkerReason || reason == StoppedHeadReason
+		})
 		facts.reviewRequested = true
 		repo.PushInspection.Outcomes = commandedOutcomes(repo.PushInspection.Outcomes, effect)
 	}
@@ -265,7 +272,7 @@ func reconcilePullRequestSnapshot(ctx context.Context, cfg ServiceConfig, repo R
 		return ReconcileResult{Decision: ReconcileDecision(deferredDecisionPrefix + reason), DeferralReason: reason, DeferralReasons: eligibility.reasons, TerminalOutcome: eligibility.terminalOutcome}, nil
 	}
 	if eligibility.completedRun {
-		completed := ReconcileResult{Decision: ReconcileNothing, DeferralReason: "completed-marker", DeferralReasons: eligibility.reasons, TerminalOutcome: eligibility.terminalOutcome}
+		completed := ReconcileResult{Decision: ReconcileNothing, DeferralReason: eligibility.completedReason, DeferralReasons: eligibility.reasons, TerminalOutcome: eligibility.terminalOutcome}
 		return completed, settleCompletedMarkers(ctx, adapter, guard, repo.Markers, eligibility.terminalOutcome)
 	}
 	if eligibility.dependencyDeferred {
@@ -334,6 +341,33 @@ func headCompletion(snapshot forge.Snapshot, botLogin, statusContext string) (pr
 	return product.State{}, false
 }
 
+// The deferral reasons of a head left unstarted because it needs no run:
+// one judged, by its completion marker, and one admission stopped unjudged
+// (headStopped), which a review command retries.
+const (
+	CompletedMarkerReason = "completed-marker"
+	StoppedHeadReason     = "stopped-head"
+)
+
+// headStopped reports whether the summary record holds the current head
+// stopped by admission.
+func headStopped(snapshot forge.Snapshot) bool {
+	record, found := snapshot.SummaryRecord()
+	return found && record.Head == snapshot.HeadSHA && record.State == product.SummaryStopped
+}
+
+// stopStatusWritten reports whether the current head carries the stop's
+// attention status: the latest Minos status written for this pull request
+// on it says so.
+func stopStatusWritten(snapshot forge.Snapshot, botLogin, statusContext string) bool {
+	status, found := latestOwnedStatus(pullRequestStatuses(snapshot.Statuses, snapshot.PullRequest), botLogin, statusContext)
+	if !found {
+		return false
+	}
+	state, terminal := product.CompletionMarker(string(status.State), status.Description)
+	return terminal && state == product.Attention()
+}
+
 // laterThan reports whether the forge time at came after since. An empty
 // since bounds nothing; a time that is missing or does not parse is never
 // later, so evidence of unknown age leaves an unfinished record standing.
@@ -384,6 +418,7 @@ func settleCompletedMarkers(ctx context.Context, adapter *forge.Adapter, guard f
 type pullRequestAdmissionEligibility struct {
 	workInProgress     bool
 	completedRun       bool
+	completedReason    string
 	dependencyDeferred bool
 	dependencyReason   string
 	reasons            []string
@@ -404,7 +439,11 @@ func assessPullRequestAdmission(cfg ServiceConfig, repo RepoConfig, snapshot for
 	}
 	eligibility.completedRun = eligibility.terminalOutcome != ""
 	if eligibility.completedRun {
-		eligibility.reasons = append(eligibility.reasons, "completed-marker")
+		eligibility.completedReason = CompletedMarkerReason
+		if headStopped(snapshot) {
+			eligibility.completedReason = StoppedHeadReason
+		}
+		eligibility.reasons = append(eligibility.reasons, eligibility.completedReason)
 	}
 	if reason, deferred := dependencyDeferral(snapshot); deferred {
 		eligibility.dependencyDeferred = true

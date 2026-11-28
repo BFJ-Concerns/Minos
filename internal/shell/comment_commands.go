@@ -184,6 +184,21 @@ func statusResults(snapshot forge.Snapshot, head string, statuses []forge.Status
 	return results
 }
 
+// headJudged reports whether a run judged the current head, so that an
+// increment over it would be empty. The summary record speaks first where
+// it names the head: it was judged where the record's state is finished
+// or its last finished head is this one, and not where admission stopped
+// it unjudged, whatever attention status the stop wrote beside the
+// record. Without such a record, any terminal Minos result on the head
+// judged it.
+func headJudged(snapshot forge.Snapshot, results []terminalResult) bool {
+	if record, found := snapshot.SummaryRecord(); found && record.Head == snapshot.HeadSHA {
+		finishedHead, _, finished := record.LastFinished()
+		return finished && finishedHead == snapshot.HeadSHA
+	}
+	return slices.ContainsFunc(results, func(result terminalResult) bool { return result.Head == snapshot.HeadSHA })
+}
+
 // commandsInForce works out the commands' effect from current forge state
 // and the service's command record. A review command is answered by a
 // terminal Minos result of a head a run was started on for it, published
@@ -214,7 +229,7 @@ func commandsInForce(commands []issuedCommand, snapshot forge.Snapshot, record c
 		return effect
 	}
 	results := pullRequestResults(snapshot, botLogin, statusContext)
-	headReviewed := slices.ContainsFunc(results, func(result terminalResult) bool { return result.Head == snapshot.HeadSHA })
+	headReviewed := headJudged(snapshot, results)
 	earlier := map[string][]terminalResult{}
 	resultsOn := func(head string) []terminalResult {
 		if head == snapshot.HeadSHA {

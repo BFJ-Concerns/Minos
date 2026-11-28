@@ -5,6 +5,8 @@ import (
 	"slices"
 	"sort"
 	"time"
+
+	"github.com/BFJ-Concerns/Minos/internal/shell"
 )
 
 var queuePage = Page{
@@ -68,8 +70,10 @@ func showQueue(_ *http.Request, read Readings) (any, error) {
 
 func deferralLabel(reason string) string {
 	switch reason {
-	case "completed-marker":
+	case shell.CompletedMarkerReason:
 		return "Current head already reviewed"
+	case shell.StoppedHeadReason:
+		return "Current head stopped unjudged: its review made no progress; a review command retries it"
 	case "draft":
 		return "Draft pull request"
 	default:

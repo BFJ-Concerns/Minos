@@ -19,7 +19,9 @@ func TestOperatorQueueShowsSweepReasons(t *testing.T) {
 		"completed_at":"2026-11-27T04:45:00Z","partial":true,
 		"deferrals":[
 			{"forge":"forgejo","owner":"acme","repo":"widget","pr":"1","reason":"draft","reasons":["draft","open dependencies: acme/other#8"]},
-			{"forge":"forgejo","owner":"acme","repo":"widget","pr":"2","reason":"pull request snapshot unavailable"}
+			{"forge":"forgejo","owner":"acme","repo":"widget","pr":"2","reason":"pull request snapshot unavailable"},
+			{"forge":"forgejo","owner":"acme","repo":"widget","pr":"5","reason":"completed-marker"},
+			{"forge":"forgejo","owner":"acme","repo":"widget","pr":"6","reason":"stopped-head"}
 		],
 		"suppressed":[
 			{"owner":"acme","repo":"widget","pr":"3","detail":"all 2/2 run slots are occupied"},
@@ -40,7 +42,8 @@ func TestOperatorQueueShowsSweepReasons(t *testing.T) {
 		"2026-11-27T04:45:00Z", "Partial", "Draft pull request", "open dependencies: acme/other#8",
 		"acme/widget #2", "pull request snapshot unavailable", "all 2/2 run slots are occupied",
 		"Already running", "acme/offline", "forge unavailable",
-		"forgejo/acme/widget", "Forgejo unavailable", "github/acme/widget", "GitHub unavailable")
+		"forgejo/acme/widget", "Forgejo unavailable", "github/acme/widget", "GitHub unavailable",
+		"Current head already reviewed", "Current head stopped unjudged: its review made no progress; a review command retries it")
 	reading = nil
 	response = visit(site, "/queue", session)
 	assertMonitoringPage(t, response.Code, response.Body.String(), "No completed sweep record is available")
