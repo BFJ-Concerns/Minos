@@ -16,7 +16,7 @@ const script = loadWorkflow("quick-review.js");
 
 // The input the builder emits for a repository whose change touches
 // `internal/a.go` and `internal/b.go`, with the two commits' shas.
-function builtArgs({ depth = "" } = {}) {
+function builtArgs({ depth = "", rename = false } = {}) {
   const root = mkdtempSync(join(tmpdir(), "minos-quick-review-inputs-"));
   try {
     const workspace = join(root, "workspace");
@@ -27,10 +27,12 @@ function builtArgs({ depth = "" } = {}) {
     }).trim();
     git("init", "-q");
     writeFileSync(join(workspace, "README.md"), "MINOS_TEST_COMMISSION_QUICK");
+    if (rename) writeFileSync(join(workspace, "old.go"), "package a\n");
     git("add", ".");
     git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "base");
     const target = git("rev-parse", "HEAD");
-    writeFileSync(join(workspace, "internal", "a.go"), "package a\n");
+    if (rename) git("mv", "old.go", "internal/a.go");
+    else writeFileSync(join(workspace, "internal", "a.go"), "package a\n");
     writeFileSync(join(workspace, "internal", "b.go"), "package b\n");
     git("add", ".");
     git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "change");
@@ -213,6 +215,16 @@ test("the verdict's summary shows the general reviewers as one section, creditin
   const verdict = await adjudicateEnvelope(t, result);
   assert.equal(verdict.status, "complete");
   assert.deepEqual(verdict.summarySections, [{ kind: "general", name: "General review", findings: 2 }]);
+});
+
+test("a division can assign a renamed file by its destination", async (t) => {
+  const args = builtArgs({ rename: true });
+  assert.deepEqual(args.changedPaths, ["internal/a.go", "internal/b.go"]);
+  const { result } = await invokeWorkflow(script, args, responder({
+    whole: wholeChangeResult({ shares: TWO_SHARES, findings: [] }),
+  }));
+  assert.deepEqual(result.dispatches.map(({ paths }) => paths), TWO_SHARES.map(({ paths }) => paths));
+  assert.equal((await adjudicateEnvelope(t, result)).status, "complete");
 });
 
 test("a division no reviewer can be sent on leaves the review incomplete before any share is dispatched", async (t) => {

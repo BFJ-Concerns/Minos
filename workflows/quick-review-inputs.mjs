@@ -38,7 +38,7 @@ if (!target || !head || process.argv.length > 4) {
   process.stdout.write(JSON.stringify({
     target,
     head,
-    changedPaths: changedPaths(workspace, target, head),
+    changedPaths: changedPaths(workspace, target, head, { includeRenameSource: false }),
     guidance,
     routing,
     ...(pullRequest === undefined ? {} : { pullRequest }),
