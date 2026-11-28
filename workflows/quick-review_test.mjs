@@ -110,7 +110,7 @@ function responder({ whole = wholeChangeResult(), share } = {}) {
 }
 
 test("the builder hands the workflow the change's paths and the general, merge and verifier prompts alone", () => {
-  assert.deepEqual(ARGS.changedPaths, ["internal/a.go", "internal/b.go"]);
+  assert.deepEqual(ARGS.changedPathGroups, [["internal/a.go"], ["internal/b.go"]]);
   assert.deepEqual(Object.keys(ARGS.prompts).sort(), ["general", "generalAssignment", "merge", "verifier"]);
   assert.deepEqual(Object.keys(ARGS.prompts.generalAssignment).sort(), ["share", "wholeChange"]);
   assert.equal(ARGS.concerns, undefined);
@@ -217,14 +217,33 @@ test("the verdict's summary shows the general reviewers as one section, creditin
   assert.deepEqual(verdict.summarySections, [{ kind: "general", name: "General review", findings: 2 }]);
 });
 
-test("a division can assign a renamed file by its destination", async (t) => {
+test("a division can assign either or both names of a renamed file to one share", async (t) => {
   const args = builtArgs({ rename: true });
-  assert.deepEqual(args.changedPaths, ["internal/a.go", "internal/b.go"]);
-  const { result } = await invokeWorkflow(script, args, responder({
-    whole: wholeChangeResult({ shares: TWO_SHARES, findings: [] }),
+  const assignedPaths = ["old.go", "internal/a.go"];
+  for (const paths of [["internal/a.go"], ["old.go"], assignedPaths]) {
+    await t.test(paths.join(", "), async (t) => {
+      const shares = [{ ...TWO_SHARES[0], paths }, TWO_SHARES[1]];
+      const { result, calls } = await invokeWorkflow(script, args, responder({
+        whole: wholeChangeResult({ shares, findings: [] }),
+      }));
+      assert.deepEqual(result.dispatches.map(({ paths }) => paths), [assignedPaths, TWO_SHARES[1].paths]);
+      const share = calls.find(({ opts }) => opts.label === "general-share-1-codex");
+      assert.ok(share.prompt.includes("`old.go`"));
+      assert.ok(share.prompt.includes("`internal/a.go`"));
+      assert.equal((await adjudicateEnvelope(t, result)).status, "complete");
+    });
+  }
+});
+
+test("a division cannot split a renamed file between shares", async (t) => {
+  const args = builtArgs({ rename: true });
+  const shares = [TWO_SHARES[0], { ...TWO_SHARES[1], paths: ["old.go", "internal/b.go"] }];
+  const { calls, result } = await invokeWorkflow(script, args, responder({
+    whole: wholeChangeResult({ shares, findings: [] }),
   }));
-  assert.deepEqual(result.dispatches.map(({ paths }) => paths), TWO_SHARES.map(({ paths }) => paths));
-  assert.equal((await adjudicateEnvelope(t, result)).status, "complete");
+  assert.deepEqual(calls.map((call) => call.opts.label), ["general-codex"]);
+  assert.match(result.incomplete.join("\n"), /division/);
+  assert.equal((await adjudicateEnvelope(t, result)).status, "incomplete");
 });
 
 test("a division no reviewer can be sent on leaves the review incomplete before any share is dispatched", async (t) => {
@@ -246,17 +265,17 @@ test("a division that covers every path and lists one twice is incomplete", asyn
   const shares = [TWO_SHARES[0], { ...TWO_SHARES[1], paths: ["internal/a.go", "internal/b.go"] }];
   const { calls, result } = await invokeWorkflow(script, ARGS, responder({ whole: wholeChangeResult({ shares }) }));
   assert.deepEqual(calls.map((call) => call.opts.label), ["general-codex"]);
-  assert.match(result.incomplete.join("\n"), /every changed path in exactly one share/);
+  assert.match(result.incomplete.join("\n"), /every changed file in exactly one share/);
   assert.equal((await adjudicateEnvelope(t, result)).status, "incomplete");
 });
 
 test("a division that omits a changed path leaves the review incomplete before any share is dispatched", async (t) => {
-  const args = { ...ARGS, changedPaths: [...ARGS.changedPaths, "internal/c.go"] };
+  const args = { ...ARGS, changedPathGroups: [...ARGS.changedPathGroups, ["internal/c.go"]] };
   const { calls, result } = await invokeWorkflow(script, args, responder({
     whole: wholeChangeResult({ shares: TWO_SHARES, findings: [] }),
   }));
   assert.deepEqual(calls.map((call) => call.opts.label), ["general-codex"]);
-  assert.match(result.incomplete.join("\n"), /every changed path in exactly one share/);
+  assert.match(result.incomplete.join("\n"), /every changed file in exactly one share/);
   assert.equal((await adjudicateEnvelope(t, result)).status, "incomplete");
 });
 

@@ -4,11 +4,11 @@
 // paths it touches, against which a division into shares is checked, and
 // the general reviewers', merge and verifier prompts.
 
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { changedPaths } from "./changed-paths.mjs";
 import { guidanceFromOrientation } from "./orientation-guidance.mjs";
 import { pullRequestFromOrientation } from "./pull-request-description.mjs";
 import { descriptionFromOrientation } from "./repository-description.mjs";
@@ -16,6 +16,25 @@ import { reviewContracts } from "./review-contracts.mjs";
 import { promptSettingsFromEnvironment } from "./prompt-settings.mjs";
 import { reviewPrompts } from "./review-prompts.mjs";
 import { routingFromEnvironment } from "./role-routing.mjs";
+
+// Each diff entry is one assignment. A rename has two paths in the
+// NUL-separated name-status record, in source then destination order.
+function changedPathGroups(workspace, base, head) {
+  const fields = execFileSync("git", [
+    "-C", workspace, "diff", "--find-renames", "--name-status", "-z", `${base}...${head}`, "--",
+  ], {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+    maxBuffer: Infinity,
+  }).split("\0");
+  const groups = [];
+  for (let index = 0; index < fields.length - 1;) {
+    const status = fields[index++];
+    const path = fields[index++];
+    groups.push(status.startsWith("R") ? [path, fields[index++]] : [path]);
+  }
+  return groups;
+}
 
 const target = process.argv[2];
 const head = process.argv[3];
@@ -38,7 +57,7 @@ if (!target || !head || process.argv.length > 4) {
   process.stdout.write(JSON.stringify({
     target,
     head,
-    changedPaths: changedPaths(workspace, target, head, { includeRenameSource: false }),
+    changedPathGroups: changedPathGroups(workspace, target, head),
     guidance,
     routing,
     ...(pullRequest === undefined ? {} : { pullRequest }),
