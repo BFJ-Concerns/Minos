@@ -61,11 +61,11 @@ Claude Code by default or on Codex (`MINOS_LEAD_ENGINE`).
   into shares only when the reviewer given the whole change judges it too
   large for one (`workflows/review-mode.mjs`). Under `automatic` the
   scripted driver asks the `review-mode` judgement stage which of the two
-  a head gets, except where a carried verdict already settles it, and
-  gives the head the specialist review where the stage has no usable
-  answer; the resident lead gives every such head the specialist review.
-  In the
-  brief stage a planner selects the briefs the change gives work to and
+  a head gets, except where a carried verdict already settles it. A stage
+  that gives no usable answer leads to the specialist review. If the
+  supervisor stops the stage, the run ends incomplete. The resident lead
+  uses the specialist review in automatic mode.
+  In the brief stage a planner selects the briefs the change gives work to and
   divides them into units, each proposed on by its own leg.
   Both then merge, where one leg groups the findings one fix would
   resolve, and verify, where verifier legs give each merged finding one

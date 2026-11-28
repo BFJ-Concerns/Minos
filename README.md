@@ -42,9 +42,10 @@ author, and the forge's own CI remains the build evidence.
    among several general reviewers only when it is too large for one. A
    repository set to `automatic` has an agent read each head's change
    first and choose: the specialist review where the change carries
-   enough risk to justify it, the quick review otherwise, and the
-   specialist review where the agent gives no usable answer. The run's
-   report gives the choice and its reason.
+   enough risk to justify it and the quick review otherwise. If the agent
+   gives no usable answer, the head gets the specialist review. If the
+   supervisor stops the choosing stage, the run ends incomplete. The
+   run's report gives the choice and its reason when a review is chosen.
    Either way, findings that one fix would resolve are merged, and a
    verifier checks each of the rest against the code and finds it confirmed,
    refuted or unsettled. Only a confirmed finding is treated as a defect; an
