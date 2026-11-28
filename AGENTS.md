@@ -32,10 +32,13 @@ Claude Code by default or on Codex (`MINOS_LEAD_ENGINE`).
 - `workflows/judgements/` — the one-shot judgement stages, each a prompt
   and a definition of one name; its `README.md` says what a stage is, how
   one runs and how one is replayed on a recorded input.
-- `workflows/summary-comment.mjs` and `workflows/publication-templates/` —
-  the summary comment's text: the named parts it is made of and the
-  Markdown template that places them; the directory's `README.md` maps
-  each template to its composer and slots.
+- `workflows/publication-templates/` and `workflows/publication-layout.mjs`
+  — the templates that lay out the summary comment, the review body and
+  the finding comments, and how a repository's `[output]` settings replace
+  a template or switch a part off. The parts themselves are composed in
+  `workflows/summary-comment.mjs` and `workflows/finding-presentation.mjs`;
+  the directory's `README.md` maps each template to its composer, slots and
+  the parts every layout must show.
 - `runtime/` — the vendored Ensemble runtime (below).
 - `scripts/adaptations/` — one directory of forge scripts per forge
   (`forgejo`, `github`).
