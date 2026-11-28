@@ -264,17 +264,19 @@ export function reviewStages({ agent, parallel, routing, contracts, prompts, rev
       // verdict set is discarded as malformed.
       recordObservations(response.outOfScopeObservations, "verification", batch.label);
       (Array.isArray(response.newFindings) ? response.newFindings : []).forEach((raisedFinding, findingIndex) => {
-        // The name of the finding being checked is provenance, never part of
-        // the write-up; it lends that finding's whole scope, and the brief
-        // that asked for it, where the raised finding's path lies within it
-        // (raisedFindingShape).
+        // Use the checked finding's brief for a discovery under a diff
+        // brief or inside the checked finding's whole scope. Only the
+        // latter inherits wholeScope. The checked id stays out of the write-up.
         const { foundWhileChecking, ...finding } = raisedFinding || {};
         const checked = batch.items.find((item) => item.id === foundWhileChecking);
-        const lendsScope = checked?.wholeScope !== undefined && pathWithinScope(finding.path, checked.wholeScope);
+        const wholeScope = checked?.wholeScope;
+        const lendsScope = wholeScope !== undefined && pathWithinScope(finding.path, wholeScope);
+        const brief = lendsScope || wholeScope === undefined ? checked?.brief : undefined;
         raised.push({
           id: `${batch.label}:raised:${findingIndex + 1}`,
           finding,
-          ...(lendsScope ? { wholeScope: checked.wholeScope, brief: checked.brief } : {}),
+          ...(brief !== undefined ? { brief } : {}),
+          ...(lendsScope ? { wholeScope } : {}),
           source: "verification",
           reportedBy: "verification",
           outsideConcern: false,

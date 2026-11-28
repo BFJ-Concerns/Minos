@@ -67,8 +67,8 @@ export const COURSE = [
 export const CLOSING = [recordFailure, withdraw, writeWalkthrough, writeReport];
 
 const pressureBoundaries = new Map([
-  [claim, "claim"], [inspectPush, "push-inspection"], [review, "review"],
-  [reviewBriefs, "review-brief"], [classify, "classification"],
+  [claim, "claim"], [inspectPush, "push-inspection"], [chooseReviewMode, "review-mode"],
+  [review, "review"], [reviewBriefs, "review-brief"], [classify, "classification"],
   [settleEarlierFindings, "earlier-findings"], [publish, "publication"],
 ]);
 
@@ -180,8 +180,8 @@ function dispatch(run, name, workflow, runner) {
     child.once("error", reject);
     child.once("close", (code, signal) => {
       const result = join(run.runDir, `${name}-result.json`);
-      if (code !== 0 || !existsSync(result)) {
-        const stopped = supervisorStop(run);
+      const stopped = supervisorStop(run);
+      if (stopped || code !== 0 || !existsSync(result)) {
         const reason = stopped ? `stopped by the run supervisor: ${stopped}` : signal ? `signal ${signal}` : `exit ${code}`;
         let detail = "";
         if (!stopped && runner === JUDGEMENT_RUNNER) {
@@ -194,8 +194,9 @@ function dispatch(run, name, workflow, runner) {
         const failure = new Error(detail
           ? `${detail}; ${name}.log has its diagnostics`
           : `stage ${name} ended without a result; ${name}.log has its diagnostics (${reason})`);
-        // A stage the supervisor stopped for silence ends the run; only an
-        // interruption from elsewhere is worth the review's one retry.
+        // A supervisor stop ends the review course. An interruption
+        // from elsewhere can earn the review's one retry.
+        failure.stoppedBySupervisor = Boolean(stopped);
         failure.killed = !stopped && (signal !== null || [130, 137, 143].includes(code));
         return reject(failure);
       }

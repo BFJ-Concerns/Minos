@@ -51,12 +51,10 @@ function promptsFromInput(input) {
 // A division the whole-change reviewer returned: null where it returned
 // no shares, which is no division and leaves its own reading the review;
 // the shares where there are two or more and each has a distinct id, a
-// focus and changed paths no other share lists; false otherwise, a
-// division no reviewer can be sent on. A single share is such a division:
-// whole-change.md tells a reviewer that divides to leave the reading to
-// the share reviewers, so a reviewer that returned one may have read
-// nothing, and sending that share's reviewer alone would be a division
-// the prompt never offered.
+// focus and changed paths, with every changed path in exactly one share;
+// false for an invalid division. A single share is invalid because the
+// whole-change reviewer delegates the reading when it divides, and the
+// assignment requires two or more shares.
 function divisionOf(shares, changedPaths) {
   if (!Array.isArray(shares) || shares.length === 0) return null;
   if (shares.length < 2) return false;
@@ -75,7 +73,7 @@ function divisionOf(shares, changedPaths) {
       listed.add(path);
     }
   }
-  return shares;
+  return listed.size === changedPaths.size ? shares : false;
 }
 
 // A share as general-assignment/share.md shows it, in the form a planned
@@ -175,7 +173,7 @@ if (!wholeChangeResult.output) return envelope();
 
 const division = divisionOf(wholeChangeResult.output.shares, changedPaths);
 if (division === false) {
-  incomplete.push("the general reviewer returned a division that is not two or more shares, each with its own id, a focus and changed paths no other share lists");
+  incomplete.push("the general reviewer returned an invalid division: expected at least two shares with distinct ids and a focus each, and every changed path in exactly one share");
   return envelope();
 }
 

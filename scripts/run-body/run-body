@@ -295,13 +295,12 @@ failure_cause="could not load ${MINOS_CONFIG%/}/run-body.env"
 . "${MINOS_CONFIG%/}/run-body.env"
 set +a
 
-# The scripted driver asks its judgement stages for every decision its
-# course turns on. An installation missing one is broken: it stops here,
-# naming the module, rather than taking the lead's course, which a scripted
-# installation is not provisioned for.
+# The scripted driver imports the judgement modules for its course and
+# closing duties. Stop here with the module's path if one is missing.
 if [ -n "${MINOS_RUN_DRIVER:-}" ]; then
   judgement_dir="$(dirname "$MINOS_RUN_DRIVER")/judgements"
-  for judgement_module in push-inspection.mjs verdict-classification.mjs earlier-findings.mjs; do
+  for judgement_module in push-inspection.mjs review-mode.mjs verdict-classification.mjs earlier-findings.mjs \
+    walkthrough.mjs walkthrough-diagrams.mjs; do
     if [ ! -r "$judgement_dir/$judgement_module" ]; then
       failure_cause="scripted judgement stage $judgement_dir/$judgement_module is missing"
       echo "run-body: $failure_cause" >&2

@@ -231,6 +231,16 @@ test("a division no reviewer can be sent on leaves the review incomplete before 
   }
 });
 
+test("a division that omits a changed path leaves the review incomplete before any share is dispatched", async (t) => {
+  const args = { ...ARGS, changedPaths: [...ARGS.changedPaths, "internal/c.go"] };
+  const { calls, result } = await invokeWorkflow(script, args, responder({
+    whole: wholeChangeResult({ shares: TWO_SHARES, findings: [] }),
+  }));
+  assert.deepEqual(calls.map((call) => call.opts.label), ["general-codex"]);
+  assert.match(result.incomplete.join("\n"), /every changed path in exactly one share/);
+  assert.equal((await adjudicateEnvelope(t, result)).status, "incomplete");
+});
+
 test("a general leg that fails leaves the review incomplete and publishes nothing", async (t) => {
   const failedWhole = await invokeWorkflow(script, ARGS, responder({ whole: null }));
   assert.deepEqual(failedWhole.calls.map((call) => call.opts.label), ["general-codex"]);

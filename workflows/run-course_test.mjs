@@ -473,6 +473,43 @@ test("under automatic the review-mode stage's choice is the review dispatched, w
   }
 });
 
+test("the mode judgement's dispatched prompt contains both descriptions from orientation", async (t) => {
+  const f = fixture(t, { reviewMode: "automatic", modeAnswer: { mode: "quick", reason: "Fixture choice." } });
+  const pullRequest = join(f.runDir, "pull-request.json");
+  const repositoryDescription = join(f.runDir, "repository-description.json");
+  writeFileSync(pullRequest, JSON.stringify({ title: "Add record parsing", body: "Allows empty field values." }));
+  writeFileSync(repositoryDescription, JSON.stringify({
+    kind: "minos-repository-description-v1",
+    commit: f.run.head,
+    description: "The parser feeds a streaming importer.",
+  }));
+  writeFileSync(f.run.orientation, JSON.stringify({
+    ...f.json("orientation.json"), pullRequest, repositoryDescription,
+  }));
+
+  assert.deepEqual(await f.drive(), { outcome: "clean" });
+  const { prompt } = f.json("review-mode-args.json");
+  assert.ok(prompt.includes('<pull-request-description title="Add record parsing">\nAllows empty field values.\n</pull-request-description>'));
+  assert.ok(prompt.includes(`<repository-description commit="${f.run.head}">\nThe parser feeds a streaming importer.\n</repository-description>`));
+});
+
+test("under memory pressure the finished mode choice hands off before review", async (t) => {
+  const f = fixture(t, { reviewMode: "automatic", modeAnswer: { mode: "quick", reason: "Fixture choice." } });
+  const dispatch = f.run.dispatch;
+  f.run.dispatch = async (...args) => {
+    const result = await dispatch(...args);
+    if (args[0] === "review-mode") writeFileSync(join(f.runDir, "memory-pressure"), "fixture pressure");
+    return result;
+  };
+
+  assert.deepEqual(await f.drive(), { outcome: "continuation", step: "review-mode", cause: "memory pressure" });
+  const { stoppedAt, progress } = f.json("handoff.json");
+  assert.equal(stoppedAt, "review-mode");
+  assert.deepEqual(progress, { stage: "review-mode", head: f.run.head, latestReview: 7 });
+  assert.equal(f.json("judgements/review-mode.json").answer.mode, "quick");
+  assert.ok(!f.calls.some(([op]) => op === "dispatch"), "no review workflow was dispatched");
+});
+
 test("under automatic a stage with no usable answer gives the head the specialist review and reports why", async (t) => {
   const f = fixture(t, { reviewMode: "automatic", modeAnswer: { mode: "quick", reason: " " } });
   assert.deepEqual(await f.drive(), { outcome: "clean" });

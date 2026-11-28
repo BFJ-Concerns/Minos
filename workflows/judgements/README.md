@@ -93,22 +93,20 @@ Every stage goes through that one workflow. A stage is therefore a stage
 like the reviews are: its span is in the run's timings, its diagnostics are
 in `NAME.log`, and the status page shows it.
 
-The routing is the `judgement` role's (`workflows/role-routing.mjs`), one
-role for every stage a run's driver asks.
+Each stage uses the routing role its definition names, defaulting to
+`judgement` (`workflows/role-routing.mjs`). The driver step carries out
+a usable answer. If a stage gives no answer or its `answerProblem`
+refuses the answer, what follows depends on the stage.
 
-A stage that gives no answer, or one its `answerProblem` refuses, fails
-the step that asked, and the run ends incomplete. No default answer stands
-in: a default would be the driver deciding.
-
-`review-mode` is the one exception. Where it gives no usable answer the
-head gets the specialist review, the one a repository gets unless set, and
-the run goes on with the failure among the report's anomalies. Neither of
-its answers is wrong for any change, and the specialist review is the one
-that misses less, so taking it decides nothing about the change that the
-stage was asked to decide.
-
-The step then carries the answer out. What an answer makes the run do is
-the step's code and never the stage's.
+- Push inspection, verdict classification and earlier findings settlement
+  require a usable answer. Without one, the run ends incomplete.
+- Review mode uses the specialist review when the stage gives no usable
+  answer and records the reason in the report. The specialist review is
+  the default and can review any change. If the run supervisor stops the
+  stage, the run ends incomplete.
+- The walkthrough stages run after the run has settled its result. A
+  failed stage is recorded as an anomaly and the head keeps its verdict.
+  Each stage uses its own routing role.
 
 ## The record, and running a stage alone
 
