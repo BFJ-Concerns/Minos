@@ -12,7 +12,7 @@ const earlierHead = "3333333333333333333333333333333333333333";
 const env = { MINOS_PROVISIONED_ENGINES: "claude" };
 
 const foldedBody =
-  "**Minos: changes need attention.**\n\n---\n\nFindings that could not be anchored inline:\n\n" +
+  "**Changes need attention.**\n\n---\n\nFindings that could not be anchored inline:\n\n" +
   "These have no thread to resolve. The pull request's author can reject one with a comment on the pull request that names it by its title or by its path and line.\n" +
   "\n#### `docs/a.md` line 3\n\n**Blocking · High: Stale claim**\n\nThe page says otherwise.\n" +
   "\n#### `src/b.go` lines 10-14\n\n**Advisory · Low: Long function**\n" +
@@ -162,6 +162,17 @@ test("the step keeps the original finding title and the stage's reason for keepi
       reason: "docs/a.md:3 still makes the claim.",
     }],
   });
+});
+
+test("an earlier finding's title is read from its opening line whatever the template laid out below it", async () => {
+  const restyled = "**Blocking · High: Stale claim**\n\n> The page says otherwise.\n\n_Proposed by `a`; verified by `b`._";
+  const { run } = fixtureRun({
+    reviews: [],
+    forgeThreads: [{ path: "docs/a.md", line: 3, resolved: false, comments: [{ body: restyled, commit_id: earlierHead }] }],
+    answer: { findings: [{ key: "thread-1", outcome: STANDS, reason: "It stands." }] },
+  });
+  const settled = await settleEarlierFindings(run, {});
+  assert.equal(settled.outstanding[0].title, "Stale claim");
 });
 
 test("with nothing left to read the step asks no stage and reads no comments", async () => {

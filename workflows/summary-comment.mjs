@@ -7,8 +7,10 @@
 // it has nothing to say. The template
 // (publication-templates/summary-comment.md) places each part by a
 // `{{name}}` slot. A new element of the comment is therefore one renderer
-// here and one slot in the template; turning an element off is naming it
-// in `hidden`; and a repository's own layout is another template text.
+// here and one slot in the template. How a repository lays the comment out
+// and which parts it switches off are its output settings
+// (publication-layout.mjs), save that the parts in REQUIRED_PARTS are
+// always shown.
 //
 // Every write composes the whole text from the facts given. Nothing is
 // read back out of the comment as it stands, so a part shows only what
@@ -18,10 +20,8 @@
 // here. `minos forge summary` writes it as the comment's first line, from
 // the state and head the command is given (run-steps/forge-writes.mjs).
 
-import { readFileSync } from "node:fs";
-
 import { codeSpan, plural, short } from "./finding-presentation.mjs";
-import { fillPrompt, slotNames } from "./review-prompts.mjs";
+import { SUMMARY_COMMENT, composeText, outputSettings } from "./publication-layout.mjs";
 import { CHANGES_REQUESTED, CLEAN, INCOMPLETE } from "./run-endings.mjs";
 import { renderWalkthrough } from "./walkthrough.mjs";
 
@@ -51,10 +51,12 @@ const HEADLINE = {
 // The head under review and its state. `condition` is why a run stopped
 // short, in words the author can read; it is shown only on an incomplete
 // head.
-function state({ state, head, target, condition }) {
+function state(facts) {
+  checkHead(facts);
+  const { state, head, target, condition } = facts;
   const lines = [`**${capitalised(HEADLINE[state])}.**`, "", `Head \`${short(head)}\` against target \`${short(target)}\`.`];
   if (state === INCOMPLETE) {
-    lines.push("", condition
+    lines.push("", typeof condition === "string" && condition.trim() !== ""
       ? `This head has not been judged: ${sentence(condition)}`
       : "This head has not been judged.");
   }
@@ -70,12 +72,13 @@ function state({ state, head, target, condition }) {
 // Absent or empty, as before a review has run and on a head that needed
 // none, the part says nothing.
 function sections({ sections = [] }) {
+  checkSections(sections);
   if (sections.length === 0) return "";
   const rows = sections.map(({ kind, name, findings, skipped }) => {
-    const label = kind === BRIEF ? `Brief \`${cell(name)}\`` : cell(name);
+    const label = kind === BRIEF ? `Brief ${cell(codeSpan(name))}` : cell(name);
     const count = findings === undefined || findings === 0 ? undefined : String(findings);
     const result = skipped === undefined ? count ?? "none"
-      : count === undefined ? `skipped: ${cell(skipped)}` : `${count} (skipped: ${cell(skipped)})`;
+      : count === undefined ? `skipped: ${cell(literal(skipped))}` : `${count} (skipped: ${cell(literal(skipped))})`;
     return `| ${label} | ${result} |`;
   });
   return ["| Section | Findings |", "|---|---|", ...rows].join("\n");
@@ -85,6 +88,7 @@ function sections({ sections = [] }) {
 // settle-earlier-findings settles them: where each sits and the head it
 // was raised on.
 function outstanding({ outstanding = [] }) {
+  checkOutstanding(outstanding);
   if (outstanding.length === 0) return "";
   return [
     `**${plural(outstanding.length, "earlier blocking finding")} still outstanding:**`, "",
@@ -103,10 +107,17 @@ function walkthrough({ walkthrough, head }) {
 
 export const PARTS = { state, sections, outstanding, walkthrough };
 
+
 // Text inside one table cell: a bar would end the cell and a line break
 // the row.
 function cell(text) {
   return String(text).replace(/\s*\n\s*/g, " ").replace(/\|/g, "\\|");
+}
+
+// Text shown as written, never read as Markdown: each character Markdown
+// would act on inside a table cell is escaped.
+function literal(text) {
+  return String(text).replace(/[\\`*_[\]<>~&]/g, "\\$&");
 }
 
 function capitalised(text) {
@@ -118,22 +129,14 @@ function sentence(text) {
   return /[.!?]$/.test(trimmed) ? trimmed : `${trimmed}.`;
 }
 
-// The shipped template's text.
-export function shippedTemplate() {
-  return readFileSync(new URL("./publication-templates/summary-comment.md", import.meta.url), "utf8");
-}
-
 function checkHead({ state, head, target } = {}) {
   if (!STATES.includes(state)) throw new Error(`the summary comment has no state ${JSON.stringify(state)}`);
   for (const [name, sha] of [["head", head], ["target", target]])
     if (typeof sha !== "string" || sha === "") throw new Error(`the summary comment needs the ${name} it speaks of`);
 }
 
-function checkFacts(facts) {
-  checkHead(facts);
-  const { sections = [], outstanding = [] } = facts;
-  if (!Array.isArray(sections) || !Array.isArray(outstanding))
-    throw new Error("the summary comment's sections and outstanding findings are lists");
+function checkSections(sections) {
+  if (!Array.isArray(sections)) throw new Error("the summary comment's sections are a list");
   for (const section of sections) {
     const counted = Number.isInteger(section?.findings) && section.findings >= 0;
     const skipped = typeof section?.skipped === "string" && section.skipped.trim() !== "";
@@ -141,33 +144,65 @@ function checkFacts(facts) {
     if (![CONCERN, GENERAL, BRIEF].includes(section?.kind) || typeof section.name !== "string" || section.name === "" || malformed || !(counted || skipped))
       throw new Error(`a summary section names a concern, the general review or a brief and its count of findings, why it was skipped, or both: ${JSON.stringify(section)}`);
   }
+}
+
+function checkOutstanding(outstanding) {
+  if (!Array.isArray(outstanding)) throw new Error("the summary comment's outstanding findings are a list");
   for (const finding of outstanding)
     if (typeof finding?.path !== "string" || !Number.isInteger(finding.line) || typeof finding.head !== "string")
       throw new Error(`an outstanding finding names its path, line and head: ${JSON.stringify(finding)}`);
 }
 
+// The parts every layout places: the state the comment records of its head
+// and the earlier blocking findings that still stand, which no template and
+// no setting may keep from the author.
+export const REQUIRED_PARTS = ["state", "outstanding"];
+
+// The longest text a summary comment is written with: GitHub's limit on a
+// comment, 65,536 characters, less room for the record line `minos forge
+// summary` writes above the text. Forgejo's limit is higher.
+export const MAXIMUM_SUMMARY_CHARACTERS = 64_000;
+
+// What gives way, in order, when the comment would be too long: the
+// walkthrough, then the sections table. The state and the outstanding
+// findings never do.
+const YIELDS = ["walkthrough", "sections"];
+
 // The comment's text for `facts`: `state` (one of STATES), `head` and
 // `target`, and whatever else the parts read: `condition`, `sections`
-// (each `{ kind, name }` with `findings` or `skipped`) and `outstanding`.
-// `template` is the layout and `hidden` the names of parts to leave out.
-// Facts a part cannot render and a template slot that names no part both
-// throw: the caller decides what a comment that cannot be composed costs
-// the run.
-export function composeSummary(facts, { template = shippedTemplate(), hidden = [] } = {}) {
-  checkFacts(facts);
-  const unknown = [...slotNames(template), ...hidden].filter((name) => !Object.hasOwn(PARTS, name));
-  if (unknown.length > 0) throw new Error(`the summary comment has no part named ${unknown.join(", ")}`);
-  const rendered = Object.fromEntries(Object.entries(PARTS).map(([name, render]) =>
-    [name, hidden.includes(name) ? "" : render(facts)]));
-  return fillPrompt(template, rendered).replace(/\n{3,}/g, "\n\n").trim();
+// (each `{ kind, name }` with `findings` or `skipped`), `outstanding` and
+// `walkthrough`. `settings` are the run's output settings
+// (publication-layout.mjs). Returns `{ text, shown, problems }`: a part
+// whose facts are malformed is left out, a template that fails its checks
+// gives way to the shipped one, and a text too long for the forge drops
+// what yields first, each named among the problems. Throws only where the
+// shipped template cannot be read.
+export function composeSummary(facts, { settings = outputSettings() } = {}) {
+  const compose = (hide) => composeText(SUMMARY_COMMENT, PARTS, facts, { required: REQUIRED_PARTS, settings, hide });
+  let composed = compose([]);
+  const left = [];
+  for (const part of YIELDS) {
+    if (composed.text.length <= MAXIMUM_SUMMARY_CHARACTERS) break;
+    if (!composed.shown.has(part)) continue;
+    left.push(part);
+    composed = compose(left);
+  }
+  return {
+    ...composed,
+    problems: [...composed.problems, ...left.map((part) =>
+      `The summary comment's ${part} part was left out: the comment would be longer than ${MAXIMUM_SUMMARY_CHARACTERS} characters.`)],
+  };
 }
 
-// The comment's text with no template: the state part alone, which says
-// what the comment records of the head. A write whose text cannot be
-// composed goes out with this, so a layout that fails never costs the
-// record its verdict (run-steps/forge-writes.mjs).
+// The comment's text where even the shipped template cannot be read: every
+// part that renders, in the shipped order, so the author keeps the state
+// and the findings that stand.
 export function plainSummary(facts) {
-  checkHead(facts);
-  const { state: name, head, target, condition } = facts;
-  return state({ state: name, head, target, condition: typeof condition === "string" ? condition : undefined });
+  return Object.values(PARTS).map((render) => {
+    try {
+      return render(facts);
+    } catch {
+      return "";
+    }
+  }).filter((text) => text !== "").join("\n\n");
 }

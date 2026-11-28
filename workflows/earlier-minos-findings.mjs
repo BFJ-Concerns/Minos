@@ -11,11 +11,11 @@
 // Reading these is mechanical. Which of them still block, and whether a
 // finding of this run restates one, are judgements made elsewhere.
 
+import { readFindingOpening } from "./finding-presentation.mjs";
+
 export const THREAD = "thread";
 export const REVIEW_BODY = "review-body";
 
-// How a finding's text opens when it blocks (finding-presentation.mjs).
-const BLOCKING_OPENING = "**Blocking";
 const FOLDED_SECTION = "\n\n---\n\nFindings that could not be anchored inline:\n";
 // postReview appends optional attribution and the head-and-target record.
 const REVIEW_FOOTER = /\n\n(?:Reviewed by: `[^`\n]+`\.\n\n)?<!-- Minos:(?: [a-z][a-z0-9-]*=[A-Za-z0-9._/@-]+)+ -->\s*$/;
@@ -49,7 +49,9 @@ export function foldedEntries(body) {
 // Every finding Minos posted, oldest place first: threads in the order the
 // forge lists them, then each Minos review's folded entries. Each carries
 // `key` (unique in this list), `where`, `path`, `line`, `head`, `finding`
-// and `blocking`. A thread finding carries `resolved` and its `replies`,
+// and `blocking`, and `title` where the finding's opening line gives one
+// (`readFindingOpening` in finding-presentation.mjs, beside the writer of
+// that line). A thread finding carries `resolved` and its `replies`,
 // the thread's later comments as the forge gave them; a review-body
 // finding carries the review's `submittedAt`.
 export function earlierMinosFindings(snapshot, threads) {
@@ -67,7 +69,7 @@ export function earlierMinosFindings(snapshot, threads) {
       line: thread.line,
       head: first.commit_id,
       finding: first.body.trim(),
-      blocking: first.body.trimStart().startsWith(BLOCKING_OPENING),
+      ...readFindingOpening(first.body),
       resolved: thread.resolved === true,
       replies,
     });
@@ -81,7 +83,7 @@ export function earlierMinosFindings(snapshot, threads) {
         where: REVIEW_BODY,
         ...entry,
         head: review.commit_id,
-        blocking: entry.finding.startsWith(BLOCKING_OPENING),
+        ...readFindingOpening(entry.finding),
         submittedAt: review.submitted_at,
       });
     });
