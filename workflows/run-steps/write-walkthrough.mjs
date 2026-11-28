@@ -16,7 +16,8 @@
 //
 // Nothing here can change how the run ended. A failed stage, a diagram
 // that fails rendering checks, an oversized walkthrough or an unconfirmed
-// write is reported as a presentation anomaly. A flow the diagrams stage
+// write is reported as a presentation anomaly, and so is a walkthrough the
+// summary comment would not show. A flow the diagrams stage
 // leaves undrawn is omitted. If the diagrams stage fails, the walkthrough
 // can still be published without diagrams.
 //
@@ -32,7 +33,7 @@ import { descriptionFromOrientation } from "../repository-description.mjs";
 import { routingFromEnvironment } from "../role-routing.mjs";
 import { spendsHead } from "../run-endings.mjs";
 import { RECORD_KIND, fitted, keepWalkthrough, keptWalkthrough, walkthroughSettings } from "../walkthrough.mjs";
-import { currentSnapshot, movedHead, writeSummary } from "./forge-writes.mjs";
+import { currentSnapshot, movedHead, summaryText, writeSummary } from "./forge-writes.mjs";
 import { summaryFacts } from "./summary-facts.mjs";
 
 export async function writeWalkthrough(run, settled, ending, problems = []) {
@@ -89,10 +90,18 @@ export async function writeWalkthrough(run, settled, ending, problems = []) {
     if (problem) throw new Error(problem);
 
     // The same state for the same head, with the walkthrough beside what
-    // `conclude` wrote. Only a walkthrough the forge holds is kept.
+    // `conclude` wrote. A comment that would not show the walkthrough, from
+    // a layout without its slot or a text too long for the forge, is not
+    // written again, so the comment keeps what `conclude` wrote. Only a
+    // walkthrough the forge holds is kept.
+    const composed = summaryText(run, ending.outcome, { ...summaryFacts(settled), walkthrough: record });
+    if (!composed.shown.has("walkthrough")) {
+      problems.push(`The walkthrough was not shown in the summary comment.${composed.problem ? ` ${composed.problem}` : ""}`);
+      return;
+    }
     try {
-      const layoutProblem = await writeSummary(run, ending.outcome, { ...summaryFacts(settled), walkthrough: record });
-      if (layoutProblem) throw new Error(layoutProblem);
+      const layoutProblem = await writeSummary(run, ending.outcome, undefined, composed);
+      if (layoutProblem) problems.push(layoutProblem);
     } catch (error) {
       if (movedHead(error) || !Object.hasOwn(error, "result") || error.result?.outcome === "rejected") throw error;
       problems.push(`The walkthrough could not be confirmed. ${error.message}`);

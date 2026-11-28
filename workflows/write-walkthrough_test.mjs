@@ -49,7 +49,7 @@ const drawn = {
 
 // A run whose forge and stages are stand-ins. `answers` gives each stage's
 // answer, or an Error it throws; `forge` may answer an operation itself.
-function fakeRun(t, { diagrams = true, enabled = true, answers = {}, forge = {}, models = {} } = {}) {
+function fakeRun(t, { diagrams = true, enabled = true, answers = {}, forge = {}, models = {}, output } = {}) {
   const root = operationRoot(t, "minos-write-walkthrough-");
   const { workspace, target, head } = clone(root);
   const orientation = join(root, "orientation.json");
@@ -65,6 +65,7 @@ function fakeRun(t, { diagrams = true, enabled = true, answers = {}, forge = {},
       MINOS_ROUTING: "{}",
       MINOS_WALKTHROUGH: JSON.stringify({ enabled, diagrams }),
       MINOS_WALKTHROUGH_RECORD: recordPath,
+      ...(output === undefined ? {} : { MINOS_OUTPUT: JSON.stringify(output) }),
     },
     judgementModels: new Map(),
     async judge(stage, input) {
@@ -149,6 +150,25 @@ test("a reviewed head's walkthrough goes into the summary in the state the run e
   assert.equal(kept.reviewBase, run.target);
   assert.deepEqual(kept.models, { walkthrough: "claude-opus-5-5-served", diagrams: "claude-opus-5-5-fallback" });
   assert.equal(kept.diagrams.length, 1);
+});
+
+test("a walkthrough the summary comment would not show leaves the comment as conclude wrote it and keeps no record", async (t) => {
+  const templates = operationRoot(t, "minos-templates-");
+  writeFileSync(join(templates, "summary-comment.md"), "{{state}}\n\n{{sections}}\n\n{{outstanding}}\n");
+  const fake = fakeRun(t, { answers: { walkthrough: written({ flows: [] }) }, output: { templates } });
+  const { run } = fake;
+  const problems = [];
+  const sections = [{ kind: "concern", name: "Correctness", findings: 2 }];
+  const outstanding = [{ path: "lexer.go", line: 18, head: "4".repeat(40), title: "Lexer skips tokens" }];
+
+  await writeSummary(run, CHANGES_REQUESTED, { sections, outstanding });
+  await writeWalkthrough(run, { ...settledFor(run), review: { summarySections: sections }, outstanding }, { outcome: CHANGES_REQUESTED }, problems);
+
+  assert.equal(fake.summaries.length, 1);
+  assert.match(fake.summaries[0].body, /\| Correctness \| 2 \|/);
+  assert.match(fake.summaries[0].body, /Lexer skips tokens/);
+  assert.deepEqual(problems, ["The walkthrough was not shown in the summary comment."]);
+  assert.equal(existsSync(fake.recordPath), false);
 });
 
 test("the walkthrough names the routed models where the stages' results named none", async (t) => {

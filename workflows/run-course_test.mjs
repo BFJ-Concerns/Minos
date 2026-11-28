@@ -40,7 +40,7 @@ function fixture(t, {
   pressure = false, pressureOnPublish = false, moved = false, movedAtSnapshot, movedOnReview = false,
   carry = false, killedFirstReview = false, refusedSummary, refusedStatus, movedOnSummary, movedOnMarker,
   reviewMode, modeAnswer,
-  unrenderableSection = false,
+  unrenderableSection = false, output,
 } = {}) {
   const runDir = operationRoot(t, "minos-course-");
   const workspace = join(runDir, "workspace");
@@ -91,6 +91,7 @@ printf '%s\\n' '{"outcome":"applied","written":1}'
     MINOS_HEAD_BRANCH: "work", MINOS_PR: "7",
     MINOS_PUSH_INSPECTION_OUTCOMES: '["no-review","increment","full"]',
     ...(reviewMode === undefined ? {} : { MINOS_REVIEW_MODE: reviewMode }),
+    ...(output === undefined ? {} : { MINOS_OUTPUT: JSON.stringify(output) }),
   };
   // Give the input builders real Git coordinates and leave a distinct
   // target pinned for all forge operations.
@@ -560,12 +561,21 @@ test("an unconfirmed terminal summary leaves the run incomplete before writing a
   assert.equal(f.calls.some(([op, , , state]) => op === "status" && state === "clean"), false);
 });
 
-test("a summary whose text cannot be composed still records the verdict, with the plain headline", async (t) => {
+test("a summary whose sections cannot be rendered still records the verdict, with every other part", async (t) => {
   const f = fixture(t, { blocking: true, unrenderableSection: true });
   assert.equal((await f.drive()).outcome, "changes-requested");
   assert.equal(f.summaries.at(-1).state, "changes-requested");
   assert.equal(f.summaries.at(-1).body, `**Changes requested.**\n\nHead \`${f.run.head.slice(0, 7)}\` against target \`${target.slice(0, 7)}\`.\n`);
-  assert.match(f.read("report.md"), /summary comment was written without its layout: a summary section names a concern, the general review or a brief/);
+  assert.match(f.read("report.md"), /summary comment's sections part was left out: a summary section names a concern, the general review or a brief/);
+});
+
+test("a repository template the run cannot use is reported, and the review still goes out in the shipped layout", async (t) => {
+  const templates = operationRoot(t, "minos-templates-");
+  writeFileSync(join(templates, "review-body.md"), "{{headline}}\n\n{{verdict}}\n");
+  const f = fixture(t, { blocking: true, output: { templates, "summary-sections": false } });
+  assert.equal((await f.drive()).outcome, "changes-requested");
+  assert.doesNotMatch(f.summaries.at(-1).body, /\| Section \|/);
+  assert.match(f.read("report.md"), /The review body was laid out by the shipped template: the repository's review-body template was not used: it has no part named verdict/);
 });
 
 test("a head move that the terminal summary write discovers leaves no later summary", async (t) => {

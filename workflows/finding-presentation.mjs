@@ -10,8 +10,12 @@
 // probe questions and unit concerns, worker labels — belongs in the run
 // record and never enters a payload here: the author reads what the
 // finding is, how much it matters, and whether it blocks, not how the
-// service convinced itself of it.
-//
+// service convinced itself of it. How a review body and a finding comment
+// are laid out is the repository's to choose by template
+// (publication-layout.mjs); what they say is this module's.
+
+import { FINDING_COMMENT, MAXIMUM_COMMENT_CHARACTERS, REVIEW_BODY, composeText, outputSettings } from "./publication-layout.mjs";
+
 // A prose location is trustworthy only when it names this finding's anchor.
 // Path syntax is repository-relative (a directory or filename extension), or
 // the exact anchored path for extensionless root files. URL tokens are kept
@@ -55,29 +59,62 @@ function provenance(finding) {
 }
 
 // A finding comment's first line is its structural grammar: whether it
-// blocks and how severe it is, before its title. The disposition is the
-// lead's validated classification for this finding; an absent disposition
-// renders as advisory, since only a recorded gating call may block.
-export function findingComment(finding, disposition = null) {
-  const gating = Boolean(disposition && disposition.gating === true);
-  const label = gating ? "Blocking" : "Advisory";
-  const crossReferences = Array.isArray(finding.crossReferences) && finding.crossReferences.length > 0
-    ? `\n\nSee also on this line: ${finding.crossReferences.map((title) => `"${normaliseProse(title, finding)}"`).join(", ")}.`
-    : "";
-  const alsoRaised = Array.isArray(finding.alsoRaisedBy) && finding.alsoRaisedBy.length > 0
-    ? `\n\nAlso raised by: ${finding.alsoRaisedBy.map((source) => normaliseProse(source, finding)).join(", ")}.`
-    : "";
+// blocks and how severe it is, before its title. Readers of what Minos
+// posted earlier rely on it (earlier-minos-findings.mjs), so it is written
+// above the template's text and no template can move or reword it.
+const BLOCKING_LABEL = "Blocking";
+const ADVISORY_LABEL = "Advisory";
+
+function findingOpening(label, severity, title) {
+  return `**${label} · ${severity}: ${title}**`;
+}
+
+// What a published finding's first line says: whether it blocks and, where
+// the line reads whole, its title.
+export function readFindingOpening(text) {
+  const opening = String(text).trimStart();
+  const title = opening.match(/^\*\*(?:Blocking|Advisory) · [^:\r\n]+: (.+)\*\*(?:\r?\n|$)/)?.[1];
+  return { blocking: opening.startsWith(`**${BLOCKING_LABEL}`), ...(title ? { title } : {}) };
+}
+
+// The parts of a finding comment below its opening line, as the
+// finding-comment template places them.
+const FINDING_PARTS = {
+  explanation: (finding) => normaliseProse(finding.explanation, finding),
+  "also-raised": (finding) => Array.isArray(finding.alsoRaisedBy) && finding.alsoRaisedBy.length > 0
+    ? `Also raised by: ${finding.alsoRaisedBy.map((source) => normaliseProse(source, finding)).join(", ")}.`
+    : "",
   // The other sites of a defect the decision merged here; literal sites,
   // never normalised to this comment's anchor.
-  const alsoAt = Array.isArray(finding.alsoAt) && finding.alsoAt.length > 0
-    ? `\n\nAlso at: ${finding.alsoAt.map((site) => `\`${site}\``).join(", ")}.`
-    : "";
-  const attribution = provenance(finding);
+  "also-at": (finding) => Array.isArray(finding.alsoAt) && finding.alsoAt.length > 0
+    ? `Also at: ${finding.alsoAt.map((site) => `\`${site}\``).join(", ")}.`
+    : "",
+  "see-also": (finding) => Array.isArray(finding.crossReferences) && finding.crossReferences.length > 0
+    ? `See also on this line: ${finding.crossReferences.map((title) => `"${normaliseProse(title, finding)}"`).join(", ")}.`
+    : "",
+  attribution: provenance,
+};
+
+// The finding itself and the models that proposed and verified it, which
+// every published finding names.
+const FINDING_REQUIRED = ["explanation", "attribution"];
+
+// A finding comment for the review. The disposition is the lead's
+// validated classification for this finding; an absent disposition renders
+// as advisory, since only a recorded gating call may block. `settings` are
+// the run's output settings (publication-layout.mjs), and each
+// presentation problem met is pushed onto `problems`.
+export function findingComment(finding, disposition = null, { settings = outputSettings(), problems = [] } = {}) {
+  const gating = Boolean(disposition && disposition.gating === true);
+  const label = gating ? BLOCKING_LABEL : ADVISORY_LABEL;
+  const opening = findingOpening(label, finding.severity, normaliseProse(finding.title, finding));
+  const composed = composeText(FINDING_COMMENT, FINDING_PARTS, finding, {
+    required: FINDING_REQUIRED, settings, maximum: MAXIMUM_COMMENT_CHARACTERS - opening.length - 2,
+  });
+  problems.push(...composed.problems);
   const comment = {
     path: finding.path,
-    body:
-      `**${label} · ${finding.severity}: ${normaliseProse(finding.title, finding)}**\n\n` +
-      `${normaliseProse(finding.explanation, finding)}${alsoRaised}${alsoAt}${crossReferences}${attribution === "" ? "" : `\n\n${attribution}`}`,
+    body: composed.text === "" ? opening : `${opening}\n\n${composed.text}`,
     line: finding.line,
   };
   // A finding about a range says so, so the forge boundary can cover the
@@ -104,27 +141,55 @@ export function short(sha) {
   return typeof sha === "string" && sha.length >= 7 ? sha.slice(0, 7) : String(sha);
 }
 
+// The parts of the review body, as the review-body template places them.
 // The review names the blocking findings; advice is filed, not posted.
 // Brief names preserve the repository criteria.
-export function reviewBody({ reviewed, findings, briefsRan = [] }) {
-  const lines = ["**Minos: changes need attention.**"];
-  lines.push("");
-  lines.push(`Reviewed head \`${short(reviewed.head)}\` against target \`${short(reviewed.target)}\`.`);
-  if (briefsRan.length > 0)
-    lines.push(`Briefs applied: ${briefsRan.map((brief) => `\`${brief}\``).join(", ")}.`);
-  if (findings.length === 0) {
-    lines.push("No blocking findings.");
-  } else {
+const REVIEW_PARTS = {
+  headline: () => "**Changes need attention.**",
+  reviewed: ({ reviewed }) => `Reviewed head \`${short(reviewed.head)}\` against target \`${short(reviewed.target)}\`.`,
+  briefs: ({ briefsRan = [] }) => briefsRan.length > 0
+    ? `Briefs applied: ${briefsRan.map((brief) => codeSpan(brief)).join(", ")}.`
+    : "",
+  findings: ({ findings }) => {
+    if (findings.length === 0) return "No blocking findings.";
     const files = [...new Set(findings.map((finding) => finding.path))].sort();
-    lines.push(
-      `${plural(findings.length, "blocking finding")} (${severityRollUp(findings)}) ` +
-        `in ${files.map((file) => `\`${file}\``).join(", ")}, each anchored inline where the diff allows; ` +
-        `${findings.length === 1 ? "it" : "they"} must be resolved before this review approves.`,
-    );
-  }
-  lines.push("");
-  lines.push(`This review stands for head \`${short(reviewed.head)}\` only: push a new commit and Minos reviews the new head afresh.`);
-  return lines.join("\n");
+    return `${plural(findings.length, "blocking finding")} (${severityRollUp(findings)}) ` +
+      `in ${files.map((file) => codeSpan(file)).join(", ")}, each anchored inline where the diff allows; ` +
+      `${findings.length === 1 ? "it" : "they"} must be resolved before this review approves.`;
+  },
+  scope: ({ reviewed }) =>
+    `This review stands for head \`${short(reviewed.head)}\` only: push a new commit and Minos reviews the new head afresh.`,
+};
+
+// The count of blocking findings and the files they sit in, which every
+// review body states.
+const REVIEW_REQUIRED = ["findings"];
+
+// Room left below the review body for what the service appends when it
+// posts the review besides folded findings: the folded section's heading,
+// the round advice, the signing model and the head-and-target record.
+const REVIEW_FOOTER_ALLOWANCE = 2_000;
+
+// What one finding comment adds to the review body if the service cannot
+// anchor it inline and folds it there under a `#### `path` lines N-M`
+// heading (`foldedReviewComments` in internal/shell/review_anchoring.go).
+function foldedLength(comment) {
+  return comment.path.length + comment.body.length + 40;
+}
+
+// The review body for `reviewed`, `findings` and `briefsRan`, laid out by
+// the review-body template under `settings`; each presentation problem met
+// is pushed onto `problems`. The service appends what it adds at write
+// time below it: the round advice, the findings it could not anchor inline
+// and the head-and-target record. Which findings fold is known only then,
+// so a repository's template is held to the room left with every one of
+// `comments` (the review's finding comments) folded.
+export function reviewBody(facts, { settings = outputSettings(), problems = [], comments = [] } = {}) {
+  const folded = comments.reduce((total, comment) => total + foldedLength(comment), 0);
+  const maximum = Math.max(0, MAXIMUM_COMMENT_CHARACTERS - REVIEW_FOOTER_ALLOWANCE - folded);
+  const composed = composeText(REVIEW_BODY, REVIEW_PARTS, facts, { required: REVIEW_REQUIRED, settings, maximum });
+  problems.push(...composed.problems);
+  return composed.text;
 }
 
 // Prose folded into one list item: multi-line text stays inside the item,

@@ -117,6 +117,17 @@ signature-header = "X-Forgejo-Signature"
 # [repositories.walkthrough]
 # enabled = false
 # diagrams = false
+# Output settings: how what a run posts is laid out. Templates names a
+# directory (relative paths are read from this directory) whose
+# summary-comment.md, review-body.md or finding-comment.md replaces the
+# shipped template of that name; workflows/publication-templates/README.md
+# in the release lists each template's slots. Each toggle hides one part and
+# is on unless set false. No setting hides a blocking finding or the earlier
+# findings that still stand.
+# [repositories.output]
+# templates = "templates"
+# summary-sections = true
+# review-briefs = true
 # Guidance sources: the documents that carry each project's declared intent,
 # read in this order. A source names a path in the reviewed repository, or a
 # path in a named secondary repository on the same forge (cloned read-only

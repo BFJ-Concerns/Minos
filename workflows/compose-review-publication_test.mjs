@@ -100,6 +100,24 @@ test("a blocking round posts only what blocks and files the rest", (t) => {
   assert.deepEqual(plan.triage, { entries: plan.triage.entries, advisory: 2, safeguardRequests: 0, unsettled: 0, observations: 1, misconfigurations: 0, guidanceMisconfigurations: 0 });
 });
 
+test("the review is laid out by the repository's templates, and a template that cannot be used is a problem the plan carries", (t) => {
+  const templates = mkdtempSync(join(tmpdir(), "minos-templates-"));
+  t.after(() => rmSync(templates, { recursive: true, force: true }));
+  writeFileSync(join(templates, "review-body.md"), "House review.\n\n{{findings}}\n");
+  writeFileSync(join(templates, "finding-comment.md"), "{{attribution}}\n");
+  const confirmed = [finding("a")];
+  const { result, plan, read, readJson } = compose(t, {
+    main: verdict(confirmed),
+    mainDecision: decision("request-changes", [{ key: "a", gating: true }]),
+    environment: { MINOS_OUTPUT: JSON.stringify({ templates }) },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(read(plan.posts[0].body), /^House review\.\n\n1 blocking finding/);
+  const [comment] = readJson(plan.posts[0].comments);
+  assert.match(comment.body, /^\*\*Blocking · High: Finding a\*\*\n\nExplanation for a\./);
+  assert.deepEqual(plan.problems, ["The finding comment was laid out by the shipped template: the repository's finding-comment template was not used: it does not place explanation, which every layout shows."]);
+});
+
 test("an unsettled finding is filed as an open question and never posted or classified", (t) => {
   const confirmed = [finding("a")];
   const unsettled = {

@@ -2,6 +2,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { HeadMoved } from "../run-endings.mjs";
+import { outputSettings } from "../publication-layout.mjs";
 import { composeSummary, plainSummary } from "../summary-comment.mjs";
 import { keptWalkthrough } from "../walkthrough.mjs";
 
@@ -36,35 +37,51 @@ export async function setStatus(run, state, head = run.head, target = run.target
   }
 }
 
-// Makes the summary comment say `state` of this run's head, with the text
-// composed from `facts` (summary-comment.mjs names what the parts read).
-// The command binds the state to the head and edits the one comment in
-// place. A write the forge did not confirm throws, a moved head as
-// HeadMoved does. This is how a step writes a state that is the head's
-// completion marker, clean or changes requested: the step fails when the
-// marker is not on the forge. Every write carries the walkthrough kept for
-// the pull request (walkthrough.mjs) unless `facts` hands over a newer
-// one, so no state's edit drops it.
+// The summary comment's text for `state` of this run's head, composed from
+// `facts` (summary-comment.mjs names what the parts read) under the
+// repository's output settings, with the walkthrough kept for the pull
+// request (walkthrough.mjs) unless `facts` hands over a newer one, so no
+// state's edit drops it. Returns `{ text, shown, problem }`, where
+// `problem` joins what the layout gave way on for the report.
 //
-// The record the command writes is the comment's first line and needs no
-// template, so a text that cannot be composed, from an unreadable template,
-// a slot that names no part or facts a part cannot render, costs only the
-// layout: the comment goes out with the plain headline, and the reason is
-// returned as a presentation problem for the report.
-export async function writeSummary(run, state, facts = {}) {
-  const text = join(run.runDir, "summary-comment.md");
+// The record `minos forge summary` writes is the comment's first line and
+// needs no template, so nothing here costs the record its verdict: an
+// output setting the run cannot read takes the shipped layout, a template
+// that fails its checks gives way to the shipped one, and a part whose
+// facts are malformed is left out while the rest are shown.
+export function summaryText(run, state, facts = {}) {
   const summaryFacts = { walkthrough: keptWalkthrough(run.env), ...facts, state, head: run.head, target: run.target };
-  let body;
-  let problem;
+  const problems = [];
+  let settings;
   try {
-    body = composeSummary(summaryFacts);
+    settings = outputSettings(run.env);
   } catch (error) {
-    body = plainSummary(summaryFacts);
-    problem = `The summary comment was written without its layout: ${error.message}`;
+    settings = outputSettings({});
+    problems.push(`The output settings could not be read, so the shipped layout was used: ${error.message}`);
   }
-  writeFileSync(text, `${body}\n`);
+  let composed;
+  try {
+    composed = composeSummary(summaryFacts, { settings });
+  } catch (error) {
+    const plain = plainSummary(summaryFacts);
+    composed = { text: plain.text, shown: new Set(), problems: [`The summary comment was written without its layout: ${error.message}`, ...plain.problems] };
+  }
+  problems.push(...composed.problems);
+  return { text: composed.text, shown: composed.shown, problem: problems.length > 0 ? problems.join(" ") : undefined };
+}
+
+// Makes the summary comment say `state` of this run's head, with the text
+// summaryText composes. The command binds the state to the head and edits
+// the one comment in place. A write the forge did not confirm throws, a
+// moved head as HeadMoved does. This is how a step writes a state that is
+// the head's completion marker, clean or changes requested: the step fails
+// when the marker is not on the forge. What the layout gave way on is
+// returned as a presentation problem for the report.
+export async function writeSummary(run, state, facts = {}, composed = summaryText(run, state, facts)) {
+  const text = join(run.runDir, "summary-comment.md");
+  writeFileSync(text, `${composed.text}\n`);
   await applied(run, "summary", [run.head, run.target, state, text]);
-  return problem;
+  return composed.problem;
 }
 
 // The same write for a state that only shows where the run has got to. A
