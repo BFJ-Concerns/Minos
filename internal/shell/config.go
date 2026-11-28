@@ -158,17 +158,21 @@ type RoleRouting struct {
 // under Concerns the specialist concerns that propose on routing of their
 // own, by concern name.
 type Routing struct {
-	Exploration  RoleRouting            `toml:"exploration"`
-	Proposer     RoleRouting            `toml:"proposer"`
-	Verifier     RoleRouting            `toml:"verifier"`
-	Judgement    RoleRouting            `toml:"judgement"`
-	Description  RoleRouting            `toml:"description"`
-	BriefPlanner RoleRouting            `toml:"brief-planner"`
-	Concerns     map[string]RoleRouting `toml:"concerns"`
+	Exploration  RoleRouting `toml:"exploration"`
+	Proposer     RoleRouting `toml:"proposer"`
+	Verifier     RoleRouting `toml:"verifier"`
+	Judgement    RoleRouting `toml:"judgement"`
+	Description  RoleRouting `toml:"description"`
+	BriefPlanner RoleRouting `toml:"brief-planner"`
+	// Walkthrough writes a pull request's walkthrough, and
+	// WalkthroughDiagrams traces the flows its diagrams show.
+	Walkthrough         RoleRouting            `toml:"walkthrough"`
+	WalkthroughDiagrams RoleRouting            `toml:"walkthrough-diagrams"`
+	Concerns            map[string]RoleRouting `toml:"concerns"`
 }
 
 // routingRoles names the workflow roles in the order they are listed.
-var routingRoles = []string{"exploration", "proposer", "verifier", "brief-planner", "judgement", "description"}
+var routingRoles = []string{"exploration", "proposer", "verifier", "brief-planner", "judgement", "description", "walkthrough", "walkthrough-diagrams"}
 
 // role is the named role's routing field, for reading and replacing it.
 func (r *Routing) role(name string) *RoleRouting {
@@ -185,6 +189,10 @@ func (r *Routing) role(name string) *RoleRouting {
 		return &r.Judgement
 	case "description":
 		return &r.Description
+	case "walkthrough":
+		return &r.Walkthrough
+	case "walkthrough-diagrams":
+		return &r.WalkthroughDiagrams
 	}
 	panic("unknown routing role " + name)
 }
@@ -315,15 +323,17 @@ type RepositoryKnobs struct {
 		// to the filing destination, each marked as such. Off, they are
 		// published and filed nowhere.
 		FileSafeguardRequests bool `toml:"file-safeguard-requests"`
-		// Depth is the review depth preset: how wide exploration plans and
-		// how deeply the specialists read, one of reviewDepths. It never
-		// bounds the findings a review returns.
+		// Depth is the review depth preset, one of reviewDepths: how wide
+		// exploration plans and how deeply the specialists read in the
+		// specialist review, and how deeply the general reviewers read in
+		// the quick review. It never bounds the findings a review returns.
 		Depth string `toml:"depth"`
 		// Mode is the review a head gets, one of reviewModes: the
 		// specialist review, planned by exploration and proposed on by a
-		// specialist for each concern, or the quick review, proposed on by
-		// general reviewers with no concerns. Either is merged and verified
-		// alike.
+		// specialist for each concern; the quick review, proposed on by
+		// general reviewers with no concerns; or automatic, where an agent
+		// reads each head's change and chooses between the two. Either
+		// review is merged and verified alike.
 		Mode string `toml:"mode"`
 	} `toml:"review"`
 	PushInspection struct {
@@ -338,6 +348,15 @@ type RepositoryKnobs struct {
 		// any kept one is removed.
 		Enabled bool `toml:"enabled"`
 	} `toml:"description"`
+	Walkthrough struct {
+		// Enabled has each reviewed head's run write a walkthrough of the
+		// pull request's change into its summary comment once the head is
+		// finished. Off, none is written and a kept one is removed.
+		Enabled bool `toml:"enabled" json:"enabled"`
+		// Diagrams adds sequence diagrams of the flows the change touches to
+		// the walkthrough. It applies only where the walkthrough is on.
+		Diagrams bool `toml:"diagrams" json:"diagrams"`
+	} `toml:"walkthrough"`
 	// GuidanceSources is the ordered list of documents that carry the
 	// reviewed project's declared intent. Empty means the reviewed
 	// repository's own checked-in guidance.
@@ -622,6 +641,12 @@ func resolveRepositoryKnobs(defaults, own RepositoryKnobs, defined func(...strin
 	if defined("description", "enabled") {
 		knobs.Description.Enabled = own.Description.Enabled
 	}
+	if defined("walkthrough", "enabled") {
+		knobs.Walkthrough.Enabled = own.Walkthrough.Enabled
+	}
+	if defined("walkthrough", "diagrams") {
+		knobs.Walkthrough.Diagrams = own.Walkthrough.Diagrams
+	}
 	if defined("guidance-sources") {
 		knobs.GuidanceSources = own.GuidanceSources
 	}
@@ -792,10 +817,11 @@ var reviewDepths = []string{"light", "standard", "thorough"}
 
 const defaultReviewMode = "specialist"
 
-// reviewModes are the values review.mode takes, each the review every head
-// of the repository gets. workflows/review-mode.mjs lists the same values
-// as MODE_SETTINGS and names each mode's workflow.
-var reviewModes = []string{"specialist", "quick"}
+// reviewModes are the values review.mode takes: the review every head of
+// the repository gets, or automatic, which leaves it to be chosen for each
+// head. workflows/review-mode.mjs lists the same values as MODE_SETTINGS
+// and names each mode's workflow.
+var reviewModes = []string{"specialist", "quick", "automatic"}
 
 func validReviewThreshold(value string) bool {
 	switch value {
