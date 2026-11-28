@@ -11,6 +11,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -706,8 +708,47 @@ esac
 	}
 }
 
+// Follow the driver's imports of course steps and closing duties to find
+// the judgement modules it needs to load.
+func scriptedJudgementModules(t *testing.T) []string {
+	t.Helper()
+	workflows := filepath.Join("..", "..", "workflows")
+	read := func(name string) []byte {
+		t.Helper()
+		source, err := os.ReadFile(filepath.Join(workflows, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return source
+	}
+	imports := regexp.MustCompile(`(?m)^import\s+[^"']*?\bfrom\s+["'](\.{1,2}/(?:run-steps|judgements)/[^"']+\.mjs)["']`)
+	driver := read("run-driver.mjs")
+	modules := map[string]bool{}
+	for _, match := range imports.FindAllSubmatch(driver, -1) {
+		path := string(match[1])
+		if strings.HasPrefix(path, "./run-steps/") {
+			for _, stepImport := range imports.FindAllSubmatch(read(path), -1) {
+				if strings.HasPrefix(string(stepImport[1]), "../judgements/") {
+					modules[filepath.Base(string(stepImport[1]))] = true
+				}
+			}
+		} else if strings.HasPrefix(path, "./judgements/") {
+			modules[filepath.Base(path)] = true
+		}
+	}
+	if len(modules) == 0 {
+		t.Fatal("found no judgement modules imported by the scripted driver")
+	}
+	stages := make([]string, 0, len(modules))
+	for module := range modules {
+		stages = append(stages, module)
+	}
+	slices.Sort(stages)
+	return stages
+}
+
 func TestRunBodyStopsWhenAScriptedJudgementStageIsMissing(t *testing.T) {
-	stages := []string{"push-inspection.mjs", "verdict-classification.mjs", "earlier-findings.mjs"}
+	stages := scriptedJudgementModules(t)
 	for _, missing := range stages {
 		t.Run(missing, func(t *testing.T) {
 			fixture := newRunBodyFixture(t)
@@ -746,9 +787,7 @@ func TestRunBodyStopsWhenAScriptedJudgementStageIsMissing(t *testing.T) {
 }
 
 func TestRunBodyWaitsForTheScriptedDriverWithoutLaunchingTheLead(t *testing.T) {
-	fixture := newRunBodyFixture(t)
-	driver := filepath.Join(fixture.root, "run-driver.mjs")
-	contents := `
+	fixture := scriptedDriverFixture(t, `
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 const { MINOS_RUN_DIR, MINOS_LEAD_MODEL, MINOS_ORIENTATION, MINOS_PROVISIONED_ENGINES } = process.env;
@@ -757,21 +796,9 @@ if (MINOS_LEAD_MODEL || !existsSync(MINOS_ORIENTATION) || MINOS_PROVISIONED_ENGI
 }
 writeFileSync(join(MINOS_RUN_DIR, "lead-complete"), "non-clean\n");
 process.exitCode = 75;
-`
-	if err := os.WriteFile(driver, []byte(contents), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	judgements := filepath.Join(fixture.root, "judgements")
-	if err := os.Mkdir(judgements, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range []string{"push-inspection.mjs", "verdict-classification.mjs", "earlier-findings.mjs"} {
-		if err := os.WriteFile(filepath.Join(judgements, name), nil, 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
+`)
 	fixture.appendConfig(t, map[string]string{
-		"MINOS_RUN_DRIVER": driver, "MINOS_LEAD_ENGINE": "unused",
+		"MINOS_LEAD_ENGINE":           "unused",
 		"MINOS_LIFECYCLE_INSTRUCTION": "/no-resident-lead-prompt",
 	})
 	output, err := fixture.execute(nil)
@@ -787,7 +814,7 @@ process.exitCode = 75;
 }
 
 // scriptedDriverFixture installs a driver with the given body beside the
-// three judgement modules a scripted install needs.
+// judgement modules a scripted install needs.
 func scriptedDriverFixture(t *testing.T, body string) runBodyFixture {
 	t.Helper()
 	fixture := newRunBodyFixture(t)
@@ -799,7 +826,7 @@ func scriptedDriverFixture(t *testing.T, body string) runBodyFixture {
 	if err := os.Mkdir(judgements, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"push-inspection.mjs", "verdict-classification.mjs", "earlier-findings.mjs"} {
+	for _, name := range scriptedJudgementModules(t) {
 		if err := os.WriteFile(filepath.Join(judgements, name), nil, 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -946,6 +973,41 @@ writeFileSync(join(process.env.MINOS_RUN_DIR, "driver-pids"), worker + "\n");
 			}
 			assertContainsFile(t, filepath.Join(fixture.runDir, "alive-at-archive"), "none")
 			assertProcessesGone(t, pids)
+		})
+	}
+}
+
+func TestRunBodyPreservesJudgedOutcomeAfterDriverIsKilled(t *testing.T) {
+	for _, tc := range []struct {
+		marker string
+		exit   int
+	}{
+		{"clean", 0},
+		{"changes-requested", 0},
+		{"incomplete", 137},
+		{"", 137},
+	} {
+		t.Run(fmt.Sprintf("marker=%q", tc.marker), func(t *testing.T) {
+			fixture := scriptedDriverFixture(t, `
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+const marker = process.env.MINOS_TEST_COMPLETION_MARKER;
+if (marker) writeFileSync(join(process.env.MINOS_RUN_DIR, "lead-complete"), marker + "\n");
+process.kill(process.pid, "SIGKILL");
+`)
+			if err := os.Remove(filepath.Join(fixture.runDir, appliedStatusFile)); err != nil {
+				t.Fatal(err)
+			}
+			output, err := fixture.execute(map[string]string{"MINOS_TEST_COMPLETION_MARKER": tc.marker})
+			var exitErr *exec.ExitError
+			if tc.exit == 0 && err != nil || tc.exit != 0 && (!errors.As(err, &exitErr) || exitErr.ExitCode() != tc.exit) {
+				t.Fatalf("scripted run exit = %v, want %d\n%s", err, tc.exit, output)
+			}
+			if tc.marker == "" {
+				assertFailureLine(t, fixture.failureLog, "stage=run-driver", "exit 137")
+			} else {
+				assertFileEmpty(t, fixture.failureLog)
+			}
 		})
 	}
 }

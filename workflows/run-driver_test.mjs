@@ -7,6 +7,7 @@ import test from "node:test";
 import { stage as pushInspection } from "./judgements/push-inspection.mjs";
 import { CLOSING, COURSE, driveRun, judge, openRun } from "./run-driver.mjs";
 import { CHANGES_REQUESTED, CLEAN, HeadMoved, INCOMPLETE, SUPERSEDED, spendsHead } from "./run-endings.mjs";
+import { chooseReviewMode } from "./run-steps/choose-review-mode.mjs";
 import { operationRoot } from "./temporary-directory-fixture.mjs";
 
 const quiet = { report: () => {} };
@@ -243,6 +244,34 @@ test("a stage the run supervisor stopped fails naming the supervisor's reason, a
     assert.equal(error.killed, false);
     return true;
   });
+});
+
+test("a supervisor stop during mode choice ends the course before review", async (t) => {
+  const run = scriptedRun(t, {
+    forgeScript: "exit 0\n",
+    dispatchScript: `[ "$1" = review-mode ] || exit 3
+printf 'no run activity for 3600 seconds\n' >"$MINOS_RUN_DIR/stage-stopped"
+kill -KILL $$
+`,
+  });
+  run.env.MINOS_REVIEW_MODE = "automatic";
+  run.env.MINOS_PROVISIONED_ENGINES = "claude";
+  const guidance = join(run.workspace, "README.md");
+  writeFileSync(guidance, "A parser library.\n");
+  writeFileSync(run.orientation, JSON.stringify({
+    guidance: [{ source: { path: "README.md" }, location: guidance, origin: "checked-in" }],
+  }));
+  const ending = await driveRun(run, {
+    course: [
+      async () => ({ inspection: { reviewBase: run.target } }),
+      chooseReviewMode,
+      async () => assert.fail("the course continued after a supervisor stop"),
+    ],
+    closing: [],
+  });
+  assert.equal(ending.outcome, INCOMPLETE);
+  assert.equal(ending.step, "chooseReviewMode");
+  assert.match(ending.cause, /stage review-mode ended without a result.*stopped by the run supervisor: no run activity/);
 });
 
 test("a stage killed with no supervisor stop counts as interrupted", async (t) => {

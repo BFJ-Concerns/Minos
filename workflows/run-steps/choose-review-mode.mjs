@@ -11,11 +11,8 @@
 // verdict names.
 //
 // Where the stage gives no usable answer, the head gets the specialist
-// review, the one a repository gets unless set, and the run goes on with
-// the failure recorded. This is the one judgement whose failure does not
-// end the run: neither answer is wrong for any change, the specialist
-// review is the one that misses less, and so taking it decides nothing
-// about the change that the stage was asked to decide.
+// review and the run records why. Either mode can review any change, and
+// the specialist review is the default. A supervisor stop ends the run.
 //
 // Takes `inspection`. Does nothing when the head needs no review.
 // Settles `reviewMode`: `mode`, the review this head gets; `setting`, the
@@ -55,7 +52,7 @@ export async function chooseReviewMode(run, { inspection }) {
     const { mode, reason } = await run.judge(reviewModeStage, input);
     return { reviewMode: { mode, setting, chosen: reason } };
   } catch (error) {
-    if (movedHead(error)) throw error;
+    if (error.stoppedBySupervisor || movedHead(error)) throw error;
     return { reviewMode: { mode: SPECIALIST, setting, problem: error.message } };
   }
 }

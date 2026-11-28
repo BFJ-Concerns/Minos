@@ -12,7 +12,7 @@
 <dt>Outcome</dt><dd>{{.Outcome}}</dd>
 <dt>Duration</dt><dd>{{if .Duration}}{{.Duration}}{{else if .RecordedSpan}}{{.RecordedSpan}} of recorded activity{{else}}Unavailable{{end}}</dd>
 {{if .Skipped}}<dt>Review skipped</dt><dd>{{if .SkipReason}}{{.SkipReason}}{{else if .Report}}See the run report below.{{else}}Reason unavailable.{{end}}</dd>{{end}}
-{{if .Failure}}<dt>Failure reason</dt><dd>{{.Failure}}</dd>
+{{if .Failure}}<dt>{{if or (eq .Outcome "Changes requested") (eq .Outcome "Superseded")}}Reason{{else}}Failure reason{{end}}</dt><dd>{{.Failure}}</dd>
 {{else if or (eq .Outcome "Failed") (eq .Outcome "Incomplete") (eq .Outcome "Non-clean")}}
 <dt>Reason</dt><dd>{{if .Report}}See the run report below.{{else}}Unavailable{{end}}</dd>
 {{end}}

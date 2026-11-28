@@ -690,14 +690,7 @@ test("a whole-scope finding keeps its scope through the merge when a finding abo
   ]);
 });
 
-// A whole-scope brief's request whose fault lies in code the change never
-// touched is raised by its verifier, naming the request, and verified in
-// the next round as whole-scope; a raised finding outside the scope, or
-// naming a finding about the change, something not in the batch or
-// nothing at all, is judged as a claim about the change. The batch holds a
-// finding about the change ahead of the whole-scope one, so the scope is
-// the named finding's and not whichever comes first or carries one.
-test("a finding a verifier raises while checking a whole-scope finding takes that scope only for a path within it", async () => {
+test("a verifier's discovery inherits its diff brief or the whole-scope brief for a path within that scope", async () => {
   const diff = brief(".review/cmd/check-two.md", "---\nrelevance: Command changes.\n---\nJudge the command concern.");
   const whole = brief(".review/pkg/errors.md", "---\nextent: full\n---\n# Errors\nJudge error paths.");
   const { result, calls } = await run(args({
@@ -737,7 +730,7 @@ test("a finding a verifier raises while checking a whole-scope finding takes tha
 
   const expected = [
     { title: "legacy retry fault", wholeScope: "pkg/", brief: whole.path },
-    { title: "change-named fault", wholeScope: undefined, brief: undefined },
+    { title: "change-named fault", wholeScope: undefined, brief: diff.path },
     { title: "command fault", wholeScope: undefined, brief: undefined },
     { title: "misnamed fault", wholeScope: undefined, brief: undefined },
     { title: "unnamed fault", wholeScope: undefined, brief: undefined },

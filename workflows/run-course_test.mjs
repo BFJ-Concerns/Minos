@@ -232,7 +232,7 @@ printf '%s\\n' '{"outcome":"applied","written":1}'
   };
 }
 
-test("the course posts only the validated blocking review and records its non-clean ending", async (t) => {
+test("the course posts only the validated blocking review and records changes requested", async (t) => {
   const f = fixture(t, { blocking: true, outstanding: true });
   assert.deepEqual(await f.drive(), { outcome: "changes-requested" });
   assert.deepEqual(f.calls.map(([op, ...args]) => op === "status" ? args[2] : op),
@@ -241,7 +241,7 @@ test("the course posts only the validated blocking review and records its non-cl
   assert.deepEqual(f.calls.find(([op]) => op === "review").slice(1, 4), [f.run.head, target, "request-changes"]);
   assert.match(f.drafts[0][0].body, /Blocking/);
   assert.match(f.read("failure-log"), /cause=this run published blocking findings/);
-  assert.equal(f.read("lead-complete"), "non-clean\n");
+  assert.equal(f.read("lead-complete"), "changes-requested\n");
   assert.match(f.read("report.md"), /Fixture inspection/);
   assert.equal(f.json("verdict-decision.json").verdict, "request-changes");
   assert.equal(f.json("triage-result.json").outcome, "nothing-to-file");
@@ -295,6 +295,7 @@ test("an incomplete review or unconfirmed write withdraws the run without a clea
     const f = fixture(t, options);
     const ending = await f.drive();
     assert.equal(ending.outcome, "incomplete");
+    assert.equal(f.read("lead-complete"), "incomplete\n");
     assert.match(ending.cause, /did not finish|not confirmed/);
     assert.deepEqual(f.calls.slice(-2), [
       ["status", f.run.head, target, "incomplete"], ["marker", f.run.head, target, "in-flight", "remove"],
@@ -386,7 +387,7 @@ test("a terminal marker refused after a head move withdraws the superseded run",
     ["snapshot"],
     ["marker", head, reviewBase, "in-flight", "remove"],
   ]);
-  assert.equal(f.read("lead-complete"), "non-clean\n");
+  assert.equal(f.read("lead-complete"), "superseded\n");
 });
 
 test("a memory handoff records durable progress and keeps in-flight for the successor", async (t) => {
@@ -420,7 +421,7 @@ test("a published blocking review finishes terminal work under memory pressure",
     ["marker", f.run.head, target, "attention", "add"],
     ["marker", f.run.head, target, "in-flight", "remove"],
   ]);
-  assert.equal(f.read("lead-complete"), "non-clean\n");
+  assert.equal(f.read("lead-complete"), "changes-requested\n");
   assert.equal(existsSync(join(f.runDir, "handoff.json")), false);
 });
 
@@ -476,6 +477,43 @@ test("under automatic the review-mode stage's choice is the review dispatched, w
     assert.ok(report.includes(`- Main review in the **${mode}** mode.`));
     assert.ok(report.includes(`the review-mode stage chose it. Fixture chose ${mode}.`), report);
   }
+});
+
+test("the mode judgement's dispatched prompt contains both descriptions from orientation", async (t) => {
+  const f = fixture(t, { reviewMode: "automatic", modeAnswer: { mode: "quick", reason: "Fixture choice." } });
+  const pullRequest = join(f.runDir, "pull-request.json");
+  const repositoryDescription = join(f.runDir, "repository-description.json");
+  writeFileSync(pullRequest, JSON.stringify({ title: "Add record parsing", body: "Allows empty field values." }));
+  writeFileSync(repositoryDescription, JSON.stringify({
+    kind: "minos-repository-description-v1",
+    commit: f.run.head,
+    description: "The parser feeds a streaming importer.",
+  }));
+  writeFileSync(f.run.orientation, JSON.stringify({
+    ...f.json("orientation.json"), pullRequest, repositoryDescription,
+  }));
+
+  assert.deepEqual(await f.drive(), { outcome: "clean" });
+  const { prompt } = f.json("review-mode-args.json");
+  assert.ok(prompt.includes('<pull-request-description title="Add record parsing">\nAllows empty field values.\n</pull-request-description>'));
+  assert.ok(prompt.includes(`<repository-description commit="${f.run.head}">\nThe parser feeds a streaming importer.\n</repository-description>`));
+});
+
+test("under memory pressure the finished mode choice hands off before review", async (t) => {
+  const f = fixture(t, { reviewMode: "automatic", modeAnswer: { mode: "quick", reason: "Fixture choice." } });
+  const dispatch = f.run.dispatch;
+  f.run.dispatch = async (...args) => {
+    const result = await dispatch(...args);
+    if (args[0] === "review-mode") writeFileSync(join(f.runDir, "memory-pressure"), "fixture pressure");
+    return result;
+  };
+
+  assert.deepEqual(await f.drive(), { outcome: "continuation", step: "review-mode", cause: "memory pressure" });
+  const { stoppedAt, progress } = f.json("handoff.json");
+  assert.equal(stoppedAt, "review-mode");
+  assert.deepEqual(progress, { stage: "review-mode", head: f.run.head, latestReview: 7 });
+  assert.equal(f.json("judgements/review-mode.json").answer.mode, "quick");
+  assert.ok(!f.calls.some(([op]) => op === "dispatch"), "no review workflow was dispatched");
 });
 
 test("under automatic a stage with no usable answer gives the head the specialist review and reports why", async (t) => {

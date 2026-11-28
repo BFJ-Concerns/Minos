@@ -4,7 +4,6 @@ set -eu
 run_dir="$1"
 salvaged="$2"
 marker="$(head -c 64 "$run_dir/lead-complete" 2>/dev/null || true)"
-status="$(head -c 64 "$run_dir/forge-status" 2>/dev/null || true)"
 started="${MINOS_RUN_STARTED_AT:-0}"
 elapsed=""
 case "$started" in
@@ -42,13 +41,16 @@ if [ "$marker" != clean ] && [ "$marker" != continuation ] && [ -z "$ledger_fail
   done
 fi
 
-case "$marker:$status" in
-  clean:*)          outcome=clean ;;
-  continuation:*)   outcome=continuation ;;
-  non-clean:attention) outcome=attention ;;
-  non-clean:incomplete) outcome=incomplete ;;
-  non-clean:*)      outcome=non-clean ;;
-  *)                outcome=unknown ;;
+case "$marker" in
+  clean|changes-requested|incomplete|superseded|continuation) outcome="$marker" ;;
+  non-clean)
+    # Older drivers and the resident lead write a coarse completion marker.
+    status="$(head -c 64 "$run_dir/forge-status" 2>/dev/null || true)"
+    case "$status" in
+      attention|incomplete) outcome="$status" ;;
+      *)                    outcome=non-clean ;;
+    esac ;;
+  *) outcome=unknown ;;
 esac
 if [ "$outcome" = unknown ] && { [ -n "$ledger_failure" ] || [ "$salvaged" = true ]; }; then
   outcome=failed
