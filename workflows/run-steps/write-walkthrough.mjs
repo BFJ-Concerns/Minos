@@ -91,7 +91,8 @@ export async function writeWalkthrough(run, settled, ending, problems = []) {
     // The same state for the same head, with the walkthrough beside what
     // `conclude` wrote. Only a walkthrough the forge holds is kept.
     try {
-      await writeSummary(run, ending.outcome, { ...summaryFacts(settled), walkthrough: record });
+      const layoutProblem = await writeSummary(run, ending.outcome, { ...summaryFacts(settled), walkthrough: record });
+      if (layoutProblem) throw new Error(layoutProblem);
     } catch (error) {
       if (movedHead(error) || !Object.hasOwn(error, "result") || error.result?.outcome === "rejected") throw error;
       problems.push(`The walkthrough could not be confirmed. ${error.message}`);

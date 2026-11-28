@@ -10,7 +10,7 @@ export async function writeReport(run, settled, ending, closingProblems = []) {
   const problems = [
     ...closingProblems,
     settled.claimSummaryProblem, settled.reviewingSummaryProblem,
-    settled.workingStatusProblem, settled.terminalStatusProblem, settled.terminalMarkerProblem,
+    settled.workingStatusProblem, settled.summaryLayoutProblem, settled.terminalStatusProblem, settled.terminalMarkerProblem,
     settled.reviewMode?.problem && `The review-mode stage gave no usable answer, so the head got the specialist review: ${settled.reviewMode.problem}`,
     settled.reviewDispatchProblem, settled.briefDispatchProblem, publication?.filingRecordProblem,
     ...(publication?.filing.outcome === "unfiled" ? [publication.filing.reason] : []),

@@ -3,9 +3,11 @@ package shell
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/BFJ-Concerns/Minos/internal/forge"
 	"github.com/BFJ-Concerns/Minos/internal/product"
@@ -48,28 +50,33 @@ func currentContinuationPriority(ctx context.Context, cfg ServiceConfig, facts F
 	return continuationPriority(forge.Snapshot{Statuses: statuses}, cfg.BotLogin(facts.Forge), cfg.Service.StatusContext), nil
 }
 
-// currentReview finds the bot's latest review of the current head. Minos
-// authors no commits, so any head movement is the author's and simply leaves
-// old reviews behind: a review marks a completed run only while its commit is
-// still the head.
-func currentReview(snapshot forge.Snapshot, botLogin string) (forge.Review, bool) {
+// currentTerminalReview finds the bot's latest approving or request-changes
+// review of the current head submitted after since (laterThan). Minos authors no commits, so any head
+// movement is the author's and simply leaves old reviews behind: a review
+// marks a completed run only while its commit is still the head. A comment
+// review the run posts after its verdict, such as one carrying advice,
+// judges nothing and leaves the verdict standing.
+func currentTerminalReview(snapshot forge.Snapshot, botLogin, since string) (product.State, bool) {
 	var latest forge.Review
+	var latestState product.State
 	found := false
 	for _, review := range snapshot.Reviews {
-		if review.User == botLogin && review.CommitID == snapshot.HeadSHA && (!found || review.ID > latest.ID) {
-			latest = review
-			found = true
+		if review.User != botLogin || review.CommitID != snapshot.HeadSHA || (found && review.ID < latest.ID) || !laterThan(review.SubmittedAt, since) {
+			continue
+		}
+		if state, terminal := terminalState(review); terminal {
+			latest, latestState, found = review, state, true
 		}
 	}
-	return latest, found
+	return latestState, found
 }
 
 // latestOwnedStatus reads commit statuses normalised by the configured adaptation.
 // Provider records their origin; ownership is the configured context and creator.
-func latestOwnedStatus(snapshot forge.Snapshot, botLogin, statusContext string) (forge.Status, bool) {
+func latestOwnedStatus(statuses []forge.Status, botLogin, statusContext string) (forge.Status, bool) {
 	var latest forge.Status
 	found := false
-	for _, status := range snapshot.Statuses {
+	for _, status := range statuses {
 		if status.Context == statusContext &&
 			status.Creator == botLogin &&
 			(!found || status.ID > latest.ID) {
@@ -80,8 +87,43 @@ func latestOwnedStatus(snapshot forge.Snapshot, botLogin, statusContext string) 
 	return latest, found
 }
 
+// pullRequestStatuses keeps the statuses written for the snapshot's own
+// pull request. A commit status belongs to a commit, and two pull requests
+// can share a head commit while differing in target; each forge's status
+// writer sets target_url to the pull request's own address, optionally
+// with a page anchor, and that address is what ties a status to the pull
+// request it judged.
+func pullRequestStatuses(statuses []forge.Status, repository string, pullRequest int64) []forge.Status {
+	var kept []forge.Status
+	for _, status := range statuses {
+		if statusOfPullRequest(status, repository, pullRequest) {
+			kept = append(kept, status)
+		}
+	}
+	return kept
+}
+
+func statusOfPullRequest(status forge.Status, repository string, pullRequest int64) bool {
+	if repository == "" || pullRequest <= 0 {
+		return false
+	}
+	address, err := url.Parse(status.TargetURL)
+	if err != nil {
+		return false
+	}
+	path := strings.TrimSuffix(address.Path, "/")
+	number := strconv.FormatInt(pullRequest, 10)
+	for _, route := range []string{"/pulls/", "/pull/"} {
+		suffix := "/" + repository + route + number
+		if len(path) >= len(suffix) && strings.EqualFold(path[len(path)-len(suffix):], suffix) {
+			return true
+		}
+	}
+	return false
+}
+
 func continuationPriority(snapshot forge.Snapshot, botLogin, statusContext string) int {
-	latest, found := latestOwnedStatus(snapshot, botLogin, statusContext)
+	latest, found := latestOwnedStatus(snapshot.Statuses, botLogin, statusContext)
 	state, recognised := product.StateForDescription(latest.Description)
 	if found && recognised && (state == product.Incomplete() ||
 		state == product.Working() || state == product.Continuation()) {
@@ -254,32 +296,60 @@ func staleTerminalMarker(snapshot forge.Snapshot, botLogin, statusContext string
 }
 
 // headCompletion is the current head's completion marker. The summary
-// comment speaks first: a record that names this head with a finished
-// state completes it. Where the comment says nothing finished of this
-// head, the head is completed by a terminal Minos review of it, or else by
-// the latest Minos status on it when that status is terminal. Those two
-// are all a head carries when the run that finished it wrote no summary
-// comment, as the resident lead writes none, and such a head reads as
-// finished for as long as it stands.
+// comment speaks first: a record that names this head finished completes
+// it, and one that names it inspecting, reviewing or incomplete keeps it
+// unfinished against whatever Minos published of it before that record was
+// written. Evidence the record says nothing of completes the head: a
+// terminal Minos review of it, or else the latest Minos status written
+// for this pull request on it when that status is terminal, where there
+// is no record of this head or where that evidence came after the record's
+// last edit. Those two are all a head carries when the run that finished
+// it wrote no summary comment: the resident lead writes none, a pull
+// request finished before the comment existed has none, and admission
+// stops a stalled continuation with an attention status alone, after the
+// run's own unfinished record. Such a head reads as finished for as long
+// as it stands.
 // Admission and marker reconciliation both read this, so a head is never
 // deferred as one outcome while carrying the other's marker.
 func headCompletion(snapshot forge.Snapshot, botLogin, statusContext string) (product.State, bool) {
-	if record, found := snapshot.SummaryRecord(); found {
+	since := ""
+	if record, found := snapshot.SummaryRecord(); found && record.Head == snapshot.HeadSHA {
 		if state, completed := record.Completion(snapshot.HeadSHA); completed {
 			return state, true
 		}
-	}
-	if review, found := currentReview(snapshot, botLogin); found {
-		if state, terminal := terminalState(review); terminal {
-			return state, true
+		since = snapshot.Summary.UpdatedAt
+		if since == "" {
+			return product.State{}, false
 		}
 	}
-	if status, found := latestOwnedStatus(snapshot, botLogin, statusContext); found {
+	if state, found := currentTerminalReview(snapshot, botLogin, since); found {
+		return state, true
+	}
+	statuses := pullRequestStatuses(snapshot.Statuses, snapshot.Repository, snapshot.PullRequest)
+	if status, found := latestOwnedStatus(statuses, botLogin, statusContext); found && laterThan(status.CreatedAt, since) {
 		if state, terminal := product.CompletionMarker(string(status.State), status.Description); terminal {
 			return state, true
 		}
 	}
 	return product.State{}, false
+}
+
+// laterThan reports whether the forge time at came after since. An empty
+// since bounds nothing; a time that is missing or does not parse is never
+// later, so evidence of unknown age leaves an unfinished record standing.
+func laterThan(at, since string) bool {
+	if since == "" {
+		return true
+	}
+	atTime, err := time.Parse(time.RFC3339, at)
+	if err != nil {
+		return false
+	}
+	sinceTime, err := time.Parse(time.RFC3339, since)
+	if err != nil {
+		return false
+	}
+	return atTime.After(sinceTime)
 }
 
 // settleCompletedMarkers gives a completed head the markers its verdict
