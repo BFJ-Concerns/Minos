@@ -189,7 +189,6 @@ const YIELDS = ["walkthrough", "sections"];
 // shipped template cannot be read.
 export function composeSummary(facts, { settings = outputSettings() } = {}) {
   const fits = ({ text }) => text.length <= MAXIMUM_SUMMARY_CHARACTERS;
-  const tooLong = `the comment would be longer than ${MAXIMUM_SUMMARY_CHARACTERS} characters`;
   const compose = (layout, hide, given = facts) =>
     composeText(SUMMARY_COMMENT, PARTS, given, { required: REQUIRED_PARTS, settings: layout, hide });
   let layout = settings;
@@ -201,27 +200,40 @@ export function composeSummary(facts, { settings = outputSettings() } = {}) {
       if (fits(composed)) return;
       if (!composed.shown.has(part) || left.includes(part)) continue;
       left.push(part);
-      yielded.push(`The summary comment's ${part} part was left out: ${tooLong}.`);
+      yielded.push(`The summary comment's ${part} part was left out: ${TOO_LONG}.`);
       composed = compose(layout, left);
     }
   };
   shed();
   if (!fits(composed) && layout.templates !== "") {
     layout = { ...layout, templates: "" };
-    yielded.push(`The summary comment was laid out by the shipped template: ${tooLong} in the repository's own.`);
+    yielded.push(`The summary comment was laid out by the shipped template: ${TOO_LONG} in the repository's own.`);
     composed = compose(layout, left);
     shed();
   }
+  composed = fitted(composed, facts, (given) => compose(layout, left, given), yielded);
+  return { ...composed, problems: [...composed.problems, ...yielded] };
+}
+
+const TOO_LONG = `the comment would be longer than ${MAXIMUM_SUMMARY_CHARACTERS} characters`;
+
+// The last steps of fitting a composed comment within the limit, where
+// what yields has already gone: the listing of the outstanding findings
+// keeps their count and lists as many as fit, and a text that still does
+// not fit is cut at the limit. `compose(facts)` composes the comment for
+// facts; each step taken is pushed onto `problems`.
+function fitted(composed, facts, compose, problems) {
+  const fits = ({ text }) => text.length <= MAXIMUM_SUMMARY_CHARACTERS;
   const count = Array.isArray(facts.outstanding) ? facts.outstanding.length : 0;
   if (!fits(composed) && count > 0) {
     // The most findings listed that still fit, found by halving.
-    let low = 0;
-    let high = count - 1;
     let listed = 0;
-    let best = compose(layout, left, { ...facts, listed });
+    let best = compose({ ...facts, listed });
+    let low = 1;
+    let high = count - 1;
     while (low <= high) {
       const middle = Math.floor((low + high) / 2);
-      const attempt = compose(layout, left, { ...facts, listed: middle });
+      const attempt = compose({ ...facts, listed: middle });
       if (fits(attempt)) {
         best = attempt;
         listed = middle;
@@ -231,24 +243,29 @@ export function composeSummary(facts, { settings = outputSettings() } = {}) {
       }
     }
     composed = best;
-    yielded.push(`The summary comment lists ${plural(listed, "earlier blocking finding")} of ${count} still outstanding and counts the rest: ${tooLong}.`);
+    problems.push(`The summary comment lists ${plural(listed, "earlier blocking finding")} of ${count} still outstanding and counts the rest: ${TOO_LONG}.`);
   }
   if (!fits(composed)) {
     composed = { ...composed, text: composed.text.slice(0, MAXIMUM_SUMMARY_CHARACTERS) };
-    yielded.push(`The summary comment was cut at ${MAXIMUM_SUMMARY_CHARACTERS} characters: it was still too long with every other part given way.`);
+    problems.push(`The summary comment was cut at ${MAXIMUM_SUMMARY_CHARACTERS} characters: it was still too long with every other part given way.`);
   }
-  return { ...composed, problems: [...composed.problems, ...yielded] };
+  return composed;
 }
 
-// The comment's text where even the shipped template cannot be read: every
-// part that renders, in the shipped order, so the author keeps the state
-// and the findings that stand.
+// The comment's text where even the shipped template cannot be read: the
+// state and the findings that stand, in the shipped order, fitted within
+// the limit as composeSummary fits a comment. Returns `{ text, problems }`.
 export function plainSummary(facts) {
-  return Object.values(PARTS).map((render) => {
-    try {
-      return render(facts);
-    } catch {
-      return "";
-    }
-  }).filter((text) => text !== "").join("\n\n");
+  const compose = (given) => ({
+    text: [PARTS.state, PARTS.outstanding].map((render) => {
+      try {
+        return render(given);
+      } catch {
+        return "";
+      }
+    }).filter((text) => text !== "").join("\n\n"),
+  });
+  const problems = [];
+  const { text } = fitted(compose(facts), facts, compose, problems);
+  return { text, problems };
 }

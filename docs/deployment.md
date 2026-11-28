@@ -1071,7 +1071,8 @@ lists each template's slots and the parts every layout must place: the
 summary comment's state and its earlier findings that still stand, the
 review body's count of blocking findings, and each finding's explanation and
 the models that proposed and verified it. A template that names an unknown
-slot, leaves out a required part or cannot be read is not used: the run
+slot, leaves out a required part, cannot be read or makes its text longer
+than the forge takes is not used: the run
 posts that text in the shipped layout and its report says why. A templates
 directory that does not exist is reported the same way.
 

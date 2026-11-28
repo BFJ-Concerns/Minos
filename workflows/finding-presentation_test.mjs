@@ -194,6 +194,22 @@ test("no finding-comment template drops a finding's explanation or its models", 
   }
 });
 
+test("a repository's template that makes a review or a finding comment too long for the forge gives way to the shipped one", (t) => {
+  const findings = [{ ...confirmed }];
+  const settings = ownTemplates(t, {
+    "review-body.md": `${"x".repeat(66_000)}\n\n{{findings}}\n`,
+    "finding-comment.md": `${"x".repeat(66_000)}\n\n{{explanation}}\n\n{{attribution}}\n`,
+  });
+  const problems = [];
+  const body = reviewBody({ reviewed, findings }, { settings, problems });
+  const comment = findingComment(confirmed, { gating: true }, { settings, problems });
+  assert.equal(body, reviewBody({ reviewed, findings }, { settings: outputSettings({}) }));
+  assert.equal(comment.body, findingComment(confirmed, { gating: true }, { settings: outputSettings({}) }).body);
+  assert.equal(problems.length, 2);
+  assert.match(problems[0], /^The review body was laid out by the shipped template: the repository's review-body template made it longer than 60000 characters\.$/);
+  assert.match(problems[1], /^The finding comment was laid out by the shipped template: the repository's finding-comment template made it longer than \d+ characters\.$/);
+});
+
 test("the opening line says whether a finding blocks and, read whole, its title", () => {
   assert.deepEqual(readFindingOpening("**Blocking · High: Lost update**\n\nWhy."), { blocking: true, title: "Lost update" });
   assert.deepEqual(readFindingOpening("  **Advisory · Low: Naming**"), { blocking: false, title: "Naming" });

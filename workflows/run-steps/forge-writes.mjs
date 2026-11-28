@@ -63,7 +63,8 @@ export function summaryText(run, state, facts = {}) {
   try {
     composed = composeSummary(summaryFacts, { settings });
   } catch (error) {
-    composed = { text: plainSummary(summaryFacts), shown: new Set(), problems: [`The summary comment was written without its layout: ${error.message}`] };
+    const plain = plainSummary(summaryFacts);
+    composed = { text: plain.text, shown: new Set(), problems: [`The summary comment was written without its layout: ${error.message}`, ...plain.problems] };
   }
   problems.push(...composed.problems);
   return { text: composed.text, shown: composed.shown, problem: problems.length > 0 ? problems.join(" ") : undefined };

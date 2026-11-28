@@ -14,7 +14,7 @@
 // are laid out is the repository's to choose by template
 // (publication-layout.mjs); what they say is this module's.
 
-import { FINDING_COMMENT, REVIEW_BODY, composeText, outputSettings } from "./publication-layout.mjs";
+import { FINDING_COMMENT, MAXIMUM_COMMENT_CHARACTERS, REVIEW_BODY, composeText, outputSettings } from "./publication-layout.mjs";
 
 // A prose location is trustworthy only when it names this finding's anchor.
 // Path syntax is repository-relative (a directory or filename extension), or
@@ -107,9 +107,11 @@ const FINDING_REQUIRED = ["explanation", "attribution"];
 export function findingComment(finding, disposition = null, { settings = outputSettings(), problems = [] } = {}) {
   const gating = Boolean(disposition && disposition.gating === true);
   const label = gating ? BLOCKING_LABEL : ADVISORY_LABEL;
-  const composed = composeText(FINDING_COMMENT, FINDING_PARTS, finding, { required: FINDING_REQUIRED, settings });
-  problems.push(...composed.problems);
   const opening = findingOpening(label, finding.severity, normaliseProse(finding.title, finding));
+  const composed = composeText(FINDING_COMMENT, FINDING_PARTS, finding, {
+    required: FINDING_REQUIRED, settings, maximum: MAXIMUM_COMMENT_CHARACTERS - opening.length - 2,
+  });
+  problems.push(...composed.problems);
   const comment = {
     path: finding.path,
     body: composed.text === "" ? opening : `${opening}\n\n${composed.text}`,
@@ -163,13 +165,17 @@ const REVIEW_PARTS = {
 // review body states.
 const REVIEW_REQUIRED = ["findings"];
 
+// The longest review body the composer writes: the forge's limit less room
+// for what the service appends when it posts the review.
+const MAXIMUM_REVIEW_BODY_CHARACTERS = MAXIMUM_COMMENT_CHARACTERS - 4_000;
+
 // The review body for `reviewed`, `findings` and `briefsRan`, laid out by
 // the review-body template under `settings`; each presentation problem met
 // is pushed onto `problems`. The service appends what it adds at write
 // time below it: the round advice, the findings it could not anchor inline
 // and the head-and-target record.
 export function reviewBody(facts, { settings = outputSettings(), problems = [] } = {}) {
-  const composed = composeText(REVIEW_BODY, REVIEW_PARTS, facts, { required: REVIEW_REQUIRED, settings });
+  const composed = composeText(REVIEW_BODY, REVIEW_PARTS, facts, { required: REVIEW_REQUIRED, settings, maximum: MAXIMUM_REVIEW_BODY_CHARACTERS });
   problems.push(...composed.problems);
   return composed.text;
 }

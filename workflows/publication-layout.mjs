@@ -28,6 +28,11 @@ export const SUMMARY_COMMENT = "summary-comment";
 export const REVIEW_BODY = "review-body";
 export const FINDING_COMMENT = "finding-comment";
 
+// The longest comment the forges take, with room to spare: GitHub's limit
+// on a comment or review body is 65,536 characters, and Forgejo's is
+// higher.
+export const MAXIMUM_COMMENT_CHARACTERS = 64_000;
+
 // Each text's name in a problem the run report shows.
 const LABELS = { [SUMMARY_COMMENT]: "summary comment", [REVIEW_BODY]: "review body", [FINDING_COMMENT]: "finding comment" };
 
@@ -108,7 +113,20 @@ function chosenTemplate(name, parts, required, settings) {
 // presentation problem met on the way, in words for the run report.
 // `hide` names parts the composer leaves out for reasons of its own, as
 // the summary comment does when it would be too long for the forge.
-export function composeText(name, parts, facts, { required = [], settings = outputSettings(), hide = [] } = {}) {
+// `maximum`, where given, is the longest text the forge is to be sent: a
+// repository's template whose text comes out longer gives way to the
+// shipped one, so an operator's layout never costs the author the post.
+export function composeText(name, parts, facts, { required = [], settings = outputSettings(), hide = [], maximum } = {}) {
+  const composed = laidOutText(name, parts, facts, { required, settings, hide });
+  if (maximum === undefined || composed.text.length <= maximum || settings.templates === "") return composed;
+  const shipped = laidOutText(name, parts, facts, { required, settings: { ...settings, templates: "" }, hide });
+  return {
+    ...shipped,
+    problems: [...shipped.problems, `The ${LABELS[name]} was laid out by the shipped template: the repository's ${name} template made it longer than ${maximum} characters.`],
+  };
+}
+
+function laidOutText(name, parts, facts, { required, settings, hide }) {
   const problems = [];
   const { template, problem } = chosenTemplate(name, parts, required, settings);
   if (problem) problems.push(`The ${LABELS[name]} was laid out by the shipped template: ${problem}.`);

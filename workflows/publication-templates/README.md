@@ -18,8 +18,9 @@ it.
 Some parts carry what the author is owed whatever the layout: what blocks
 the pull request and who found it. A template must place each of these
 required parts. A repository's template that names a slot no part has, that
-leaves out a required part or that cannot be read is not used: the shipped
-template lays the text out and the run report says why.
+leaves out a required part, that cannot be read or whose text comes out
+longer than the forge takes is not used: the shipped template lays the text
+out and the run report says why.
 
 | File | Composed by | Slots | Required |
 |---|---|---|---|
