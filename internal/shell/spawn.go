@@ -270,6 +270,7 @@ func SpawnRun(ctx context.Context, cfg ServiceConfig, repo RepoConfig, facts Fac
 		"MINOS_MARKERS":                  repo.Markers,
 		"MINOS_PUSH_INSPECTION_OUTCOMES": repo.PushInspection.Outcomes,
 		"MINOS_WALKTHROUGH":              repo.Walkthrough,
+		"MINOS_OUTPUT":                   repo.Output.forRun(cfg.Root),
 	} {
 		encoded, marshalErr := json.Marshal(value)
 		if marshalErr != nil {

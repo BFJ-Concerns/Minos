@@ -1442,9 +1442,50 @@ func TestSpawnRunExportsTheShippedReviewDefaults(t *testing.T) {
 		"MINOS_REVIEW_DEPTH":            "standard",
 		"MINOS_REVIEW_MODE":             "specialist",
 		"MINOS_WALKTHROUGH":             `{"enabled":false,"diagrams":false}`,
+		"MINOS_OUTPUT":                  `{"templates":""}`,
 	} {
 		if got, present := environment[name]; !present || got != want {
 			t.Fatalf("run environment %s = %q, present = %t; want %q", name, got, present, want)
+		}
+	}
+}
+
+// A repository's output settings reach its run over the service-wide ones,
+// key by key, with a relative templates directory read from the
+// configuration directory, so the run lays its posts out by the files the
+// operator wrote.
+func TestSpawnRunHandsTheOutputSettingsToTheRun(t *testing.T) {
+	original := commandCombinedOutput
+	t.Cleanup(func() { commandCombinedOutput = original })
+	var systemdArgs []string
+	commandCombinedOutput = func(_ context.Context, name string, args ...string) ([]byte, error) {
+		if name == "systemd-run" {
+			systemdArgs = append([]string(nil), args...)
+		}
+		return nil, nil
+	}
+	root := t.TempDir()
+	cfg := loadServiceConfigWith(t, root, "\n[repositories.output]\ntemplates = \"/srv/minos/templates\"\nreview-briefs = false\n")
+	cfg.Runs.Dir = t.TempDir()
+	cfg.Forges = map[string]ForgeConfig{"local": {APIBase: "http://forge.local"}}
+	facts := Facts{Forge: "local", Owner: "owner", Repo: "repo", PR: "7", HeadSHA: "head", BaseSHA: "target", BaseRef: "main", HeadRef: "feature"}
+	for _, tc := range []struct {
+		name, knobs, want string
+	}{
+		{"service-wide", "", `{"templates":"/srv/minos/templates","review-briefs":false}`},
+		{"own", "[output]\ntemplates = \"templates/repo\"\nsummary-sections = false\n", `{"templates":"` + filepath.Join(root, "templates/repo") + `","summary-sections":false,"review-briefs":false}`},
+	} {
+		writeRepoConfig(t, root, "repo.toml", repoConfig(tc.knobs))
+		repos, err := LoadRepoConfigs(cfg)
+		if err != nil || len(repos) != 1 {
+			t.Fatalf("%s: repos = %+v, error = %v", tc.name, repos, err)
+		}
+		systemdArgs = nil
+		if _, err := SpawnRun(t.Context(), cfg, repos[0], facts); err != nil {
+			t.Fatal(err)
+		}
+		if got := systemdEnvironment(t, systemdArgs)["MINOS_OUTPUT"]; got != tc.want {
+			t.Fatalf("%s: run environment MINOS_OUTPUT = %s, want %s", tc.name, got, tc.want)
 		}
 	}
 }
