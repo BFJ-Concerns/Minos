@@ -950,6 +950,41 @@ writeFileSync(join(process.env.MINOS_RUN_DIR, "driver-pids"), worker + "\n");
 	}
 }
 
+func TestRunBodyPreservesJudgedOutcomeAfterDriverIsKilled(t *testing.T) {
+	for _, tc := range []struct {
+		marker string
+		exit   int
+	}{
+		{"clean", 0},
+		{"changes-requested", 0},
+		{"incomplete", 137},
+		{"", 137},
+	} {
+		t.Run(fmt.Sprintf("marker=%q", tc.marker), func(t *testing.T) {
+			fixture := scriptedDriverFixture(t, `
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+const marker = process.env.MINOS_TEST_COMPLETION_MARKER;
+if (marker) writeFileSync(join(process.env.MINOS_RUN_DIR, "lead-complete"), marker + "\n");
+process.kill(process.pid, "SIGKILL");
+`)
+			if err := os.Remove(filepath.Join(fixture.runDir, appliedStatusFile)); err != nil {
+				t.Fatal(err)
+			}
+			output, err := fixture.execute(map[string]string{"MINOS_TEST_COMPLETION_MARKER": tc.marker})
+			var exitErr *exec.ExitError
+			if tc.exit == 0 && err != nil || tc.exit != 0 && (!errors.As(err, &exitErr) || exitErr.ExitCode() != tc.exit) {
+				t.Fatalf("scripted run exit = %v, want %d\n%s", err, tc.exit, output)
+			}
+			if tc.marker == "" {
+				assertFailureLine(t, fixture.failureLog, "stage=run-driver", "exit 137")
+			} else {
+				assertFileEmpty(t, fixture.failureLog)
+			}
+		})
+	}
+}
+
 func TestRunBodyKeepsAnActiveScriptedStagePastTheSilenceTimeout(t *testing.T) {
 	fixture := scriptedDriverFixture(t, `
 import { spawn } from "node:child_process";

@@ -229,7 +229,7 @@ printf '%s\\n' '{"outcome":"applied","written":1}'
   };
 }
 
-test("the course posts only the validated blocking review and records its non-clean ending", async (t) => {
+test("the course posts only the validated blocking review and records changes requested", async (t) => {
   const f = fixture(t, { blocking: true, outstanding: true });
   assert.deepEqual(await f.drive(), { outcome: "changes-requested" });
   assert.deepEqual(f.calls.map(([op, ...args]) => op === "status" ? args[2] : op),
@@ -238,7 +238,7 @@ test("the course posts only the validated blocking review and records its non-cl
   assert.deepEqual(f.calls.find(([op]) => op === "review").slice(1, 4), [f.run.head, target, "request-changes"]);
   assert.match(f.drafts[0][0].body, /Blocking/);
   assert.match(f.read("failure-log"), /cause=this run published blocking findings/);
-  assert.equal(f.read("lead-complete"), "non-clean\n");
+  assert.equal(f.read("lead-complete"), "changes-requested\n");
   assert.match(f.read("report.md"), /Fixture inspection/);
   assert.equal(f.json("verdict-decision.json").verdict, "request-changes");
   assert.equal(f.json("triage-result.json").outcome, "nothing-to-file");
@@ -292,6 +292,7 @@ test("an incomplete review or unconfirmed write withdraws the run without a clea
     const f = fixture(t, options);
     const ending = await f.drive();
     assert.equal(ending.outcome, "incomplete");
+    assert.equal(f.read("lead-complete"), "incomplete\n");
     assert.match(ending.cause, /did not finish|not confirmed/);
     assert.deepEqual(f.calls.slice(-2), [
       ["status", f.run.head, target, "incomplete"], ["marker", f.run.head, target, "in-flight", "remove"],
@@ -383,7 +384,7 @@ test("a terminal marker refused after a head move withdraws the superseded run",
     ["snapshot"],
     ["marker", head, reviewBase, "in-flight", "remove"],
   ]);
-  assert.equal(f.read("lead-complete"), "non-clean\n");
+  assert.equal(f.read("lead-complete"), "superseded\n");
 });
 
 test("a memory handoff records durable progress and keeps in-flight for the successor", async (t) => {
@@ -417,7 +418,7 @@ test("a published blocking review finishes terminal work under memory pressure",
     ["marker", f.run.head, target, "attention", "add"],
     ["marker", f.run.head, target, "in-flight", "remove"],
   ]);
-  assert.equal(f.read("lead-complete"), "non-clean\n");
+  assert.equal(f.read("lead-complete"), "changes-requested\n");
   assert.equal(existsSync(join(f.runDir, "handoff.json")), false);
 });
 

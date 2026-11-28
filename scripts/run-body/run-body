@@ -246,15 +246,25 @@ capture_cgroup_death_evidence() {
   } >"$evidence_tmp" && mv "$evidence_tmp" "$evidence"
 }
 
+completion_recorded() {
+  grep -Eqx 'clean|changes-requested|incomplete|superseded|continuation|non-clean' "$completion_marker" 2>/dev/null
+}
+
 on_exit() {
   status="$1"
   trap - 0
   set +e
   stop_session
+  # The scripted driver records a judged head before the walkthrough and
+  # report. Its verdict survives a stop during those duties.
+  if [ "$status" -ne 0 ] && [ "$prelaunch" = false ] && [ -n "${MINOS_RUN_DRIVER:-}" ] &&
+     grep -Eqx 'clean|changes-requested' "$completion_marker" 2>/dev/null; then
+    status=0
+  fi
   if [ "$status" -ne 0 ] && [ ! -f "${MINOS_RUN_DIR:-/}/.salvage-recorded" ]; then
     if [ "$prelaunch" = true ] || [ "$supervisor_failure" = true ]; then
       append_failure
-    elif ! grep -Eqx 'clean|non-clean|continuation' "$completion_marker" 2>/dev/null; then
+    elif ! completion_recorded; then
       if [ -n "${MINOS_RUN_DRIVER:-}" ]; then
         failure_stage="run-driver"
         failure_cause="scripted driver exited before completing the run (exit $status)"
@@ -575,7 +585,7 @@ if [ -n "${MINOS_RUN_DRIVER:-}" ]; then
   driver_status=0
   wait "$driver_pid" || driver_status=$?
   driver_pid=""
-  if ! grep -Eqx 'clean|non-clean|continuation' "$completion_marker" 2>/dev/null; then
+  if ! completion_recorded; then
     capture_cgroup_death_evidence || echo "run-body: could not capture scripted driver death evidence" >&2
     # A launch or process failure must not immediately requeue an unjudged head.
     if [ "$driver_status" -eq 0 ] && [ ! -f "$MINOS_RUN_DIR/.salvage-recorded" ]; then
