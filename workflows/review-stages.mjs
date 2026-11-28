@@ -264,19 +264,19 @@ export function reviewStages({ agent, parallel, routing, contracts, prompts, rev
       // verdict set is discarded as malformed.
       recordObservations(response.outOfScopeObservations, "verification", batch.label);
       (Array.isArray(response.newFindings) ? response.newFindings : []).forEach((raisedFinding, findingIndex) => {
-        // Use the checked finding's brief for a discovery under a diff
-        // brief or inside the checked finding's whole scope. Only the
-        // latter inherits wholeScope. The checked id stays out of the write-up.
+        // A discovery inherits the checked brief within its directory.
+        // Only a whole-scope brief extends the review to unchanged code.
         const { foundWhileChecking, ...finding } = raisedFinding || {};
         const checked = batch.items.find((item) => item.id === foundWhileChecking);
-        const wholeScope = checked?.wholeScope;
-        const lendsScope = wholeScope !== undefined && pathWithinScope(finding.path, wholeScope);
-        const brief = lendsScope || wholeScope === undefined ? checked?.brief : undefined;
+        const scope = checked?.wholeScope ?? checked?.briefScope;
+        const inheritsBrief = pathWithinScope(finding.path, scope);
         raised.push({
           id: `${batch.label}:raised:${findingIndex + 1}`,
           finding,
-          ...(brief !== undefined ? { brief } : {}),
-          ...(lendsScope ? { wholeScope } : {}),
+          ...(inheritsBrief ? {
+            brief: checked.brief,
+            ...(checked.wholeScope !== undefined ? { wholeScope: scope } : { briefScope: scope }),
+          } : {}),
           source: "verification",
           reportedBy: "verification",
           outsideConcern: false,
@@ -319,7 +319,7 @@ export function pathWithinScope(path, scope) {
   const segments = path.split("/").filter((segment) => segment !== "" && segment !== ".");
   if (path.startsWith("/") || segments.length === 0 || segments.includes("..")) return false;
   if (scope === "./") return true;
-  return `${segments.join("/")}/`.startsWith(scope);
+  return segments.join("/").startsWith(scope);
 }
 
 // One finding to verify: a merged group's primary write-up, with what the

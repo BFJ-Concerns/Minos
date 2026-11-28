@@ -51,15 +51,18 @@ function promptsFromInput(input) {
 // A division the whole-change reviewer returned: null where it returned
 // no shares, which is no division and leaves its own reading the review;
 // the shares where there are two or more and each has a distinct id, a
-// focus and changed paths, with every changed path in exactly one share;
+// focus and changed paths, with every changed file in exactly one share;
 // false for an invalid division. A single share is invalid because the
 // whole-change reviewer delegates the reading when it divides, and the
 // assignment requires two or more shares.
-function divisionOf(shares, changedPaths) {
+function divisionOf(shares, changedPathGroups) {
   if (!Array.isArray(shares) || shares.length === 0) return null;
   if (shares.length < 2) return false;
+  const groupByPath = new Map(changedPathGroups.flatMap((group) => group.map((path) => [path, group])));
   const ids = new Set();
   const listed = new Set();
+  const assigned = new Set();
+  const division = [];
   for (const share of shares) {
     if (
       !share || typeof share !== "object" || Array.isArray(share) ||
@@ -68,12 +71,18 @@ function divisionOf(shares, changedPaths) {
       !Array.isArray(share.paths) || share.paths.length === 0
     ) return false;
     ids.add(share.id);
+    const groups = new Set();
     for (const path of share.paths) {
-      if (typeof path !== "string" || !changedPaths.has(path) || listed.has(path)) return false;
+      const group = groupByPath.get(path);
+      if (!group || listed.has(path) || assigned.has(group)) return false;
       listed.add(path);
+      groups.add(group);
     }
+    for (const group of groups) assigned.add(group);
+    // Give the share both paths so its reviewer can read the rename as one.
+    division.push({ ...share, paths: [...groups].flat() });
   }
-  return listed.size === changedPaths.size ? shares : false;
+  return assigned.size === changedPathGroups.length ? division : false;
 }
 
 // A share as general-assignment/share.md shows it, in the form a planned
@@ -85,9 +94,8 @@ function shareText(share) {
 const input = args && typeof args === "object" && !Array.isArray(args) ? args : null;
 const target = input && typeof input.target === "string" ? input.target : null;
 const head = input && typeof input.head === "string" ? input.head : null;
-if (!target || !head || !Array.isArray(input.changedPaths))
-  throw new Error("quick review workflow needs args {target, head, changedPaths, guidance, prompts, contracts}");
-const changedPaths = new Set(input.changedPaths);
+if (!target || !head || !Array.isArray(input.changedPathGroups))
+  throw new Error("quick review workflow needs args {target, head, changedPathGroups, guidance, prompts, contracts}");
 const contracts = contractsFromInput(input);
 if (!contracts) throw new Error("deterministic input omitted or malformed the review contracts");
 const prompts = promptsFromInput(input);
@@ -171,9 +179,9 @@ const [wholeChangeResult] = await proposeUnits([wholeChange], "Review");
 takeResults([wholeChangeResult]);
 if (!wholeChangeResult.output) return envelope();
 
-const division = divisionOf(wholeChangeResult.output.shares, changedPaths);
+const division = divisionOf(wholeChangeResult.output.shares, input.changedPathGroups);
 if (division === false) {
-  incomplete.push("the general reviewer returned an invalid division: expected at least two shares with distinct ids and a focus each, and every changed path in exactly one share");
+  incomplete.push("the general reviewer returned an invalid division: expected at least two shares with distinct ids and a focus each, and every changed file in exactly one share");
   return envelope();
 }
 

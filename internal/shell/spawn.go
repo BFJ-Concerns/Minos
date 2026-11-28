@@ -400,7 +400,7 @@ func stopStalledContinuation(ctx context.Context, cfg ServiceConfig, repo RepoCo
 		}
 	}
 	if runDir, contained := containedRunDirectory(cfg, unit, handoff.RunDir); contained {
-		if err := os.WriteFile(filepath.Join(runDir, "lead-complete"), []byte("non-clean\n"), 0o600); err != nil && !os.IsNotExist(err) {
+		if err := os.WriteFile(filepath.Join(runDir, "lead-complete"), []byte("incomplete\n"), 0o600); err != nil && !os.IsNotExist(err) {
 			return SpawnResult{}, fmt.Errorf("mark stalled continuation terminal: %w", err)
 		}
 	}

@@ -99,7 +99,7 @@ func TestContinuationProgressBoundaryStopsOnlyAStalledSuccessor(t *testing.T) {
 		if !regexp.MustCompile(`^timestamp=[^ ]+ pull_request=[^ ]+ head=[^ ]+ stage=continuation-progress cause=.+\n$`).Match(failureData) {
 			t.Fatalf("failure line has unexpected shape: %q", failureData)
 		}
-		assertContainsFile(t, filepath.Join(runDir, "lead-complete"), "non-clean")
+		assertContainsFile(t, filepath.Join(runDir, "lead-complete"), "incomplete")
 		if _, err := os.Stat(handoffFile); !os.IsNotExist(err) {
 			t.Fatalf("stalled handoff remains or stat failed: %v", err)
 		}

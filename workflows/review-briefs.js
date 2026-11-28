@@ -343,9 +343,9 @@ for (const candidate of runnable) {
   }
 }
 
-// The directory a whole-scope brief audits: the brief's own directory, or
+// A brief's scope is its own directory, or
 // the repository root for a brief at the top of `.review/`.
-function wholeScopeOf(unit) {
+function scopeOf(unit) {
   return unit.scope ? `${unit.scope}/` : "./";
 }
 
@@ -358,7 +358,7 @@ function assignment(unit) {
   const values = {
     target,
     head,
-    "brief-directory": wholeScopeOf(unit),
+    "brief-directory": scopeOf(unit),
     "unit-concern": unit.concern || "",
     "unit-files": unit.files.map((path) => `- \`${path}\``).join("\n"),
   };
@@ -435,10 +435,11 @@ specialistResults.forEach(({ unit, completed, output: result }, unitIndex) => {
   // A finding is made under its brief, whose path it carries to the
   // verifier, and under the brief's directory as it stands where the brief
   // reads its whole part.
+  const scope = scopeOf(unit);
   propose(result.findings, "finding", {
     outsideConcern: false,
     brief: unit.brief,
-    ...(unit.extent === "full" ? { wholeScope: wholeScopeOf(unit) } : {}),
+    ...(unit.extent === "full" ? { wholeScope: scope } : { briefScope: scope }),
   });
 });
 
