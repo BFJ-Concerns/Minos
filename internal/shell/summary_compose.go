@@ -48,6 +48,17 @@ type summaryFacts struct {
 	// Condition is why the head was not judged, in words its author can
 	// read.
 	Condition string `json:"condition,omitempty"`
+	// Mention is the account a review command names, as written after
+	// the `@` (reviewCommandMention), for a state that tells the author
+	// how to ask for a review.
+	Mention string `json:"mention,omitempty"`
+}
+
+// reviewCommandMention is how a review command names the service on
+// forgeName: its login, which a command may write without a "[bot]"
+// suffix (parseCommentCommand), so the shorter form is the one shown.
+func reviewCommandMention(cfg ServiceConfig, forgeName string) string {
+	return strings.TrimSuffix(cfg.BotLogin(forgeName), "[bot]")
 }
 
 // composeSummaryText is the summary comment's text for state of the

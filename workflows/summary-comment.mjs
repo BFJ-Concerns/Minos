@@ -27,10 +27,14 @@ import { renderWalkthrough } from "./walkthrough.mjs";
 
 // What the comment says of the head it names. The three a run can end on
 // are the endings' own names (run-endings.mjs); these two are shown while
-// a run is at work. `minos forge summary` takes the same five words.
+// a run is at work. `minos forge summary` takes those five words. The
+// sixth is admission's alone: it stopped the head's runs unjudged, because
+// a continuation made no progress beyond the run before it, and the
+// service writes it (compose-summary.mjs), never a run.
 export const INSPECTING = "inspecting";
 export const REVIEWING = "reviewing";
-export const STATES = [INSPECTING, REVIEWING, CLEAN, CHANGES_REQUESTED, INCOMPLETE];
+export const STOPPED = "stopped";
+export const STATES = [INSPECTING, REVIEWING, CLEAN, CHANGES_REQUESTED, INCOMPLETE, STOPPED];
 
 // The kinds of section a review has: a specialist concern, a repository
 // brief, or the quick review's general reviewers taken together, whose
@@ -46,21 +50,39 @@ const HEADLINE = {
   [CLEAN]: "no blocking findings",
   [CHANGES_REQUESTED]: "changes requested",
   [INCOMPLETE]: "review incomplete",
+  [STOPPED]: "review stopped",
 };
 
 // The head under review and its state. `condition` is why a run stopped
 // short, in words the author can read; it is shown only on an incomplete
-// head.
+// or stopped head. A stopped head also says how to have it reviewed
+// again; `mention` is the account a review command names, as it is
+// written after the `@`.
 function state(facts) {
   checkHead(facts);
-  const { state, head, target, condition } = facts;
+  const { state, head, target, condition, mention } = facts;
   const lines = [`**${capitalised(HEADLINE[state])}.**`, "", `Head \`${short(head)}\` against target \`${short(target)}\`.`];
+  const given = typeof condition === "string" && condition.trim() !== "";
   if (state === INCOMPLETE) {
-    lines.push("", typeof condition === "string" && condition.trim() !== ""
-      ? `This head has not been judged: ${sentence(condition)}`
-      : "This head has not been judged.");
+    lines.push("", given ? `This head has not been judged: ${sentence(condition)}` : "This head has not been judged.");
+  }
+  if (state === STOPPED) {
+    lines.push("", `This head has not been judged: ${sentence(given ? condition : STOPPED_CONDITION)}`, "", retry(mention));
   }
   return lines.join("\n");
+}
+
+// Why admission stops a head, where the writer gives no words of its own.
+const STOPPED_CONDITION = "a continuation of its review made no progress beyond the run before it";
+
+// How the author of a stopped head has it reviewed again. A review command
+// counts only as the first line of a comment from a user with write
+// access.
+function retry(mention) {
+  const command = typeof mention === "string" && /^[\w.-]+$/.test(mention)
+    ? `\`@${mention} review\``
+    : "a review command";
+  return `Push a new head to have it reviewed, or ask again: a user with write access comments ${command} as the first line of a comment.`;
 }
 
 // The review's sections, one row each: a specialist concern, the general

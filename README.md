@@ -87,8 +87,10 @@ other than the one that proposed it.
 On a scripted installation, Minos posts one summary comment when it first
 claims the pull request and edits it in place for subsequent updates and
 heads. The comment names the head and target, and shows whether Minos is
-inspecting, reviewing, finished clean, requesting changes or incomplete.
-For an incomplete run it tells you which part of the run stopped.
+inspecting, reviewing, finished clean, requesting changes, incomplete or
+stopped. For an incomplete run it tells you which part of the run stopped.
+A stopped head is one whose continued review made no progress; the
+comment says so and gives the review command that asks for another try.
 
 The table gives one row for each dispatched specialist concern and each
 repository review brief; a quick review's general reviewers share one row. A completed section counts the confirmed findings

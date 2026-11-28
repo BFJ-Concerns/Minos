@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { SUMMARY_COMMENT, outputSettings, shippedTemplate } from "./publication-layout.mjs";
-import { BRIEF, CONCERN, GENERAL, GENERAL_SECTION, INSPECTING, MAXIMUM_SUMMARY_CHARACTERS, PARTS, REQUIRED_PARTS, REVIEWING, STATES, composeSummary, plainSummary } from "./summary-comment.mjs";
+import { BRIEF, CONCERN, GENERAL, GENERAL_SECTION, INSPECTING, MAXIMUM_SUMMARY_CHARACTERS, PARTS, REQUIRED_PARTS, REVIEWING, STATES, STOPPED, composeSummary, plainSummary } from "./summary-comment.mjs";
 import { slotNames } from "./review-prompts.mjs";
 import { CHANGES_REQUESTED, CLEAN, INCOMPLETE } from "./run-endings.mjs";
 
@@ -90,6 +90,17 @@ test("an incomplete head shows why it was not judged", () => {
     /\n\nThis head has not been judged: a verifier did not finish\.$/);
   assert.match(summary({ state: INCOMPLETE, head, target }), /\n\nThis head has not been judged\.$/);
   assert.doesNotMatch(summary({ state: CLEAN, head, target, condition: "left over" }), /left over/);
+});
+
+test("a stopped head says why it was not judged and how to ask again", () => {
+  assert.equal(summary({ state: STOPPED, head, target, mention: "minos-review" }),
+    "**Review stopped.**\n\nHead `aaaaaaa` against target `bbbbbbb`.\n\n" +
+    "This head has not been judged: a continuation of its review made no progress beyond the run before it.\n\n" +
+    "Push a new head to have it reviewed, or ask again: a user with write access comments `@minos-review review` as the first line of a comment.");
+  assert.match(summary({ state: STOPPED, head, target, condition: "the stage stalled" }),
+    /This head has not been judged: the stage stalled\.\n\n.*comments a review command as the first line/);
+  // A mention that is no login is never written into the command.
+  assert.match(summary({ state: STOPPED, head, target, mention: "x` @everyone" }), /comments a review command as/);
 });
 
 test("a repository's own template lays the parts out, and a toggle hides the sections", (t) => {

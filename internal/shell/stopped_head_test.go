@@ -309,3 +309,76 @@ func TestHeadJudgedReadsTheSummaryRecordFirst(t *testing.T) {
 		})
 	}
 }
+
+func (j *commandJourney) summaryBody(t *testing.T) string {
+	t.Helper()
+	comment, err := j.adapter.SummaryComment(t.Context(), j.state.guard().Repository, j.state.guard().PullRequest)
+	if err != nil || comment == nil {
+		t.Fatalf("summary comment = %#v, %v", comment, err)
+	}
+	return comment.Body
+}
+
+// The stopped comment is composed as a run's write is: it names its head
+// and target, keeps the walkthrough kept for the pull request, and gives
+// the review command as it has to be written. Where the composer cannot
+// be run, the stop still says the head was stopped in plain words.
+func TestStoppedCommentIsComposedAsARunsWriteIs(t *testing.T) {
+	t.Run("composed", func(t *testing.T) {
+		journey := newCommandJourney(t)
+		journey.repo.Review.CommitStatus = false
+		shipped, _, _ := shippedSummaryComposer(t)
+		env, err := os.ReadFile(filepath.Join(shipped.Root, "run-body.env"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeTestFile(t, filepath.Join(journey.cfg.Root, "run-body.env"), string(env))
+		scripts, err := filepath.Abs(filepath.Join("..", "..", "scripts", "run-body"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		journey.repo.Adaptation.RunBody = filepath.Join(scripts, "run-body")
+		journey.repo.Walkthrough.Enabled = true
+		guard := journey.state.guard()
+		described := strings.Repeat("c", 40)
+		writeTestFile(t, walkthroughRecordPath(journey.cfg, journey.repo.Forge, guard), `{
+  "kind": "minos-walkthrough-v1",
+  "head": "`+described+`",
+  "target": "`+guard.TargetSHA+`",
+  "reviewBase": "`+guard.TargetSHA+`",
+  "overview": "The parser learns to read empty tokens.",
+  "groups": [{ "title": "Parsing", "summary": "Empty tokens are kept.", "files": ["parser.go"] }],
+  "diagrams": [],
+  "models": { "walkthrough": "claude-opus-5-5" }
+}`)
+		journey.stallHere(t)
+		if result := journey.reconcile(t); result.Decision != SpawnAttention {
+			t.Fatalf("stalled continuation reconciliation = %#v", result)
+		}
+		body := journey.summaryBody(t)
+		for _, want := range []string{
+			"**Review stopped.**",
+			fmt.Sprintf("Head `%s` against target `%s`.", guard.HeadSHA[:7], guard.TargetSHA[:7]),
+			"comments `@" + githubFixtureAppSlug + " review` as the first line of a comment",
+			"### Walkthrough of `ccccccc`",
+		} {
+			if !strings.Contains(body, want) {
+				t.Fatalf("stopped comment %q lacks %q", body, want)
+			}
+		}
+		if record, _ := product.ParseSummary(body); record.State != product.SummaryStopped {
+			t.Fatalf("stopped comment's record = %#v", record)
+		}
+	})
+	t.Run("without the composer", func(t *testing.T) {
+		journey := newCommandJourney(t)
+		journey.repo.Review.CommitStatus = false
+		journey.stallHere(t)
+		if result := journey.reconcile(t); result.Decision != SpawnAttention {
+			t.Fatalf("stalled continuation reconciliation = %#v", result)
+		}
+		if body := journey.summaryBody(t); !strings.Contains(body, stoppedSummaryText) {
+			t.Fatalf("stopped comment without its composer reads %q", body)
+		}
+	})
+}

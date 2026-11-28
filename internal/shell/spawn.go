@@ -364,8 +364,8 @@ func nonNilSources(sources []GuidanceSource) []GuidanceSource {
 }
 
 // stoppedSummaryText is what the summary comment tells the author of a
-// stopped head.
-const stoppedSummaryText = "Minos stopped reviewing this head without judging it: a continuation of the review made no progress beyond the run before it. Push a new head, or ask for a review in a comment, to try again."
+// stopped head where the composer cannot be run (composeSummaryText).
+const stoppedSummaryText = "Review stopped: this head has not been judged, because a continuation of its review made no progress beyond the run before it. Push a new head to have it reviewed, or ask again with a review command."
 
 func stopStalledContinuation(ctx context.Context, cfg ServiceConfig, repo RepoConfig, unit string, facts Facts, handoffFile string, handoff *runHandoff) (SpawnResult, error) {
 	cause := fmt.Sprintf("successor made no progress beyond stage %q and published no new head or review", handoff.Progress.Stage)
@@ -389,7 +389,12 @@ func stopStalledContinuation(ctx context.Context, cfg ServiceConfig, repo RepoCo
 	// on: its record holds the head stopped (headCompletion), and carries
 	// the last judged head on as a later head's baseline, since this one
 	// was never judged.
-	summary, err := writeSummary(ctx, adapter, guard, product.SummaryStopped, stoppedSummaryText)
+	text, err := composeSummaryText(ctx, cfg, repo, guard, product.SummaryStopped, summaryFacts{Mention: reviewCommandMention(cfg, facts.Forge)})
+	if err != nil {
+		log.Printf("%s/%s#%s: stopped summary comment written without its layout: %v", facts.Owner, facts.Repo, facts.PR, err)
+		text = stoppedSummaryText
+	}
+	summary, err := writeSummary(ctx, adapter, guard, product.SummaryStopped, text)
 	if err != nil {
 		return SpawnResult{}, fmt.Errorf("record stalled continuation in the summary comment: %w", err)
 	}
