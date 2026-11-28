@@ -135,7 +135,9 @@ function sentence(text) {
   return /[.!?]$/.test(trimmed) ? trimmed : `${trimmed}.`;
 }
 
-function checkHead({ state, head, target } = {}) {
+// Throws unless the facts name a state the comment has and the head and
+// target it speaks of: what the `state` part cannot be rendered without.
+export function checkHead({ state, head, target } = {}) {
   if (!STATES.includes(state)) throw new Error(`the summary comment has no state ${JSON.stringify(state)}`);
   for (const [name, sha] of [["head", head], ["target", target]])
     if (typeof sha !== "string" || sha === "") throw new Error(`the summary comment needs the ${name} it speaks of`);
