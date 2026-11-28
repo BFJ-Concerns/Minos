@@ -156,7 +156,8 @@ func ForgeCommand(ctx context.Context, args []string, stdout io.Writer) error {
 			return fmt.Errorf("usage: minos forge summary HEAD TARGET inspecting|reviewing|clean|changes-requested|incomplete TEXT_FILE")
 		}
 		state, ok := product.NamedSummaryState(args[3])
-		if !ok {
+		if !ok || state == product.SummaryStopped {
+			// Stopped is admission's to write: a run never stops its own head.
 			return fmt.Errorf("unknown summary state %q", args[3])
 		}
 		guard.HeadSHA, guard.TargetSHA = args[1], args[2]
@@ -270,11 +271,12 @@ func ForgeCommand(ctx context.Context, args []string, stdout io.Writer) error {
 	}
 }
 
-// recordedOutcome names the terminal outcome the service's latest status on
-// a commit states: "clean" or "attention" when that status is a completion
-// marker, "none" otherwise. A run that ended incomplete, or never ran, reads
-// as "none".
-func recordedOutcome(ctx context.Context, adapter *forge.Adapter, repository forge.Repository, sha string) (string, error) {
+// recordedOutcome names the terminal outcome the service's latest status
+// for the pull request on a commit states: "clean" or "attention" when that
+// status is a completion marker, "none" otherwise. A run that ended
+// incomplete, or never ran, reads as "none", as does a status another pull
+// request sharing the commit was given (pullRequestStatuses).
+func recordedOutcome(ctx context.Context, adapter *forge.Adapter, repository forge.Repository, pullRequest int64, sha string) (string, error) {
 	cfg, err := LoadServiceConfig(os.Getenv("MINOS_CONFIG"))
 	if err != nil {
 		return "", err
@@ -283,6 +285,7 @@ func recordedOutcome(ctx context.Context, adapter *forge.Adapter, repository for
 	if err != nil {
 		return "", err
 	}
+	statuses = pullRequestStatuses(statuses, pullRequest)
 	latest, found := latestOwnedStatus(statuses, cfg.BotLogin(os.Getenv("MINOS_FORGE")), cfg.Service.StatusContext)
 	if !found {
 		return "none", nil

@@ -143,13 +143,14 @@ type terminalResult struct {
 }
 
 // pullRequestResults names the terminal Minos results a snapshot shows: the
-// summary comment when its record is finished, every approving or
+// summary comment when its record is settled (a stopped head answers the
+// command whose run admission stopped), every approving or
 // request-changes review, and each clean or attention status on the current
 // head. The summary comment is one comment edited in place, so its token
 // carries the time of the edit as well as the head and state it records.
 func pullRequestResults(snapshot forge.Snapshot, botLogin, statusContext string) []terminalResult {
 	var results []terminalResult
-	if record, found := snapshot.SummaryRecord(); found && record.State.Finished() {
+	if record, found := snapshot.SummaryRecord(); found && record.State.Settled() {
 		results = append(results, terminalResult{
 			Token: "summary:" + record.Head + ":" + string(record.State) + ":" + snapshot.Summary.UpdatedAt,
 			Head:  record.Head,
@@ -172,7 +173,7 @@ func pullRequestResults(snapshot forge.Snapshot, botLogin, statusContext string)
 // commands (pullRequestStatuses).
 func statusResults(snapshot forge.Snapshot, head string, statuses []forge.Status, botLogin, statusContext string) []terminalResult {
 	var results []terminalResult
-	for _, status := range pullRequestStatuses(statuses, snapshot.Repository, snapshot.PullRequest) {
+	for _, status := range pullRequestStatuses(statuses, snapshot.PullRequest) {
 		if status.Context != statusContext || status.Creator != botLogin {
 			continue
 		}

@@ -154,17 +154,22 @@ Claude Code by default or on Codex (`MINOS_LEAD_ENGINE`).
   while a later one is in hand. The command writes the record; a run names
   a state and composes the text below it.
 - Webhooks and the sweep both reconcile current forge state. The
-  completion marker is head-bound — the summary record saying clean or
-  changes requested of the current head, or a terminal Minos review of
-  the head or a clean/attention status written on it for this pull
-  request, where the record names another head or that evidence came
-  after the record's last edit, as a run that writes no summary comment
-  and a stalled continuation's stop leave it (`headCompletion` in
-  `internal/shell/service.go`) — and any head movement is the
-  author's, spending the marker. The run writes its own statuses.
-  Admission also writes `attention` and stops a continuation that made no
-  progress beyond its predecessor (`stopStalledContinuation` in
-  `internal/shell/spawn.go`).
+  completion marker is head-bound — the summary record saying clean,
+  changes requested or stopped of the current head; where the record
+  names another head, or is unfinished and older than the evidence, a
+  terminal Minos review of the head, or else the latest Minos status
+  written on it for this pull request when that status is clean or
+  attention (`headCompletion` in `internal/shell/service.go`) — and any
+  head movement is the author's, spending the marker. The run writes its
+  own statuses. Admission stops a continuation that made no progress
+  beyond its predecessor (`stopStalledContinuation` in
+  `internal/shell/spawn.go`): the summary record says the head is
+  stopped, which holds it with the commit status off as with it on, and
+  carries the last judged head on as a later head's baseline; with the
+  status on, admission writes `attention` as well. Which pull request a
+  status was written for is the adaptation's reading of its address
+  (`forge.Status.PullRequest`), and every reader of a status keeps to its
+  own pull request's.
   `runs.max-concurrent` caps how many runs are live at once.
 - A conversation comment from a user with write access can ask for a
   review, a full review or a skip (`internal/shell/comment_commands.go`).

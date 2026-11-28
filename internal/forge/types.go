@@ -39,6 +39,11 @@ type Status struct {
 	Creator     string      `json:"creator"`
 	Description string      `json:"description"`
 	TargetURL   string      `json:"target_url"`
+	// PullRequest is the pull request of the commit's repository the status
+	// was written for, read from its target address by the adaptation; 0
+	// when the address names none. Two pull requests can share a commit,
+	// and a status speaks only for its own.
+	PullRequest int64 `json:"pull_request"`
 	// CreatedAt is the forge's own RFC 3339 time the status was written,
 	// so it can be told from a summary comment edited before or after it.
 	CreatedAt string `json:"created_at"`

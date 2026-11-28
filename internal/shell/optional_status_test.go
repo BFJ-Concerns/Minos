@@ -209,37 +209,69 @@ func TestCommitStatusPublishesOnlyEnabledOutcomes(t *testing.T) {
 	}
 }
 
+// A continuation that made no progress is stopped on the summary record,
+// which holds the head with the commit status off, and a review command
+// starts one run on it, answered when that run is stopped in its turn.
 func TestStalledContinuationStaysStoppedWithoutAStatus(t *testing.T) {
-	state := newForgejoFixtureState(t)
-	cfg, repo, facts := state.service(t)
-	repo.Review.CommitStatus = false
-	facts.HeadSHA, facts.BaseSHA = state.headSHA(), state.targetSHA()
-	state.reactions = []string{"eyes"}
-	progress := handoffProgress{Stage: "review", Head: facts.HeadSHA}
-	_, path := writeProgressHandoff(t, cfg, facts, progress, &progress)
+	journey := newCommandJourney(t)
+	journey.repo.Review.CommitStatus = false
+	guard := journey.state.guard()
+	facts := journey.facts
+	facts.HeadSHA, facts.BaseSHA = guard.HeadSHA, guard.TargetSHA
+	stall := func() {
+		t.Helper()
+		progress := handoffProgress{Stage: "review", Head: facts.HeadSHA}
+		writeProgressHandoff(t, journey.cfg, facts, progress, &progress)
+		if result := journey.reconcile(t); result.Decision != SpawnAttention {
+			t.Fatalf("stalled continuation reconciliation = %#v", result)
+		}
+		snapshot, err := journey.adapter.Snapshot(t.Context(), guard.Repository, guard.PullRequest)
+		if err != nil {
+			t.Fatal(err)
+		}
+		record, found := snapshot.SummaryRecord()
+		if !found || record.Head != facts.HeadSHA || record.State != product.SummaryStopped {
+			t.Fatalf("summary record after the stop = %#v (found %t)", record, found)
+		}
+	}
+	held := func(launches int) {
+		t.Helper()
+		for range 2 {
+			if result := journey.reconcile(t); result.DeferralReason != "completed-marker" || result.TerminalOutcome != product.Attention().Name() || len(journey.launches) != launches {
+				t.Fatalf("reconciliation of the stopped head = %#v after %d launches, want %d", result, len(journey.launches), launches)
+			}
+		}
+	}
+	stall()
+	held(0)
+	if writes := journey.state.operationWrites(); slices.ContainsFunc(writes, func(write githubFixtureWrite) bool { return strings.Contains(write.path, "/statuses/") }) {
+		t.Fatalf("the stop wrote a status with the setting off: %v", writes)
+	}
+	journey.comment("maintainer", "@minos-review review")
+	if result := journey.reconcile(t); result.Decision != SpawnStarted || len(journey.launches) != 1 {
+		t.Fatalf("commanded reconciliation of the stopped head = %#v after %d launches", result, len(journey.launches))
+	}
+	result, err := writeSummary(t.Context(), journey.adapter, guard, product.SummaryReviewing, "Summary.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	githubApplied(t, result)
+	stall()
+	held(1)
+}
 
-	original := commandCombinedOutput
-	t.Cleanup(func() { commandCombinedOutput = original })
-	var starts int
-	commandCombinedOutput = func(_ context.Context, name string, _ ...string) ([]byte, error) {
-		if name == "systemd-run" {
-			starts++
-		}
-		return nil, nil
+// Only admission stops a head; a run naming the state is refused before
+// the forge is touched.
+func TestForgeSummaryRefusesTheStoppedState(t *testing.T) {
+	state := newForgejoFixtureState(t)
+	configureForgeCommandFixture(t, state)
+	text := filepath.Join(t.TempDir(), "summary.md")
+	writeTestFile(t, text, "Stopped.")
+	before := len(state.writeSequence)
+	if err := ForgeCommand(t.Context(), []string{"summary", state.headSHA(), state.targetSHA(), string(product.SummaryStopped), text}, &bytes.Buffer{}); err == nil {
+		t.Fatal("a run wrote the stopped state")
 	}
-	for range 2 {
-		outcome, err := SpawnRun(t.Context(), cfg, repo, facts)
-		if err != nil || outcome.Outcome != SpawnAttention {
-			t.Fatalf("stalled continuation outcome = %#v, %v", outcome, err)
-		}
-	}
-	held, err := readRunHandoff(path, facts)
-	if err != nil || !held.Stalled || starts != 0 || len(state.statusPostFacts()) != 0 || slices.Contains(state.reactions, "eyes") {
-		t.Fatalf("stalled handoff = %#v, %v, starts = %d, forge writes = %v", held, err, starts, state.writeSequence)
-	}
-	facts.reviewRequested = true
-	outcome, err := SpawnRun(t.Context(), cfg, repo, facts)
-	if err != nil || outcome.Outcome != SpawnStarted || starts != 1 {
-		t.Fatalf("explicit review after stall = %#v, %v, starts = %d", outcome, err, starts)
+	if len(state.writeSequence) != before {
+		t.Fatalf("the refused summary wrote to the forge: %v", state.writeSequence[before:])
 	}
 }

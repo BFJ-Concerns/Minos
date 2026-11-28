@@ -1857,8 +1857,8 @@ func TestGitHubCommitStatusContinuationPriority(t *testing.T) {
 			cfg.Service.BotLogin = githubFixtureBotLogin
 			cfg.Service.StatusContext = "Minos"
 			cfg.Forges = map[string]ForgeConfig{"github": {Adaptation: state.adaptationPath, APIBase: state.server.URL, CredentialFile: state.credentialPath}}
-			facts := Facts{Forge: "github", Owner: "acme", Repo: "widgets", HeadSHA: guard.HeadSHA}
-			priority, err := currentContinuationPriority(t.Context(), cfg, facts)
+			facts := Facts{Forge: "github", Owner: "acme", Repo: "widgets", PR: "7", HeadSHA: guard.HeadSHA}
+			priority, err := currentContinuationPriority(t.Context(), cfg, facts, true)
 			if err != nil {
 				t.Fatal(err)
 			}

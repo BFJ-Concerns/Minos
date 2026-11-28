@@ -3,7 +3,6 @@ package shell
 import (
 	"context"
 	"fmt"
-	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -38,21 +37,34 @@ func pullRequestSnapshot(ctx context.Context, adapter *forge.Adapter, repository
 	return adapter.SnapshotWithoutStatuses(ctx, repository, pr)
 }
 
-func currentContinuationPriority(ctx context.Context, cfg ServiceConfig, facts Facts) (int, error) {
+// currentContinuationPriority reads what continuationPriority needs of the
+// pull request: its summary comment, and its head's statuses where the
+// repository writes them.
+func currentContinuationPriority(ctx context.Context, cfg ServiceConfig, facts Facts, commitStatus bool) (int, error) {
 	adapter, err := newBehaviouralForge(cfg, facts.Forge)
 	if err != nil {
 		return 0, err
 	}
-	statuses, err := adapter.CommitStatuses(ctx, forge.Repository{Owner: facts.Owner, Name: facts.Repo}, facts.HeadSHA)
+	pullRequest, err := strconv.ParseInt(facts.PR, 10, 64)
 	if err != nil {
 		return 0, err
 	}
-	return continuationPriority(forge.Snapshot{Statuses: statuses}, cfg.BotLogin(facts.Forge), cfg.Service.StatusContext), nil
+	repository := forge.Repository{Owner: facts.Owner, Name: facts.Repo}
+	snapshot := forge.Snapshot{Repository: facts.RepoSlug(), PullRequest: pullRequest, HeadSHA: facts.HeadSHA}
+	if snapshot.Summary, err = adapter.SummaryComment(ctx, repository, pullRequest); err != nil {
+		return 0, err
+	}
+	if commitStatus {
+		if snapshot.Statuses, err = adapter.CommitStatuses(ctx, repository, facts.HeadSHA); err != nil {
+			return 0, err
+		}
+	}
+	return continuationPriority(snapshot, cfg.BotLogin(facts.Forge), cfg.Service.StatusContext), nil
 }
 
 // currentTerminalReview finds the bot's latest approving or request-changes
-// review of the current head submitted after since (laterThan). Minos authors no commits, so any head
-// movement is the author's and simply leaves old reviews behind: a review
+// review of the current head submitted after since (laterThan). Minos never
+// writes to the pull-request branch, so any head movement is the author's and simply leaves old reviews behind: a review
 // marks a completed run only while its commit is still the head. A comment
 // review the run posts after its verdict, such as one carrying advice,
 // judges nothing and leaves the verdict standing.
@@ -89,41 +101,29 @@ func latestOwnedStatus(statuses []forge.Status, botLogin, statusContext string) 
 
 // pullRequestStatuses keeps the statuses written for the snapshot's own
 // pull request. A commit status belongs to a commit, and two pull requests
-// can share a head commit while differing in target; each forge's status
-// writer sets target_url to the pull request's own address, optionally
-// with a page anchor, and that address is what ties a status to the pull
-// request it judged.
-func pullRequestStatuses(statuses []forge.Status, repository string, pullRequest int64) []forge.Status {
+// can share a head commit while differing in target; the adaptation reads
+// which pull request each status was written for (forge.Status.PullRequest).
+func pullRequestStatuses(statuses []forge.Status, pullRequest int64) []forge.Status {
 	var kept []forge.Status
 	for _, status := range statuses {
-		if statusOfPullRequest(status, repository, pullRequest) {
+		if pullRequest > 0 && status.PullRequest == pullRequest {
 			kept = append(kept, status)
 		}
 	}
 	return kept
 }
 
-func statusOfPullRequest(status forge.Status, repository string, pullRequest int64) bool {
-	if repository == "" || pullRequest <= 0 {
-		return false
-	}
-	address, err := url.Parse(status.TargetURL)
-	if err != nil {
-		return false
-	}
-	path := strings.TrimSuffix(address.Path, "/")
-	number := strconv.FormatInt(pullRequest, 10)
-	for _, route := range []string{"/pulls/", "/pull/"} {
-		suffix := "/" + repository + route + number
-		if len(path) >= len(suffix) && strings.EqualFold(path[len(path)-len(suffix):], suffix) {
-			return true
-		}
-	}
-	return false
-}
-
+// continuationPriority puts first in the sweep a head a run started on
+// and did not settle: one the summary record names inspecting, reviewing
+// or incomplete, or whose latest Minos status for this pull request says
+// work is under way or incomplete. A successor that dies before it writes
+// anything leaves its predecessor's record, so it keeps that place.
 func continuationPriority(snapshot forge.Snapshot, botLogin, statusContext string) int {
-	latest, found := latestOwnedStatus(snapshot.Statuses, botLogin, statusContext)
+	if record, found := snapshot.SummaryRecord(); found && record.Head == snapshot.HeadSHA && !record.State.Settled() {
+		return 0
+	}
+	statuses := pullRequestStatuses(snapshot.Statuses, snapshot.PullRequest)
+	latest, found := latestOwnedStatus(statuses, botLogin, statusContext)
 	state, recognised := product.StateForDescription(latest.Description)
 	if found && recognised && (state == product.Incomplete() ||
 		state == product.Working() || state == product.Continuation()) {
@@ -296,19 +296,19 @@ func staleTerminalMarker(snapshot forge.Snapshot, botLogin, statusContext string
 }
 
 // headCompletion is the current head's completion marker. The summary
-// comment speaks first: a record that names this head finished completes
-// it, and one that names it inspecting, reviewing or incomplete keeps it
-// unfinished against whatever Minos published of it before that record was
-// written. Evidence the record says nothing of completes the head: a
-// terminal Minos review of it, or else the latest Minos status written
-// for this pull request on it when that status is terminal, where there
-// is no record of this head or where that evidence came after the record's
-// last edit. Those two are all a head carries when the run that finished
-// it wrote no summary comment: the resident lead writes none, a pull
-// request finished before the comment existed has none, and admission
-// stops a stalled continuation with an attention status alone, after the
-// run's own unfinished record. Such a head reads as finished for as long
-// as it stands.
+// comment speaks first: a record that names this head settled completes
+// it — finished as its state says, or stopped by admission, which reads as
+// attention — and one that names it inspecting, reviewing or incomplete
+// keeps it unfinished against whatever Minos published of it before that
+// record was written. Evidence the record says nothing of completes the
+// head: a terminal Minos review of it, or else the latest Minos status
+// written for this pull request on it when that status is terminal, where
+// there is no record of this head or where that evidence came after the
+// record's last edit. Those two are all a head carries when the run that
+// finished it wrote no summary comment: the resident lead writes none
+// unless it reports through `minos forge status`, and a pull request
+// finished before the comment existed has none. Such a head reads as
+// finished for as long as it stands.
 // Admission and marker reconciliation both read this, so a head is never
 // deferred as one outcome while carrying the other's marker.
 func headCompletion(snapshot forge.Snapshot, botLogin, statusContext string) (product.State, bool) {
@@ -325,7 +325,7 @@ func headCompletion(snapshot forge.Snapshot, botLogin, statusContext string) (pr
 	if state, found := currentTerminalReview(snapshot, botLogin, since); found {
 		return state, true
 	}
-	statuses := pullRequestStatuses(snapshot.Statuses, snapshot.Repository, snapshot.PullRequest)
+	statuses := pullRequestStatuses(snapshot.Statuses, snapshot.PullRequest)
 	if status, found := latestOwnedStatus(statuses, botLogin, statusContext); found && laterThan(status.CreatedAt, since) {
 		if state, terminal := product.CompletionMarker(string(status.State), status.Description); terminal {
 			return state, true

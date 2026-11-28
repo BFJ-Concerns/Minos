@@ -16,6 +16,9 @@ func TestSummaryRecordIsTheCompletionMarkerOfTheHeadItNames(t *testing.T) {
 		{SummaryIncomplete, State{}, false},
 		{SummaryClean, Clean(), true},
 		{SummaryChangesRequested, Attention(), true},
+		// A stopped head was never judged: it reads as attention, as the
+		// stop's status did, while no head is finished by it.
+		{SummaryStopped, Attention(), true},
 	}
 	for _, test := range tests {
 		record := SummaryRecord{Head: "head-1", Target: "target", State: test.state}
@@ -88,14 +91,39 @@ func TestNextCarriesTheLastFinishedHeadAcrossUnfinishedStates(t *testing.T) {
 	record = record.Next("head-2", "target", SummaryInspecting)
 	record = record.Next("head-2", "target", SummaryIncomplete)
 	record = record.Next("head-3", "target", SummaryReviewing)
+	record = record.Next("head-3", "target", SummaryStopped)
 	if head, state, found := record.LastFinished(); !found || head != "head-1" || state != SummaryChangesRequested {
 		t.Fatalf("last finished = (%q, %q, %t)", head, state, found)
 	}
 	if _, err := record.Line(); err != nil {
 		t.Fatal(err)
 	}
+	if parsed, found := ParseSummary(mustLine(t, record) + "\n"); !found || parsed != record {
+		t.Fatalf("a stopped record read back as %#v (found %t), want %#v", parsed, found, record)
+	}
 	record = record.Next("head-3", "target", SummaryClean)
 	if head, state, found := record.LastFinished(); !found || head != "head-3" || state != SummaryClean || record.FinishedHead != "" {
 		t.Fatalf("a finished head is not its own last finished head: %#v", record)
+	}
+}
+
+func mustLine(t *testing.T, record SummaryRecord) string {
+	t.Helper()
+	line, err := record.Line()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return line
+}
+
+func TestSettledStatesLeaveNoRunDue(t *testing.T) {
+	for _, state := range SummaryStates() {
+		want := state == SummaryClean || state == SummaryChangesRequested || state == SummaryStopped
+		if state.Settled() != want {
+			t.Errorf("%s settled = %t, want %t", state, state.Settled(), want)
+		}
+		if state == SummaryStopped && state.Finished() {
+			t.Errorf("a stopped head reads as judged")
+		}
 	}
 }

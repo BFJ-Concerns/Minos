@@ -109,15 +109,6 @@ func SpawnRun(ctx context.Context, cfg ServiceConfig, repo RepoConfig, facts Fac
 	} else if !os.IsNotExist(statErr) {
 		return SpawnResult{}, fmt.Errorf("inspect continuation handoff: %w", statErr)
 	}
-	if handoff != nil && handoff.Stalled {
-		if handoff.Head == facts.HeadSHA && !facts.reviewRequested {
-			return SpawnResult{Outcome: SpawnAttention, Detail: "continuation made no progress"}, nil
-		}
-		if err := os.Remove(handoffFile); err != nil {
-			return SpawnResult{}, fmt.Errorf("discard stalled continuation handoff: %w", err)
-		}
-		handoff = nil
-	}
 	progressDecision := continuationProgressUnknown
 	if handoff != nil {
 		progressDecision = compareContinuationProgress(handoff)
@@ -371,6 +362,10 @@ func nonNilSources(sources []GuidanceSource) []GuidanceSource {
 	return sources
 }
 
+// stoppedSummaryText is what the summary comment tells the author of a
+// stopped head.
+const stoppedSummaryText = "Minos stopped reviewing this head without judging it: a continuation of the review made no progress beyond the run before it. Push a new head, or ask for a review in a comment, to try again."
+
 func stopStalledContinuation(ctx context.Context, cfg ServiceConfig, repo RepoConfig, unit string, facts Facts, handoffFile string, handoff *runHandoff) (SpawnResult, error) {
 	cause := fmt.Sprintf("successor made no progress beyond stage %q and published no new head or review", handoff.Progress.Stage)
 	failureLine := fmt.Sprintf("timestamp=%s pull_request=%s/%s#%s head=%s stage=continuation-progress cause=%s\n",
@@ -389,6 +384,17 @@ func stopStalledContinuation(ctx context.Context, cfg ServiceConfig, repo RepoCo
 		Repository:  forge.Repository{Owner: facts.Owner, Name: facts.Repo},
 		PullRequest: pullRequest, HeadSHA: facts.HeadSHA, TargetSHA: facts.BaseSHA,
 	}
+	// The summary comment records the stop, with the status off as with it
+	// on: its record holds the head stopped (headCompletion), and carries
+	// the last judged head on as a later head's baseline, since this one
+	// was never judged.
+	summary, err := writeSummary(ctx, adapter, guard, product.SummaryStopped, stoppedSummaryText)
+	if err != nil {
+		return SpawnResult{}, fmt.Errorf("record stalled continuation in the summary comment: %w", err)
+	}
+	if summary.Outcome != forge.WriteApplied {
+		return SpawnResult{}, fmt.Errorf("record stalled continuation in the summary comment: %s: %s", summary.Outcome, summary.Reason)
+	}
 	if repo.Review.CommitStatus {
 		if result := adapter.SetProductStatus(ctx, guard, product.Attention()); result.Outcome != forge.WriteApplied {
 			return SpawnResult{}, fmt.Errorf("set stalled continuation attention: %s: %s", result.Outcome, result.Reason)
@@ -404,23 +410,8 @@ func stopStalledContinuation(ctx context.Context, cfg ServiceConfig, repo RepoCo
 			return SpawnResult{}, fmt.Errorf("mark stalled continuation terminal: %w", err)
 		}
 	}
-	if repo.Review.CommitStatus {
-		if err := os.Remove(handoffFile); err != nil {
-			return SpawnResult{}, fmt.Errorf("consume stalled continuation handoff: %w", err)
-		}
-	} else {
-		handoff.Stalled = true
-		data, err := json.Marshal(handoff)
-		if err != nil {
-			return SpawnResult{}, err
-		}
-		staging := handoffFile + ".next"
-		if err := os.WriteFile(staging, data, 0o600); err != nil {
-			return SpawnResult{}, fmt.Errorf("record stalled continuation handoff: %w", err)
-		}
-		if err := os.Rename(staging, handoffFile); err != nil {
-			return SpawnResult{}, fmt.Errorf("keep stalled continuation handoff: %w", err)
-		}
+	if err := os.Remove(handoffFile); err != nil {
+		return SpawnResult{}, fmt.Errorf("consume stalled continuation handoff: %w", err)
 	}
 	return SpawnResult{Outcome: SpawnAttention, Detail: cause}, nil
 }

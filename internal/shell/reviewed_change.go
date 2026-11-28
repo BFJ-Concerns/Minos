@@ -339,7 +339,7 @@ func findEarlierHead(ctx context.Context, adapter *forge.Adapter, guard forge.Gu
 		if state, terminal := terminalState(reviews[sha]); terminal {
 			outcome = state.Name()
 		} else if commitStatus {
-			recorded, err := recordedOutcome(ctx, adapter, guard.Repository, sha)
+			recorded, err := recordedOutcome(ctx, adapter, guard.Repository, guard.PullRequest, sha)
 			if err != nil {
 				return none, err
 			}

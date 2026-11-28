@@ -186,11 +186,13 @@ func TestHeadCompletionReadsTheSummaryCommentThenTheReviewAndStatus(t *testing.T
 		return &forge.SummaryComment{ID: 9, Body: body}
 	}
 	requestChanges := []forge.Review{{ID: 3, User: "Minos", CommitID: "head", State: "REQUEST_CHANGES"}}
-	status := func(id int64, targetURL string) forge.Status {
-		return forge.Status{ID: id, Context: "Minos", Creator: "Minos", State: forge.StatusSuccess, Description: product.Clean().Description(), TargetURL: targetURL}
+	// The adaptation reads which pull request a status was written for
+	// (TestStatusProjectionsNameThePullRequestOfTheirAddress).
+	status := func(id, pullRequest int64) forge.Status {
+		return forge.Status{ID: id, Context: "Minos", Creator: "Minos", State: forge.StatusSuccess, Description: product.Clean().Description(), PullRequest: pullRequest}
 	}
-	cleanStatus := []forge.Status{status(4, "https://forge.invalid/owner/repo/pulls/7#issuecomment-11")}
-	otherPullRequestsStatus := []forge.Status{status(4, "https://forge.invalid/owner/repo/pulls/8")}
+	cleanStatus := []forge.Status{status(4, 7)}
+	otherPullRequestsStatus := []forge.Status{status(4, 8)}
 	requestChangesThenAdvice := append(requestChanges, forge.Review{ID: 5, User: "Minos", CommitID: "head", State: "COMMENT"})
 	// An unfinished record edited at ten o'clock, and evidence from either
 	// side of that edit.
@@ -202,7 +204,7 @@ func TestHeadCompletionReadsTheSummaryCommentThenTheReviewAndStatus(t *testing.T
 		return []forge.Review{{ID: 3, User: "Minos", CommitID: "head", State: "REQUEST_CHANGES", SubmittedAt: at}}
 	}
 	statusAt := func(at string) []forge.Status {
-		written := status(4, "https://forge.invalid/owner/repo/pulls/7")
+		written := status(4, 7)
 		written.CreatedAt = at
 		return []forge.Status{written}
 	}
@@ -225,9 +227,15 @@ func TestHeadCompletionReadsTheSummaryCommentThenTheReviewAndStatus(t *testing.T
 		{name: "a status of unknown age beside an incomplete summary of the head", snapshot: forge.Snapshot{Summary: editedAt(summary("head", product.SummaryIncomplete)), Statuses: statusAt("")}},
 		{name: "a request for changes followed by an advice review", snapshot: forge.Snapshot{Reviews: requestChangesThenAdvice}, want: product.Attention(), completed: true},
 		{name: "a status another pull request on the commit was given", snapshot: forge.Snapshot{Statuses: otherPullRequestsStatus}},
-		{name: "a status on the commit in another repository's pull request of that number", snapshot: forge.Snapshot{Statuses: []forge.Status{status(4, "https://forge.invalid/owner/fork/pulls/7")}}},
-		{name: "a status with no pull-request address", snapshot: forge.Snapshot{Statuses: []forge.Status{status(4, "")}}},
-		{name: "a github status of this pull request", snapshot: forge.Snapshot{Statuses: []forge.Status{status(4, "https://github.invalid/Owner/Repo/pull/7")}}, want: product.Clean(), completed: true},
+		{name: "a status tied to no pull request of the repository", snapshot: forge.Snapshot{Statuses: []forge.Status{status(4, 0)}}},
+		{name: "a stopped summary of this head", snapshot: forge.Snapshot{Summary: summary("head", product.SummaryStopped)}, want: product.Attention(), completed: true},
+		{name: "a stopped summary of this head beside an earlier clean status", snapshot: forge.Snapshot{Summary: summary("head", product.SummaryStopped), Statuses: cleanStatus}, want: product.Attention(), completed: true},
+		{name: "a stopped summary of the head that was", snapshot: forge.Snapshot{Summary: summary("earlier", product.SummaryStopped)}},
+		{name: "this pull request's status under a newer one another pull request was given", snapshot: forge.Snapshot{Statuses: []forge.Status{status(4, 7), func() forge.Status {
+			other := status(5, 8)
+			other.State, other.Description = forge.StatusFailure, product.Attention().Description()
+			return other
+		}()}}, want: product.Clean(), completed: true},
 		{name: "a clean summary of the head that was", snapshot: forge.Snapshot{Summary: summary("earlier", product.SummaryClean)}},
 		{name: "a finished summary over an older review of the head", snapshot: forge.Snapshot{Summary: summary("head", product.SummaryClean), Reviews: requestChanges}, want: product.Clean(), completed: true},
 		{name: "a review of the head and no summary", snapshot: forge.Snapshot{Reviews: requestChanges}, want: product.Attention(), completed: true},
@@ -238,7 +246,7 @@ func TestHeadCompletionReadsTheSummaryCommentThenTheReviewAndStatus(t *testing.T
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			test.snapshot.HeadSHA = "head"
-			test.snapshot.Repository, test.snapshot.PullRequest = "owner/repo", 7
+			test.snapshot.PullRequest = 7
 			if got, completed := headCompletion(test.snapshot, "Minos", "Minos"); got != test.want || completed != test.completed {
 				t.Fatalf("headCompletion = (%#v, %t), want (%#v, %t)", got, completed, test.want, test.completed)
 			}

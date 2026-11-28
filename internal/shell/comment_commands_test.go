@@ -796,9 +796,8 @@ func TestReviewCommandIsNotAnsweredByAnotherPullRequestsStatus(t *testing.T) {
 }
 
 // A head whose run left an unfinished summary is finished by a terminal
-// status written after it, as admission writes when it stops a stalled
-// continuation and a resident lead writes in place of a summary, and not
-// by one written before it.
+// status written after it, as a resident lead writes in place of a
+// summary, and not by one written before it.
 func TestTerminalStatusAfterAnUnfinishedSummaryFinishesTheHead(t *testing.T) {
 	journey := newCommandJourney(t)
 	journey.status(t, product.Clean())

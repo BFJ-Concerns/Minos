@@ -863,11 +863,11 @@ func TestForgejoContinuationPriorityReadsListedHeadStatuses(t *testing.T) {
 	state := newForgejoFixtureState(t)
 	state.setStatuses([]map[string]any{{
 		"id": 9, "context": "Minos", "status": "pending", "description": product.Continuation().Description(),
-		"target_url": state.server.URL + "/continuation", "creator": map[string]any{"login": "Minos"},
+		"target_url": state.server.URL + "/minos-e2e-owner/subject/pulls/1", "creator": map[string]any{"login": "Minos"},
 	}})
 	cfg, _, facts := state.service(t)
 	facts.HeadSHA = state.headSHA()
-	priority, err := currentContinuationPriority(t.Context(), cfg, facts)
+	priority, err := currentContinuationPriority(t.Context(), cfg, facts, true)
 	if err != nil {
 		t.Fatal(err)
 	}
