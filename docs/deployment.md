@@ -4,7 +4,8 @@ description: Install, configure and operate a Minos deployment, from host prereq
 # Deployment
 
 Minos runs on Linux under a functioning systemd user manager (systemd 250 or
-later), because each review runs as a transient user unit; in a container,
+later), because each review runs as a transient user unit, started with
+`ExitType=main`, a property systemd added in version 250; in a container,
 use an image that runs systemd as its init. The host needs Claude Code or the
 Codex CLI (at least one), Node.js, Git, Bash, curl, jq, openssl, OpenSSH
 client utilities, ssh-keygen, tar, zstd, sha256sum, GNU find and `ps`
@@ -23,12 +24,8 @@ subscription or gateway credential for the Claude engine, and a Codex
 for the Codex engine. A host with only one engine
 provisioned runs every role on it, and so checks no finding with a family
 other than the one that proposed it. The default pairs the families so
-that no finding is judged only by the family that proposed it, a choice
-made in view of published studies of model judges that report judges
-favouring models like themselves
-([arXiv:2502.04313](https://arxiv.org/abs/2502.04313),
-[arXiv:2508.21164](https://arxiv.org/abs/2508.21164)). A single-engine host
-gives that pairing up. Reviews never build or test the
+that no finding is judged only by the family that proposed it; a
+single-engine host gives that pairing up. Reviews never build or test the
 reviewed repository, so no repository toolchains are needed.
 
 Minos adds no sandbox of its own: a run holds the engine and forge
@@ -937,10 +934,13 @@ in the run directory naming the silence.
 
 To see what a live run is doing, open **Live runs** on the
 [web page](#the-web-page), which shows the stage the run has reached and
-the workers it has dispatched, or read the stage from
-[`/status`](#serving-run-status-to-an-operator-surface). A run whose unit
-is active and whose stage holds still is waiting on that stage, which is
-expected during review. The supervisor's silence backstop
+the workers it has dispatched, or read
+[`/status`](#serving-run-status-to-an-operator-surface). There each run's
+`stages` lists every stage with a `state` of `running`, `passed` or
+`failed`, and `stage` names the latest stage still running or, where none
+is, the latest one finished, so a run between stages or archiving shows
+where it just was. A stage whose `state` stays `running` is one the run is
+waiting on, which is expected during review. The supervisor's silence backstop
 (`MINOS_RUN_SILENCE_TIMEOUT`) bounds a stage that has stopped making
 progress: once it fires, the `stage-stopped` file above appears and the
 driver can close the run as incomplete, and a driver still running one

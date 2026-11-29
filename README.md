@@ -108,9 +108,7 @@ unverified entries repeat one already on file.
 With both engines available, specialists propose findings on Codex
 (`gpt-6.2-astra`) and the verifier checks them on Claude (`claude-opus-5-5`),
 both at medium effort, so every finding is checked by the family that did
-not propose it. Minos pairs the families in view of published studies
-of model judges that report judges favouring models like themselves; the
-[deployment guide](docs/deployment.md) cites them. The planning roles
+not propose it. The planning roles
 run on Codex (`gpt-6.1-sol`).
 `[routing]` in `service.toml` moves any role, or any one specialist
 concern, to another engine, model or effort, and a repository's own
@@ -231,7 +229,8 @@ the code the change does carry can still block.
 ## Requirements
 
 - Linux with a systemd user manager (systemd 250 or later): each review runs
-  as a transient user unit. In a container, that means an image that runs
+  as a transient user unit, started with `ExitType=main`, which systemd
+  added in version 250. In a container, that means an image that runs
   systemd as its init.
 - Claude Code or the Codex CLI (one is enough), Node.js 24.14.0 or later
   (26.12.0 or later recommended), Git, Bash, curl, jq, openssl, the
