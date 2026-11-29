@@ -237,13 +237,15 @@ function sentence(text) {
 // as place texts (finding-places.mjs). An entry naming none gives an empty
 // list.
 export function readEntrySites(entry, place) {
-  entry = String(entry);
-  const opening = `(\`${place}\``;
-  const at = entry.indexOf(opening);
-  if (at === -1) return [];
-  const list = entry.slice(at + opening.length)
-    .match(new RegExp(`^(?:, a line the change removed, numbered as at [^,)]+)?, also at (${PLACE_LIST_PATTERN})`))?.[1];
-  return list ? readPlaceList(list) : [];
+  // The place follows the bold title. A citation inside the title can
+  // look like that opening too, so require the attached site list.
+  const opening = `** (\`${place}\``;
+  const sites = new RegExp(`^(?:, a line the change removed, numbered as at [^,)]+)?, also at (${PLACE_LIST_PATTERN})(?=; also raised by |\\) — )`);
+  for (const suffix of String(entry).split(opening).slice(1)) {
+    const list = suffix.match(sites)?.[1];
+    if (list) return readPlaceList(list);
+  }
+  return [];
 }
 
 // A removed entry names the commit in which its line is numbered. A
