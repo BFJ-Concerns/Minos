@@ -175,6 +175,17 @@ test("an earlier finding's title is read from its opening line whatever the temp
   assert.equal(settled.outstanding[0].title, "Stale claim");
 });
 
+test("an outstanding finding carries the other sites its comment names", async () => {
+  const merged = "**Blocking · High: Leak**\n\n> The handle stays open.\n\n_Also at: `b.go:20`._";
+  const { run } = fixtureRun({
+    reviews: [],
+    forgeThreads: [{ path: "a.go", line: 10, resolved: false, comments: [{ body: merged, commit_id: earlierHead }] }],
+    answer: { findings: [{ key: "thread-1", outcome: STANDS, reason: "It stands." }] },
+  });
+  const settled = await settleEarlierFindings(run, {});
+  assert.deepEqual(settled.outstanding.map(({ path, line, alsoAt }) => [path, line, alsoAt]), [["a.go", 10, ["b.go:20"]]]);
+});
+
 test("with nothing left to read the step asks no stage and reads no comments", async () => {
   const { run, asked, read } = fixtureRun({ reviews: [], forgeThreads: [threads[1], threads[2]] });
 

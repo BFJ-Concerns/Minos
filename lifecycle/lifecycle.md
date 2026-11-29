@@ -600,7 +600,7 @@ write, matching the target rule above.)
    restates an earlier finding, in a thread or in a review
    body alike, and the code it cites has not changed since the head that
    finding was raised on. Whether the earlier finding still blocks is
-   step 7's
+   step 6's
    question. A below-threshold finding that restates an entry the filing
    destination already carries takes the class too; a finding at or above
    the threshold never takes it on that ground.
@@ -734,23 +734,81 @@ write, matching the target rule above.)
    not reached — are always carried by the `Minos` status, never by a
    review.
 
+   Before anything is composed, settle the blocking findings earlier
+   Minos reviews left on this pull request: what this run files depends
+   on which of them still stand. They sit where step 5 says, in threads
+   and in review bodies, and the blocking ones open `**Blocking`: a
+   thread's first comment, or an entry under "Findings that could not be
+   anchored inline".
+
+   One is settled when the pull request's author answered it, or when you
+   read the code it cites at this head and the defect it describes is no
+   longer there. The author answers a finding in a thread by resolving
+   the thread or replying in it with a rejection. A finding in a review
+   body has no thread to resolve or reply in, so the author answers it in
+   a comment on the pull request that rejects it and says which finding
+   it means, by its title or its path and line.
+   `"$MINOS_BIN" forge comments` prints the pull request's comments
+   oldest first, each with its `user`, `body` and `created_at`. A comment
+   settles a finding held in a review body only when its `user` is the
+   snapshot's `author` and its `created_at` is later than the
+   `submitted_at` the snapshot gives for the Minos review whose body
+   holds the finding. A comment written before that review was published
+   answers something else, however well its words fit, and anyone
+   else's rejection is not the author's. Both times are RFC 3339:
+   compare them as instants, not as strings. Read the comments only when
+   a review body holds a blocking finding.
+
+   Only the reading shows that a defect is gone. That the cited lines
+   changed is not enough, and neither is this run's review not raising it
+   again: read the finding, read the code, and decide. It is a minute's
+   reading for each, not a review.
+
+   Write the ones that are not settled to
+   `$MINOS_RUN_DIR/outstanding-findings.json`, a JSON list with one
+   object for each, giving the `path` and `line` its thread or its
+   review-body heading gives. A defect found at several places was
+   published once, and its `Also at:` line names the others. The defect
+   stands at each of them, so give every site that line names in
+   `alsoAt`, as `path:line`. A finding with no such line takes no
+   `alsoAt`:
+
+   ```json
+   [
+     { "path": "internal/lexer/scan.go", "line": 42 },
+     {
+       "path": "internal/parser/expr.go",
+       "line": 118,
+       "alsoAt": ["internal/parser/stmt.go:64", "internal/parser/decl.go:27"]
+     }
+   ]
+   ```
+
+   Write `[]` when none stands, a pull request with no earlier findings
+   included: the composer is given the file on every run.
+
    The publication composer turns the validated decisions into exactly
    what is posted, in the order it is posted, and sets aside what is
    filed instead; you compose no payload and choose no routing yourself.
-   Run it once. When the brief stage did not run, give it the main
-   verdict and decision alone:
+   It is given the outstanding findings first and keeps unverified
+   material from their places: an observation or an unsettled finding
+   filed there would say that nobody had checked a defect Minos
+   confirmed. Run it once. When the brief stage did not run, give it the
+   main verdict and decision alone:
 
    ```sh
    node "${MINOS_REVIEW_WORKFLOW%/*}/compose-review-publication.mjs" \
+     --outstanding "$MINOS_RUN_DIR/outstanding-findings.json" \
      "$MINOS_RUN_DIR/publication" "$MINOS_ORIENTATION" "$MINOS_REVIEW_THRESHOLD" \
      "$MINOS_RUN_DIR/review-result.json" "$MINOS_RUN_DIR/verdict-decision.json"
    ```
 
-   When the brief stage ran, add its verdict and decision as the sixth
-   and seventh arguments:
+   When the brief stage ran, add its verdict and decision as the last
+   two arguments:
 
    ```sh
    node "${MINOS_REVIEW_WORKFLOW%/*}/compose-review-publication.mjs" \
+     --outstanding "$MINOS_RUN_DIR/outstanding-findings.json" \
      "$MINOS_RUN_DIR/publication" "$MINOS_ORIENTATION" "$MINOS_REVIEW_THRESHOLD" \
      "$MINOS_RUN_DIR/review-result.json" "$MINOS_RUN_DIR/verdict-decision.json" \
      "$MINOS_RUN_DIR/review-brief-result.json" "$MINOS_RUN_DIR/verdict-decision-brief.json"
@@ -828,33 +886,10 @@ write, matching the target rule above.)
 7. End at the earned terminal outcome. On a pull request Minos has
    reviewed before, this run's verdict is not the whole of it: a blocking
    finding from an earlier Minos review still counts until it is settled.
-   Earlier findings sit where step 5 says, in threads and in review
-   bodies, and a run that skipped step 5 reads both now. The blocking
-   ones open `**Blocking`: a thread's first comment, or an entry under
-   "Findings that could not be anchored inline".
-
-   One is settled when the pull request's author answered it, or when you
-   read the code it cites at this head and the defect it describes is no
-   longer there. The author answers a finding in a thread by resolving
-   the thread or replying in it with a rejection. A finding in a review
-   body has no thread to resolve or reply in, so the author answers it in
-   a comment on the pull request that rejects it and says which finding
-   it means, by its title or its path and line.
-   `"$MINOS_BIN" forge comments` prints the pull request's comments
-   oldest first, each with its `user`, `body` and `created_at`. A comment
-   settles a finding held in a review body only when its `user` is the
-   snapshot's `author` and its `created_at` is later than the
-   `submitted_at` the snapshot gives for the Minos review whose body
-   holds the finding. A comment written before that review was published
-   answers something else, however well its words fit, and anyone
-   else's rejection is not the author's. Both times are RFC 3339:
-   compare them as instants, not as strings. Read the comments only when
-   a review body holds a blocking finding.
-
-   Only the reading shows that a defect is gone. That the cited lines
-   changed is not enough, and neither is this run's review not raising it
-   again: read the finding, read the code, and decide. It is a minute's
-   reading for each, not a review.
+   Step 6 settled them. A run that has not, its push inspection having
+   chosen no review, settles them now: it reads the threads and the
+   review bodies as step 5 says and settles each blocking finding by
+   step 6's rule.
 
    The outcome is request-changes when this run's verdict is, or when an
    earlier blocking finding is not settled; otherwise it is clean. A run

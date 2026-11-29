@@ -11,7 +11,7 @@
 // Reading these is mechanical. Which of them still block, and whether a
 // finding of this run restates one, are judgements made elsewhere.
 
-import { readFindingOpening } from "./finding-presentation.mjs";
+import { readFindingOpening, readFindingSites } from "./finding-presentation.mjs";
 
 export const THREAD = "thread";
 export const REVIEW_BODY = "review-body";
@@ -51,7 +51,8 @@ export function foldedEntries(body) {
 // `key` (unique in this list), `where`, `path`, `line`, `head`, `finding`
 // and `blocking`, and `title` where the finding's opening line gives one
 // (`readFindingOpening` in finding-presentation.mjs, beside the writer of
-// that line). A thread finding carries `resolved` and its `replies`,
+// that line), and `alsoAt` where its "Also at" line names other sites
+// (`readFindingSites`). A thread finding carries `resolved` and its `replies`,
 // the thread's later comments as the forge gave them; a review-body
 // finding carries the review's `submittedAt`.
 export function earlierMinosFindings(snapshot, threads) {
@@ -70,6 +71,7 @@ export function earlierMinosFindings(snapshot, threads) {
       head: first.commit_id,
       finding: first.body.trim(),
       ...readFindingOpening(first.body),
+      ...readFindingSites(first.body),
       resolved: thread.resolved === true,
       replies,
     });
@@ -84,6 +86,7 @@ export function earlierMinosFindings(snapshot, threads) {
         ...entry,
         head: review.commit_id,
         ...readFindingOpening(entry.finding),
+        ...readFindingSites(entry.finding),
         submittedAt: review.submitted_at,
       });
     });

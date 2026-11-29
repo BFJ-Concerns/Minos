@@ -77,6 +77,16 @@ export function readFindingOpening(text) {
   return { blocking: opening.startsWith(`**${BLOCKING_LABEL}`), ...(title ? { title } : {}) };
 }
 
+// The other sites a published finding's "Also at" line names, as
+// `path:line` strings, wherever a layout placed or styled that line; a
+// finding with none gives an empty object.
+export function readFindingSites(text) {
+  const line = String(text).match(/Also at: (`[^`\r\n]+`(?:, `[^`\r\n]+`)*)\./)?.[1];
+  if (!line) return {};
+  const alsoAt = [...line.matchAll(/`([^`]+)`/g)].map(([, site]) => site).filter((site) => /:\d+$/.test(site));
+  return alsoAt.length > 0 ? { alsoAt } : {};
+}
+
 function hasOtherSites(finding) {
   return Array.isArray(finding.alsoAt) && finding.alsoAt.length > 0;
 }
@@ -215,6 +225,19 @@ function sentence(text) {
 // explanation, provenance where the run recorded it, and its source. An
 // observation says that it was never verified, so triage does not read it
 // as a confirmed defect.
+// The other sites an issue-log entry names after its own place `place`
+// (`path:line`, as its marker gives it): the ", also at" list issueLogEntry
+// writes for a merged finding, as `path:line` strings. An entry naming
+// none gives an empty list.
+export function readEntrySites(entry, place) {
+  entry = String(entry);
+  const opening = `(\`${place}\`, also at `;
+  const at = entry.indexOf(opening);
+  if (at === -1) return [];
+  const list = entry.slice(at + opening.length).match(/^`[^`\r\n]+`(?:, `[^`\r\n]+`)*/)?.[0] ?? "";
+  return [...list.matchAll(/`([^`]+)`/g)].map(([, site]) => site).filter((site) => /:\d+$/.test(site));
+}
+
 export function issueLogEntry(entry, attribution) {
   // A confirmed finding that does not block: advice on a defect, or a
   // safeguard request, which says it is no defect.

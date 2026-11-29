@@ -4,7 +4,8 @@
 // diagnostics — to the repository's configured filing destination: a file
 // in a repository's default branch, an issue on a named repository, a
 // comment on the pull request, or nowhere. One entry files once,
-// deduplicated by a marker. A failed delivery stays in the run record and
+// deduplicated by a marker, and unverified material files nowhere the
+// destination already holds an entry for. A failed delivery stays in the run record and
 // never falls back to another surface.
 
 import { execFile, execFileSync } from "node:child_process";
@@ -13,12 +14,16 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 
 import { normalisedTitle } from "./verdict-classification.mjs";
-import { issueLogEntry } from "./finding-presentation.mjs";
+import { issueLogEntry, readEntrySites } from "./finding-presentation.mjs";
 
 const PUSH_ATTEMPTS = 2;
 const execFileAsync = promisify(execFile);
 
 export const FILING_KINDS = ["file", "issue", "pull-request-comment", "none"];
+
+// Every kind of entry a destination is given.
+const ENTRY_KINDS = ["advisory-finding", "safeguard-request", "out-of-scope-observation", "unsettled-finding",
+  "review-brief-misconfiguration", "guidance-source-misconfiguration"];
 
 // Entry kinds nobody confirmed.
 const UNVERIFIED_KINDS = ["out-of-scope-observation", "unsettled-finding"];
@@ -36,6 +41,57 @@ export function filingMarker(entry, reviewedRepository) {
       ? [entry.kind, reviewedRepository, entry.sourceRepository || null, entry.path, entry.reason]
       : [entry.kind, reviewedRepository, entry.path, entry.line, title];
   return `<!-- minos:${Buffer.from(JSON.stringify(identity)).toString("base64url")} -->`;
+}
+
+function decoded(encoded) {
+  try {
+    return JSON.parse(Buffer.from(encoded, "base64url").toString("utf8"));
+  } catch {
+    return null;
+  }
+}
+
+// The places, as [path, line] keys, that the entries already at a
+// destination stand at for one reviewed repository: each entry's marker
+// names its first place, and a merged finding's entry names its others in
+// its text, read from the end of the marker before it (or the start of the
+// text) to its own marker. A marker is one that decodes to an entry kind,
+// wherever it sits in its line; anything else in a marker's shape, such as
+// one quoted in an explanation, ends no entry. A configuration diagnostic
+// stands at no place.
+export function heldPlaces(text, reviewedRepository) {
+  text = String(text);
+  const places = new Set();
+  const add = (path, line) => {
+    if (typeof path === "string" && Number.isInteger(line)) places.add(JSON.stringify([path, line]));
+  };
+  let entryStart = 0;
+  for (const match of text.matchAll(/<!-- minos:([A-Za-z0-9_-]+) -->/g)) {
+    const identity = decoded(match[1]);
+    if (!Array.isArray(identity) || !ENTRY_KINDS.includes(identity[0])) continue;
+    const entry = text.slice(entryStart, match.index);
+    entryStart = match.index + match[0].length;
+    const [kind, repository, path, line] = identity;
+    if (identity.length !== 5 || repository !== reviewedRepository || kind.endsWith("-misconfiguration")) continue;
+    add(path, line);
+    for (const at of readEntrySites(entry, `${path}:${line}`)) {
+      const separator = at.lastIndexOf(":");
+      add(at.slice(0, separator), Number(at.slice(separator + 1)));
+    }
+  }
+  return places;
+}
+
+// Unverified material adds nothing at a place the destination already holds
+// an entry for. Its marker carries its title, and reviewers word one problem
+// differently from round to round, so only the place tells a repeat; two
+// different observations at one line file once, as they do within a round.
+// A verified entry keeps its marker as its identity: the classification
+// stage is shown the destination and judges whether it restates one.
+export function withoutHeldUnverified(entries, text, reviewedRepository) {
+  const held = heldPlaces(text, reviewedRepository);
+  return entries.filter((entry) =>
+    !UNVERIFIED_KINDS.includes(entry.kind) || !held.has(JSON.stringify([entry.path, entry.line])));
 }
 
 // One entry as every destination kind writes it: the issue-log text the
@@ -67,7 +123,7 @@ export function appendFilingEntries(contents, entries, attribution, reviewedRepo
   let text = contents.length === 0 ? "# Issues\n" : contents;
   if (!text.endsWith("\n")) text += "\n";
   const markers = new Set();
-  const fresh = entries.filter((entry) => {
+  const fresh = withoutHeldUnverified(entries, text, reviewedRepository).filter((entry) => {
     const marker = filingMarker(entry, reviewedRepository);
     if (text.includes(marker) || markers.has(marker)) return false;
     markers.add(marker);
@@ -296,12 +352,26 @@ export function issueTitle(entry) {
 
 // The forge command owns both marker lookup and the durable write. Temporary
 // payloads stay under the run directory, separate from any guidance clone.
+// Unverified material is first held against the places the service's open
+// issues stand at; a closed issue is one the project has triaged, and
+// suppresses only its own marker.
 async function deliverToIssue({ destination, entries, attribution, reviewedRepository, runDir }) {
   const location = destination.repository;
   let written = 0;
   let payloadDir;
   try {
     if (!process.env.MINOS_BIN) throw new Error("MINOS_BIN is required for issue filing");
+    if (entries.some((entry) => UNVERIFIED_KINDS.includes(entry.kind))) {
+      let issues;
+      try {
+        issues = await askForgeJSON("filed-issues", location);
+      } catch {
+        throw new Error("the open issues could not be read");
+      }
+      if (!Array.isArray(issues) || issues.some((issue) => !issue || typeof issue.body !== "string"))
+        throw new Error("the open issues could not be read");
+      entries = withoutHeldUnverified(entries, issues.map((issue) => issue.body).join("\n"), reviewedRepository);
+    }
     mkdirSync(join(runDir, "filing"), { recursive: true });
     payloadDir = mkdtempSync(join(runDir, "filing", "issue-"));
     const titleFile = join(payloadDir, "title");

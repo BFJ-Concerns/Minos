@@ -42,7 +42,7 @@ function fixture(t, {
   pressure = false, pressureOnPublish = false, moved = false, movedAtSnapshot, movedOnReview = false,
   carry = false, killedFirstReview = false, refusedSummary, refusedStatus, movedOnSummary, movedOnMarker,
   reviewMode, modeAnswer, earlierOutcome = "stands", approval = "not-needed",
-  unrenderableSection = false, output,
+  unrenderableSection = false, output, observations = [],
 } = {}) {
   const runDir = operationRoot(t, "minos-course-");
   const workspace = join(runDir, "workspace");
@@ -63,7 +63,7 @@ function fixture(t, {
   const reviewedHead = git("rev-parse", "HEAD").trim();
   const verdict = {
     status: "complete", complete: true, reviewed: { head: reviewedHead, target: briefBase },
-    incomplete: [], confirmedFindings: [], ran: [], skipped: [],
+    incomplete: [], confirmedFindings: [], ran: [], skipped: [], outOfScopeObservations: observations,
   };
   write("orientation.json", {
     repository: workspace, source: { owner: "owner", repo: "repo", pr: "7", date: "2026-11-27" },
@@ -235,6 +235,14 @@ printf '%s\\n' '{"outcome":"applied","written":1}'
     read: (name) => readFileSync(join(runDir, name), "utf8"),
   };
 }
+
+test("the course files no unverified material where an earlier confirmed finding still stands", async (t) => {
+  const observation = (path, line) => ({ id: `logic:observation:${line}`, source: "logic", title: `Seen at ${path}:${line}`, path, line, explanation: "Not verified." });
+  const f = fixture(t, { outstanding: true, observations: [observation("lexer.go", 5), observation("parser.go", 3)] });
+  await f.drive();
+  assert.deepEqual(f.json("outstanding-findings.json").map(({ path, line }) => [path, line]), [["lexer.go", 5]]);
+  assert.deepEqual(f.json("publication/triage-entries.json").map(({ path, line }) => [path, line]), [["parser.go", 3]]);
+});
 
 test("the course posts only the validated blocking review and records changes requested", async (t) => {
   const f = fixture(t, { blocking: true, outstanding: true });

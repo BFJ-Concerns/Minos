@@ -27,7 +27,13 @@
 // still never to the review.
 //
 // Usage:
-//   compose-review-publication.mjs OUTPUT_DIR ORIENTATION THRESHOLD MAIN_VERDICT MAIN_DECISION [BRIEF_VERDICT BRIEF_DECISION]
+//   compose-review-publication.mjs [--outstanding OUTSTANDING] OUTPUT_DIR ORIENTATION THRESHOLD MAIN_VERDICT MAIN_DECISION [BRIEF_VERDICT BRIEF_DECISION]
+//
+// OUTSTANDING is a JSON list of the blocking findings earlier rounds
+// confirmed that still stand, each naming its path and line and, in
+// `alsoAt`, any other sites as `path:line`: unverified
+// material is kept from their places as from this round's confirmed
+// findings', so nothing Minos confirmed is filed as unchecked.
 //
 // Writes OUTPUT_DIR/publication-plan.json — an ordered list of posts, each
 // naming its body file, comments file and the verdict argument for
@@ -48,9 +54,10 @@ import { outputSettings } from "./publication-layout.mjs";
 import { SEVERITY, alreadyRaised, declaredOutOfScope, findingKey, normalisedTitle, speculativeHardening, validateVerdictDecision, verdictDigest } from "./verdict-classification.mjs";
 
 const argv = process.argv.slice(2);
-if (argv.length !== 5 && argv.length !== 7) {
+const outstandingPath = argv[0] === "--outstanding" ? argv.splice(0, 2)[1] : undefined;
+if ((argv.length !== 5 && argv.length !== 7) || argv.includes("--outstanding")) {
   process.stderr.write(
-    "usage: node workflows/compose-review-publication.mjs OUTPUT_DIR ORIENTATION THRESHOLD MAIN_VERDICT MAIN_DECISION [BRIEF_VERDICT BRIEF_DECISION]\n",
+    "usage: node workflows/compose-review-publication.mjs [--outstanding OUTSTANDING] OUTPUT_DIR ORIENTATION THRESHOLD MAIN_VERDICT MAIN_DECISION [BRIEF_VERDICT BRIEF_DECISION]\n",
   );
   process.exit(2);
 }
@@ -120,6 +127,21 @@ function readOrientation(path) {
 }
 const orientation = readOrientation(orientationPath);
 const guidanceMisconfigurations = orientation.misconfigurations;
+
+// The places of the blocking findings earlier rounds left open.
+function readOutstanding(path) {
+  if (path === undefined) return [];
+  const outstanding = readJson(path, "outstanding findings");
+  if (!Array.isArray(outstanding) || outstanding.some((finding) =>
+    typeof finding?.path !== "string" || !Number.isInteger(finding.line) ||
+    (finding.alsoAt !== undefined && (!Array.isArray(finding.alsoAt) ||
+      finding.alsoAt.some((at) => typeof at !== "string" || !/:\d+$/.test(at)))))) {
+    process.stderr.write(`outstanding findings must be a list naming each one's path and line, and any other sites as path:line: ${path}\n`);
+    process.exit(1);
+  }
+  return outstanding;
+}
+const outstanding = readOutstanding(outstandingPath);
 
 const main = loadGroup("main", mainVerdictPath, mainDecisionPath);
 const brief = briefVerdictPath ? loadGroup("brief", briefVerdictPath, briefDecisionPath) : null;
@@ -334,8 +356,9 @@ if (verdict === "request-changes") {
 // File the first observation at each path and line. Reviewers can describe
 // the same problem in different words, so titles do not identify repeats.
 // A confirmed finding at that site takes precedence over any observation,
-// and a merged finding stands at every place it names.
-const confirmedSites = new Set(confirmed.flatMap(sitesOf));
+// and a merged finding stands at every place it names. So does a blocking
+// finding an earlier round confirmed that still stands.
+const confirmedSites = new Set([...confirmed.flatMap(sitesOf), ...outstanding.flatMap(sitesOf)]);
 const occupiedSites = new Set(confirmedSites);
 const observations = groups
   .flatMap((group) => group.verdict.outOfScopeObservations || [])

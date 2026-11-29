@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 
 import { issueLogEntry } from "./finding-presentation.mjs";
 
-import { SAFEGUARD_REQUESTS_HEADING, appendFilingEntries, deliverFilingEntries, filingMarker, markedFilingEntry, validFilingDestination } from "./filing-destination.mjs";
+import { SAFEGUARD_REQUESTS_HEADING, appendFilingEntries, deliverFilingEntries, filingMarker, heldPlaces, markedFilingEntry, validFilingDestination } from "./filing-destination.mjs";
 
 // The filing drives real git against a bare "origin" the test owns and a
 // fixture forge that answers the repository lookup, so what these tests
@@ -301,6 +301,94 @@ test("the marker keys on repository, kind, site and title so one defect files on
   assert.match(text, /^# Issues\n\n- \*\*Advisory/);
 });
 
+test("unverified material files nowhere the destination already holds an entry for, whatever its title", () => {
+  const attribution = "Filed by Minos from o/r#1, 2026-09-12";
+  const held = appendFilingEntries("", [observation, { ...advisory, path: unsettled.path, line: unsettled.line }], attribution, reviewedRepository).text;
+  const reworded = { ...observation, id: "specialist-3:observation:1", title: "Map written before it is made" };
+  const rephrased = { ...unsettled, title: "A 404 reads as an empty stream" };
+  const elsewhere = { ...observation, title: "Another place", line: 13 };
+  const otherProject = appendFilingEntries("", [observation], attribution, "other/project").text;
+  const { text, written } = appendFilingEntries(held, [reworded, rephrased, elsewhere, { ...advisory, title: "A confirmed defect at a held place", line: 12, path: observation.path }], attribution, reviewedRepository);
+  assert.equal(written, 2, "a verified entry at a held place keeps its marker as its identity");
+  assert.doesNotMatch(text, /Map written before it is made|A 404 reads as an empty stream/);
+  assert.match(text, /Another place/);
+  assert.match(text, /A confirmed defect at a held place/);
+  assert.equal(appendFilingEntries(otherProject, [reworded], attribution, reviewedRepository).written, 1,
+    "another project's entry at the same relative path holds nothing for this one");
+  assert.deepEqual([...heldPlaces(`${held}\n${filingMarker(misconfiguration, reviewedRepository)}\n<!-- minos:not-json -->\n`, reviewedRepository)].sort(),
+    [JSON.stringify([unsettled.path, unsettled.line]), JSON.stringify([observation.path, observation.line])].sort());
+});
+
+test("a merged entry holds every place it stands at against later unverified material", () => {
+  const attribution = "Filed by Minos from o/r#1, 2026-09-12";
+  const merged = { ...advisory, alsoAt: ["pkg/server.go:12", "internal/a:b.go:7"], alsoRaisedBy: ["brief-unit-1"] };
+  const held = appendFilingEntries("", [merged], attribution, reviewedRepository).text;
+  assert.equal(held.match(/<!-- minos:[A-Za-z0-9_-]+ -->/g).length, 1, "the entry carries one marker");
+  assert.deepEqual([...heldPlaces(held, reviewedRepository)].sort(),
+    [JSON.stringify(["internal/a:b.go", 7]), JSON.stringify([advisory.path, advisory.line]), JSON.stringify(["pkg/server.go", 12])].sort());
+  assert.equal(appendFilingEntries(held, [observation], attribution, reviewedRepository).written, 0);
+  assert.equal(heldPlaces(held, "other/project").size, 0);
+  // An issue body, and an entry whose other sites only a neighbouring
+  // entry names, hold just their own places.
+  const lone = appendFilingEntries("", [advisory], attribution, reviewedRepository).text;
+  assert.deepEqual([...heldPlaces(`${markedFilingEntry(merged, attribution, reviewedRepository)}\n`, reviewedRepository)].length, 3);
+  assert.deepEqual([...heldPlaces(lone, reviewedRepository)], [JSON.stringify([advisory.path, advisory.line])]);
+});
+
+test("a merged entry holds every site it names however its text runs", () => {
+  const attribution = "Filed by Minos from o/r#1, 2026-09-12";
+  const merged = {
+    ...advisory,
+    path: "a.go", line: 10,
+    title: "Offset (unchecked), also\nat the reader",
+    explanation: "The offset is unchecked.\nEmpty input reads past the end; see `a.go:10`, also at the caller.",
+    alsoAt: ["b.go:20", "dir with space/e.go:3", "x:y.go:7"],
+    alsoRaisedBy: ["brief-unit-1"],
+  };
+  const sites = [JSON.stringify(["a.go", 10]), JSON.stringify(["b.go", 20]), JSON.stringify(["dir with space/e.go", 3]), JSON.stringify(["x:y.go", 7])].sort();
+  const second = { ...observation, path: "b.go", line: 20 };
+  // A file destination, after an earlier entry and under the safeguard heading.
+  const file = appendFilingEntries("# Issues\n\n- A hand-kept note.\n", [{ ...advisory, title: "Earlier" }, merged, { ...merged, kind: "safeguard-request", path: "s.go", line: 1 }], attribution, reviewedRepository).text;
+  assert.deepEqual([...heldPlaces(file, reviewedRepository)].filter((key) => sites.includes(key)).sort(), sites);
+  assert.equal(appendFilingEntries(file, [second], attribution, reviewedRepository).written, 0);
+  // An issue destination's bodies, as delivery joins them.
+  const bodies = [markedFilingEntry({ ...advisory, title: "Earlier" }, attribution, reviewedRepository), markedFilingEntry(merged, attribution, reviewedRepository)]
+    .map((body) => `${body}\n`).join("\n");
+  assert.deepEqual([...heldPlaces(bodies, reviewedRepository)].filter((key) => sites.includes(key)).sort(), sites);
+  // Without other sites, or without an also-raised list, the entry still reads right.
+  const plain = { ...merged, alsoAt: ["b.go:20"], alsoRaisedBy: [] };
+  assert.ok(heldPlaces(appendFilingEntries("", [plain], attribution, reviewedRepository).text, reviewedRepository).has(JSON.stringify(["b.go", 20])));
+  assert.equal(heldPlaces(appendFilingEntries("", [{ ...merged, alsoAt: [] }], attribution, reviewedRepository).text, reviewedRepository).size, 1);
+});
+
+test("a marker quoted in an entry's text does not end the entry", () => {
+  const attribution = "Filed by Minos from o/r#1, 2026-09-12";
+  const merged = { ...advisory, path: "a.go", line: 10, explanation: "The parser accepts `<!-- minos:abc -->` as an entry boundary.", alsoAt: ["b.go:20"] };
+  const file = appendFilingEntries("", [merged], attribution, reviewedRepository).text;
+  assert.ok(heldPlaces(file, reviewedRepository).has(JSON.stringify(["b.go", 20])));
+  assert.equal(appendFilingEntries(file, [{ ...observation, path: "b.go", line: 20 }], attribution, reviewedRepository).written, 0);
+  assert.ok(heldPlaces(`${markedFilingEntry(merged, attribution, reviewedRepository)}\n`, reviewedRepository).has(JSON.stringify(["b.go", 20])));
+});
+
+test("every site of a merged entry is held whatever line endings or spacing the file has", () => {
+  const attribution = "Filed by Minos from o/r#1, 2026-09-12";
+  const merged = { ...advisory, path: "a.go", line: 10, explanation: "The offset is unchecked.\nEmpty input reads past the end.", alsoAt: ["b.go:20"] };
+  const lf = appendFilingEntries("", [{ ...advisory, title: "Earlier" }, merged], attribution, reviewedRepository).text;
+  const variants = {
+    crlf: lf.replace(/\n/g, "\r\n"),
+    "trailing space": lf.replace(/ -->\n/g, " -->  \n"),
+    "indented note": lf.replace(/ -->\n/g, " -->\n  Triage: looked at this.\n"),
+  };
+  for (const [name, text] of Object.entries(variants)) {
+    const held = heldPlaces(text, reviewedRepository);
+    for (const place of [[advisory.path, advisory.line], ["a.go", 10], ["b.go", 20]])
+      assert.ok(held.has(JSON.stringify(place)), `${name}: ${place}`);
+    assert.equal(appendFilingEntries(text, [{ ...observation, path: "b.go", line: 20 }, { ...observation, path: "a.go", line: 10 }], attribution, reviewedRepository).written, 0, name);
+  }
+  const bodies = [{ ...advisory, title: "Earlier" }, merged].map((entry) => `${markedFilingEntry(entry, attribution, reviewedRepository)}\r\n`).join("\n");
+  assert.ok(heldPlaces(bodies, reviewedRepository).has(JSON.stringify(["b.go", 20])));
+});
+
 test("safeguard requests sit in a file under their own heading, after the defects and before any later section", () => {
   const attribution = "Filed by Minos from o/r#1, 2026-09-12";
   const marked = (entry) => markedFilingEntry(entry, attribution, reviewedRepository);
@@ -556,6 +644,24 @@ webhook-secret-file = "${token}"
     assert.deepEqual(await f.deliver([advisory]), { kind: "issue", outcome: "filed", written: 0, location: "owner/plans" });
     assert.equal(f.posted.length, 0);
     assert.ok(f.reads.some((read) => read.page === "2" && read.state === "all" && read.type === "issues"));
+  });
+  await t.test("unverified material is held against the places of the service's open issues", async (t) => {
+    const attribution = `Filed by ${identity.name} from owner/repository#17, 2026-09-12`;
+    const f = await fixture(t, { existing: [
+      { number: 1, state: "open", user: { login: identity.name }, title: observation.title, body: `${markedFilingEntry(observation, attribution, reviewedRepository)}\n` },
+      { number: 2, state: "closed", user: { login: identity.name }, title: unsettled.title, body: `${markedFilingEntry(unsettled, attribution, reviewedRepository)}\n` },
+    ] });
+    const reworded = { ...observation, title: "Map written before it is made" };
+    const rephrased = { ...unsettled, title: "A 404 reads as an empty stream" };
+    assert.deepEqual(await f.deliver([reworded, rephrased]), { kind: "issue", outcome: "filed", written: 1, location: "owner/plans" });
+    assert.deepEqual(f.posted.map((issue) => issue.title), [rephrased.title], "a closed issue is triaged and holds only its own marker");
+  });
+  await t.test("unverified material is not filed when the open issues cannot be read", async (t) => {
+    const f = await fixture(t, { malformed: true });
+    const outcome = await f.deliver([observation]);
+    assert.equal(outcome.outcome, "unfiled");
+    assert.match(outcome.reason, /the open issues could not be read/);
+    assert.equal(f.posted.length, 0);
   });
   await t.test("a failed POST response is reconciled by marker read-back", async (t) => {
     const f = await fixture(t, { lostResponse: true });
