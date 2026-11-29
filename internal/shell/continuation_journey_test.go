@@ -62,6 +62,10 @@ func TestContinuationProgressBoundaryStopsOnlyAStalledSuccessor(t *testing.T) {
 		state.reactions = []string{"eyes"}
 		progress := handoffProgress{Stage: "review", Head: facts.HeadSHA, LatestReview: 7}
 		runDir, handoffFile := writeProgressHandoff(t, cfg, facts, progress, &progress)
+		completionFile := filepath.Join(runDir, "lead-complete")
+		if err := os.WriteFile(completionFile, []byte("continuation\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
 		failureLog := filepath.Join(t.TempDir(), "failures.log")
 		cfg.Runs.FailureLog = failureLog
 
@@ -99,7 +103,13 @@ func TestContinuationProgressBoundaryStopsOnlyAStalledSuccessor(t *testing.T) {
 		if !regexp.MustCompile(`^timestamp=[^ ]+ pull_request=[^ ]+ head=[^ ]+ stage=continuation-progress cause=.+\n$`).Match(failureData) {
 			t.Fatalf("failure line has unexpected shape: %q", failureData)
 		}
-		assertContainsFile(t, filepath.Join(runDir, "lead-complete"), "incomplete")
+		completion, err := os.ReadFile(completionFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(completion) != "incomplete\n" {
+			t.Fatalf("lead-complete = %q, want %q", completion, "incomplete\n")
+		}
 		if _, err := os.Stat(handoffFile); !os.IsNotExist(err) {
 			t.Fatalf("stalled handoff remains or stat failed: %v", err)
 		}

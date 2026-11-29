@@ -122,7 +122,7 @@ test("a finding about a range carries its end line, a single-line finding does n
 
 const reviewed = { head: "2c518981234abcd", target: "0981206c9876fed", occasion: null };
 
-test("a blocking review body carries its warrant: verdict, what blocks, and the re-review contract", () => {
+test("a blocking review body states what blocks and which head the review covers", () => {
   const findings = [
     { id: "a", title: "Lost update", severity: "High", path: "internal/store.go", line: 41 },
     { id: "c", title: "Remainder dropped", severity: "Critical", path: "internal/review.go", line: 60 },
@@ -134,7 +134,7 @@ test("a blocking review body carries its warrant: verdict, what blocks, and the 
       "Reviewed head `2c51898` against target `0981206`.\n" +
       "2 blocking findings (1 Critical, 1 High) in `internal/review.go`, `internal/store.go`, each anchored inline where the diff allows; they must be resolved before this review approves.\n" +
       "\n" +
-      "This review stands for head `2c51898` only: push a new commit and Minos reviews the new head afresh.",
+      "This review applies to head `2c51898`.",
   );
 });
 
@@ -162,12 +162,34 @@ test("a repository's review-body template lays the body out, and a toggle leaves
   assert.doesNotMatch(reviewBody(facts, { settings: ownTemplates(t, {}, { "review-briefs": false }) }), /Briefs applied/);
 });
 
-test("a review-body template that leaves out what blocks gives way to the shipped one", (t) => {
+test("a review-body template with no visible findings slot gives way to the shipped one", (t) => {
   const findings = [{ id: "x", title: "Float in money path", severity: "High", path: "pkg/money.go", line: 3 }];
+  const facts = { reviewed, findings };
+  for (const template of ["{{headline}}\n", "{{headline}}\n\n<!-- {{findings}} -->\n"]) {
+    const problems = [];
+    const body = reviewBody(facts, { settings: ownTemplates(t, { "review-body.md": template }), problems });
+    assert.equal(body, reviewBody(facts, { settings: outputSettings({}) }));
+    assert.deepEqual(problems, ["The review body was laid out by the shipped template: the repository's review-body template was not used: it must place findings outside HTML comments."]);
+  }
+});
+
+test("a review-body template with a visible and a commented findings slot keeps its layout", (t) => {
+  const facts = { reviewed, findings: [confirmed] };
+  const template = "Our review.\n\n<!-- {{findings}} -->\n\n{{findings}}\n";
+  const settings = ownTemplates(t, { "review-body.md": template });
   const problems = [];
-  const body = reviewBody({ reviewed, findings }, { settings: ownTemplates(t, { "review-body.md": "{{headline}}\n" }), problems });
-  assert.equal(body, reviewBody({ reviewed, findings }, { settings: outputSettings({}) }));
-  assert.deepEqual(problems, ["The review body was laid out by the shipped template: the repository's review-body template was not used: it does not place findings, which every layout shows."]);
+  const body = reviewBody(facts, { settings, problems });
+  assert.match(body, /^Our review\.\n\n<!-- 1 blocking finding .* -->\n\n1 blocking finding /);
+  assert.deepEqual(problems, []);
+});
+
+test("an unclosed HTML comment after the findings slot gives way to the shipped review body", (t) => {
+  const facts = { reviewed, findings: [confirmed] };
+  const template = "Our review.\n\n<!-- A closed comment -->\n\n{{findings}}\n\n<!-- An unclosed comment\n";
+  const settings = ownTemplates(t, { "review-body.md": template });
+  const problems = [];
+  assert.equal(reviewBody(facts, { settings, problems }), reviewBody(facts, { settings: outputSettings({}) }));
+  assert.deepEqual(problems, ["The review body was laid out by the shipped template: the repository's review-body template was not used: it has an unclosed HTML comment."]);
 });
 
 test("a finding-comment template restyles what follows the opening line and never moves that line", (t) => {
@@ -186,12 +208,39 @@ test("a finding-comment template restyles what follows the opening line and neve
 });
 
 test("no finding-comment template drops a finding's explanation or its models", (t) => {
-  for (const template of ["{{attribution}}\n", "{{explanation}}\n", "{{explanation}} {{attribution}} {{verdict}}"]) {
+  for (const template of [
+    "{{attribution}}\n",
+    "{{explanation}}\n",
+    "{{explanation}} {{attribution}} {{verdict}}",
+    "<!-- {{explanation}} -->\n\n{{attribution}}",
+  ]) {
     const problems = [];
     const comment = findingComment(confirmed, { gating: true }, { settings: ownTemplates(t, { "finding-comment.md": template }), problems });
     assert.equal(comment.body, findingComment(confirmed, { gating: true }, { settings: outputSettings({}) }).body, template);
     assert.equal(problems.length, 1, template);
   }
+});
+
+test("a finding-comment template must show the other sites of a merged finding", (t) => {
+  const disposition = { gating: true };
+  const finding = { ...confirmed, alsoAt: ["internal/other.go:9"] };
+  const template = "> {{explanation}}\n\n{{attribution}}\n";
+  const expected = findingComment(finding, disposition, { settings: outputSettings({}) }).body;
+  assert.match(expected, /Also at: `internal\/other\.go:9`\./);
+
+  for (const layout of [template, template + "\n<!-- {{also-at}} -->\n"]) {
+    const settings = ownTemplates(t, { "finding-comment.md": layout });
+    const problems = [];
+    assert.equal(findingComment(finding, disposition, { settings, problems }).body, expected);
+    assert.equal(problems.length, 1);
+    assert.match(problems[0], /it must place also-at/);
+  }
+
+  const settings = ownTemplates(t, { "finding-comment.md": template });
+  const problems = [];
+  const singleSite = findingComment(confirmed, disposition, { settings, problems }).body;
+  assert.match(singleSite, /\n> Two writers/);
+  assert.deepEqual(problems, []);
 });
 
 test("a repository's template that makes a review or a finding comment too long for the forge gives way to the shipped one", (t) => {
