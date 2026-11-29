@@ -228,13 +228,10 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    nothing is posted — there is no all-clear comment. This kind never posts
    unverified material: observations and unsettled findings reach no
    surface on a repository whose destination is `pull-request-comment`.
-   An entry files once at a `file` or `issue` destination, known by a
-   marker that holds its kind, place and title. Because reviewers word one
-   problem differently from round to round, unverified material also files
-   nowhere the destination already holds an entry for the same path and
-   line (for the `issue` kind, an open issue the service filed), and
-   nowhere a blocking finding Minos confirmed on an earlier head still
-   stands.
+   An entry files once, known by its marker, and unverified material files
+   only at a path and line that no confirmed finding, still-standing
+   earlier blocking finding or existing entry holds;
+   [Filing deduplication](#filing-deduplication) gives both rules.
    The `none` kind discards everything it is given. A
    file-kind destination is a separate write path committed as
    `service.commit-author-name` (default: the bot login) and
@@ -1361,3 +1358,28 @@ while changing its title does not. Deduplication checks the destination for
 an existing marker before filing. Removing these markers during editing
 removes the deduplication history: subsequent reviews can then file the same
 finding again.
+
+Unverified material — observations from outside the change and unsettled
+findings — is also held back by place, because reviewers word one problem
+differently from round to round and a changed title would otherwise file it
+again. A place is a path and line, compared exactly. A round files at most
+one unverified entry for each place, an unsettled finding ahead of an
+observation, and files none at a place where any of these stands:
+
+- a finding the round confirmed, at each place it names: one fix's merged
+  finding stands at every site it was raised at;
+- an earlier blocking finding that still stands, at the place its defect is
+  at on the current head: the `earlier-findings` stage, or the resident
+  lead, gives that place, and a finding raised on the current head stands
+  where it was published;
+- an entry the destination already holds for the reviewed repository, at
+  its marker's place and, for a merged finding, at each other place its
+  text lists after "also at". A configuration diagnostic holds no place.
+
+For a `file` destination, the held entries are those in the file. For an
+`issue` destination, they are the open issues the service account filed
+that carry a marker; a closed issue holds back only its own marker, so once
+the project has closed it, a new entry may file at its place. Where the
+round has unverified material to file and the open issues cannot be read,
+the round's issue delivery fails and the run report records it. Removing
+a marker frees its places as well.
