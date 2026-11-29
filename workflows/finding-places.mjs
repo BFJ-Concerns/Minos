@@ -10,7 +10,7 @@
 // whole number from 1. A place with no mark is a line of the head, as
 // every place was before a finding could cite a removed line.
 
-const REMOVED_MARK = " (removed)";
+export const REMOVED_MARK = " (removed)";
 
 // A place's text, as `alsoAt` and the stages' place lists carry it.
 export function placeText({ path, line, removed }) {

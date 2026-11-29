@@ -97,6 +97,7 @@ func TestSideIntervalsReadsHeaderShapedContentByTheHunkCounts(t *testing.T) {
 	for index := range lines {
 		lines[index] = "unchanged " + strconv.Itoa(index+1)
 	}
+	lines[1] = ""
 	lines[2] = "-- a/old comment"
 	writeReviewFixtureFile(t, workspace, "src/content.txt", strings.Join(lines, "\n")+"\n")
 	runGit(t, workspace, "add", ".")
@@ -117,6 +118,15 @@ func TestSideIntervalsReadsHeaderShapedContentByTheHunkCounts(t *testing.T) {
 	if !strings.Contains(string(diff), "\n--- a/old comment\n+++ b/new comment\n") {
 		t.Fatalf("real diff did not put the header-shaped content lines together:\n%s", diff)
 	}
+	runGit(t, workspace, "config", "diff.suppressBlankEmpty", "true")
+	configuredDiff, _, err := mergeBaseDiff(t.Context(), workspace, target, head)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(configuredDiff) != string(diff) {
+		t.Fatalf("Git config changed the anchoring diff:\n%s", configuredDiff)
+	}
+	diff = configuredDiff
 	newSide, oldSide := sideIntervals(diff)
 	assertIntervals(t, newSide["src/content.txt"], [][2]int64{{1, 6}, {22, 28}})
 	assertIntervals(t, oldSide["src/content.txt"], [][2]int64{{1, 6}, {22, 28}})
