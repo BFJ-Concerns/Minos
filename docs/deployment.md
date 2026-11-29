@@ -4,27 +4,28 @@ description: Install, configure and operate a Minos deployment, from host prereq
 # Deployment
 
 Minos runs on Linux under a functioning systemd user manager (systemd 250 or
-later), because each review runs as a transient user unit; in a container,
+later), because each review runs as a transient user unit, started with
+`ExitType=main`, a property systemd added in version 250; in a container,
 use an image that runs systemd as its init. The host needs Claude Code or the
 Codex CLI (at least one), Node.js, Git, Bash, curl, jq, openssl, OpenSSH
 client utilities, ssh-keygen, tar, zstd, sha256sum, GNU find and `ps`
 (procps) installed (openssl signs the GitHub App token; `ps` lets a run's
 stop find its processes), plus Go wherever the service binary is built.
-`scripts/expected-tool-versions` records recommended minimum version
-ranges. Newer stable versions satisfy those ranges without a warning. The
+Node must be 24.14.0 or later: the vendored review runtime refuses to
+start under an older one, and the runtime installer stops on it. Runs
+take `node` from the user manager's PATH (step 2 below), so that PATH has
+to reach a Node of that version too. `scripts/expected-tool-versions`
+records recommended minimum version ranges, Node 26.12.0 among them.
+Newer stable versions satisfy those ranges without a warning. The
 default routing uses both engines: `claude-opus-5-5` on Claude Code, and
 `gpt-6.2-astra` and `gpt-6.1-sol` on Codex. That takes a Claude Code
 subscription or gateway credential for the Claude engine, and a Codex
 (ChatGPT) account or a model provider Codex can reach, such as a gateway,
 for the Codex engine. A host with only one engine
 provisioned runs every role on it, and so checks no finding with a family
-other than the one that proposed it. The default pairs the families
-because a verifier from the proposer's own family tends to favour that
-family's findings, as published studies of model judges find
-([arXiv:2502.04313](https://arxiv.org/abs/2502.04313),
-[arXiv:2508.21164](https://arxiv.org/abs/2508.21164)). A single-engine host
-gives that check up, so its verifier's lean towards its own family's
-findings goes uncorrected. Reviews never build or test the
+other than the one that proposed it. The default pairs the families so
+that no finding is judged only by the family that proposed it; a
+single-engine host gives that pairing up. Reviews never build or test the
 reviewed repository, so no repository toolchains are needed.
 
 Minos adds no sandbox of its own: a run holds the engine and forge
@@ -216,9 +217,12 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    nothing is posted — there is no all-clear comment. This kind never posts
    unverified material: observations and unsettled findings reach no
    surface on a repository whose destination is `pull-request-comment`.
-   An entry files once, known by its marker, and unverified material files
-   only at a path and line that no confirmed finding, still-standing
-   earlier blocking finding or existing entry holds, and only where it
+   An entry files once, known by its marker; a confirmed finding below the
+   threshold that restates an entry already at the destination is not
+   filed again; and unverified material files
+   only at a place — a path, a line, and whether the line is one the
+   change removed — that no confirmed finding, still-standing earlier
+   blocking finding or existing entry holds, and only where it
    repeats no problem already on file;
    [Filing deduplication](#filing-deduplication) gives the rules.
    The `none` kind discards everything it is given. A
@@ -373,8 +377,9 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    metric the run's pressure watch reads.
 
    `MINOS_RUN_SILENCE_TIMEOUT` overrides the supervisor's 3600-second
-   backstop. The timer measures changes to files in the run directory
-   outside the private home and excludes the supervisor's memory signals.
+   backstop, in whole seconds up to 604800 (a week); any other value stops
+   the run as a configuration failure. The timer measures changes to files
+   in the run directory outside the private home and excludes the supervisor's memory signals.
    When the timer expires, the supervisor stops the stage the driver is
    waiting on. The driver can then close the run as incomplete. A driver
    still running one more timeout later is stopped whole. The supervisor
@@ -444,9 +449,8 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    sign-in. Set `model_provider` to your provider id in the seed's
    `config.toml`, and give the provider a non-empty display `name` under
    `[model_providers.<id>]`. Set `base_url` to the provider's API base URL
-   and use the Responses API. Codex 0.162.1, the minimum version
-   `scripts/expected-tool-versions` recommends, defaults `wire_api` to
-   `"responses"` and refuses `"chat"`.
+   and set `wire_api = "responses"`: Codex refuses `"chat"` when it loads
+   the file (checked with Codex 0.172.0).
 
    ```toml
    model_provider = "gateway"
@@ -484,7 +488,9 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    token. The token needs these Forgejo scopes: `read:user` (identity
    verification), `write:repository` (cloning, branch reads, commit
    statuses, requested reviewers, and reviews), and `write:issue`
-   (reactions, labels, dependency lookups, and issue filing). The account
+   (reactions, labels, dependency lookups, and issue filing), as Forgejo's
+   [token scope reference](https://forgejo.org/docs/latest/user/token-scope/)
+   assigns those API routes. The account
    Minos uses for this forge — the forge table's `bot-login` where it is
    set, otherwise `service.bot-login` — must match the token's
    authenticated identity; the claim adapter rejects a mismatch.
@@ -538,6 +544,23 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    memory envelope, so runs share that envelope rather than a copied
    default. It installs the timer, sweep request path and
    `minos-sweep-after-run@.service` template verbatim.
+
+   To check the first review, open a pull request on an enrolled
+   repository that the [admission rules](#pull-request-admission) accept,
+   and run a sweep pass at once:
+
+   ```sh
+   systemctl --user start minos-sweep.service
+   systemctl --user list-units 'minos-run-*'
+   ```
+
+   A run unit appears, and Minos posts its summary comment and the
+   in-flight marker on the pull request when it claims it. Where no run
+   starts, the sweep's reason for leaving the pull request is on the web
+   page's **Queue** and in `.sweep-deferrals.json` under `runs.dir`
+   ([deferrals](#serving-run-status-to-an-operator-surface)), and
+   `journalctl --user -u minos-sweep.service` shows the pass. A run that
+   started and failed is recorded in `MINOS_FAILURE_LOG`.
 6. Optionally, configure a forge webhook so a review starts as soon as a
    pull request changes rather than on the sweep's next pass; the sweep
    finds every pull request needing review without one. Point it at `/hooks/<forge key>` —
@@ -595,8 +618,7 @@ file list from the forge only when a path filter is needed, and on either
 forge compares its length with the forge's own count of the pull request's
 files. A list that is unavailable or does not match that count leaves the
 pull request unstarted, and the sweep names it in the deferral list.
-This holds on either forge; GitHub, for one, returns at most 3,000 files
-for a pull request.
+This holds on either forge.
 
 Webhook deliveries and the periodic sweep both use current forge facts.
 A pull request excluded by the rules gets no new run or forge write.
@@ -676,8 +698,12 @@ If a run exits while a sweep is already active, the request stays pending
 and the watcher starts a fresh pass once the active sweep exits.
 
 A successful run exits after recording a clean or changes-requested
-outcome, or handing off to a continuation. A run that leaves its head eligible
-exits with status 75 and waits for the timer. An operator's
+outcome, or handing off to a continuation. Any other run exits non-zero
+and waits for the timer: 75 where the driver ended it incomplete or
+superseded, or exited cleanly without recording an ending or a salvage
+record, and otherwise the status of the step that failed, workspace
+setup included. The exit status does
+not say whether the head is eligible again; the forge does, as below. An operator's
 `systemctl --user stop` of a run unit also requests a sweep.
 
 The scripted driver carries the run from claim to close and launches a
@@ -687,8 +713,9 @@ inspection, the review mode under `automatic`, the verdict, whether each
 earlier blocking finding still stands, which unverified entries repeat a
 problem already on file, and the walkthrough and its diagrams. Before
 starting the driver, `run-body` checks that those stages are installed
-beside it. If a required file is missing, the failure log names its path
-(`stage=configuration`). The run
+in `judgements/` beside the driver, following a symbolic link in the
+driver's path to the file it names. If a required file is missing, the
+failure log names its path (`stage=configuration`). The run
 body and the driver write their failure records to the file
 `MINOS_FAILURE_LOG` in `run-body.env` names, not to `runs.failure-log`;
 the shipped files set both to `/var/lib/minos/failures.log`, so move them
@@ -762,10 +789,12 @@ no longer advertises the admitted target SHA (typically because the base
 branch moved), workspace setup re-pins to the target's current tip from its
 own snapshot, and the run reviews against that commit. The forge write
 guards bind the head alone, so a re-pinned target refuses no write; the
-record appended to each review body names the re-pinned target. Only
-when the current tip is the refused SHA, or is refused too,
-does setup fail; the failure cause carries the refusal, and the next sweep
-pass re-derives from current forge state.
+record appended to each review body names the re-pinned target. Setup
+fails where the target cannot be fetched for any other reason, where the
+current tip is the refused SHA, or where the current tip is refused too.
+A refusal is named in the failure cause; any other fetch failure leaves
+the generic setup cause, with Git's output in the run's `setup.stderr`.
+Either way the next sweep pass re-derives from current forge state.
 Workspace setup resolves clone URLs and credentials through the forge-neutral
 `minos forge repository-metadata OWNER REPO` and
 `minos forge clone-credential OWNER REPO` operations. Git reads the
@@ -835,10 +864,9 @@ whole pull request. A label marker must already exist on the repository
 or, on Forgejo, its organisation. If the label is missing, Minos refuses
 the write and names the label and repository.
 
-When a run writes the summary comment clean or changes requested, or sets
-a `clean` or `attention` status on a head, Minos records which files the
-pull request changed and how, in `.reviewed/` under `runs.dir`, one file
-per pull request. A later run compares the new head with that record to
+When a run writes the summary comment clean or changes requested, Minos
+records which files the pull request changed and how, in `.reviewed/`
+under `runs.dir`, one file per pull request. A later run compares the new head with that record to
 decide how much to review again. A file the target has changed since
 counts as unchanged where the author's recorded change to it, replayed
 onto the target's new version of the file, gives the file as the new head
@@ -856,9 +884,9 @@ rebase or rewrite of only the commits made after that head leaves it an
 ancestor, so an increment stays possible, subject to the repository's
 `push-inspection.outcomes` and any full-review command.
 
-Under the scripted driver, push inspection is shown the blocking findings
-Minos raised on earlier heads of the pull request, read from Minos's
-review threads and review bodies on the forge. Where what the author
+Push inspection is shown the blocking findings Minos raised on earlier
+heads of the pull request, read from Minos's review threads and review
+bodies on the forge. Where what the author
 changed since the earlier head is small, it checks the change itself and
 skips the review when it finds nothing a reviewer would raise. A skipped
 head is still marked clean only when no earlier blocking finding stands.
@@ -905,8 +933,20 @@ whatever its files say; Minos itself counts both states as live.
 exits. A stage the silence backstop stopped leaves a `stage-stopped` file
 in the run directory naming the silence.
 
-The supervisor's silence backstop (`MINOS_RUN_SILENCE_TIMEOUT`) bounds a
-stage that has stopped making progress.
+To see what a live run is doing, open **Live runs** on the
+[web page](#the-web-page), which shows the stage the run has reached and
+the workers it has dispatched, or read
+[`/status`](#serving-run-status-to-an-operator-surface). There each run's
+`stages` lists every stage with a `state` of `running`, `passed` or
+`failed`, and `stage` names the latest stage still running or, where none
+is, the latest one finished, so a run between stages or archiving shows
+where it just was. A stage whose `state` stays `running` is one the run is
+waiting on, which is expected during review. The supervisor's silence backstop
+(`MINOS_RUN_SILENCE_TIMEOUT`) bounds a stage that has stopped making
+progress: once it fires, the `stage-stopped` file above appears and the
+driver can close the run as incomplete, and a driver still running one
+more timeout later is stopped whole. Leave a quiet run to the backstop
+rather than stopping it by hand.
 
 ## The web page
 
@@ -1334,7 +1374,16 @@ The run report names each step.
 Each filed entry — whether to a file, an issue, or a pull-request comment —
 carries a hidden HTML comment marker (`<!-- minos:… -->`). The marker's
 identity depends on the entry kind: a review finding keys on kind, reviewed
-repository, path, line, and title; a review-brief misconfiguration keys on
+repository, path, line, and title, the title compared without regard to
+case or runs of whitespace. Where a round confirms more than one advisory
+finding, or more than one safeguard request, at one path and line under
+one title, the second and later also key on their place among them, so
+each is filed. The first carries no such place, so it matches an entry of
+its identity already on file. The marker of an entry about a line the
+change removed also ends with `removed`, so it and an entry about the
+head's line of the same path, number and title are two entries; the
+marker of an entry about a line of the head carries no such part. A
+review-brief misconfiguration keys on
 kind, reviewed repository, brief path, and title; a guidance-source
 misconfiguration keys on kind, reviewed repository, source repository, path,
 and reason — so changing a misconfiguration's reason changes its marker,
@@ -1343,22 +1392,39 @@ an existing marker before filing. Removing these markers during editing
 removes the deduplication history: subsequent reviews can then file the same
 finding again.
 
+A confirmed finding is not held back by its marker alone. The verdict
+classification stage is shown what the destination holds: the review
+bodies Minos has filed on the pull request, the file's text on the default
+branch, or the title and body of every open issue on the tracker. A
+finding below the threshold that restates an entry there takes the
+`already-raised` class: it stays in the run record and is filed nowhere.
+A finding at or above the threshold never takes the class on that ground,
+because a filed entry has never been put to the author as blocking the
+pull request. Where the destination cannot be read, the stage classifies
+without it, and a repository whose destination is `none` has nothing on
+file.
+
 Unverified material — observations from outside the change and unsettled
 findings — is also held back by place, and then by what it says, because
 reviewers word one problem differently from round to round and a changed
-title would otherwise file it again. A place is a path and line, compared
-exactly. A round files at most
+title would otherwise file it again. A place is a path, a line and
+whether the line is one the change removed, compared exactly, so a
+removed line and the head's line of the same number are two places. A
+removed place is written `path:line (removed)` wherever a finding lists
+its other sites; a place written without the mark is a line of the head.
+A round files at most
 one unverified entry for each place, an unsettled finding ahead of an
 observation, and files none at a place where any of these stands:
 
 - a finding the round confirmed, at each place it names: one fix's merged
   finding stands at every site it was raised at;
 - an earlier blocking finding that still stands, at the place its defect is
-  at on the current head, as given by the `earlier-findings` stage. A
-  finding raised on the current head stands where it was published;
+  at on the current head, as given by the `earlier-findings` stage, or,
+  for removed code that is still gone, the removed place it was raised
+  at. A finding raised on the current head stands where it was published;
 - an entry the destination already holds for the reviewed repository, at
-  its marker's place and, for a merged finding, at each other place its
-  text lists after "also at". A configuration diagnostic holds no place.
+  its marker's place, removed or not, and, for a merged finding, at each
+  other place its text lists after "also at". A configuration diagnostic holds no place.
 
 For a `file` destination, the held entries are those in the file. For an
 `issue` destination, they are the open issues the service account filed
@@ -1378,9 +1444,9 @@ wrote by hand included, or the title and body of every open issue on the
 tracker, whoever wrote it. It reads the code where it must to tell what an
 entry is about, and names each entry that describes a problem already on
 file, or one an entry before it in the round describes. Those entries are
-held back: they stay in the run record and are filed nowhere. An entry
-that describes a different problem is filed, at the same line or anywhere
-else in the file, and where the stage cannot tell whether two entries
+held back: they stay in the run record and are filed nowhere. Of the
+entries the rules of place leave, one that describes a different problem
+is filed, whatever line it names, and where the stage cannot tell whether two entries
 describe one problem it treats them as two. An entry is called a repeat
 only of one listed before it, so the first entry on a problem is the one
 filed. The stage is not asked where it has nothing to judge: the
@@ -1391,4 +1457,6 @@ reason. Where the run could not read what the destination holds, or the
 stage gave no usable answer, the round files none of its unverified
 entries, since it cannot tell which are repeats, and the report records
 the reason. The verdict, the review and the verified entries are
-unaffected.
+unaffected. A stage the supervisor stops is another matter: the run ends
+incomplete with no review published, or ends superseded where the head
+moved.

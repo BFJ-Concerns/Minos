@@ -63,15 +63,19 @@ author, and the forge's own CI remains the build evidence.
    run's report gives the choice and its reason when a review is chosen.
    Either way, findings that one fix would resolve are merged, and a
    verifier checks each of the rest against the code and finds it confirmed,
-   refuted or unsettled. Only a confirmed finding is treated as a defect; an
-   unsettled one is filed as an open question where the filing destination
+   refuted or unsettled. A verdict that rests on a fact from outside the
+   repository, such as how a remote service or a third-party tool behaves,
+   counts as unsettled whatever the verifier called it, because nobody can
+   check it from the repository. Only a confirmed finding is treated as a
+   defect; an unsettled one is filed as an open question where the filing destination
    is a file or an issue, and goes nowhere otherwise. The repository's own
    [review briefs](#review-briefs) then run the same way.
 5. Minos classifies the verdict, guided by the repository's severity
    threshold, and publishes the result. A finding Minos has already posted
    on the pull request is not posted again while the code it cites is
-   unchanged. An earlier blocking finding still counts on a later head
-   until its thread is resolved, the pull request's author rejects it, or
+   unchanged, and a finding below the threshold that restates an entry the
+   filing destination already holds is not filed again. An earlier
+   blocking finding still counts on a later head until its thread is resolved, the pull request's author rejects it, or
    the defect is gone from the code. The author rejects a finding by
    replying in its thread that it is wrong, does not apply, is intended or
    will not be changed. A finding that could not be anchored to a line
@@ -98,22 +102,20 @@ can pick the pull request up on a later pass.
 A script, the run driver, carries each run from claim to close. Where the
 run's course turns on reading the change, it asks a one-shot judgement
 stage: push inspection, the choice of review under `automatic`, the
-verdict, and whether each earlier blocking finding still stands.
+verdict, whether each earlier blocking finding still stands, and which
+unverified entries repeat one already on file.
 
 With both engines available, specialists propose findings on Codex
 (`gpt-6.2-astra`) and the verifier checks them on Claude (`claude-opus-5-5`),
 both at medium effort, so every finding is checked by the family that did
-not propose it. Minos pairs the families because a verifier from the
-proposer's own family tends to favour that family's findings, as
-published studies of model judges find; the
-[deployment guide](docs/deployment.md) cites them. The planning roles
+not propose it. The planning roles
 run on Codex (`gpt-6.1-sol`).
 `[routing]` in `service.toml` moves any role, or any one specialist
 concern, to another engine, model or effort, and a repository's own
 `[routing]` replaces any role or concern it sets; a box with only one
 engine runs every role on it. Such a box gives up the cross-family check:
 no finding there is checked by a family other than the one that proposed
-it, so a verifier's lean towards its own family goes unchecked.
+it.
 
 ## What the author sees
 
@@ -127,8 +129,8 @@ recording a result.
 A stopped head is one whose continued review made no progress; the
 comment says so and gives the review command that asks for another try.
 
-The table gives one row for each dispatched specialist concern and each
-repository review brief; a quick review's general reviewers share one row. A completed section counts the confirmed findings
+The summary comment's section table gives one row for each dispatched
+specialist concern and each repository review brief; a quick review's general reviewers share one row. A completed section counts the confirmed findings
 it contributed, including advisory findings. If several write-ups merge
 into one finding, it counts once per section that contributed a write-up.
 Skipped sections give the reason they were skipped. If inspection finishes
@@ -158,8 +160,8 @@ status is informational. Keep it out of required branch protection checks.
 
 | Outcome | Status when enabled | On the pull request |
 |---------|--------|---------------------|
-| Under review | — | The in-flight marker (an `eyes` reaction by default) |
-| Continuing | — | The in-flight marker stays while a fresh run carries on the review |
+| Under review | `pending` — Reviewing changes | The in-flight marker (an `eyes` reaction by default) |
+| Continuing | `pending` — Review continuing in a fresh run | The in-flight marker stays while a fresh run carries on the review |
 | Changes needed | `failure` — Changes need attention | New blockers go in a request-changes review, inline where they can be anchored to the diff and in the review body otherwise. Minos adds the attention marker if one is configured |
 | Clean | `success` — Changes approved | The clean marker (a `+1` reaction by default), and an approving review where Minos's latest verdict on the pull request had requested changes |
 | Incomplete | `error` — Review incomplete | The next sweep can retry an eligible head. A run that fails during setup writes no status |
@@ -168,8 +170,18 @@ status is informational. Keep it out of required branch protection checks.
 Each finding comment opens with **Blocking** and its severity, and closes
 with the models that proposed and verified it (for example, *Proposed by
 `gpt-6.2-astra`; verified by `claude-opus-5-5`.*). The review body names the
-briefs it applied. A repository's
-[output settings](docs/deployment.md#output-settings) can restyle the
+briefs it applied.
+
+A finding can be about code the change deleted. Its comment then sits on
+the deleted line, on the old side of the pull request's diff. Where that
+line cannot be placed in the diff, the finding goes in the review body,
+which says it is a removed line and which commit's copy of the file its
+number counts in. A filed entry about removed code says the same of its
+line, and a finding's other sites, in its "Also at" line or a filed
+entry's "also at" list, each carry `(removed)` where they are removed
+lines.
+
+A repository's [output settings](docs/deployment.md#output-settings) can restyle the
 summary comment, the review body and the finding comments, but never hide
 a blocking finding or the list of those still standing.
 
@@ -179,9 +191,11 @@ separate comment review. Defects reviewers noticed outside the change are
 filed marked as unverified, but only to a file or issue destination: with the
 default comment-review destination they are not posted anywhere. A round
 files at most one unverified entry, these defects and unsettled findings
-alike, for each path and line, and none at a line where a confirmed
-finding stands, where an earlier blocking finding still stands or where
-the destination already holds an entry. A problem that is already on
+alike, for each place, and none at a place where a confirmed finding
+stands, where an earlier blocking finding still stands or where the
+destination already holds an entry. A place is a path, a line and
+whether that line is one the change removed, so a removed line and the
+head's line of the same number are two places. A problem that is already on
 file is not filed again under another line or in other words: a
 judgement stage reads the round's unverified entries against what the
 destination holds and holds back each one that repeats an entry there, or
@@ -219,11 +233,12 @@ the code the change does carry can still block.
 ## Requirements
 
 - Linux with a systemd user manager (systemd 250 or later): each review runs
-  as a transient user unit. In a container, that means an image that runs
+  as a transient user unit, started with `ExitType=main`, which systemd
+  added in version 250. In a container, that means an image that runs
   systemd as its init.
-- Claude Code or the Codex CLI (one is enough), Node.js, Git, Bash, curl, jq,
-  openssl, the OpenSSH client tools, tar, zstd, sha256sum, GNU find and
-  `ps` (procps).
+- Claude Code or the Codex CLI (one is enough), Node.js 24.14.0 or later
+  (26.12.0 or later recommended), Git, Bash, curl, jq, openssl, the
+  OpenSSH client tools, tar, zstd, sha256sum, GNU find and `ps` (procps).
   Building the service binary from source also requires Go.
   [`scripts/expected-tool-versions`](scripts/expected-tool-versions) records
   recommended minimum version ranges. The installer accepts newer stable
