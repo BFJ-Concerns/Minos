@@ -638,11 +638,14 @@ written exits as unfinished. Its head is eligible
 again unless the forge already shows it finished by the completion marker
 described below: a finished summary, a terminal Minos review of the head,
 or, with commit statuses on, a clean or attention status. Publication
-posts a request-changes review, and the last step approves a clean head
-and then writes the summary, all before the ending is written. A run
-stopped after either review is posted leaves its head finished; a clean
-head stopped before its approval has nothing terminal on the forge and is
-eligible again.
+posts a request-changes review where a finding blocks, and the last step
+writes the summary, first approving a clean head only where Minos's
+latest verdict on the pull request requested changes; all of this comes
+before the ending is written. A run stopped after a review is posted
+leaves its head finished. A clean head that takes no approval, as a pull
+request's first clean head does, has nothing terminal on the forge until
+its summary is written, so a run stopped before then leaves it eligible
+again.
 
 Both run modes keep the pull request's summary comment current. A clean
 or changes-requested summary records the result for the head it names.
