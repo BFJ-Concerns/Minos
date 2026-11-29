@@ -328,20 +328,21 @@ test("an answer names a standing finding's present places as path:line, and a se
   const input = { head, findings: findingsToRead({ snapshot: snapshotWith([]), threads: [threads[0]], comments: [] }) };
   const answer = (outcome, standsAt) => ({ findings: [{ key: "thread-1", outcome, ...(standsAt === undefined ? {} : { standsAt }), reason: "Read at this head." }] });
   assert.equal(stage.answerProblem(answer(STANDS, ["src/a:b.go:9"]), input), null);
+  assert.equal(stage.answerProblem(answer(STANDS, ["src/gone.go:9 (removed)", "src/gone.go:9"]), input), null);
   assert.match(stage.answerProblem(answer(STANDS, []), input), /names no place/);
   assert.match(stage.answerProblem(answer(DEFECT_GONE, ["src/parse.go:9"]), input), /settled but names places/);
   assert.match(stage.answerProblem(answer(AUTHOR_REJECTED), input), /no standsAt list/);
-  for (const bad of ["src/parse.go", ":9", "src/parse.go:0", "src/parse.go:9a", 9])
-    assert.match(stage.answerProblem(answer(STANDS, [bad]), input), /not a path:line/, String(bad));
+  for (const bad of ["src/parse.go", ":9", "src/parse.go:0", "src/parse.go:9a", "src/parse.go:9 (deleted)", 9])
+    assert.match(stage.answerProblem(answer(STANDS, [bad]), input), /neither path:line nor path:line \(removed\)/, String(bad));
   const { schema } = judgementArgs(stage, input, { env });
   assert.ok(schema.properties.findings.items.required.includes("standsAt"));
   assert.deepEqual(schema.properties.findings.items.properties.standsAt, { type: "array", items: { type: "string" } });
 });
 
-test("a finding shown to the stage gives its other sites as a non-empty list of path:line", () => {
+test("a finding shown to the stage gives its other sites as a non-empty list of place texts", () => {
   const [shown] = findingsToRead({ snapshot: snapshotWith([]), threads: [threads[0]], comments: [] });
-  assert.equal(stage.inputProblem({ head, findings: [{ ...shown, alsoAt: ["b.go:20"] }] }), null);
-  for (const alsoAt of [[], ["b.go"], "b.go:20"])
+  assert.equal(stage.inputProblem({ head, findings: [{ ...shown, alsoAt: ["b.go:20", "c.go:4 (removed)"] }] }), null);
+  for (const alsoAt of [[], ["b.go"], ["b.go:20 removed"], "b.go:20"])
     assert.match(stage.inputProblem({ head, findings: [{ ...shown, alsoAt }] }), /other sites/, JSON.stringify(alsoAt));
 });
 

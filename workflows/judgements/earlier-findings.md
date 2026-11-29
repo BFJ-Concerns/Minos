@@ -22,17 +22,17 @@ Each finding carries:
 
 - `key`: the name your answer refers to it by.
 - `path` and `line`: the line it was raised on.
-- `removed`: whether that line is one removed by the change the finding's review read. Where it is false, the line is a line of the file as the finding's `head` has it. Where it is true, the finding is about code that was taken out, and the line is the removed line itself: that commit does not have it, in a file it may not have at all. Its number is counted in an older copy of the file, and one of the next two fields says which.
+- `removed`: whether that line is one removed by the change the finding's review read. Where it is false, the line is a line of the file as the finding's `head` has it. Where it is true, the finding is about code that was taken out, and the line is the removed line itself: that commit does not have it, in a file it may not have at all. Its number is counted in an older copy of the file, and one of the next two fields says which. A finding may carry no `removed` field, where the record it comes from kept none. Nobody recorded whether such a finding's line, or a place in its `alsoAt`, is a line of the `head` or a removed one, and what the finding says of the code is all there is to tell it by.
 - `numberedAt`, on a removed line: the commit whose copy of the file the line is numbered in. `git show NUMBERED_AT:PATH` shows that copy where the clone has the commit.
 - `numberedAtMergeBaseOf`, on a removed line, in place of `numberedAt`: a commit whose merge base with the finding's `head` is the commit that numbers the line. It is given where that merge base could not be worked out in this clone, as where the clone lacks one of the two commits, so the copy the line is numbered in is probably out of your reach as well. A removed line that carries neither field came from a review whose record could not be read, and which copy of the file numbers it is not known.
-- `alsoAt`, on a finding raised once for a defect found at several places: the other places, each as `path:line`.
+- `alsoAt`, on a finding raised once for a defect found at several places: the other places, each as `path:line` for a line of the file as the finding's `head` has it, or `path:line (removed)` for a removed line.
 - `head`: the commit it was raised on, which may be this head.
 - `finding`: its text as the author read it.
 - `where`: `thread` for a finding posted as a thread on the line it concerns, or `review-body` for one the forge could not attach to a line, which was posted in the body of a review and has no thread.
 - `replies`, on a `thread` finding: the replies in its thread, oldest first. Each has its `body`, and `byAuthor` says whether the pull request's author wrote it.
 - `comments`, on a `review-body` finding: every comment the pull request's author made on the pull request after that review was published, oldest first. These are comments on the pull request as a whole, so one may concern this finding, another finding, or neither.
 
-A finding's sites are the place its `path` and `line` give and each place in its `alsoAt`. Most findings have one site. `removed` and the two fields after it describe the first site alone. Nothing records whether a site in `alsoAt` is a line of the `head` or a removed one.
+A finding's sites are the place its `path` and `line` give and each place in its `alsoAt`. Most findings have one site. `removed` and the two fields after it describe the first site alone. A site in `alsoAt` says in its own text whether it is a removed line, and nothing records which copy of the file numbers one that is.
 
 ## When a finding is settled
 
@@ -51,7 +51,7 @@ A reply that is not a rejection settles nothing by itself: a question, an acknow
 
 A finding on a removed line is read the other way round. The removal is what it objects to, and the code had already left its file at the commit the finding was raised on. Finding the code missing at this head therefore shows nothing, and the diff of that file since then can be empty while the answer lies elsewhere: leave off `-- PATH` to see everything pushed since. Where the finding carries `numberedAt`, the copy of the file at that commit shows the code that was taken out. Such a defect is gone when the code is back, or when what the finding says the removal broke can no longer happen without it.
 
-A finding with several sites describes one defect that was present at each of them. It is `defect-gone` only when that reading shows the defect gone from every site. While the defect remains at any of them the finding stands, whatever the author mended at the others.
+A finding with several sites describes one defect that was present at each of them. It is `defect-gone` only when that reading shows the defect gone from every site. While the defect remains at any of them the finding stands, whatever the author mended at the others. A removed site, the first or one in `alsoAt`, is read as the paragraph above reads a finding on a removed line.
 
 A finding whose `head` is this head was raised on the code exactly as it stands, so there is no later code in which its defect could be gone, and you are not asked whether the finding was right to begin with. Only the author's rejection settles such a finding, and without one it is `stands`.
 
@@ -63,13 +63,15 @@ A finding is `stands` when neither is shown, including when your reading leaves 
 
 For each finding you answer `stands`, give the place of each of its sites that still carries the defect: one path and line for each such site, as the file stands at this head.
 
-The run uses these places when it files what its reviewers noticed and nobody verified. Each such note is filed saying that it was never checked. That would be false at a place where a defect Minos confirmed still stands, so a note at one of these places is kept back. Places are compared exactly, by path and line, and the reviewers cite the line at fault as it stands at this head. The place a finding was raised at therefore protects nothing once the author's push has moved the code, and it can keep back a note about whatever sits at that line now.
+The run uses these places when it files what its reviewers noticed and nobody verified. Each such note is filed saying that it was never checked. That would be false at a place where a defect Minos confirmed still stands, so a note at one of these places is kept back. Places are compared exactly, by path, by line and by whether the line is a removed one, and the reviewers cite the line at fault as it stands at this head. The place a finding was raised at therefore protects nothing once the author's push has moved the code, and it can keep back a note about whatever sits at that line now.
 
 So give the line at fault as it is now. Where the code a site cited has only moved, because lines were added above it, the file was renamed or the code was carried into another file, that is the same line of code at its present path and number. Where the code was rewritten and is still at fault, it is the line at fault in what replaced it.
 
 Leave out a site where your reading shows the defect gone. Every other site stays in, one your reading left open included. Two kinds of site keep the place they were raised at: one whose code you cannot trace to where it went, and removed code that is still gone, which has no line at this head.
 
-A finding raised on this head has every site exactly where it was raised: give them unchanged.
+A place is written `path:line` for a line of the file at this head and `path:line (removed)` for a removed line, as `alsoAt` writes them. So removed code that is still gone is given as the place it was raised at with ` (removed)` after it, whether it is the finding's first site or one in its `alsoAt`. Without the mark the place is read as the line of this head that has that path and number, which is another place, holding other code.
+
+A finding raised on this head has every site exactly where it was raised: give each as it was raised, a removed one with its mark.
 
 ## What to return
 
@@ -77,5 +79,5 @@ A finding raised on this head has every site exactly where it was raised: give t
 
 - `key`: the finding's key.
 - `outcome`: `stands`, `author-rejected` or `defect-gone`.
-- `standsAt`: for a finding that stands, the place of each site that still carries the defect, each as `path:line` with the path from the repository root, in the order the finding gives its sites. A standing finding has at least one. For any other outcome, an empty list.
+- `standsAt`: for a finding that stands, the place of each site that still carries the defect, in the order the finding gives its sites: `path:line` for a line of the file at this head, or `path:line (removed)` for a removed line kept at the place it was raised, with the path from the repository root. A standing finding has at least one. For any other outcome, an empty list.
 - `reason`: what you read and what it showed. For a rejection, the author's words that reject the finding. For a defect that is gone or one that stands, the code at this head that shows it, with its file and line. For a standing finding with a site left out of `standsAt`, what shows the defect gone there. For a finding raised on this head that stands, that it was raised on this head, and what the author has answered or that they have not. The reason goes into the run's record, where it is read by someone who has not seen the pull request, so write it in full sentences about the code or the reply.

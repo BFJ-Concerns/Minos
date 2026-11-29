@@ -83,6 +83,57 @@ func TestNewSideIntervalsDistinguishesAddedContentFromHeaders(t *testing.T) {
 	}
 }
 
+// A deleted line that begins "-- " beside an added one that begins "++ "
+// reads in the diff as a "--- " line over a "+++ " line, the shape of a
+// file's headers. The hunk's counts say both are content, so the file's
+// later hunks stay on its own path.
+func TestSideIntervalsReadsHeaderShapedContentByTheHunkCounts(t *testing.T) {
+	workspace := t.TempDir()
+	runGit(t, workspace, "init", "-q")
+	runGit(t, workspace, "config", "user.name", "Minos Test")
+	runGit(t, workspace, "config", "user.email", "minos@example.invalid")
+
+	lines := make([]string, 30)
+	for index := range lines {
+		lines[index] = "unchanged " + strconv.Itoa(index+1)
+	}
+	lines[2] = "-- a/old comment"
+	writeReviewFixtureFile(t, workspace, "src/content.txt", strings.Join(lines, "\n")+"\n")
+	runGit(t, workspace, "add", ".")
+	runGit(t, workspace, "commit", "-q", "-m", "target")
+	target := strings.TrimSpace(gitOutput(t, workspace, "rev-parse", "HEAD"))
+
+	lines[2] = "++ b/new comment"
+	lines[24] = "changed later"
+	writeReviewFixtureFile(t, workspace, "src/content.txt", strings.Join(lines, "\n")+"\n")
+	runGit(t, workspace, "add", ".")
+	runGit(t, workspace, "commit", "-q", "-m", "head")
+	head := strings.TrimSpace(gitOutput(t, workspace, "rev-parse", "HEAD"))
+
+	diff, _, err := mergeBaseDiff(t.Context(), workspace, target, head)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(diff), "\n--- a/old comment\n+++ b/new comment\n") {
+		t.Fatalf("real diff did not put the header-shaped content lines together:\n%s", diff)
+	}
+	newSide, oldSide := sideIntervals(diff)
+	assertIntervals(t, newSide["src/content.txt"], [][2]int64{{1, 6}, {22, 28}})
+	assertIntervals(t, oldSide["src/content.txt"], [][2]int64{{1, 6}, {22, 28}})
+	for _, side := range []map[string][][2]int64{newSide, oldSide} {
+		if len(side) != 1 {
+			t.Fatalf("content became a file path: new side %#v, old side %#v", newSide, oldSide)
+		}
+	}
+
+	inline, addendum, diagnostic := anchorReviewComments(t.Context(), workspace, target, head, []requestedReviewComment{
+		{Path: "src/content.txt", Line: 25, Body: "Later hunk."},
+	}, anchoringCapabilities{})
+	if diagnostic != "" || len(inline) != 1 || inline[0].NewPosition != 25 || addendum != "" {
+		t.Fatalf("a finding in the file's later hunk was not placed: inline=%#v addendum=%q diagnostic=%q", inline, addendum, diagnostic)
+	}
+}
+
 func TestAnchorReviewCommentsSplitsInlineCommentsAndRendersTruthfulFallback(t *testing.T) {
 	workspace, target, head := anchoredReviewRepository(t)
 	requested := []requestedReviewComment{
@@ -528,6 +579,84 @@ func TestFoldedRemovedLineNamesTheCommitItIsNumberedIn(t *testing.T) {
 	)
 	if !strings.Contains(addendum, "removed line 2, numbered as at the merge base of "+target[:12]+" and the head\n") {
 		t.Fatalf("a heading with no workspace to resolve the base did not say how the line is numbered: %q", addendum)
+	}
+}
+
+// A removed line Git cannot number folds, and the review's diagnostic
+// gives Git's reason, which the run's report carries.
+func TestFoldedRemovedLineReportsWhyGitCouldNotNumberIt(t *testing.T) {
+	workspace, target, head := anchoredReviewRepository(t)
+	missing := strings.Repeat("5", 40)
+	_, addendum, diagnostic := anchorReviewComments(t.Context(), workspace, target, head, []requestedReviewComment{
+		{Path: "deleted.txt", Line: 1, Body: "Unnumbered removal.", Removed: true, ReviewTarget: missing},
+		{Path: "deleted.txt", Line: 1, Body: "Numbered removal.", Removed: true, ReviewTarget: target},
+	}, permissiveAnchoring())
+	if !strings.Contains(addendum, "Unnumbered removal.") ||
+		!strings.Contains(addendum, "removed line 1, numbered as at the merge base of "+missing[:12]+" and the head") {
+		t.Fatalf("the unnumbered removal did not fold with its place: %q", addendum)
+	}
+	if !strings.Contains(diagnostic, "folded the finding at removed deleted.txt:1: number its line at the merge base of "+missing[:12]+" and the head: ") ||
+		strings.Count(diagnostic, "folded the finding") != 1 {
+		t.Fatalf("diagnostic = %q, want Git's reason for the one fold it caused", diagnostic)
+	}
+}
+
+// A pull request's target that moved on apart from the branch is not its
+// merge base. A removed range from a review of the whole pull request and
+// one from a review of an increment are both numbered at a commit of the
+// branch's history, and each is carried to the merge base and placed
+// inline there, never at the target tip's numbering.
+func TestAnchorReviewCommentsPlaceRemovedRangesWhereTheTargetMovedOn(t *testing.T) {
+	workspace := t.TempDir()
+	runGit(t, workspace, "init", "-q", "-b", "main")
+	runGit(t, workspace, "config", "user.name", "Minos Test")
+	runGit(t, workspace, "config", "user.email", "minos@example.invalid")
+	const path = "src/code.txt"
+	commit := func(lines []string, message string) string {
+		writeReviewFixtureFile(t, workspace, path, strings.Join(lines, "\n")+"\n")
+		runGit(t, workspace, "add", "-A")
+		runGit(t, workspace, "commit", "-q", "-m", message)
+		return strings.TrimSpace(gitOutput(t, workspace, "rev-parse", "HEAD"))
+	}
+	var baseLines []string
+	for line := 1; line <= 30; line++ {
+		baseLines = append(baseLines, "base "+strconv.Itoa(line))
+	}
+	base := commit(baseLines, "base")
+
+	// The branch's earlier head puts two lines on top, so base lines 10-12
+	// are its lines 12-14; the head then removes them.
+	runGit(t, workspace, "checkout", "-q", "-b", "change")
+	earlierLines := append([]string{"top 1", "top 2"}, baseLines...)
+	earlier := commit(earlierLines, "earlier head")
+	headLines := append(append([]string{}, earlierLines[:11]...), earlierLines[14:]...)
+	head := commit(headLines, "head")
+
+	// The target moves on with five lines on top of the same file, so its
+	// tip numbers base line 10 as 15.
+	runGit(t, workspace, "checkout", "-q", "main")
+	target := commit(append([]string{"main 1", "main 2", "main 3", "main 4", "main 5"}, baseLines...), "target moves on")
+	if pullBase := strings.TrimSpace(gitOutput(t, workspace, "merge-base", target, head)); pullBase != base || pullBase == target {
+		t.Fatalf("fixture merge base = %s, want the branch point %s apart from the target %s", pullBase, base, target)
+	}
+
+	requested := []requestedReviewComment{
+		{Path: path, Line: 10, EndLine: 12, Body: "Whole pull request: removed range.", Removed: true, ReviewTarget: target},
+		{Path: path, Line: 12, EndLine: 14, Body: "Increment: removed range.", Removed: true, ReviewTarget: earlier},
+		{Path: path, Line: 15, EndLine: 17, Body: "Numbered as the target tip would number it.", Removed: true, ReviewTarget: target},
+	}
+	inline, addendum, diagnostic := anchorReviewComments(t.Context(), workspace, target, head, requested, permissiveAnchoring())
+	if diagnostic != "" || len(inline) != 2 {
+		t.Fatalf("inline = %#v, addendum = %q, diagnostic = %q", inline, addendum, diagnostic)
+	}
+	for index, got := range inline {
+		if got.Path != path || got.Body != requested[index].Body || got.NewPosition != 0 || got.OldPosition != 10 || got.ExtraLinesCount != 2 {
+			t.Errorf("inline[%d] = %#v, want base lines 10-12 on the old side", index, got)
+		}
+	}
+	if !strings.Contains(addendum, "Numbered as the target tip would number it.") ||
+		!strings.Contains(addendum, "removed lines 15-17, numbered as at "+base[:12]) {
+		t.Errorf("a range numbered as at the target tip did not fold with the commit that numbers it: %q", addendum)
 	}
 }
 

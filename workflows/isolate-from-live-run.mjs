@@ -8,3 +8,14 @@
 for (const name of Object.keys(process.env)) {
   if (name.startsWith("MINOS_") || name.startsWith("ENSEMBLE_")) delete process.env[name];
 }
+
+// The repositories fixtures make, and the Git every helper script runs in
+// them, read no settings of the machine's: a user's or the system's
+// configuration (a default branch, a diff algorithm, a commit signing key)
+// would otherwise change what a test sees from one machine to another.
+// Fixtures that commit give their identity themselves.
+for (const name of Object.keys(process.env)) {
+  if (name.startsWith("GIT_CONFIG")) delete process.env[name];
+}
+process.env.GIT_CONFIG_GLOBAL = "/dev/null";
+process.env.GIT_CONFIG_NOSYSTEM = "1";

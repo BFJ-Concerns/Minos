@@ -8,7 +8,7 @@
 // the clone.
 
 import { placeFacts, placeFactsProblem } from "../earlier-minos-findings.mjs";
-import { parsePlace } from "./earlier-findings.mjs";
+import { parsePlace } from "../finding-places.mjs";
 import { projectGuidanceFromInput, projectGuidanceSection } from "../orientation-guidance.mjs";
 import { pullRequestFromInput, pullRequestSection } from "../pull-request-description.mjs";
 import { repositoryDescriptionFromInput, repositoryDescriptionSection } from "../repository-description.mjs";
@@ -47,7 +47,7 @@ function earlierFindingsProblem(findings) {
     if (typeof finding.line !== "number") return `the earlier finding at ${finding.path} needs its line`;
     if (finding.alsoAt !== undefined && (!Array.isArray(finding.alsoAt) || finding.alsoAt.length === 0 ||
       finding.alsoAt.some((at) => parsePlace(at) === null)))
-      return `the earlier finding at ${finding.path}:${finding.line} gives its other sites as a non-empty list of path:line`;
+      return `the earlier finding at ${finding.path}:${finding.line} gives its other sites as a non-empty list of place texts (path:line or path:line (removed))`;
     if (finding.resolved !== undefined && typeof finding.resolved !== "boolean")
       return `the earlier finding at ${finding.path}:${finding.line} says whether its thread is resolved as a boolean`;
     const place = placeFactsProblem(finding, `the earlier finding at ${finding.path}:${finding.line}`);
@@ -90,7 +90,8 @@ export const stage = {
   //                           raised on and its text, with what numbers a
   //                           removed line (`placeFacts` in
   //                           earlier-minos-findings.mjs), `alsoAt` where
-  //                           it names other sites as `path:line` and
+  //                           it names other sites as place texts
+  //                           (finding-places.mjs) and
   //                           `resolved` where it sits in a thread
   //   outcomes                the outcomes this run may choose among
   // }

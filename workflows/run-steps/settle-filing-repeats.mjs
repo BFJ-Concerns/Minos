@@ -26,7 +26,7 @@
 // Settles `filingRepeats` where the round has unverified material for the
 // destination:
 //   heldBack   the entries the composer keeps out of the filing, each
-//              { path, line }
+//              { path, line }, with `removed: true` on a removed line
 //   judged     the stage's answer for each entry it was shown, as { path,
 //              line, title, outcome, reason } with `listedAt`, the place
 //              of the entry repeated, or `filedEntry`, the filed entry's
@@ -60,7 +60,7 @@ async function filed(run, destination, reviewedRepository) {
   };
 }
 
-const places = (entries) => entries.map(({ path, line }) => ({ path, line }));
+const places = (entries) => entries.map(({ path, line, removed }) => ({ path, line, ...(removed === true ? { removed } : {}) }));
 
 export async function settleFilingRepeats(run, { review, briefReview, outstanding }) {
   if (!review) return undefined;
