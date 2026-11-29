@@ -1,0 +1,13 @@
+#!/usr/bin/env sh
+set -eu
+# shellcheck source-path=SCRIPTDIR
+. "$(dirname "$0")/common.sh"
+
+# Every open issue of a repository, oldest first, each with whether the
+# service filed it: its own issue, carrying a filing marker.
+github_authenticate "$1" "$2"
+issues="$(collect "/repos/$1/$2/issues" "state=open&sort=created&direction=asc")"
+printf '%s' "$issues" | jq -ec --arg login "$3" '
+  map(select(.pull_request == null and .state == "open")
+      | {title, body: (.body // "")}
+        + {filed: (.user.login == $login and ((.body // "") | test("<!-- minos:[A-Za-z0-9_-]+ -->")))})'
