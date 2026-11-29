@@ -97,7 +97,7 @@ func TestOperatorRecentRunsShowArchivedEvidenceAndLegacyTimings(t *testing.T) {
 				"run_summary":{"outcome":"changes-requested","failure_reason":"stage=conclude cause=blocking findings stand"}
 			}`)},
 			{Unit: "incomplete-unit", Timings: json.RawMessage(`{
-				"run_summary":{"outcome":"incomplete"}
+				"run_summary":{"outcome":"incomplete","failure_reason":"stage=review cause=model_providers.gateway: provider name must not be empty"}
 			}`)},
 			{Unit: "superseded-unit", Timings: json.RawMessage(`{
 				"run_summary":{"outcome":"superseded","failure_reason":"stage=review cause=the pull request head changed"}
@@ -115,7 +115,8 @@ func TestOperatorRecentRunsShowArchivedEvidenceAndLegacyTimings(t *testing.T) {
 		"10s", "Only generated output changed.", "failed-unit", "Failed", "1m 15s", "During setup — failed to clone",
 		"&lt;script&gt;archive text&lt;/script&gt;", "legacy-unit", "Unknown", "45s of recorded activity",
 		"<dt>Outcome</dt><dd>Changes requested</dd>", "<dt>Reason</dt><dd>During conclude — blocking findings stand</dd>",
-		"<dt>Outcome</dt><dd>Incomplete</dd>")
+		"<dt>Outcome</dt><dd>Incomplete</dd>",
+		"<dt>Failure reason</dt><dd>During review — model_providers.gateway: provider name must not be empty</dd>")
 	_, superseded, _ := strings.Cut(body, "<h2>superseded-unit</h2>")
 	superseded, _, _ = strings.Cut(superseded, "</section>")
 	assertMonitoringPage(t, response.Code, superseded,

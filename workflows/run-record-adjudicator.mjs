@@ -53,6 +53,16 @@ function emptyVerdict(envelope, reason) {
   };
 }
 
+function agentFailureMessage(record) {
+  if (record.status !== "failed" && record.status !== "timed-out") return "";
+  const terminal = record.termination_cause?.message;
+  if (typeof terminal === "string" && terminal.trim()) return terminal.trim();
+  if (!Array.isArray(record.attempts)) return "";
+  const failure = record.attempts.findLast((attempt) =>
+    typeof attempt?.failure?.message === "string" && attempt.failure.message.trim());
+  return failure?.failure.message.trim() ?? "";
+}
+
 function validLeg(leg) {
   const findingIds = leg && leg.findingIds;
   return Boolean(
@@ -314,7 +324,10 @@ export async function adjudicate({ envelope, recordDir }) {
       : null;
     const status = record && typeof record.status === "string" ? record.status : "absent";
     if (!record) incomplete.push(`agent record for ${leg.label} is absent or ambiguous`);
-    else if (status !== "complete") incomplete.push(`agent ${leg.label} has status ${status}; expected complete`);
+    else if (status !== "complete") {
+      const detail = agentFailureMessage(record);
+      incomplete.push(`agent ${leg.label} has status ${status}; expected complete${detail ? `: ${detail}` : ""}`);
+    }
     const evidence = {
       label: leg.label,
       role: leg.role,

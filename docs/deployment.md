@@ -463,22 +463,44 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    above authenticate, and the seed holds only any other Claude
    configuration.
 
-   A Codex seed for a gateway, or any other model provider, needs no
-   sign-in either. It holds a `config.toml` that sets `model_provider` to
-   a provider id and defines that provider under
-   `[model_providers.<id>]`: its `base_url`, its `wire_api` and where its
-   key comes from — `env_key` naming an environment variable, or an `auth`
-   table whose `command` and `args` print the key. These are Codex's own
-   keys, not Minos's: Codex 0.162.1, the minimum
-   `scripts/expected-tool-versions` recommends, takes `wire_api =
-   "responses"` and refuses `"chat"` when it loads the file. Since the seed becomes the run's `CODEX_HOME`,
-   Codex reads that file in every run. A variable `env_key` names reaches
-   Codex when `run-body.env` sets it, since `run-body` exports everything
-   that file sets; an `auth` command runs as the run user, so a key file
-   it reads must be readable by that user. Unlike the Claude gateway's
-   settings, nothing here is cleared from the ambient environment before
-   `run-body.env` loads. Codex's configuration reference lists the
-   provider's other keys.
+   A Codex seed for a gateway or another model provider needs no Codex
+   sign-in. Set `model_provider` to your provider id in the seed's
+   `config.toml`, and give the provider a non-empty display `name` under
+   `[model_providers.<id>]`. Set `base_url` to the provider's API base URL
+   and use the Responses API. Codex 0.162.1, the minimum version
+   `scripts/expected-tool-versions` recommends, defaults `wire_api` to
+   `"responses"` and refuses `"chat"`.
+
+   ```toml
+   model_provider = "gateway"
+
+   [model_providers.gateway]
+   name = "My gateway"
+   base_url = "https://gateway.example.com/v1"
+   wire_api = "responses"
+   env_key = "MINOS_GATEWAY_API_KEY"
+   ```
+
+   Set the variable named by `env_key` in `run-body.env`. The run body
+   exports that file's settings and leaves the Codex provider's ambient
+   variables in place. To obtain the key from a command instead, omit
+   `env_key` and set `command` and any `args` under
+   `[model_providers.gateway.auth]`. The command prints the key and runs
+   as the run user, who needs read access to any key file it uses. The
+   [Codex configuration reference](https://developers.openai.com/codex/config-reference)
+   lists the provider's other keys.
+
+   Before the first run, use the same check as above, as the deployment
+   user:
+
+   ```sh
+   CODEX_HOME=/etc/minos/codex-config-seed codex login status
+   ```
+
+   Fix any `Error loading configuration` before starting Minos. For a
+   gateway seed without a Codex sign-in, `Not logged in` is expected
+   after the file loads. This checks the local configuration only. The
+   run reads the same configuration from its private copy of the seed.
 
    `MINOS_LIFECYCLE_INSTRUCTION` points to the vendored `lifecycle.md`: editable
    markdown fed to a resident lead session as its standing instructions and
@@ -764,8 +786,10 @@ run-tree change or reaches the silence timeout.
 The review and repository-brief workflows run through `adjudicated-review`.
 The wrapper finds the launcher in the sibling `runtime/` directory. It
 checks the run record for completion of every required leg and a verdict
-on every finding. The transient systemd unit bounds the run at
-`runs.duration-ceiling`.
+on every finding. When a leg fails, the scripted driver's failure reason
+includes the engine's recorded message when available. The reason appears
+in the run's journal, the failure log and the Recent runs page. The transient
+systemd unit bounds the run at `runs.duration-ceiling`.
 
 A failure during run setup, such as an unreadable configuration or lifecycle
 instruction, leaves the forge status untouched. The run body
