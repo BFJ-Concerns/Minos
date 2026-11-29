@@ -34,8 +34,10 @@ author, and the forge's own CI remains the build evidence.
    commits, so a rebase, squash or reworded history that leaves the files
    as they were may be skipped, unless the repository's push-inspection
    outcomes leave out the skip or a review command asks for a review.
-   After a rebase, the change is reviewed in full or skipped rather than
-   as an increment ([how a later head is compared](docs/deployment.md#comparing-a-later-head)).
+   Where a rebase or rewrite leaves the head Minos last finished on out of
+   the new head's history, the change is reviewed in full or skipped
+   rather than as an increment
+   ([how a later head is compared](docs/deployment.md#comparing-a-later-head)).
    A head whose change engages one of the repository's
    [review briefs](#review-briefs) is always reviewed, unless
    nothing changed since the head Minos last finished on.
