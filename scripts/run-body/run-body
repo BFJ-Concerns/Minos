@@ -310,7 +310,7 @@ set +a
 if [ -n "${MINOS_RUN_DRIVER:-}" ]; then
   judgement_dir="$(dirname "$MINOS_RUN_DRIVER")/judgements"
   for judgement_module in push-inspection.mjs review-mode.mjs verdict-classification.mjs earlier-findings.mjs \
-    walkthrough.mjs walkthrough-diagrams.mjs; do
+    filing-repeats.mjs walkthrough.mjs walkthrough-diagrams.mjs; do
     if [ ! -r "$judgement_dir/$judgement_module" ]; then
       failure_cause="scripted judgement stage $judgement_dir/$judgement_module is missing"
       echo "run-body: $failure_cause" >&2

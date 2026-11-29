@@ -52,6 +52,7 @@ import { recordFailure } from "./run-steps/record-failure.mjs";
 import { review } from "./run-steps/review.mjs";
 import { reviewBriefs } from "./run-steps/review-briefs.mjs";
 import { settleEarlierFindings } from "./run-steps/settle-earlier-findings.mjs";
+import { settleFilingRepeats } from "./run-steps/settle-filing-repeats.mjs";
 import { showReviewing } from "./run-steps/show-reviewing.mjs";
 import { withdraw } from "./run-steps/withdraw.mjs";
 import { writeReport } from "./run-steps/write-report.mjs";
@@ -59,7 +60,7 @@ import { writeWalkthrough } from "./run-steps/write-walkthrough.mjs";
 
 export const COURSE = [
   claim, markWorking, inspectPush, chooseReviewMode, showReviewing, review,
-  reviewBriefs, classify, settleEarlierFindings, publish, conclude,
+  reviewBriefs, classify, settleEarlierFindings, settleFilingRepeats, publish, conclude,
 ];
 // The walkthrough is written after `withdraw`, once nothing of the head's
 // result waits on it, and before the report, which lists what went wrong
@@ -69,7 +70,7 @@ export const CLOSING = [recordFailure, withdraw, writeWalkthrough, writeReport];
 const pressureBoundaries = new Map([
   [claim, "claim"], [inspectPush, "push-inspection"], [chooseReviewMode, "review-mode"],
   [review, "review"], [reviewBriefs, "review-brief"], [classify, "classification"],
-  [settleEarlierFindings, "earlier-findings"], [publish, "publication"],
+  [settleEarlierFindings, "earlier-findings"], [settleFilingRepeats, "filing-repeats"], [publish, "publication"],
 ]);
 
 export const EXIT_HEAD_SPENT = 0;

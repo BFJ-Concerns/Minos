@@ -6,13 +6,15 @@ import { runCommand } from "../run-process.mjs";
 
 export async function writeReport(run, settled, ending, closingProblems = []) {
   const { owner, repository, number } = run.pullRequest;
-  const { inspection, decisions, outstanding, publication } = settled;
+  const { inspection, decisions, outstanding, publication, filingRepeats } = settled;
   const problems = [
     ...closingProblems,
     settled.claimSummaryProblem, settled.reviewingSummaryProblem,
     settled.workingStatusProblem, settled.summaryLayoutProblem, settled.terminalStatusProblem, settled.terminalMarkerProblem,
     settled.reviewMode?.problem && `The review-mode stage gave no usable answer, so the head got the specialist review: ${settled.reviewMode.problem}`,
-    settled.reviewDispatchProblem, settled.briefDispatchProblem, publication?.filingRecordProblem,
+    settled.reviewDispatchProblem, settled.briefDispatchProblem,
+    filingRepeats?.problem && `${unverifiedCount(filingRepeats.heldBack.length)} of this round ${filingRepeats.heldBack.length === 1 ? "was" : "were"} not filed, because whether any repeats a problem already on file could not be judged. ${filingRepeats.problem}`,
+    publication?.filingRecordProblem,
     ...(publication?.plan.problems ?? []),
     ...(publication?.filing.outcome === "unfiled" ? [publication.filing.reason] : []),
   ].filter(Boolean);
@@ -45,6 +47,7 @@ export async function writeReport(run, settled, ending, closingProblems = []) {
     ...(decisions?.brief ? [`- Brief classification — ${decisions.brief.basis}`] : []),
     ...(outstanding ? [`- Earlier blocking findings still outstanding — ${outstanding.length}`] : []),
     ...earlierFindings.map(({ key, outcome, reason }) => `  - ${key} — ${outcome}. ${reason}`),
+    ...filingRepeatLines(filingRepeats),
     ...(publication ? [`- Triage delivery — ${publication.filing.outcome}`] : []),
     ...skipped,
     ...(run.forgeNotes?.length ? ["", "## Forge notes", "", ...run.forgeNotes.map((note) => `- ${note}`)] : []),
@@ -62,6 +65,26 @@ function modeChoiceLines(reviewMode) {
   if (reviewMode.carried) return ["  - The mode was left to each head; the reused review settled it, and no choice was asked for."];
   if (reviewMode.problem) return ["  - The mode was left to each head and no choice was made; the specialist review stood in."];
   return [`  - The mode was left to each head and the review-mode stage chose it. ${reviewMode.chosen}`];
+}
+
+function unverifiedCount(count) {
+  return `${count} unverified ${count === 1 ? "entry" : "entries"}`;
+}
+
+// What became of the round's unverified entries before filing: each one
+// the filing-repeats stage was shown, with its answer and the reason, or
+// how many were held back where nothing could be judged, which the
+// anomalies explain.
+function filingRepeatLines(filingRepeats) {
+  if (!filingRepeats) return [];
+  if (filingRepeats.problem) return [`- ${unverifiedCount(filingRepeats.heldBack.length)} held back from filing, unjudged.`];
+  return [
+    `- ${unverifiedCount(filingRepeats.judged.length)} read for repeats — ${filingRepeats.heldBack.length} held back from filing`,
+    ...filingRepeats.judged.map(({ path, line, title, outcome, listedAt, filedEntry, reason }) => {
+      const repeated = listedAt ? ` of the entry at \`${listedAt}\`` : filedEntry ? ` of “${filedEntry}”` : "";
+      return `  - \`${path}:${line}\` ${title} — ${outcome}${repeated}. ${reason}`;
+    }),
+  ];
 }
 
 async function timingLines(run, problems) {

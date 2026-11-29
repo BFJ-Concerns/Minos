@@ -5,7 +5,10 @@
 // in a repository's default branch, an issue on a named repository, a
 // comment on the pull request, or nowhere. One entry files once,
 // deduplicated by a marker, and unverified material files nowhere the
-// destination already holds an entry for. A failed delivery stays in the run record and
+// destination already holds an entry for. Whether an unverified entry
+// repeats one on file at another place or in other words is judged before
+// delivery (run-steps/settle-filing-repeats.mjs), and what is called a
+// repeat never arrives here. A failed delivery stays in the run record and
 // never falls back to another surface.
 
 import { execFile, execFileSync } from "node:child_process";
@@ -82,9 +85,11 @@ export function heldPlaces(text, reviewedRepository) {
 
 // Unverified material adds nothing at a place the destination already holds
 // an entry for. Its marker carries its title, and reviewers word one problem
-// differently from round to round, so only the place tells a repeat; two
+// differently from round to round, so a marker never tells its repeat; two
 // different observations at one line file once, as they do within a round.
-// A verified entry keeps its marker as its identity: the classification
+// Place is the floor that needs no reading: the filing-repeats stage judges
+// the entries it leaves, whose problem may be on file at another line. A
+// verified entry keeps its marker as its identity: the classification
 // stage is shown the destination and judges whether it restates one.
 export function withoutHeldUnverified(entries, text, reviewedRepository) {
   const held = heldPlaces(text, reviewedRepository);
@@ -274,6 +279,16 @@ export async function readDefaultBranchFile(run, repository, path) {
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+}
+
+// The open issues Minos filed on a repository, each with its title and its
+// body, as a run reads them before it files anything.
+export async function readFiledIssues(run, repository) {
+  const issues = await run.forge("filed-issues", repository);
+  if (!Array.isArray(issues) || issues.some((issue) =>
+    !issue || typeof issue.title !== "string" || typeof issue.body !== "string"))
+    throw new Error("forge did not return readable issues");
+  return issues;
 }
 
 // A fresh single-branch clone of the destination's default branch under the

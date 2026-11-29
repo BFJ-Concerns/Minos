@@ -11,6 +11,7 @@ answer the driver carries out as given.
 | `review-mode` | which review a head gets, specialist or quick, where the repository's `review.mode` is `automatic` | `run-steps/choose-review-mode.mjs` |
 | `verdict-classification` | which confirmed findings of the main and brief verdicts gate, take a never-gating class or are advisory | `run-steps/classify.mjs` |
 | `earlier-findings` | whether each blocking finding of an earlier Minos review still stands: answered by the author, gone from the code, or not; and where the defect of one that stands is at this head | `run-steps/settle-earlier-findings.mjs` |
+| `filing-repeats` | which of the round's unverified entries repeat a problem the filing destination already holds, or one an entry before them in the round describes, and so are not filed | `run-steps/settle-filing-repeats.mjs` |
 
 One stage serves no run and decides nothing about one:
 
@@ -104,6 +105,12 @@ refuses the answer, what follows depends on the stage.
   answer and records the reason in the report. The specialist review is
   the default and can review any change. If the run supervisor stops the
   stage, the run ends incomplete.
+- Filing repeats decides nothing about the verdict, so a stage with no
+  usable answer costs the head nothing but its unverified entries: none
+  of the round's is filed, since a repeat nobody judged would be filed on
+  a guess, and the report records the reason. The verdict and the
+  verified entries go on. If the run supervisor stops the stage, the run
+  ends incomplete.
 - The walkthrough stages run after the run has settled its result. A
   failed stage is recorded as an anomaly and the head keeps its verdict.
   Each stage uses its own routing role.

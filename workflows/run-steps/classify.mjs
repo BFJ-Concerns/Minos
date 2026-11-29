@@ -14,7 +14,7 @@
 import { readFileSync } from "node:fs";
 
 import { earlierMinosFindings, reviewText } from "../earlier-minos-findings.mjs";
-import { filedReviewBodies, readDefaultBranchFile } from "../filing-destination.mjs";
+import { filedReviewBodies, readDefaultBranchFile, readFiledIssues } from "../filing-destination.mjs";
 import { decisionFrom, stage as verdictClassification } from "../judgements/verdict-classification.mjs";
 import { guidanceFromOrientation } from "../orientation-guidance.mjs";
 import { pullRequestFromOrientation } from "../pull-request-description.mjs";
@@ -62,10 +62,7 @@ export async function filedEntries(run, destination, snapshot) {
   }
   if (destination.kind === "issue") {
     try {
-      const issues = await run.forge("filed-issues", destination.repository);
-      if (!Array.isArray(issues) || issues.some((issue) =>
-        !issue || typeof issue.title !== "string" || typeof issue.body !== "string"))
-        throw new Error("forge did not return readable issues");
+      const issues = await readFiledIssues(run, destination.repository);
       return issues.map(({ title, body }) => `${title}\n\n${body.trim()}`).join("\n\n") ||
         `Minos has filed no open issues on ${destination.repository}.`;
     } catch {
@@ -75,7 +72,7 @@ export async function filedEntries(run, destination, snapshot) {
   return `The filing destination (${destination.kind} on ${destination.repository}) could not be read in this run.`;
 }
 
-function filingDestination(env) {
+export function filingDestination(env) {
   try {
     return JSON.parse(env.MINOS_FILING_DESTINATION);
   } catch {
