@@ -8,7 +8,8 @@ import test from "node:test";
 
 import { judgementArgs } from "./judgement-stage.mjs";
 import { FULL, INCREMENT, NO_REVIEW, stage } from "./judgements/push-inspection.mjs";
-import { allowedOutcomes, availableOutcomes, inspectPush } from "./run-steps/inspect-push.mjs";
+import { HeadMoved } from "./run-endings.mjs";
+import { allowedOutcomes, availableOutcomes, earlierBlockingFindings, inspectPush } from "./run-steps/inspect-push.mjs";
 import { operationRoot } from "./temporary-directory-fixture.mjs";
 
 const target = "1111111111111111111111111111111111111111";
@@ -19,8 +20,13 @@ const laterHead = { head: earlierHead, outcome: "attention", ancestor: true, cha
 const env = { MINOS_PROVISIONED_ENGINES: "claude" };
 
 function input(overrides = {}) {
-  return { target, head, guidance, earlier: laterHead, outcomes: [NO_REVIEW, INCREMENT, FULL], ...overrides };
+  return { target, head, guidance, earlier: laterHead, earlierFindings: [], outcomes: [NO_REVIEW, INCREMENT, FULL], ...overrides };
 }
+
+const lexerFinding = {
+  path: "src/lexer.go", line: 5, head: earlierHead, resolved: false,
+  finding: "**Blocking · High: The lexer drops an empty token**\n\nAn empty token is valid.",
+};
 
 test("the prompt shows the earlier head and lists only the outcomes this run may choose", () => {
   const { prompt, schema } = judgementArgs(stage, input({ outcomes: [INCREMENT, FULL] }), { env });
@@ -34,6 +40,38 @@ test("a head with no earlier head is shown as that and nothing more", () => {
   const { prompt } = judgementArgs(stage, input({ earlier: { outcome: "none" }, outcomes: [NO_REVIEW, FULL] }), { env });
 
   assert.match(prompt, /<earlier-head>\n\{\n  "outcome": "none"\n\}\n<\/earlier-head>/);
+});
+
+test("the prompt shows the earlier blocking findings and leaves no slot unfilled", () => {
+  const { prompt } = judgementArgs(stage, input({ earlierFindings: [lexerFinding] }), { env });
+
+  const shown = prompt.match(/<earlier-findings>\n([\s\S]*?)\n<\/earlier-findings>/);
+  assert.ok(shown, "the prompt carries the earlier findings in their own block");
+  assert.deepEqual(JSON.parse(shown[1]), [lexerFinding]);
+  assert.doesNotMatch(prompt, /\{\{[a-z-]+\}\}/);
+  assert.match(judgementArgs(stage, input(), { env }).prompt, /<earlier-findings>\n\[\]\n<\/earlier-findings>/);
+});
+
+test("the stage's values carry the earlier blocking findings, and an empty list where there are none", () => {
+  const also = { ...lexerFinding, alsoAt: ["src/parse.go:9"], resolved: true };
+  const shown = JSON.parse(stage.promptValues(input({ earlierFindings: [lexerFinding, also] }))["earlier-findings"]);
+
+  assert.deepEqual(shown, [lexerFinding, also]);
+  assert.equal(stage.promptValues(input())["earlier-findings"], "[]");
+  assert.ok(stage.slots.includes("earlier-findings"));
+});
+
+test("earlier findings the stage could not read as findings of earlier heads are refused", () => {
+  const refused = (finding) => stage.inputProblem(input({ earlierFindings: [finding] }));
+
+  assert.equal(refused(lexerFinding), null);
+  assert.equal(refused({ ...lexerFinding, resolved: undefined }), null, "a finding in a review body has no thread to resolve");
+  assert.match(stage.inputProblem(input({ earlierFindings: undefined })), /earlierFindings must be a list/);
+  assert.match(refused({ ...lexerFinding, finding: "" }), /finding must be a non-empty string/);
+  assert.match(refused({ ...lexerFinding, line: null }), /needs its line/);
+  assert.match(refused({ ...lexerFinding, alsoAt: ["src/parse.go"] }), /other sites/);
+  assert.match(refused({ ...lexerFinding, resolved: "yes" }), /resolved as a boolean/);
+  assert.match(refused({ ...lexerFinding, head }), /raised on this head/);
 });
 
 test("an increment cannot be offered without an earlier head this one descends from", () => {
@@ -85,7 +123,7 @@ test("the allowed outcomes are read from the run's environment and refused when 
 
 // A run as the step sees it: a clone holding one guidance document, the
 // forge's answer about the earlier head, and a stage that answers as told.
-function fixtureRun(t, { earlier, answer, brief = false, diverged, allowed = [NO_REVIEW, INCREMENT, FULL] }) {
+function fixtureRun(t, { earlier, answer, brief = false, diverged, allowed = [NO_REVIEW, INCREMENT, FULL], threads = [], reviews = [] }) {
   const root = operationRoot(t, "minos-inspect-push-");
   const workspace = join(root, "workspace");
   mkdirSync(join(workspace, "src"), { recursive: true });
@@ -130,6 +168,8 @@ function fixtureRun(t, { earlier, answer, brief = false, diverged, allowed = [NO
       workspace,
       orientation,
       forge: async (...args) => {
+        if (args[0] === "snapshot") return { head_sha: reviewedHead, authenticated_user: "minos", reviews };
+        if (args[0] === "threads") return threads;
         assert.deepEqual(args, ["earlier", reviewedHead, pinnedTarget]);
         return earlier;
       },
@@ -156,6 +196,52 @@ test("the step asks the stage with what it gathered and reviews an increment fro
   assert.deepEqual(settled, {
     inspection: { outcome: INCREMENT, reason: "Two new commits rework the parser.", reviewBase: earlierHead },
   });
+});
+
+test("the step shows the stage the blocking findings Minos raised on earlier heads", async (t) => {
+  const blocking = "**Blocking · High: The lexer drops an empty token**\n\nAn empty token is valid.\n\nAlso at: `src/parse.go:9`.";
+  const folded = "**Blocking · Medium: The parser accepts trailing input**\n\nInput after the last record is read as a record.";
+  const { run, asked } = fixtureRun(t, {
+    earlier: forgeEarlier,
+    answer: { outcome: NO_REVIEW, reason: "The push makes the lexer keep an empty token, as the earlier finding asked." },
+    threads: [
+      { path: "src/lexer.go", line: 5, resolved: true, comments: [
+        { commit_id: earlierHead, user: "minos", body: blocking }, { commit_id: earlierHead, user: "author", body: "Fixed." }] },
+      { path: "src/lexer.go", line: 9, comments: [{ commit_id: earlierHead, user: "minos", body: "**Advisory · Low: A name misleads**\n\nRename it." }] },
+      { path: "src/lexer.go", line: 12, comments: [{ commit_id: head, user: "minos", body: "**Blocking · High: Raised on this head**\n\nStill here." }] },
+    ],
+    reviews: [
+      { id: 4, user: "minos", commit_id: earlierHead, submitted_at: "2026-11-29T01:00:00Z",
+        body: `Changes requested.\n\n---\n\nFindings that could not be anchored inline:\n\n#### \`src/parse.go\` line 3\n\n${folded}` },
+      { id: 5, user: "author", commit_id: earlierHead, body: "Thanks." },
+    ],
+  });
+
+  await inspectPush(run);
+
+  assert.equal(stage.inputProblem(asked[0].given), null);
+  assert.deepEqual(asked[0].given.earlierFindings, [
+    { path: "src/lexer.go", line: 5, alsoAt: ["src/parse.go:9"], head: earlierHead, resolved: true, finding: blocking },
+    { path: "src/parse.go", line: 3, head: earlierHead, finding: folded },
+  ]);
+});
+
+test("a pull request Minos raised nothing blocking on gives the stage an empty list", async (t) => {
+  const { run, asked } = fixtureRun(t, { earlier: forgeEarlier, answer: { outcome: FULL, reason: "The push rewrites the module." } });
+
+  await inspectPush(run);
+
+  assert.deepEqual(asked[0].given.earlierFindings, []);
+  assert.deepEqual(earlierBlockingFindings({ authenticated_user: "minos", reviews: [] }, [], head), []);
+});
+
+test("a head that moved before its earlier findings were read ends the inspection", async (t) => {
+  const { run, asked } = fixtureRun(t, { earlier: forgeEarlier, answer: { outcome: FULL, reason: "Unasked." } });
+  const forge = run.forge;
+  run.forge = async (...args) => (args[0] === "snapshot" ? { ...(await forge(...args)), head_sha: earlierHead } : forge(...args));
+
+  await assert.rejects(inspectPush(run), HeadMoved);
+  assert.equal(asked.length, 0);
 });
 
 test("a full review is read from the target and a head needing none has no base", async (t) => {

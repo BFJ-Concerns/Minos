@@ -94,6 +94,7 @@ test("a prompt that carries the reviewed change shows the attached description u
     head: "3333333333333333333333333333333333333333",
     guidance: [{ repository: null, path: "README.md", origin: "checked-in", content: "A library." }],
     earlier: { outcome: "none" },
+    earlierFindings: [],
     outcomes: ["full"],
   };
   const block = `<repository-description commit="${commit}">\n${description}\n</repository-description>`;

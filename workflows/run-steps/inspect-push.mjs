@@ -1,7 +1,10 @@
 // Decides how much review this head needs, before any review runs. The
 // decision is a judgement, so this step gathers what the push-inspection
 // stage is given, asks it, and turns its answer into the range the reviews
-// read.
+// read. Among what it gathers are the blocking findings Minos raised on
+// earlier heads, as the forge holds them: what an earlier finding asked
+// for is part of what a later push was meant to do. Whether one still
+// stands is settled later, on every head, by `settleEarlierFindings`.
 //
 // Settles `inspection`: the stage's `outcome` and `reason`, and
 // `reviewBase`, the commit a review of this head is read from: the earlier
@@ -12,11 +15,13 @@ import { readFileSync } from "node:fs";
 
 import { briefEngagement } from "../brief-dispositions.mjs";
 import { changedPaths } from "../changed-paths.mjs";
+import { THREAD, earlierMinosFindings } from "../earlier-minos-findings.mjs";
 import { FULL, INCREMENT, NO_REVIEW, OUTCOMES, stage as pushInspection } from "../judgements/push-inspection.mjs";
 import { guidanceFromOrientation } from "../orientation-guidance.mjs";
 import { pullRequestFromOrientation } from "../pull-request-description.mjs";
 import { descriptionFromOrientation } from "../repository-description.mjs";
 import { reviewBriefsFromWorkspace } from "../review-brief-files.mjs";
+import { currentSnapshot } from "./forge-writes.mjs";
 
 // The outcomes the stage may choose among: those the repository's
 // `push-inspection.outcomes` setting allows, narrowed by what is
@@ -57,12 +62,26 @@ function authorChangedPaths(run, earlier) {
   return changedPaths(run.workspace, run.target, run.head);
 }
 
+// The blocking findings Minos raised on earlier heads of the pull request,
+// as the stage is shown them: each with the place it was published at, the
+// head it was raised on and its text, and a thread finding with whether
+// its thread is resolved. A finding raised on this head is left out,
+// since no push to this head can have been made in answer to it.
+export function earlierBlockingFindings(snapshot, threads, head) {
+  return earlierMinosFindings(snapshot, threads)
+    .filter((finding) => finding.blocking && finding.head !== head)
+    .map(({ where, path, line, alsoAt, head: raisedOn, resolved, finding }) => ({
+      path, line, ...(alsoAt ? { alsoAt } : {}), head: raisedOn, ...(where === THREAD ? { resolved } : {}), finding,
+    }));
+}
+
 export async function inspectPush(run) {
   const allowed = allowedOutcomes(run.env);
   const answered = await run.forge("earlier", run.head, run.target);
   const earlier = answered.outcome === "none"
     ? { outcome: "none" }
     : { head: answered.head, outcome: answered.outcome, ancestor: answered.ancestor, changedPaths: answered.changed_paths };
+  const earlierFindings = earlierBlockingFindings(await currentSnapshot(run), await run.forge("threads"), run.head);
   const { briefs } = reviewBriefsFromWorkspace(run.workspace);
   const { briefsEngage } = briefEngagement(briefs, null, authorChangedPaths(run, earlier));
   const orientation = JSON.parse(readFileSync(run.orientation, "utf8"));
@@ -75,6 +94,7 @@ export async function inspectPush(run) {
     ...(pullRequest === undefined ? {} : { pullRequest }),
     ...(repositoryDescription === undefined ? {} : { repositoryDescription }),
     earlier,
+    earlierFindings,
     outcomes: availableOutcomes(earlier, briefsEngage, allowed),
   };
 

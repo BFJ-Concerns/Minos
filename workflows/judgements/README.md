@@ -7,7 +7,7 @@ answer the driver carries out as given.
 
 | Stage | Decides | Driver step |
 |---|---|---|
-| `push-inspection` | how much review a head needs: none, the increment since the head Minos last finished on, or the whole pull request | `run-steps/inspect-push.mjs` |
+| `push-inspection` | how much review a head needs: none, the increment since the head Minos last finished on, or the whole pull request; it is shown the blocking findings of earlier heads and may check a small change itself before answering none | `run-steps/inspect-push.mjs` |
 | `review-mode` | which review a head gets, specialist or quick, where the repository's `review.mode` is `automatic` | `run-steps/choose-review-mode.mjs` |
 | `verdict-classification` | which confirmed findings of the main and brief verdicts gate, take a never-gating class or are advisory | `run-steps/classify.mjs` |
 | `earlier-findings` | whether each blocking finding of an earlier Minos review still stands: answered by the author, gone from the code, or not; and where the defect of one that stands is at this head | `run-steps/settle-earlier-findings.mjs` |
@@ -147,7 +147,18 @@ node workflows/replay-judgement.mjs RECORD WORKSPACE
 names. The command builds the prompt from this tree as it stands, runs the
 same runner and workflow on the routing the environment resolves, and
 prints the recorded answer beside the replayed one. It reads and writes no
-forge. A record written by hand, holding the choice some other reader made
+forge.
+
+The stage's definition in this tree checks the record's input before
+anything is dispatched, so a record whose input lacks a field the stage
+requires is refused, with exit status 2 and the definition's own words for
+what is missing, until the record is given the field. A `push-inspection`
+record with no `earlierFindings` is one: the stage is shown the blocking
+findings Minos raised on earlier heads, and an input that does not say
+what they were, as a list that is empty where there were none, is not
+answered.
+
+A record written by hand, holding the choice some other reader made
 on a head as its `answer`, is replayed the same way; that is how a stage's
 choices are compared with choices made before it existed.
 

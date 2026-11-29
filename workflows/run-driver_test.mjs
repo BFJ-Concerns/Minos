@@ -96,6 +96,7 @@ const inspectionInput = {
   head: "2222222222222222222222222222222222222222",
   guidance: [{ repository: null, path: "README.md", origin: "checked-in", content: "A library." }],
   earlier: { outcome: "none" },
+  earlierFindings: [],
   outcomes: ["no-review", "full"],
 };
 
