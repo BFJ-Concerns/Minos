@@ -23,9 +23,11 @@ subscription or gateway credential for the Claude engine, and a Codex
 (ChatGPT) account or a model provider Codex can reach, such as a gateway,
 for the Codex engine. A host with only one engine
 provisioned runs every role on it, and so checks no finding with a family
-other than the one that proposed it. The default pairs the families so
-that no finding is judged only by the family that proposed it; a
-single-engine host gives that pairing up. Reviews never build or test the
+other than the one that proposed it. The default pairs the families
+because a verifier from the proposer's own family measurably prefers that
+family's proposals. A single-engine host gives that check up, so its
+verifier's lean towards its own family's findings goes uncorrected.
+Reviews never build or test the
 reviewed repository, so no repository toolchains are needed.
 
 Minos adds no sandbox of its own: a run holds the engine and forge
