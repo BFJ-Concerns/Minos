@@ -321,14 +321,18 @@ test("unverified material files nowhere the destination already holds an entry f
 
 test("a merged entry holds every place it stands at against later unverified material", () => {
   const attribution = "Filed by Minos from o/r#1, 2026-09-12";
-  const merged = { ...advisory, alsoAt: ["pkg/server.go:12", "internal/a:b.go:7"] };
-  const filed = markedFilingEntry(merged, attribution, reviewedRepository);
-  assert.equal(filed.match(/<!-- minos:[A-Za-z0-9_-]+ -->/g).length, 1, "the entry still carries one marker");
+  const merged = { ...advisory, alsoAt: ["pkg/server.go:12", "internal/a:b.go:7"], alsoRaisedBy: ["brief-unit-1"] };
   const held = appendFilingEntries("", [merged], attribution, reviewedRepository).text;
+  assert.equal(held.match(/<!-- minos:[A-Za-z0-9_-]+ -->/g).length, 1, "the entry carries one marker");
   assert.deepEqual([...heldPlaces(held, reviewedRepository)].sort(),
     [JSON.stringify(["internal/a:b.go", 7]), JSON.stringify([advisory.path, advisory.line]), JSON.stringify(["pkg/server.go", 12])].sort());
   assert.equal(appendFilingEntries(held, [observation], attribution, reviewedRepository).written, 0);
   assert.equal(heldPlaces(held, "other/project").size, 0);
+  // An issue body, and an entry whose other sites only a neighbouring
+  // entry names, hold just their own places.
+  const lone = appendFilingEntries("", [advisory], attribution, reviewedRepository).text;
+  assert.deepEqual([...heldPlaces(`${markedFilingEntry(merged, attribution, reviewedRepository)}\n`, reviewedRepository)].length, 3);
+  assert.deepEqual([...heldPlaces(lone, reviewedRepository)], [JSON.stringify([advisory.path, advisory.line])]);
 });
 
 test("safeguard requests sit in a file under their own heading, after the defects and before any later section", () => {

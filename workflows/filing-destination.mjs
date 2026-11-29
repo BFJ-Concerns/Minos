@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 
 import { normalisedTitle } from "./verdict-classification.mjs";
-import { issueLogEntry } from "./finding-presentation.mjs";
+import { issueLogEntry, readEntrySites } from "./finding-presentation.mjs";
 
 const PUSH_ATTEMPTS = 2;
 const execFileAsync = promisify(execFile);
@@ -39,18 +39,6 @@ export function filingMarker(entry, reviewedRepository) {
   return `<!-- minos:${Buffer.from(JSON.stringify(identity)).toString("base64url")} -->`;
 }
 
-// A merged finding stands at more places than its marker names; the
-// entry records the others beside its marker, in a comment of their own
-// that no marker reader takes for a second marker.
-function placesComment(entry, reviewedRepository) {
-  if (!Array.isArray(entry.alsoAt) || entry.alsoAt.length === 0) return "";
-  const places = entry.alsoAt.map((at) => {
-    const separator = at.lastIndexOf(":");
-    return [at.slice(0, separator), Number(at.slice(separator + 1))];
-  });
-  return ` <!-- minos-places:${Buffer.from(JSON.stringify([reviewedRepository, places])).toString("base64url")} -->`;
-}
-
 function decoded(encoded) {
   try {
     return JSON.parse(Buffer.from(encoded, "base64url").toString("utf8"));
@@ -60,25 +48,29 @@ function decoded(encoded) {
 }
 
 // The places, as [path, line] keys, that the entries already at a
-// destination stand at for one reviewed repository, read back from their
-// markers and the places comments beside them. A configuration diagnostic
-// stands at no place.
+// destination stand at for one reviewed repository: each entry's marker
+// names its first place, and a merged finding's entry names its others in
+// its text, which is read back from the entry ahead of that marker. A
+// configuration diagnostic stands at no place.
 export function heldPlaces(text, reviewedRepository) {
   const places = new Set();
   const add = (path, line) => {
     if (typeof path === "string" && Number.isInteger(line)) places.add(JSON.stringify([path, line]));
   };
-  for (const [, encoded] of String(text).matchAll(/<!-- minos:([A-Za-z0-9_-]+) -->/g)) {
-    const identity = decoded(encoded);
+  let entryStart = 0;
+  for (const match of String(text).matchAll(/<!-- minos:([A-Za-z0-9_-]+) -->/g)) {
+    const before = String(text).slice(entryStart, match.index);
+    const entry = before.slice(before.lastIndexOf("\n") + 1);
+    entryStart = match.index + match[0].length;
+    const identity = decoded(match[1]);
     if (!Array.isArray(identity) || identity.length !== 5 || identity[1] !== reviewedRepository) continue;
     const [kind, , path, line] = identity;
     if (typeof kind !== "string" || kind.endsWith("-misconfiguration")) continue;
     add(path, line);
-  }
-  for (const [, encoded] of String(text).matchAll(/<!-- minos-places:([A-Za-z0-9_-]+) -->/g)) {
-    const record = decoded(encoded);
-    if (!Array.isArray(record) || record[0] !== reviewedRepository || !Array.isArray(record[1])) continue;
-    for (const place of record[1]) if (Array.isArray(place)) add(place[0], place[1]);
+    for (const at of readEntrySites(entry)) {
+      const separator = at.lastIndexOf(":");
+      add(at.slice(0, separator), Number(at.slice(separator + 1)));
+    }
   }
   return places;
 }
@@ -97,9 +89,9 @@ export function withoutHeldUnverified(entries, text, reviewedRepository) {
 
 // One entry as every destination kind writes it: the issue-log text the
 // project's triage reads, followed by the marker that keeps it from filing
-// twice and, for a merged finding, the places comment.
+// twice.
 export function markedFilingEntry(entry, attribution, reviewedRepository) {
-  return `${issueLogEntry(entry, attribution)} ${filingMarker(entry, reviewedRepository)}${placesComment(entry, reviewedRepository)}`;
+  return `${issueLogEntry(entry, attribution)} ${filingMarker(entry, reviewedRepository)}`;
 }
 
 // The heading safeguard requests sit under, apart from the defects, wherever

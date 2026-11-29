@@ -225,6 +225,15 @@ function sentence(text) {
 // explanation, provenance where the run recorded it, and its source. An
 // observation says that it was never verified, so triage does not read it
 // as a confirmed defect.
+// The other sites an issue-log entry names after its own place (the
+// ", also at" list issueLogEntry writes for a merged finding), as
+// `path:line` strings; an entry naming none gives an empty list.
+export function readEntrySites(text) {
+  const list = String(text).match(/\(`[^`\r\n]+`, also at (`[^`\r\n]+`(?:, `[^`\r\n]+`)*)[;)]/)?.[1];
+  if (!list) return [];
+  return [...list.matchAll(/`([^`]+)`/g)].map(([, site]) => site).filter((site) => /:\d+$/.test(site));
+}
+
 export function issueLogEntry(entry, attribution) {
   // A confirmed finding that does not block: advice on a defect, or a
   // safeguard request, which says it is no defect.
