@@ -10,7 +10,7 @@ answer the driver carries out as given.
 | `push-inspection` | how much review a head needs: none, the increment since the head Minos last finished on, or the whole pull request | `run-steps/inspect-push.mjs` |
 | `review-mode` | which review a head gets, specialist or quick, where the repository's `review.mode` is `automatic` | `run-steps/choose-review-mode.mjs` |
 | `verdict-classification` | which confirmed findings of the main and brief verdicts gate, take a never-gating class or are advisory | `run-steps/classify.mjs` |
-| `earlier-findings` | whether each blocking finding of an earlier Minos review still stands: answered by the author, gone from the code, or not | `run-steps/settle-earlier-findings.mjs` |
+| `earlier-findings` | whether each blocking finding of an earlier Minos review still stands: answered by the author, gone from the code, or not; and where the defect of one that stands is at this head | `run-steps/settle-earlier-findings.mjs` |
 
 One stage serves no run and decides nothing about one:
 
