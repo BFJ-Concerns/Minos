@@ -186,17 +186,13 @@ function dispatch(run, name, workflow, runner) {
       const stopped = supervisorStop(run);
       if (stopped || code !== 0 || !existsSync(result)) {
         const reason = stopped ? `stopped by the run supervisor: ${stopped}` : signal ? `signal ${signal}` : `exit ${code}`;
-        let detail = "";
-        if (!stopped && runner === JUDGEMENT_RUNNER) {
-          try {
-            detail = readFileSync(join(run.runDir, `${name}-failure`), "utf8").trim();
-          } catch (error) {
-            if (error.code !== "ENOENT") reportToStderr(error.message);
-          }
-        }
-        const failure = new Error(detail
-          ? `${detail}; ${name}.log has its diagnostics`
+        const kept = !stopped && runner === JUDGEMENT_RUNNER ? judgementFailure(run, name) : {};
+        const failure = new Error(kept.reason
+          ? `${kept.reason}; ${name}.log has its diagnostics`
           : `stage ${name} ended without a result; ${name}.log has its diagnostics (${reason})`);
+        // A judgement whose answer its stage refused carries that mark
+        // across the runner's process, so a step can ask the stage again.
+        if (kept.unusableAnswer === true) failure.unusableAnswer = true;
         // A supervisor stop ends the review course. An interruption
         // from elsewhere can earn the review's one retry.
         failure.stoppedBySupervisor = Boolean(stopped);
@@ -210,6 +206,26 @@ function dispatch(run, name, workflow, runner) {
       }
     });
   });
+}
+
+// The failure the judgement runner kept for a stage (`run-judgement`
+// describes it), or none where it kept none. A record that is not the
+// runner's JSON is still its words, kept as the reason.
+function judgementFailure(run, name) {
+  let text;
+  try {
+    text = readFileSync(join(run.runDir, `${name}-failure`), "utf8").trim();
+  } catch (error) {
+    if (error.code !== "ENOENT") reportToStderr(error.message);
+    return {};
+  }
+  try {
+    const kept = JSON.parse(text);
+    if (kept && typeof kept.reason === "string") return kept;
+  } catch {
+    // Not JSON: the text below is the reason.
+  }
+  return { reason: text };
 }
 
 // The reason run-body gave for stopping a silent stage, if it stopped one.

@@ -120,6 +120,32 @@ test("an answer is held to the decision validation for every group shown, and fo
   );
 });
 
+// A label is what joins findings of the two groups, so an answer that
+// splits one is refused while the stage can still be asked again, not
+// left for the publication composer to refuse with the run's review spent.
+test("an answer whose defect label gates, classes or counts as raised differently across the groups is refused", () => {
+  const both = input({ findings: { main: [finding()], brief: [finding({ severity: "Low", atOrAboveThreshold: false, line: 40, source: "Parsing brief" })] } });
+  const answer = (mainDisposition, briefDisposition) => ({
+    main: { verdict: mainDisposition.gating ? "request-changes" : "clean", basis: "The parser accepts trailing input.", findings: [disposition({ defect: "trailing-input", ...mainDisposition })] },
+    brief: { verdict: briefDisposition.gating ? "request-changes" : "clean", basis: "The same defect.", findings: [disposition({ defect: "trailing-input", ...briefDisposition })] },
+  });
+
+  assert.equal(stage.answerProblem(answer({ gating: true }, { gating: true, undergrade: "One defect with the main finding." }), both), null);
+  assert.match(
+    stage.answerProblem(answer({ gating: true }, { gating: false }), both),
+    /^findings labelled one defect gate differently across the decisions: trailing-input$/,
+  );
+  assert.match(
+    stage.answerProblem(answer({ gating: false, class: "speculative-hardening" }, { gating: false }), both),
+    /^findings labelled one defect are classed differently across the decisions: trailing-input$/,
+  );
+  const sameSite = input({ findings: { main: [finding()], brief: [finding({ severity: "Low", atOrAboveThreshold: false, source: "Parsing brief" })] } });
+  assert.match(
+    stage.answerProblem(answer({ gating: false, class: "already-raised" }, { gating: true, undergrade: "Raised again." }), sameSite),
+    /^findings labelled trailing-input at src\/parse\.go:12 are already raised in one decision and new in the other$/,
+  );
+});
+
 const verdict = {
   status: "complete",
   confirmedFindings: [{
@@ -232,7 +258,7 @@ function fixtureRun(t, { answer, filing = { kind: "file", path: "ISSUES.md" }, o
       },
       judge: async (judged, given) => {
         asked.push({ judged, given });
-        return answer;
+        return typeof answer === "function" ? answer(asked.length) : answer;
       },
     },
   };
@@ -259,6 +285,31 @@ test("the step asks once for both verdicts with everything gathered, and settles
   assert.equal(given.filedEntries, "- Use the shared parser.\n");
   assert.deepEqual(settled.decisions.main, { kind: DECISION_KIND, verdict: "clean", basis: "Below the threshold and advisory.", findings: [{ key: "logic-1", gating: false }] });
   assert.deepEqual(settled.decisions.brief.findings, []);
+});
+
+// A refused answer is met by asking the stage once more; only a second
+// refusal, or a stage that failed, ends the step.
+test("a refused classification is asked once more, and a second refusal or a failed stage ends the step", async (t) => {
+  const usable = {
+    main: { verdict: "clean", basis: "Below the threshold and advisory.", findings: [disposition({ key: "logic-1", gating: false })] },
+    brief: { verdict: "clean", basis: "No brief findings.", findings: [] },
+  };
+  const refused = () => Object.assign(new Error("stage verdict-classification gave an unusable answer: findings labelled one defect gate differently across the decisions: one-fault"), { unusableAnswer: true });
+  const reviews = { review: verdict, briefReview: { status: "complete", confirmedFindings: [] } };
+
+  const mended = fixtureRun(t, { answer: (call) => { if (call === 1) throw refused(); return usable; } });
+  const settled = await classify(mended.run, reviews);
+  assert.equal(mended.asked.length, 2);
+  assert.deepEqual(mended.asked[1].given, mended.asked[0].given);
+  assert.equal(settled.decisions.main.verdict, "clean");
+
+  const twice = fixtureRun(t, { answer: () => { throw refused(); } });
+  await assert.rejects(classify(twice.run, reviews), /gate differently across the decisions: one-fault/);
+  assert.equal(twice.asked.length, 2);
+
+  const failed = fixtureRun(t, { answer: () => { throw new Error("stage verdict-classification gave no answer"); } });
+  await assert.rejects(classify(failed.run, reviews), /gave no answer/);
+  assert.equal(failed.asked.length, 1);
 });
 
 test("a run with no review classifies nothing, and one with no confirmed findings asks no stage", async (t) => {

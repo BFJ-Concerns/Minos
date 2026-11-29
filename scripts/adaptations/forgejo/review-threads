@@ -4,33 +4,45 @@ set -eu
 . "$(dirname "$0")/common.sh"
 
 # Forgejo stores a conversation's replies in the opening review, at
-# the same path and signed line. Only the opening comment carries the
-# conversation's resolution.
+# the same path and signed line, and shows every comment a review has at
+# one site as one conversation, whose resolution only its first comment
+# carries. A review can open more than one finding at a site, so each
+# comment the review's own author wrote there opens a thread of its own,
+# carrying its own resolution, and every other comment at the site is a
+# reply to each of them, as the forge shows it.
 owner="$1"
 repo="$2"
 pr="$3"
 
 reviews="$(pull_request_reviews "$owner" "$repo" "$pr")"
 threads='[]'
-for review_id in $(printf '%s' "$reviews" | jq -r '.[] | select((.comments_count // 1) > 0) | .id'); do
-  review_comments="$(api GET "/api/v1/repos/${owner}/${repo}/pulls/${pr}/reviews/${review_id}/comments")"
+commented="$(printf '%s' "$reviews" | jq -r '.[] | select((.comments_count // 1) > 0) | "\(.id) \(.user.login // .user.username // "")"')"
+while read -r review_id reviewer; do
+  [ -n "$review_id" ] || continue
+  review_comments="$(api GET "/api/v1/repos/${owner}/${repo}/pulls/${pr}/reviews/${review_id}/comments" </dev/null)"
   # A review with no inline comments may answer null.
-  review_threads="$(printf '%s' "$review_comments" | jq -ce '
+  review_threads="$(printf '%s' "$review_comments" | jq -ce --arg reviewer "$reviewer" '
     def site: if (.position // 0) > 0 then .position else -(.original_position // 0) end;
+    def login: .user.login // .user.username // "";
     if . == null then [] elif type == "array" and all(.[]; type == "object") then .
     else error("expected a review-comment array") end |
-    group_by([(.path // ""), site]) | map(sort_by((.created_at // ""), (.id // 0)) | {
-      path: (.[0].path // ""),
-      line: (.[0] | site | if . < 0 then -. else . end),
-      resolved: (.[0].resolver != null),
-      outdated: false,
-      comments: map({
-        user: (.user.login // .user.username // ""),
-        body: (.body // ""),
-        commit_id: ((.original_commit_id | select(. != "")) // .commit_id // ""),
-        review_id: (.pull_request_review_id // 0)
-      })
-    })')"
+    group_by([(.path // ""), site]) | map(sort_by((.created_at // ""), (.id // 0)) |
+      (if any(.[]; login == $reviewer) then [map(select(login == $reviewer)), map(select(login != $reviewer))]
+       else [[.[0]], .[1:]] end) as [$openers, $replies] |
+      $openers[] | {
+        path: (.path // ""),
+        line: (site | if . < 0 then -. else . end),
+        resolved: (.resolver != null),
+        outdated: false,
+        comments: ([.] + $replies | map({
+          user: login,
+          body: (.body // ""),
+          commit_id: ((.original_commit_id | select(. != "")) // .commit_id // ""),
+          review_id: (.pull_request_review_id // 0)
+        }))
+      })')"
   threads="$(json_concat "$threads" "$review_threads")"
-done
+done <<EOF
+$commented
+EOF
 printf '%s\n' "$threads"

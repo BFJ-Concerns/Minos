@@ -92,14 +92,17 @@ export function judgementArgs(stage, input, { env = process.env } = {}) {
 // The stage's answer out of what the runner printed. The runtime has
 // already held the answer to its schema; what the schema cannot say is
 // checked here. An unusable answer throws: a stage with no answer has
-// judged nothing, and nothing downstream may act as though it had.
+// judged nothing, and nothing downstream may act as though it had. An
+// answer the stage's `answerProblem` refuses throws an error marked
+// `unusableAnswer`, which a step may meet by asking the stage again; a
+// stage that failed or answered nothing is not marked.
 export function answerFrom(stage, input, result) {
   if (result?.stage === stage.name && typeof result.failure === "string" && result.failure)
     throw new Error(`stage ${stage.name} failed: ${result.failure}`);
   if (!result || result.stage !== stage.name || !result.answer || typeof result.answer !== "object" || Array.isArray(result.answer))
     throw new Error(`stage ${stage.name} gave no answer`);
   const problem = stage.answerProblem(result.answer, input);
-  if (problem) throw new Error(`stage ${stage.name} gave an unusable answer: ${problem}`);
+  if (problem) throw Object.assign(new Error(`stage ${stage.name} gave an unusable answer: ${problem}`), { unusableAnswer: true });
   return result.answer;
 }
 

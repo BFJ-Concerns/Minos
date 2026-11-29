@@ -231,6 +231,36 @@ export function validateVerdictDecision(decision, digest) {
   return { ok: true };
 }
 
+// A `defect` label is the one thing that joins findings of the two
+// decisions a run can hold, the main review's and the brief stage's, so
+// the label's rules hold across them as they hold within one: the label's
+// findings at one site take one answer on whether they are already raised,
+// and those not already raised gate and are classed alike. Each member is
+// a disposition from either decision with its finding's `path` and `line`.
+// Returns the first rule broken, or null.
+export function labelsAcrossDecisionsProblem(members) {
+  const labelled = members.filter(({ disposition }) => typeof disposition?.defect === "string");
+  const raisedAtSite = new Map();
+  for (const { disposition, path, line } of labelled) {
+    const id = JSON.stringify([path, line, disposition.defect]);
+    const seen = raisedAtSite.get(id);
+    if (seen !== undefined && seen !== alreadyRaised(disposition))
+      return `findings labelled ${disposition.defect} at ${path}:${line} are already raised in one decision and new in the other`;
+    raisedAtSite.set(id, alreadyRaised(disposition));
+  }
+  const callByDefect = new Map();
+  for (const { disposition } of labelled) {
+    if (alreadyRaised(disposition)) continue;
+    const seen = callByDefect.get(disposition.defect);
+    if (seen !== undefined && seen.gating !== disposition.gating)
+      return `findings labelled one defect gate differently across the decisions: ${disposition.defect}`;
+    if (seen !== undefined && seen.class !== disposition.class)
+      return `findings labelled one defect are classed differently across the decisions: ${disposition.defect}`;
+    callByDefect.set(disposition.defect, disposition);
+  }
+  return null;
+}
+
 function readJson(path, label) {
   try {
     return JSON.parse(readFileSync(path, "utf8"));

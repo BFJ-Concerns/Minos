@@ -115,6 +115,20 @@ export async function classify(run, settled) {
     filedEntries: await filedEntries(run, filingDestination(run.env), snapshot),
   };
 
-  const answer = await run.judge(verdictClassification, input);
+  const answer = await askOnceMore(() => run.judge(verdictClassification, input));
   return { decisions: Object.fromEntries(groups.map((group) => [group, decisionFrom(answer[group])])) };
+}
+
+// An answer the stage refuses, such as one splitting a defect label across
+// the two verdicts, is a mistake one more call can mend, and without a
+// usable answer the run ends incomplete with its review spent. So the
+// stage is asked once more; a second refusal, and any other failure, ends
+// the step.
+async function askOnceMore(ask) {
+  try {
+    return await ask();
+  } catch (error) {
+    if (!error?.unusableAnswer) throw error;
+    return ask();
+  }
 }
