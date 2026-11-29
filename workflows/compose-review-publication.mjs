@@ -324,7 +324,7 @@ if (verdict === "request-changes") {
   const comments = join(outputDir, "main-review-comments.json");
   const findingComments = blocking.map((finding) => findingComment(finding, dispositionOf(finding), layout));
   writeFileSync(body, `${reviewBody({
-    reviewed, findings: blocking,
+    reviewed, target: process.env.MINOS_TARGET_SHA || undefined, findings: blocking,
     briefsRan: (brief?.verdict.ran || []).map((entry) => entry.brief),
   }, { ...layout, comments: findingComments })}\n`);
   writeFileSync(comments, `${JSON.stringify(findingComments)}\n`);

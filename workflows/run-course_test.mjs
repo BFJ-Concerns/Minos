@@ -90,7 +90,7 @@ printf '%s\\n' '{"outcome":"applied","written":1}'
     MINOS_RUN_DIR: runDir, MINOS_HANDOFF: join(runDir, "handoff.json"), MINOS_FAILURE_LOG: failureLog,
     MINOS_FILING_DESTINATION: advisory ? '{"kind":"issue","repository":"owner/issues"}' : '{"kind":"none"}', MINOS_COMMIT_AUTHOR_NAME: "Minos",
     MINOS_COMMIT_AUTHOR_EMAIL: "minos@example.test", MINOS_OWNER: "owner", MINOS_REPO_NAME: "repo",
-    MINOS_HEAD_BRANCH: "work", MINOS_PR: "7",
+    MINOS_HEAD_BRANCH: "work", MINOS_PR: "7", MINOS_TARGET_SHA: target,
     MINOS_PUSH_INSPECTION_OUTCOMES: '["no-review","increment","full"]',
     ...(reviewMode === undefined ? {} : { MINOS_REVIEW_MODE: reviewMode }),
     ...(output === undefined ? {} : { MINOS_OUTPUT: JSON.stringify(output) }),
@@ -242,7 +242,12 @@ test("the course posts only the validated blocking review and records changes re
   assert.deepEqual(f.calls.map(([op, ...args]) => op === "status" ? args[2] : op),
     ["snapshot", "claim", "summary", "working", "earlier", "judge", "summary", "dispatch", "dispatch", "snapshot", "threads",
       "judge", "snapshot", "threads", "judge", "review", "summary", "attention", "marker", "marker"]);
-  assert.deepEqual(f.calls.find(([op]) => op === "review").slice(1, 4), [f.run.head, target, "request-changes"]);
+  const [, reviewHead, reviewTarget, verdict, body] = f.calls.find(([op]) => op === "review");
+  assert.deepEqual([reviewHead, reviewTarget, verdict], [f.run.head, target, "request-changes"]);
+  const reviewBase = f.json("review-result.json").reviewed.target;
+  assert.match(readFileSync(body, "utf8"), new RegExp(
+    `Reviewed what changed from earlier head \`${reviewBase.slice(0, 7)}\` to \`${f.run.head.slice(0, 7)}\`\\. ` +
+    `The pull request targets \`${target.slice(0, 7)}\`\\.`));
   assert.match(f.drafts[0][0].body, /Blocking/);
   assert.match(f.read("failure-log"), /cause=this run published blocking findings/);
   assert.equal(f.read("lead-complete"), "changes-requested\n");

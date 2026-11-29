@@ -151,7 +151,13 @@ export function short(sha) {
 // Brief names preserve the repository criteria.
 const REVIEW_PARTS = {
   headline: () => "**Changes need attention.**",
-  reviewed: ({ reviewed }) => `Reviewed head \`${short(reviewed.head)}\` against target \`${short(reviewed.target)}\`.`,
+  reviewed: ({ reviewed, target = reviewed.target }) => {
+    const head = short(reviewed.head);
+    const base = short(reviewed.target);
+    return reviewed.target === target
+      ? `Reviewed head \`${head}\` against target \`${base}\`.`
+      : `Reviewed what changed from earlier head \`${base}\` to \`${head}\`. The pull request targets \`${short(target)}\`.`;
+  },
   briefs: ({ briefsRan = [] }) => briefsRan.length > 0
     ? `Briefs applied: ${briefsRan.map((brief) => codeSpan(brief)).join(", ")}.`
     : "",
@@ -182,11 +188,11 @@ function foldedLength(comment) {
   return comment.path.length + comment.body.length + 40;
 }
 
-// The review body for `reviewed`, `findings` and `briefsRan`, laid out by
-// the review-body template under `settings`; each presentation problem met
-// is pushed onto `problems`. The service appends what it adds at write
-// time below it: the round advice, the findings it could not anchor inline
-// and the head-and-target record. Which findings fold is known only then,
+// The review body uses the reviewed range and, when supplied, the pull
+// request target. The review-body template lays it out under `settings`
+// and each presentation problem is pushed onto `problems`. At posting
+// time the service appends the round advice, the findings it could not
+// anchor inline and the head-and-target record. Which findings fold is known only then,
 // so a repository's template is held to the room left with every one of
 // `comments` (the review's finding comments) folded.
 export function reviewBody(facts, { settings = outputSettings(), problems = [], comments = [] } = {}) {

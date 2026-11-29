@@ -85,12 +85,14 @@ test("a blocking round posts only what blocks and files the rest", (t) => {
   const { result, plan, read, readJson } = compose(t, {
     main: verdict(confirmed, { outOfScopeObservations: [OBSERVATION] }),
     mainDecision: decision("request-changes", confirmed.map((f) => ({ key: f.id, gating: f.id === "a" }))),
+    environment: { MINOS_TARGET_SHA: "0981206c9876fed" },
   });
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(posts(plan), [{ review: "main", verdict: "request-changes" }]);
   const comments = readJson(plan.posts[0].comments);
   assert.equal(comments.length, 1);
   assert.match(comments[0].body, /Blocking · High/);
+  assert.match(read(plan.posts[0].body), /Reviewed head `2c51898` against target `0981206`\./);
   assert.match(read(plan.posts[0].body), /1 blocking finding.*1 High/);
   assert.doesNotMatch(read(plan.posts[0].body), /advisory/i);
   assert.doesNotMatch(JSON.stringify(comments), /Unverified leak/);
