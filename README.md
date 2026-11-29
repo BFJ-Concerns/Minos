@@ -144,7 +144,9 @@ with sequence diagrams of the flows it touches where those are enabled too.
 
 The comment lists earlier blocking findings that still stand, each with
 any title from the earlier review, the place its defect is at on the
-current head and the head it was raised on. A finding raised on the
+current head and the head it was raised on. A site whose code could not
+be traced to the current head, and removed code that is still gone, are
+listed at the place they were raised at. A finding raised on the
 current head itself is listed at the place it was published. Those
 findings can keep the result at changes requested even when inspection
 called for no new review. A request-changes review carries the round's new
