@@ -38,7 +38,10 @@ author, and the forge's own CI remains the build evidence.
    new head, as after a rebase or a rewrite of that head's own commits,
    the change cannot be reviewed as an increment: it is reviewed in full,
    or skipped where a skip is open to it. Rewriting only commits made
-   after that head leaves it an ancestor, so an increment stays open. A
+   after that head leaves it an ancestor, which an increment needs; the
+   repository's push-inspection outcomes, a full-review command and
+   whether Minos knows which files changed since that head still decide
+   whether one is open. A
    head whose change engages one of the repository's
    [review briefs](#review-briefs) is always reviewed, unless
    nothing changed since the head Minos last finished on.
