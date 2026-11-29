@@ -109,6 +109,34 @@ test("a blocking round posts only what blocks and files the rest", (t) => {
   assert.deepEqual(plan.triage, { entries: plan.triage.entries, advisory: 2, safeguardRequests: 0, unsettled: 0, observations: 1, misconfigurations: 0, guidanceMisconfigurations: 0 });
 });
 
+test("a blocking finding about removed code carries the target of the range its review read", (t) => {
+  const confirmed = [finding("gone", { removed: true, line: 18 }), finding("kept", { path: "internal/other.go" })];
+  const { result, plan, readJson } = compose(t, {
+    main: verdict(confirmed, { reviewed: { target: "a1b2c3d4e5f6a7b8", head: "2c518981234abcd", occasion: null } }),
+    mainDecision: decision("request-changes", confirmed.map((f) => ({ key: f.id, gating: true }))),
+  });
+  assert.equal(result.status, 0, result.stderr);
+  const comments = readJson(plan.posts[0].comments);
+  assert.deepEqual(comments.map(({ path, line, removed, review_target }) => ({ path, line, removed, review_target })), [
+    { path: "internal/review.go", line: 18, removed: true, review_target: "a1b2c3d4e5f6a7b8" },
+    { path: "internal/other.go", line: 42, removed: undefined, review_target: undefined },
+  ]);
+});
+
+test("advice and open questions about removed code are filed with the target of the range their review read", (t) => {
+  const confirmed = [finding("gate", { path: "internal/other.go" }), finding("advice", { removed: true, line: 18, severity: "Low" })];
+  const question = { ...finding("q", { removed: true, line: 30, severity: "Medium" }), verdict: "unsettled", outsideFact: "A fact.", wouldSettle: "A document." };
+  const { result, plan, readJson } = compose(t, {
+    main: verdict(confirmed, { reviewed: { target: "a1b2c3d4e5f6a7b8", head: "2c518981234abcd", occasion: null }, unsettledFindings: [question] }),
+    mainDecision: decision("request-changes", confirmed.map((f) => ({ key: f.id, gating: f.id === "gate" }))),
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(readJson(plan.triage.entries).map(({ kind, line, removed, reviewTarget }) => ({ kind, line, removed, reviewTarget })), [
+    { kind: "advisory-finding", line: 18, removed: true, reviewTarget: "a1b2c3d4e5f6a7b8" },
+    { kind: "unsettled-finding", line: 30, removed: true, reviewTarget: "a1b2c3d4e5f6a7b8" },
+  ]);
+});
+
 test("the review is laid out by the repository's templates, and a template that cannot be used is a problem the plan carries", (t) => {
   const templates = mkdtempSync(join(tmpdir(), "minos-templates-"));
   t.after(() => rmSync(templates, { recursive: true, force: true }));

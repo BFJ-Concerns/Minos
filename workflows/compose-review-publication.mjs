@@ -239,7 +239,12 @@ for (const [label, members] of byDefect) {
   }
 }
 
-const dispositionOf = (finding) => groups.find((group) => group.findings.includes(finding)).dispositionOf(finding);
+const groupOf = (finding) => groups.find((group) => group.findings.includes(finding));
+// A finding about removed code is numbered at the merge base of its own
+// review's target and the head, so every place it is published or filed
+// carries that target.
+const reviewTargetOf = (finding) => finding.removed === true ? { reviewTarget: groupOf(finding).verdict.reviewed?.target } : {};
+const dispositionOf = (finding) => groupOf(finding).dispositionOf(finding);
 // What the author already has or has declared is not said again, and a
 // safeguard nothing in the change calls for is not handed on as work unless
 // the repository asks for safeguard requests: these findings were
@@ -298,7 +303,9 @@ const posts = [];
 if (verdict === "request-changes") {
   const body = join(outputDir, "main-review.md");
   const comments = join(outputDir, "main-review-comments.json");
-  const findingComments = blocking.map((finding) => findingComment(finding, dispositionOf(finding), layout));
+  const findingComments = blocking.map((finding) => findingComment(finding, dispositionOf(finding), {
+    ...layout, ...reviewTargetOf(finding),
+  }));
   writeFileSync(body, `${reviewBody({
     reviewed, target: process.env.MINOS_TARGET_SHA || undefined, findings: blocking,
     briefsRan: (brief?.verdict.ran || []).map((entry) => entry.brief),
@@ -309,8 +316,8 @@ if (verdict === "request-changes") {
 
 const triageEntries = [
   ...withOccurrences([
-    ...advisory.map((finding) => ({ ...finding, kind: "advisory-finding" })),
-    ...safeguardRequests.map((finding) => ({ ...finding, kind: "safeguard-request" })),
+    ...advisory.map((finding) => ({ ...finding, ...reviewTargetOf(finding), kind: "advisory-finding" })),
+    ...safeguardRequests.map((finding) => ({ ...finding, ...reviewTargetOf(finding), kind: "safeguard-request" })),
   ]),
   ...unverified,
 ];

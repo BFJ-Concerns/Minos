@@ -16,18 +16,27 @@ export const VERIFICATION_ROUNDS = 3;
 export const SEVERITIES = ["Critical", "High", "Medium", "Low"];
 
 // One proposed finding, as a specialist, a repository-brief reviewer or a
-// verifier writes it up. `dependsOn` names the fact outside the repository
-// the finding stands or falls on, or is empty.
+// verifier writes it up. `path` and `line` are the line at fault, and
+// `removed` says which file they count in. False: the file at the head
+// commit. True: the file as it stood at the merge base of the reviewed
+// range's target and head, the old side of `git diff <target>...<head>`,
+// for a fault that is the change taking code out; writing-a-finding.md says
+// when a leg cites one. That merge base belongs to the range the review
+// read and not to the pull request: an increment's target is the earlier
+// head, so a removed line's place means nothing apart from the target of
+// the review that raised it. `dependsOn` names the fact outside the
+// repository the finding stands or falls on, or is empty.
 export const findingShape = {
   type: "object",
   additionalProperties: false,
-  required: ["title", "severity", "confidence", "path", "line", "explanation", "dependsOn"],
+  required: ["title", "severity", "confidence", "path", "line", "removed", "explanation", "dependsOn"],
   properties: {
     title: { type: "string" },
     severity: { type: "string", enum: SEVERITIES },
     confidence: { type: "integer", minimum: 0, maximum: 100 },
     path: { type: "string" },
     line: { type: "integer", minimum: 1 },
+    removed: { type: "boolean" },
     explanation: { type: "string" },
     dependsOn: { type: "string" },
   },
@@ -175,8 +184,10 @@ export const generalWholeChangeSchema = {
 // `outsideConcernFindings`, and is false for a reviewer with no concern.
 // Nor is it shown `wholeScope` or `brief`: a group carries the scope and
 // brief of any whole-scope write-up in it, whichever is primary, so
-// grouping need not weigh them.
-export const MERGE_FINDING_FIELDS = ["id", "reportedBy", "outsideConcern", "title", "path", "line", "explanation", "dependsOn"];
+// grouping need not weigh them. It is shown `removed`, because a removed
+// line's number and a head line's count in different files and say nothing
+// of how near two findings are.
+export const MERGE_FINDING_FIELDS = ["id", "reportedBy", "outsideConcern", "title", "path", "line", "removed", "explanation", "dependsOn"];
 
 // What the merge leg returns, on merge.md. A schema cannot say the rest of
 // the contract: the grouping is usable only when every finding id it was
@@ -206,7 +217,9 @@ export const mergeSchema = {
 
 // What a verifier is shown of each finding, as verifier.md's `{{findings}}`:
 // the claim of the group's primary write-up, and never a proposer's
-// severity or confidence, so the verifier's grade is its own. `dependsOn`
+// severity or confidence, so the verifier's grade is its own. `path`,
+// `line` and `removed` are the primary write-up's, and `removed` tells the
+// verifier which commit's file to open at that line. `dependsOn`
 // joins what every write-up in the group named. `alsoReportedAs` holds the
 // group's other write-ups as `{ title, explanation }` and is left out for a
 // group of one. `brief` is the path in the reviewed repository of the
@@ -216,7 +229,7 @@ export const mergeSchema = {
 // the directory a whole-scope brief audits, which tells the verifier that
 // untouched code there is within the review where it is a fault under that
 // brief; it is left out for a finding about the change.
-export const VERIFIER_FINDING_FIELDS = ["id", "title", "path", "line", "explanation", "dependsOn", "alsoReportedAs", "brief", "wholeScope"];
+export const VERIFIER_FINDING_FIELDS = ["id", "title", "path", "line", "removed", "explanation", "dependsOn", "alsoReportedAs", "brief", "wholeScope"];
 
 // One verifier verdict. `severity` is the verifier's own grade and the one
 // the finding carries from here on; it is `None` exactly when the finding

@@ -8,6 +8,7 @@ import { join } from "node:path";
 import {
   findingComment,
   issueLogEntry,
+  readEntrySites,
   readFindingOpening,
   readFindingSites,
   reviewBody,
@@ -119,6 +120,29 @@ test("a finding about a range carries its end line, a single-line finding does n
     line: 41,
   });
   assert.ok(!("end_line" in single), "a single-line finding invented a range");
+});
+
+test("a finding about removed code says so on its comment, with the target of the review that read it", () => {
+  const removed = { title: "Guard deleted", explanation: "Nothing checks the size now.", severity: "High", path: "internal/store.go", line: 41, removed: true };
+  const comment = findingComment(removed, null, { reviewTarget: "0981206c9876fed" });
+  assert.equal(comment.removed, true);
+  assert.equal(comment.review_target, "0981206c9876fed");
+  assert.throws(() => findingComment(removed), /no reviewed target/);
+  const kept = findingComment({ ...removed, removed: false }, null, { reviewTarget: "0981206c9876fed" });
+  assert.ok(!("removed" in kept) && !("review_target" in kept), "a head-line finding was marked as removed code");
+});
+
+test("a filed entry about removed code says its line is a removed one and the merge base it is numbered at", () => {
+  const base = { title: "Guard deleted", explanation: "Nothing checks the size now.", severity: "Medium", path: "src/check.go", line: 19 };
+  const note = /\(`src\/check\.go:19`, a line the change removed, numbered as at the merge base of 0981206c9876 and the head\)/;
+  for (const kind of ["advisory-finding", "safeguard-request", "unsettled-finding"]) {
+    const removed = issueLogEntry({ ...base, kind, removed: true, reviewTarget: "0981206c9876fed" }, "Filed by Minos");
+    assert.match(removed, note, kind);
+    assert.doesNotMatch(issueLogEntry({ ...base, kind }, "Filed by Minos"), /removed/, kind);
+    assert.throws(() => issueLogEntry({ ...base, kind, removed: true }, "Filed by Minos"), /no reviewed target/, kind);
+  }
+  const merged = issueLogEntry({ ...base, kind: "advisory-finding", removed: true, reviewTarget: "0981206c9876fed", alsoAt: ["src/other.go:4"] }, "Filed by Minos");
+  assert.deepEqual(readEntrySites(merged, "src/check.go:19"), ["src/other.go:4"]);
 });
 
 const reviewed = { head: "2c518981234abcd", target: "0981206c9876fed", occasion: null };

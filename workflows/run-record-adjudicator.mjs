@@ -192,6 +192,7 @@ function validProposedFinding(finding) {
     Number.isInteger(finding.confidence) && finding.confidence >= 0 && finding.confidence <= 100 &&
     typeof finding.path === "string" && finding.path !== "" &&
     Number.isInteger(finding.line) && finding.line >= 1 &&
+    (finding.removed === undefined || typeof finding.removed === "boolean") &&
     (finding.endLine === undefined || finding.endLine === null ||
       (Number.isInteger(finding.endLine) && finding.endLine >= finding.line)) &&
     typeof finding.explanation === "string" && finding.explanation !== "" &&

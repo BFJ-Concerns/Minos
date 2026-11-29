@@ -116,8 +116,12 @@ const FINDING_REQUIRED = ["explanation", "attribution"];
 // A finding comment uses the validated disposition from verdict
 // classification. An absent disposition renders as advisory. `settings` are
 // the run's output settings (publication-layout.mjs), and each
-// presentation problem met is pushed onto `problems`.
-export function findingComment(finding, disposition = null, { settings = outputSettings(), problems = [] } = {}) {
+// presentation problem met is pushed onto `problems`. A finding about
+// removed code cites its line at the merge base of the reviewed range's
+// target and head, so its comment carries `reviewTarget`, the target of
+// the review that raised it, for the service to place the line on the pull
+// request's own diff.
+export function findingComment(finding, disposition = null, { settings = outputSettings(), problems = [], reviewTarget } = {}) {
   const gating = Boolean(disposition && disposition.gating === true);
   const label = gating ? BLOCKING_LABEL : ADVISORY_LABEL;
   const opening = findingOpening(label, finding.severity, normaliseProse(finding.title, finding));
@@ -135,6 +139,12 @@ export function findingComment(finding, disposition = null, { settings = outputS
   // lines it concerns rather than only the first of them.
   if (Number.isInteger(finding.endLine) && finding.endLine > finding.line)
     comment.end_line = finding.endLine;
+  if (finding.removed === true) {
+    if (typeof reviewTarget !== "string" || reviewTarget === "")
+      throw new Error(`the finding about removed code at ${finding.path}:${finding.line} has no reviewed target to place its line by`);
+    comment.removed = true;
+    comment.review_target = reviewTarget;
+  }
   return comment;
 }
 
@@ -194,7 +204,7 @@ const REVIEW_FOOTER_ALLOWANCE = 2_000;
 // anchor it inline and folds it there under a `#### `path` lines N-M`
 // heading (`foldedReviewComments` in internal/shell/review_anchoring.go).
 function foldedLength(comment) {
-  return comment.path.length + comment.body.length + 40;
+  return comment.path.length + comment.body.length + (comment.removed ? 80 : 40);
 }
 
 // The review body uses the reviewed range and, when supplied, the pull
@@ -232,6 +242,17 @@ export function readEntrySites(entry, place) {
   return [...list.matchAll(/`([^`]+)`/g)].map(([, site]) => site).filter((site) => /:\d+$/.test(site));
 }
 
+// What an entry about removed code adds after its place: its line is the
+// deleted line's in the file at the merge base of its review's target and
+// the head, so the entry names that target. An entry about a head line
+// adds nothing.
+function removedPlace(entry) {
+  if (entry.removed !== true) return "";
+  if (typeof entry.reviewTarget !== "string" || entry.reviewTarget === "")
+    throw new Error(`the entry about removed code at ${entry.path}:${entry.line} has no reviewed target to number its line by`);
+  return `, a line the change removed, numbered as at the merge base of ${entry.reviewTarget.slice(0, 12)} and the head`;
+}
+
 // One issue-log entry: a Markdown list item the project's triage reads cold,
 // carrying the entry's kind, severity where it has one, title, site,
 // explanation, provenance where the run recorded it, and its source. An
@@ -252,7 +273,7 @@ export function issueLogEntry(entry, attribution) {
       ? ["Safeguard request", " This asks for a safeguard against a failure nobody has observed: a hardening suggestion, not a defect."]
       : ["Advisory", ""];
     return (
-      `- **${label} · ${entry.severity}: ${normaliseProse(entry.title, entry)}** (\`${entry.path}:${entry.line}\`${alsoAt}${alsoRaised}) — ${sentence(normaliseProse(entry.explanation, entry))}` +
+      `- **${label} · ${entry.severity}: ${normaliseProse(entry.title, entry)}** (\`${entry.path}:${entry.line}\`${alsoAt}${removedPlace(entry)}${alsoRaised}) — ${sentence(normaliseProse(entry.explanation, entry))}` +
       `${note}${attributionLine === "" ? "" : ` ${attributionLine}`} ${attribution}.`
     );
   }
@@ -266,7 +287,7 @@ export function issueLogEntry(entry, attribution) {
     const openFact = entry.outsideFact ? ` It rests on a fact the repository does not show: ${sentence(normaliseProse(entry.outsideFact, entry))}` : "";
     const settle = entry.wouldSettle ? ` What would settle it: ${sentence(normaliseProse(entry.wouldSettle, entry))}` : "";
     return (
-      `- **Unsettled · ${entry.severity}: ${normaliseProse(entry.title, entry)}** (\`${entry.path}:${entry.line}\`) — ${sentence(normaliseProse(entry.explanation, entry))}` +
+      `- **Unsettled · ${entry.severity}: ${normaliseProse(entry.title, entry)}** (\`${entry.path}:${entry.line}\`${removedPlace(entry)}) — ${sentence(normaliseProse(entry.explanation, entry))}` +
       `${openFact}${settle} A verifier could neither confirm nor refute this from the repository, so it is an open question, not a confirmed defect. ${attribution}.`
     );
   }

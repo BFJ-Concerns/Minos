@@ -190,8 +190,8 @@ test("a divided change sends one reviewer for each share, told its share and the
   assert.match(others(second), /internal\/a\.go/);
   assert.deepEqual(result.proposedFindings.map((item) => [item.id, item.source]), [
     ["general-codex:1", "general review of the whole change"],
-    ["general-share-1-codex:1", "The new package a."],
-    ["general-share-2-codex:1", "The new package b."],
+    ["general-share-1-codex:1", "general review of one part of the change"],
+    ["general-share-2-codex:1", "general review of one part of the change"],
   ]);
   assert.deepEqual(result.dispatches.map((dispatch) => [dispatch.id, dispatch.paths]), [["a", ["internal/a.go"]], ["b", ["internal/b.go"]]]);
   assert.deepEqual(result.reviewers.map((reviewer) => [reviewer.label, reviewer.share?.id]), [

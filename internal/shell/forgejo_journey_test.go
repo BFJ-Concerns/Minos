@@ -1900,7 +1900,7 @@ func TestForgeReviewAnchorsDeletionSideFindings(t *testing.T) {
 	configureForgeCommandFixture(t, state)
 
 	runReviewAttempts(t, head, target, "Review findings.", []requestedReviewComment{
-		{Path: "src/code.txt", Line: 20, Body: "The removed guard was the only bounds check."},
+		{Path: "src/code.txt", Line: 20, Body: "The removed guard was the only bounds check.", Removed: true, ReviewTarget: target},
 	}, 2)
 	writes, payload := state.reviewWriteFacts()
 	if writes != 1 {

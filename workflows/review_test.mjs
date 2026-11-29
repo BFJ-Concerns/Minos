@@ -267,7 +267,7 @@ test("an out-of-scope observation leaves the specialist without entering finding
   assert.equal(calls.filter((call) => call.opts.label?.startsWith("verify-")).length, 0);
   assert.deepEqual(result.outOfScopeObservations, [{
     id: "specialist-1-logic-codex:observation:1",
-    source: "logic concern logic",
+    source: "logic review",
     title: "pre-existing defect",
     path: "internal/legacy.go",
     line: 9,
@@ -1077,8 +1077,8 @@ test("a problem a specialist meets outside its concern is verified like any find
       [finding({ title: "unchecked error from the new write", line: 12 })],
     ),
   }));
-  assert.deepEqual(result.proposedFindings.map(({ title, outsideConcern }) => ({ title, outsideConcern })), [
-    { title: "unchecked error from the new write", outsideConcern: true },
+  assert.deepEqual(result.proposedFindings.map(({ title, outsideConcern, source }) => ({ title, outsideConcern, source })), [
+    { title: "unchecked error from the new write", outsideConcern: true, source: "logic review" },
   ]);
   assert.equal(calls.filter((call) => call.opts.label?.startsWith("verify-")).length, 1);
   assert.equal(result.briefs[0].skipKind, "inapplicable");

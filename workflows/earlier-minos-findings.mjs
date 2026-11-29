@@ -24,7 +24,12 @@ export function reviewText(body) {
   return body.replace(REVIEW_FOOTER, "");
 }
 
-const FOLDED_ENTRY = /^#### `(.+)` lines? (\d+)(?:-\d+)?$/;
+// A heading names the place as `foldedReviewComments` writes it
+// (internal/shell/review_anchoring.go): `path` line N or lines N-M, the
+// place of a finding about removed code opening with "removed" and closing
+// with the commit its line is numbered in, or, where the service could not
+// resolve that commit, with the merge base that names it.
+const FOLDED_ENTRY = /^#### `(.+)` (?:removed )?lines? (\d+)(?:-\d+)?(?:, numbered as at (?:[0-9a-f]+|the merge base of [0-9a-f]+ and the head))?$/;
 
 // The entries of one review body's folded section, each with the path,
 // line and text the heading and the lines below it give. A body without the

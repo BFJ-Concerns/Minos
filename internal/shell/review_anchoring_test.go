@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -133,7 +134,7 @@ func TestAnchorReviewCommentsHandlesAdversarialDiffSurfaces(t *testing.T) {
 		{Path: "src/code.txt", Line: 10, Body: "inside"},
 		{Path: "src/code.txt", Line: 1, Body: "outside"},
 		{Path: "new.txt", Line: 2, Body: "new"},
-		{Path: "deleted.txt", Line: 1, Body: "deleted"},
+		{Path: "deleted.txt", Line: 1, Body: "deleted", Removed: true, ReviewTarget: target},
 		{Path: "binary.dat", Line: 1, Body: "binary"},
 		{Path: "untouched.txt", Line: 1, Body: "untouched"},
 		{Path: "does-not-exist.txt", Line: 1, Body: "missing"},
@@ -332,5 +333,202 @@ func assertIntervals(t *testing.T, got, want [][2]int64) {
 		if got[index] != want[index] {
 			t.Fatalf("interval mismatch: got %#v want %#v", got, want)
 		}
+	}
+}
+
+// A finding about code the change removed cites the line as the reviewed
+// range's merge base numbered it. Each lands on the old side of the pull
+// request's diff at that line, whichever range the review read, and never
+// on the head line that happens to share its number.
+func TestAnchorReviewCommentsPlaceRemovedLinesByTheRangeTheReviewRead(t *testing.T) {
+	workspace := t.TempDir()
+	runGit(t, workspace, "init", "-q")
+	runGit(t, workspace, "config", "user.name", "Minos Test")
+	runGit(t, workspace, "config", "user.email", "minos@example.invalid")
+	numbered := func(prefix string, count int) []string {
+		lines := make([]string, count)
+		for index := range lines {
+			lines[index] = prefix + strconv.Itoa(index+1)
+		}
+		return lines
+	}
+	commit := func(lines []string, message string) string {
+		writeReviewFixtureFile(t, workspace, "src/code.txt", strings.Join(lines, "\n")+"\n")
+		runGit(t, workspace, "add", "-A")
+		runGit(t, workspace, "commit", "-q", "-m", message)
+		return strings.TrimSpace(gitOutput(t, workspace, "rev-parse", "HEAD"))
+	}
+
+	base := numbered("base ", 20)
+	target := commit(base, "target")
+
+	// The earlier head puts three lines on top and one of its own after
+	// base line 6, so base line 15 is its line 19 and its own line is 10.
+	earlier := append(append(append([]string{"top 1", "top 2", "top 3"}, base[:6]...), "earlier only"), base[6:]...)
+	earlierHead := commit(earlier, "earlier head")
+
+	// The head removes base line 15 and the earlier head's own line, and
+	// rewrites the line that is now its 19th.
+	var headLines []string
+	for _, line := range earlier {
+		if line != "base 15" && line != "earlier only" {
+			headLines = append(headLines, line)
+		}
+	}
+	headLines[18] = "rewritten"
+	head := commit(headLines, "head")
+
+	inline, addendum, diagnostic := anchorReviewComments(
+		context.Background(), workspace, target, head, []requestedReviewComment{
+			{Path: "src/code.txt", Line: 15, Body: "Full review: removed check.", Removed: true, ReviewTarget: target},
+			{Path: "src/code.txt", Line: 19, Body: "Increment: removed check.", Removed: true, ReviewTarget: earlierHead},
+			{Path: "src/code.txt", Line: 10, Body: "Increment: removed line the target never had.", Removed: true, ReviewTarget: earlierHead},
+		}, permissiveAnchoring(),
+	)
+	if diagnostic != "" {
+		t.Fatalf("unexpected diagnostic: %s", diagnostic)
+	}
+	if len(inline) != 2 {
+		t.Fatalf("inline = %#v, addendum = %q", inline, addendum)
+	}
+	for _, comment := range inline {
+		if comment.Path != "src/code.txt" || comment.OldPosition != 15 || comment.NewPosition != 0 {
+			t.Fatalf("removed line was not placed on base line 15's old side: %#v", comment)
+		}
+	}
+	if !strings.Contains(addendum, "Increment: removed line the target never had.") ||
+		!strings.Contains(addendum, "removed line 10, numbered as at "+earlierHead[:12]) {
+		t.Fatalf("a removed line the pull request's base never had did not fold with its place: %q", addendum)
+	}
+
+	// A finding not marked removed is about the head's line 12, which lies
+	// outside every new-side hunk. Base line 12 lies inside the old side of
+	// the hunk that removed base line 15, shares its number and must not
+	// take it.
+	inline, addendum, diagnostic = anchorReviewComments(
+		context.Background(), workspace, target, head, []requestedReviewComment{
+			{Path: "src/code.txt", Line: 12, Body: "Head line outside the hunks."},
+		}, anchoringCapabilities{},
+	)
+	if diagnostic != "" || len(inline) != 0 || !strings.Contains(addendum, "`src/code.txt` line 12\n") {
+		t.Fatalf("a head-line finding landed on a removed line: inline=%#v addendum=%q diagnostic=%q", inline, addendum, diagnostic)
+	}
+}
+
+// A removed line is numbered at the merge base of its review's target and
+// the head. Once the target has moved on since the branch left it, that
+// base is not the target, and a folded finding names the base, where an
+// author opening the commit finds the line at its number.
+func TestFoldedRemovedLineNamesTheCommitItIsNumberedIn(t *testing.T) {
+	workspace := t.TempDir()
+	runGit(t, workspace, "init", "-q", "-b", "main")
+	runGit(t, workspace, "config", "user.name", "Minos Test")
+	runGit(t, workspace, "config", "user.email", "minos@example.invalid")
+	commit := func(content, message string) string {
+		writeReviewFixtureFile(t, workspace, "src/code.txt", content)
+		runGit(t, workspace, "add", "-A")
+		runGit(t, workspace, "commit", "-q", "-m", message)
+		return strings.TrimSpace(gitOutput(t, workspace, "rev-parse", "HEAD"))
+	}
+	base := commit("one\ntwo\nthree\n", "base")
+	runGit(t, workspace, "checkout", "-q", "-b", "change")
+	head := commit("one\nthree\n", "head")
+	runGit(t, workspace, "checkout", "-q", "main")
+	writeReviewFixtureFile(t, workspace, "other.txt", "moved on\n")
+	runGit(t, workspace, "add", "-A")
+	runGit(t, workspace, "commit", "-q", "-m", "target moves on")
+	target := strings.TrimSpace(gitOutput(t, workspace, "rev-parse", "HEAD"))
+
+	_, addendum, diagnostic := anchorReviewComments(
+		context.Background(), workspace, target, head, []requestedReviewComment{
+			{Path: "src/code.txt", Line: 9, Body: "Removed line past the hunks.", Removed: true, ReviewTarget: target},
+		}, permissiveAnchoring(),
+	)
+	if diagnostic != "" {
+		t.Fatalf("unexpected diagnostic: %s", diagnostic)
+	}
+	if !strings.Contains(addendum, "removed line 9, numbered as at "+base[:12]+"\n") {
+		t.Fatalf("folded heading did not name the merge base %s: %q", base[:12], addendum)
+	}
+
+	_, addendum, _ = anchorReviewComments(
+		context.Background(), "", target, head, []requestedReviewComment{
+			{Path: "src/code.txt", Line: 2, Body: "Removed line.", Removed: true, ReviewTarget: target},
+		}, permissiveAnchoring(),
+	)
+	if !strings.Contains(addendum, "removed line 2, numbered as at the merge base of "+target[:12]+" and the head\n") {
+		t.Fatalf("a heading with no workspace to resolve the base did not say how the line is numbered: %q", addendum)
+	}
+}
+
+func TestCarryLineFollowsRenamesAndRefusesChangedLines(t *testing.T) {
+	diff := []byte(`diff --git a/old.txt b/new.txt
+similarity index 90%
+rename from old.txt
+rename to new.txt
+--- a/old.txt
++++ b/new.txt
+@@ -3,2 +3,0 @@
+--- a/old.txt
+-+++ b/new.txt
+@@ -10,0 +9,4 @@
++one
++two
++three
++four
+diff --git a/moved.txt b/elsewhere.txt
+similarity index 100%
+rename from moved.txt
+rename to elsewhere.txt
+diff --git a/gone.txt b/gone.txt
+deleted file mode 100644
+--- a/gone.txt
++++ /dev/null
+@@ -1 +0,0 @@
+-gone
+`)
+	cases := []struct {
+		path     string
+		line     int64
+		wantPath string
+		wantLine int64
+		placed   bool
+	}{
+		{"old.txt", 2, "new.txt", 2, true},
+		{"old.txt", 3, "", 0, false},
+		{"old.txt", 10, "new.txt", 8, true},
+		{"old.txt", 11, "new.txt", 13, true},
+		{"moved.txt", 7, "elsewhere.txt", 7, true},
+		{"gone.txt", 1, "", 0, false},
+		{"untouched.txt", 5, "untouched.txt", 5, true},
+	}
+	for _, tc := range cases {
+		path, line, placed := carryLine(diff, tc.path, tc.line)
+		if path != tc.wantPath || line != tc.wantLine || placed != tc.placed {
+			t.Errorf("carryLine(%s:%d) = %s:%d %v, want %s:%d %v", tc.path, tc.line, path, line, placed, tc.wantPath, tc.wantLine, tc.placed)
+		}
+	}
+}
+
+func TestReadRequestedCommentsRequiresAReviewTargetExactlyForRemovedCode(t *testing.T) {
+	directory := t.TempDir()
+	for name, payload := range map[string]string{
+		"untargeted": `[{"path":"src/code.txt","body":"Concern.","line":10,"removed":true}]`,
+		"stray":      `[{"path":"src/code.txt","body":"Concern.","line":10,"review_target":"abc"}]`,
+	} {
+		path := filepath.Join(directory, name+".json")
+		if err := os.WriteFile(path, []byte(payload), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := readRequestedComments(path); err == nil || !strings.Contains(err.Error(), "review target") {
+			t.Fatalf("%s comment was not rejected: %v", name, err)
+		}
+	}
+	valid := filepath.Join(directory, "valid.json")
+	if err := os.WriteFile(valid, []byte(`[{"path":"src/code.txt","body":"Concern.","line":10,"removed":true,"review_target":"abc"}]`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if comments, err := readRequestedComments(valid); err != nil || !comments[0].Removed || comments[0].ReviewTarget != "abc" {
+		t.Fatalf("removed comment = %#v, %v", comments, err)
 	}
 }

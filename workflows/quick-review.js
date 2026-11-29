@@ -28,10 +28,12 @@ const { promptFits, fillPrompt } = await import("./review-prompts.mjs");
 const { reviewStages, proposalsOf, subjectOf, proposedFindingOf, uncheckedFindingOf } = await import("./review-stages.mjs");
 const { QUICK, GENERAL_REVIEWER: GENERAL } = await import("./review-mode.mjs");
 
-// The `source` the whole-change reviewer's findings and observations
-// carry. A share's reviewer carries its share's focus sentence, as a
-// specialist carries its unit's.
+// The `source` a general reviewer's findings and observations carry: a
+// few words naming the reviewer, which a published finding shows when
+// another source also raised it. A share's focus sentence stays on the
+// share it describes.
 const WHOLE_CHANGE_SOURCE = "general review of the whole change";
+const SHARE_SOURCE = "general review of one part of the change";
 
 function promptsFromInput(input) {
   const prompts = input && input.prompts;
@@ -192,7 +194,7 @@ if (division) {
     label: `general-share-${index + 1}-${routing.proposer.engine}`,
     role: GENERAL,
     schema: contracts.generalSchema,
-    source: share.focus,
+    source: SHARE_SOURCE,
     share: { id: share.id, focus: share.focus, paths: share.paths },
     prompt: generalPrompt(fillPrompt(prompts.generalAssignment.share, {
       target,

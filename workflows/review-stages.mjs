@@ -360,6 +360,7 @@ export function proposedFindingOf(subject) {
         title: member.finding.title,
         path: member.finding.path,
         line: member.finding.line,
+        removed: member.finding.removed === true,
       })),
     } : {}),
     proposingLabel: subject.proposingLabel,

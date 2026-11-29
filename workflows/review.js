@@ -149,7 +149,10 @@ const exploration = {
   },
 };
 // Each specialist proposes on its concern's route: the proposer's, unless
-// the operator routed that concern on its own.
+// the operator routed that concern on its own. Its findings and
+// observations carry its concern's name as their `source`, a few words a
+// published finding shows when another source also raised it; the focus
+// the plan gave the unit is a paragraph and stays on the unit.
 const specialistUnits = exploration.plan.map((unit, index) => {
   const route = concernRouting[unit.specialistType];
   return {
@@ -158,6 +161,7 @@ const specialistUnits = exploration.plan.map((unit, index) => {
     route,
     family: route.engine,
     roleBrief: `workflows/review-briefs/concerns/${unit.specialistType}.md`,
+    source: `${unit.specialistType} review`,
     label: `specialist-${index + 1}-${unit.specialistType}-${route.engine}`,
   };
 });
@@ -184,7 +188,7 @@ function specialistPrompt(unit) {
 }
 
 const specialistResults = await proposeUnits(
-  specialistUnits.map((unit) => ({ ...unit, prompt: specialistPrompt(unit), source: unit.concern })),
+  specialistUnits.map((unit) => ({ ...unit, prompt: specialistPrompt(unit) })),
   "Specialise",
 );
 
@@ -205,7 +209,7 @@ for (const { unit, completed, output: result } of specialistResults) {
   if (!result) continue;
   let count = 0;
   const propose = (findings, outsideConcern) => proposed.push(...proposalsOf(findings, () => `${unit.label}:${count += 1}`, {
-    source: unit.concern,
+    source: unit.source,
     reportedBy: unit.specialistType,
     outsideConcern,
     proposingLabel: unit.label,
