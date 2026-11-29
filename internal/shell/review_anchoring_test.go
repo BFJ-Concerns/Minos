@@ -400,6 +400,53 @@ func TestAnchorReviewCommentsPlaceRemovedLinesByTheRangeTheReviewRead(t *testing
 		!strings.Contains(addendum, "removed line 10, numbered as at "+earlierHead[:12]) {
 		t.Fatalf("a removed line the pull request's base never had did not fold with its place: %q", addendum)
 	}
+
+}
+
+// A removed line is numbered at the merge base of its review's target and
+// the head. Once the target has moved on since the branch left it, that
+// base is not the target, and a folded finding names the base, where an
+// author opening the commit finds the line at its number.
+func TestFoldedRemovedLineNamesTheCommitItIsNumberedIn(t *testing.T) {
+	workspace := t.TempDir()
+	runGit(t, workspace, "init", "-q", "-b", "main")
+	runGit(t, workspace, "config", "user.name", "Minos Test")
+	runGit(t, workspace, "config", "user.email", "minos@example.invalid")
+	commit := func(content, message string) string {
+		writeReviewFixtureFile(t, workspace, "src/code.txt", content)
+		runGit(t, workspace, "add", "-A")
+		runGit(t, workspace, "commit", "-q", "-m", message)
+		return strings.TrimSpace(gitOutput(t, workspace, "rev-parse", "HEAD"))
+	}
+	base := commit("one\ntwo\nthree\n", "base")
+	runGit(t, workspace, "checkout", "-q", "-b", "change")
+	head := commit("one\nthree\n", "head")
+	runGit(t, workspace, "checkout", "-q", "main")
+	writeReviewFixtureFile(t, workspace, "other.txt", "moved on\n")
+	runGit(t, workspace, "add", "-A")
+	runGit(t, workspace, "commit", "-q", "-m", "target moves on")
+	target := strings.TrimSpace(gitOutput(t, workspace, "rev-parse", "HEAD"))
+
+	_, addendum, diagnostic := anchorReviewComments(
+		context.Background(), workspace, target, head, []requestedReviewComment{
+			{Path: "src/code.txt", Line: 9, Body: "Removed line past the hunks.", Removed: true, ReviewTarget: target},
+		}, permissiveAnchoring(),
+	)
+	if diagnostic != "" {
+		t.Fatalf("unexpected diagnostic: %s", diagnostic)
+	}
+	if !strings.Contains(addendum, "removed line 9, numbered as at "+base[:12]+"\n") {
+		t.Fatalf("folded heading did not name the merge base %s: %q", base[:12], addendum)
+	}
+
+	_, addendum, _ = anchorReviewComments(
+		context.Background(), "", target, head, []requestedReviewComment{
+			{Path: "src/code.txt", Line: 2, Body: "Removed line.", Removed: true, ReviewTarget: target},
+		}, permissiveAnchoring(),
+	)
+	if !strings.Contains(addendum, "removed line 2, numbered as at the merge base of "+target[:12]+" and the head\n") {
+		t.Fatalf("a heading with no workspace to resolve the base did not say how the line is numbered: %q", addendum)
+	}
 }
 
 func TestCarryLineFollowsRenamesAndRefusesChangedLines(t *testing.T) {

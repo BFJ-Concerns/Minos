@@ -29,11 +29,13 @@ test("a review body's folded entries are read with the path, line and text each 
 
 test("a folded entry about removed code is read as a finding of its own", () => {
   const body = foldedBody.replace("\nReviewed by:",
-    "\n#### `src/c.go` removed lines 19-21, numbered as at 333333333333\n\n**Blocking · High: Guard deleted**\n\nReviewed by:");
+    "\n#### `src/c.go` removed lines 19-21, numbered as at 333333333333\n\n**Blocking · High: Guard deleted**\n" +
+    "\n#### `src/d.go` removed line 4, numbered as at the merge base of 444444444444 and the head\n\n**Blocking · High: Check deleted**\n\nReviewed by:");
   assert.deepEqual(foldedEntries(body).map(({ path, line, finding }) => [path, line, finding]), [
     ["docs/a.md", 3, "**Blocking · High: Stale claim**\n\nThe page says otherwise."],
     ["src/b.go", 10, "**Advisory · Low: Long function**"],
     ["src/c.go", 19, "**Blocking · High: Guard deleted**"],
+    ["src/d.go", 4, "**Blocking · High: Check deleted**"],
   ]);
 });
 

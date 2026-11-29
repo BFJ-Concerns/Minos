@@ -32,6 +32,10 @@ type requestedReviewComment struct {
 	// request's target.
 	Removed      bool   `json:"removed,omitempty"`
 	ReviewTarget string `json:"review_target,omitempty"`
+	// numberedAt is that merge base, the commit in which an author finds a
+	// removed line at its number; numberRemovedLines resolves it, and it
+	// stays empty where the workspace cannot.
+	numberedAt string
 }
 
 func validRequestedReviewComment(comment requestedReviewComment) bool {
@@ -55,8 +59,11 @@ func (comment requestedReviewComment) location() string {
 	if comment.EndLine > comment.Line {
 		place = fmt.Sprintf("lines %d-%d", comment.Line, comment.EndLine)
 	}
-	if comment.Removed {
-		return fmt.Sprintf("removed %s, numbered as at %s", place, shortCommit(comment.ReviewTarget))
+	switch {
+	case comment.Removed && comment.numberedAt != "":
+		return fmt.Sprintf("removed %s, numbered as at %s", place, shortCommit(comment.numberedAt))
+	case comment.Removed:
+		return fmt.Sprintf("removed %s, numbered as at the merge base of %s and the head", place, shortCommit(comment.ReviewTarget))
 	}
 	return place
 }
@@ -140,6 +147,7 @@ func anchorReviewComments(
 	if len(requested) == 0 {
 		return nil, "", ""
 	}
+	requested = numberRemovedLines(ctx, workspace, head, requested)
 	diff, err := mergeBaseDiff(ctx, workspace, target, head)
 	if err != nil {
 		return nil, foldedReviewComments(requested), err.Error()
@@ -188,15 +196,14 @@ func anchorReviewComments(
 // took out the line itself, as for a line the pull request added on an
 // earlier head and removed on this one.
 func removedPlace(ctx context.Context, workspace, target, head string, comment requestedReviewComment) (string, int64, bool) {
-	reviewBase, err := reviewGitOutput(ctx, workspace, "merge-base", comment.ReviewTarget, head)
-	if err != nil {
+	if comment.numberedAt == "" {
 		return "", 0, false
 	}
 	pullBase, err := reviewGitOutput(ctx, workspace, "merge-base", target, head)
 	if err != nil {
 		return "", 0, false
 	}
-	from, to := strings.TrimSpace(string(reviewBase)), strings.TrimSpace(string(pullBase))
+	from, to := comment.numberedAt, strings.TrimSpace(string(pullBase))
 	if from == to {
 		return comment.Path, comment.Line, true
 	}
@@ -205,6 +212,22 @@ func removedPlace(ctx context.Context, workspace, target, head string, comment r
 		return "", 0, false
 	}
 	return carryLine(diff, comment.Path, comment.Line)
+}
+
+// numberRemovedLines returns the comments with each removed one's
+// numberedAt resolved: the merge base of its review's target and the head,
+// the commit its line is numbered in.
+func numberRemovedLines(ctx context.Context, workspace, head string, requested []requestedReviewComment) []requestedReviewComment {
+	numbered := make([]requestedReviewComment, len(requested))
+	for index, comment := range requested {
+		if comment.Removed && workspace != "" {
+			if base, err := reviewGitOutput(ctx, workspace, "merge-base", comment.ReviewTarget, head); err == nil {
+				comment.numberedAt = strings.TrimSpace(string(base))
+			}
+		}
+		numbered[index] = comment
+	}
+	return numbered
 }
 
 // carryLine follows one line of an old-side file through a zero-context
