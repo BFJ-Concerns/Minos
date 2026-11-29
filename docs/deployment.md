@@ -220,8 +220,9 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    An entry files once, known by its marker; a confirmed finding below the
    threshold that restates an entry already at the destination is not
    filed again; and unverified material files
-   only at a path and line that no confirmed finding, still-standing
-   earlier blocking finding or existing entry holds, and only where it
+   only at a place — a path, a line, and whether the line is one the
+   change removed — that no confirmed finding, still-standing earlier
+   blocking finding or existing entry holds, and only where it
    repeats no problem already on file;
    [Filing deduplication](#filing-deduplication) gives the rules.
    The `none` kind discards everything it is given. A
@@ -1378,7 +1379,11 @@ case or runs of whitespace. Where a round confirms more than one advisory
 finding, or more than one safeguard request, at one path and line under
 one title, the second and later also key on their place among them, so
 each is filed. The first carries no such place, so it matches an entry of
-its identity already on file. A review-brief misconfiguration keys on
+its identity already on file. The marker of an entry about a line the
+change removed also ends with `removed`, so it and an entry about the
+head's line of the same path, number and title are two entries; the
+marker of an entry about a line of the head carries no such part. A
+review-brief misconfiguration keys on
 kind, reviewed repository, brief path, and title; a guidance-source
 misconfiguration keys on kind, reviewed repository, source repository, path,
 and reason — so changing a misconfiguration's reason changes its marker,
@@ -1402,19 +1407,24 @@ file.
 Unverified material — observations from outside the change and unsettled
 findings — is also held back by place, and then by what it says, because
 reviewers word one problem differently from round to round and a changed
-title would otherwise file it again. A place is a path and line, compared
-exactly. A round files at most
+title would otherwise file it again. A place is a path, a line and
+whether the line is one the change removed, compared exactly, so a
+removed line and the head's line of the same number are two places. A
+removed place is written `path:line (removed)` wherever a finding lists
+its other sites; a place written without the mark is a line of the head.
+A round files at most
 one unverified entry for each place, an unsettled finding ahead of an
 observation, and files none at a place where any of these stands:
 
 - a finding the round confirmed, at each place it names: one fix's merged
   finding stands at every site it was raised at;
 - an earlier blocking finding that still stands, at the place its defect is
-  at on the current head, as given by the `earlier-findings` stage. A
-  finding raised on the current head stands where it was published;
+  at on the current head, as given by the `earlier-findings` stage, or,
+  for removed code that is still gone, the removed place it was raised
+  at. A finding raised on the current head stands where it was published;
 - an entry the destination already holds for the reviewed repository, at
-  its marker's place and, for a merged finding, at each other place its
-  text lists after "also at". A configuration diagnostic holds no place.
+  its marker's place, removed or not, and, for a merged finding, at each
+  other place its text lists after "also at". A configuration diagnostic holds no place.
 
 For a `file` destination, the held entries are those in the file. For an
 `issue` destination, they are the open issues the service account filed
@@ -1447,4 +1457,6 @@ reason. Where the run could not read what the destination holds, or the
 stage gave no usable answer, the round files none of its unverified
 entries, since it cannot tell which are repeats, and the report records
 the reason. The verdict, the review and the verified entries are
-unaffected.
+unaffected. A stage the supervisor stops is another matter: the run ends
+incomplete with no review published, or ends superseded where the head
+moved.

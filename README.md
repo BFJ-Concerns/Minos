@@ -177,7 +177,9 @@ the deleted line, on the old side of the pull request's diff. Where that
 line cannot be placed in the diff, the finding goes in the review body,
 which says it is a removed line and which commit's copy of the file its
 number counts in. A filed entry about removed code says the same of its
-line.
+line, and a finding's other sites, in its "Also at" line or a filed
+entry's "also at" list, each carry `(removed)` where they are removed
+lines.
 
 A repository's [output settings](docs/deployment.md#output-settings) can restyle the
 summary comment, the review body and the finding comments, but never hide
@@ -189,9 +191,11 @@ separate comment review. Defects reviewers noticed outside the change are
 filed marked as unverified, but only to a file or issue destination: with the
 default comment-review destination they are not posted anywhere. A round
 files at most one unverified entry, these defects and unsettled findings
-alike, for each path and line, and none at a line where a confirmed
-finding stands, where an earlier blocking finding still stands or where
-the destination already holds an entry. A problem that is already on
+alike, for each place, and none at a place where a confirmed finding
+stands, where an earlier blocking finding still stands or where the
+destination already holds an entry. A place is a path, a line and
+whether that line is one the change removed, so a removed line and the
+head's line of the same number are two places. A problem that is already on
 file is not filed again under another line or in other words: a
 judgement stage reads the round's unverified entries against what the
 destination holds and holds back each one that repeats an entry there, or

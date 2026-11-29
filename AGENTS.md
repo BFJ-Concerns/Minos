@@ -114,6 +114,11 @@ other case, archiving included.
   line only on the old side of the pull request's diff, or folds the
   finding into the review body naming the commit that numbers the line
   (`anchorReviewComments` in `internal/shell/review_anchoring.go`).
+  Every other place a finding names is text in the grammar of
+  `workflows/finding-places.mjs`: `path:line` for a line of the head,
+  `path:line (removed)` for a removed one, and an unmarked place reads as
+  a line of the head. A filed entry on a removed line has `"removed"` as
+  the last part of its marker's identity (`filingMarker`).
 - The workflow dispatches every leg on the engine its role's routing
   names, and a specialist on its concern's where `[routing.concerns]` sets
   one (`workflows/concern-routing.mjs`). With both engines provisioned, the
@@ -164,7 +169,9 @@ other case, archiving included.
   outside the
   change where that destination is a `file` or an `issue`. Unverified
   material (observations and unsettled findings) is held back by place,
-  an exact path and line: a round files at most one such entry for a
+  an exact path, line and removed mark, so a removed line and the head's
+  line of one number are two places (`placeKey` in
+  `workflows/finding-places.mjs`): a round files at most one such entry for a
   place, unsettled ahead of observation, and none at any place a
   confirmed finding of the round names, at the present-head place of an
   earlier blocking finding that still stands (the `earlier-findings`
@@ -181,7 +188,9 @@ other case, archiving included.
   round, is held back (`compose-review-publication.mjs --held-back`).
   Where the destination cannot be read or the stage gives no usable
   answer, none of the round's unverified material is filed and the
-  report says why. The verdict is unaffected.
+  report says why. The verdict is unaffected. Where the supervisor
+  stops the stage, the step rethrows, and the run ends incomplete with no
+  review published (`superseded` where the head moved).
   A finding in one of the three never-gating classes stays in the run
   record alone: a gap the pull-request description declares as known or out of scope
   (`declared-out-of-scope`),
