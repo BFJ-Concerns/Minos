@@ -200,7 +200,7 @@ guidance_clone_path() {
 }
 
 # A configured source that cannot be read is recorded in the orientation,
-# never passed over silently; the lead carries the record into the run report.
+# never passed over silently; the driver carries the record into the run report.
 record_guidance_misconfiguration() {
   misconfigurations="$(printf '%s\n%s\n' "$misconfigurations" "$1" | jq -cs --arg reason "$2" \
     '.[0] + [{kind: "guidance-source", source: .[1], reason: $reason}]')"

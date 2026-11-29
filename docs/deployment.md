@@ -38,8 +38,7 @@ source of the enrolled repositories, and so does the provider of the
 `description` role wherever [repository descriptions](#repository-descriptions)
 are enabled, since that stage clones and reads the default branch outside
 any run. With the default routing and both engines provisioned, that is
-both: the review agents, the judgement stages and, where it runs, the
-resident lead read the diff and the repository's files through their
+both: the review agents and judgement stages read the diff and the repository's files through their
 engine, and the description stage reads the default branch's files, so Anthropic, OpenAI or a gateway
 in between sees that source. The run archives carry it too. Each archive
 holds the run's Claude transcripts, Codex rollouts and Ensemble records, and
@@ -98,11 +97,8 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    an archive artefact beside its final name under `DESTINATION`,
    committing it there once the box's own pipeline has succeeded, and
    listing the timing sidecars — from the box's address alone. Re-running it replaces
-   an earlier line for the same key. Install `lifecycle`, the resident
-   lead's prompt, under `/opt/minos/lifecycle`. Copy `docs/` to
-   `/opt/minos/docs` — the
-   installed systemd units carry `Documentation=file:/opt/minos/docs/deployment.md`,
-   and the runtime installer does not install them. Install
+   an earlier line for the same key. Copy `docs/` to
+   `/opt/minos/docs` so the installed systemd units can link to the guide. Install
    `deploy/environment.d/50-minos-path.conf` as
    `~/.config/environment.d/50-minos-path.conf` — the shipped file already
    uses `${HOME}` for the per-user bin directories, so it is portable
@@ -146,23 +142,15 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
 
    In `run-body.env`:
 
-   - `MINOS_RUN_DRIVER` names the installed `workflows/run-driver.mjs`, so
-     runs take the scripted driver. The shipped file sets it; a
-     `run-body.env` kept from an older install needs the line added. Ensemble
-     workers and the driver's stages resolve `claude` and `codex` by
-     command name through the inherited PATH (the `environment.d` file
-     from step 2), so PATH must reach every engine the deployment runs;
-   - to run the resident lead instead, set `MINOS_RUN_DRIVER=""`. Only then
-     are the lead's settings read: `MINOS_LEAD_ENGINE`, `claude` or `codex`
-     (`claude` by default); `MINOS_LEAD_MODEL`, the model the lead runs on
-     (`claude-opus-5-5` by default for Claude, `gpt-6.1-sol` for Codex);
-     `MINOS_LIFECYCLE_INSTRUCTION`; and the lead's executable, an absolute
-     path in `MINOS_CLAUDE` for a Claude lead — install Claude Code
-     natively, not as an npm package — or in `MINOS_CODEX` for a Codex lead;
+   - the run body starts `/opt/minos/workflows/run-driver.mjs` in the
+     standard install. Set `MINOS_RUN_DRIVER` if the driver is installed
+     elsewhere. Review workers and judgement stages resolve `claude`
+     and `codex` through the inherited PATH (the `environment.d` file
+     from step 2), which must reach every engine the deployment runs;
    - set `MINOS_CLAUDE_CONFIG_SEED` to a directory containing known-good,
-     non-interactive Claude configuration to provision the Claude engine.
-     The scripted driver needs at least one engine provisioned, and a
-     resident lead needs its own engine's seed;
+     non-interactive Claude configuration to provision Claude. Install
+     Claude Code natively. A deployment needs at least one provisioned
+     engine;
    - set `MINOS_CODEX_CONFIG_SEED` to a directory containing known-good,
      non-interactive Codex configuration — ChatGPT sign-in state, or a
      `config.toml` naming a model provider (below) — or leave it unset
@@ -374,7 +362,7 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    `[routing]` holds only the roles above and `concerns`: any other table
    under it, such as an `engagement-gate` left from an older
    configuration, stops the load. Push inspection runs on the `judgement`
-   role in scripted mode.
+   role.
 
    Size every capacity decision — this cap, the slice envelope, the box
    itself — by **anonymous memory plus swap peak, never the journal's cgroup
@@ -384,23 +372,18 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    `memory.stat` (`anon`) plus `memory.swap.current` at peak — the same
    metric the run's pressure watch reads.
 
-   `MINOS_LEAD_SILENCE_TIMEOUT` optionally overrides the supervisor's
-   3600-second backstop. The timer measures changes to files in the run
-   directory outside the run's private home: a run whose files there have
-   not changed for that long is stopped as a supervision failure. A Claude
-   lead's session lives in the private home, so its output does not count;
-   a Codex lead's output is written to `codex-lead.jsonl` and
-   `codex-lead.stderr` in the run directory, so its output does. Keep the lifecycle's fallback wake shorter
-   than this value. Under the scripted driver the same silence stops the
-   stage the driver is waiting on, leaving the driver to end the run
-   incomplete through its closing duties; a driver still running one more
-   timeout later is stopped whole. Stopping the driver, by this backstop
-   or when the run body exits, stops the driver, every process descended
-   from it and every process that carries the run's directory in its
-   environment (`MINOS_RUN_DIR`); once the driver has ended, any process
-   still carrying it is stopped before the archive. A process that left
-   the driver's tree and does not carry that variable is left to the run
-   unit's own end.
+   `MINOS_RUN_SILENCE_TIMEOUT` overrides the supervisor's 3600-second
+   backstop. The timer measures changes to files in the run directory
+   outside the private home and excludes the supervisor's memory signals.
+   When the timer expires, the supervisor stops the stage the driver is
+   waiting on. The driver can then close the run as incomplete. A driver
+   still running one more timeout later is stopped whole. The supervisor
+   stops the driver and its descendants. It also stops processes that
+   carry the run's directory in `MINOS_RUN_DIR`, including workers left
+   after the driver exits. These processes stop before archiving begins.
+   The run unit stops any remaining processes when it ends.
+   `MINOS_RUN_POLL_SECONDS` sets the supervisory polling interval, three
+   seconds by default.
 
    Choose one Claude authentication mode in `run-body.env`:
 
@@ -420,26 +403,19 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
      `ANTHROPIC_AUTH_TOKEN`; a missing base URL or missing, unreadable or empty
      credential file stops the run before Claude launches.
 
-   Provision the seed directory of every engine the deployment runs when the
-   host is provisioned — a resident lead's engine at least. Each run copies
-   their contents into its private `HOME`: Claude state goes to
-   `$HOME/.claude` and Codex state to `$HOME/.codex`; no skills are
-   installed into either home — the lead needs none, and review workers run
-   with their skill surfaces stripped. After copying, `run-body` overwrites
-   `$HOME/.claude/.claude.json` with an acceptance stub — onboarding and
-   bypass-permissions accepted (`hasCompletedOnboarding` and
-   `bypassPermissionsModeAccepted`), and the run directory trusted as the
-   run's only workspace — so any seed content in that
-   file is not preserved; put seed configuration in other files within the
-   seed directory. Each run also gets a private disk-backed `TMPDIR` beneath the
-   storage root's `tmp/` directory, alongside `runs/`, so workers' large
-   temporary files land on that disk rather than in `/tmp`, and are removed
-   with the run. The lead, where one runs, and Ensemble workers
-   therefore inherit both
-   engines' configured authentication without an interactive login. Gateway
-   settings reach the Claude workers through the
-   same inherited environment; Codex continues to use its own `CODEX_HOME`
-   authentication.
+   Provision a seed directory for each engine the deployment uses. Each
+   run copies the seeds into its private `HOME`: Claude state goes to
+   `$HOME/.claude` and Codex state to `$HOME/.codex`. Workers launch with
+   their skill surfaces stripped. For a provisioned Claude engine,
+   Minos writes `$HOME/.claude/.claude.json` with onboarding consent,
+   bypass-permissions consent and trust for the resolved repository clone.
+   Ensemble's Claude background workers launch from that clone. Store seed
+   configuration in other files in the seed directory. Each
+   run gets a private disk-backed `TMPDIR` beneath the storage root's
+   `tmp/` directory, alongside `runs/`. The run body removes it on exit.
+   Workers inherit the configured authentication from the private homes.
+   Gateway settings reach Claude through the same inherited environment,
+   and Codex uses its own `CODEX_HOME` authentication.
 
    Each seed directory must contain only seed content readable by the run user.
 
@@ -502,12 +478,6 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    gateway seed without a Codex sign-in, `Not logged in` is expected
    after the file loads. This checks the local configuration only. The
    run reads the same configuration from its private copy of the seed.
-
-   `MINOS_LIFECYCLE_INSTRUCTION` points to the vendored `lifecycle.md`: editable
-   markdown fed to a resident lead session as its standing instructions and
-   launch prompt; the scripted driver does not read it. A
-   review-panel-style walkthrough is the model, not a literal
-   installed skill.
 
    Create the webhook secret and forge credential files separately. For a
    Forgejo forge the credential file holds the service account's access
@@ -710,20 +680,21 @@ outcome, or handing off to a continuation. A run that leaves its head eligible
 exits with status 75 and waits for the timer. An operator's
 `systemctl --user stop` of a run unit also requests a sweep.
 
-The shipped `run-body.env` selects the scripted driver. The script carries
-the run from claim to close and launches a one-shot judgement stage
+The scripted driver carries the run from claim to close and launches a
+one-shot judgement stage
 (`workflows/judgements/`) wherever a decision needs the change read: push
 inspection, the review mode under `automatic`, the verdict, whether each
 earlier blocking finding still stands, which unverified entries repeat a
-problem already on file, and the walkthrough and its diagrams. Before the driver starts, `run-body` checks that each of those
-stages' modules is installed beside it; a missing one stops the run, and
-the failure log names the module's path (`stage=configuration`). The run
+problem already on file, and the walkthrough and its diagrams. Before
+starting the driver, `run-body` checks that those stages are installed
+beside it. If a required file is missing, the failure log names its path
+(`stage=configuration`). The run
 body and the driver write their failure records to the file
 `MINOS_FAILURE_LOG` in `run-body.env` names, not to `runs.failure-log`;
 the shipped files set both to `/var/lib/minos/failures.log`, so move them
 together or the log splits in two.
 
-A driven run ends one of five ways:
+A run ends one of five ways:
 
 | Ending | Meaning | The head | Written to `lead-complete` |
 |--------|---------|----------|----------------------------|
@@ -766,23 +737,11 @@ request Minos has never asked to change, and a head blocked only by
 earlier findings that still stand, which gets no new request-changes
 review.
 
-Both run modes keep the pull request's summary comment current. A clean
-or changes-requested summary records the result for the head it names.
+Minos keeps the pull request's summary comment current. A clean or
+changes-requested summary records the result for the head it names.
 The reaction or label and any enabled commit status provide additional
-signals. The scripted driver's incomplete summary names the part of the
-run that stopped where it has words for that step, and otherwise says
-the review stopped before recording a result; the resident lead's summary carries a short fixed line
-for each state. The run report holds the detailed diagnostics for the
-operator.
-
-To use the resident lead, set `MINOS_RUN_DRIVER=""` in `run-body.env`. The
-lead runs on the configured engine and model. After useful run activity
-begins, `run-body` keeps resumable `done` and `blocked` turns alive. It
-stops the session when the lead reports `failed` or `stopped`, when the
-lead writes a terminal marker (`clean`, `non-clean` or `continuation`), or
-when the run tree outside its private home reaches the silence timeout.
-The supervisor records a failure if the lead blocks before its first
-run-tree change or reaches the silence timeout.
+signals. An incomplete summary names the stage that stopped where the
+driver has a diagnostic for it. The run report holds the details.
 
 The review and repository-brief workflows run through `adjudicated-review`.
 The wrapper finds the launcher in the sibling `runtime/` directory. It
@@ -792,14 +751,12 @@ includes the engine's recorded message when available. The reason appears
 in the run's journal, the failure log and the Recent runs page. The transient
 systemd unit bounds the run at `runs.duration-ceiling`.
 
-A failure during run setup, such as an unreadable configuration or lifecycle
-instruction, leaves the forge status untouched. The run body
-attempts to append the failure to `MINOS_FAILURE_LOG`; when the log path is
-unset or unwritable, stderr carries the evidence instead. The run exits after
-recording the failure. A run whose lead ends with a failing exit and no
-terminal marker is appended to the same log as a `lead-supervision` failure,
-and a driven run whose driver exits with neither an ending written nor a
-failure of its own logged as a `run-driver` failure.
+A failure during setup, such as an unreadable configuration or a missing
+driver, leaves the forge status untouched. The run body tries to append
+the failure to `MINOS_FAILURE_LOG`. If the path is unset or unwritable,
+stderr carries the diagnostic. A driver that exits without recording an
+ending or a failure is logged at `run-driver`.
+
 When the forge
 no longer advertises the admitted target SHA (typically because the base
 branch moved), workspace setup re-pins to the target's current tip from its
@@ -927,8 +884,7 @@ repository that no longer has a file under `repos/`.
 
 The obvious liveness signals invert while a run waits on a review
 workflow, so a correctly behaving run can look dead. During review the run
-tree may change only between phases, many minutes apart; a resident lead
-waiting on a background workflow has also ended its turn. The run tree's
+tree may change only between phases, many minutes apart. The run tree's
 scratch mtimes go stale, no process is doing visible work, and the journal
 prints nothing — exactly the picture a dead run would show. Do not judge
 liveness from scratch mtime, process activity, or journal silence.
@@ -945,34 +901,12 @@ ls -d /var/lib/minos/runs/minos-run-forgejo-owner-repo-pr1-*   # runs.dir as shi
 A unit that is neither `activating` nor `active` is not a live run,
 whatever its files say; Minos itself counts both states as live.
 
-Under the **scripted driver**, the run is live while its unit is active:
 `run-body` waits on the driver's `node` process and ends the run when it
 exits. A stage the silence backstop stopped leaves a `stage-stopped` file
 in the run directory naming the silence.
 
-For a **Claude lead**, the run body asks Claude Code itself: it runs
-`claude agents --json --all` with the run's private home and reads the
-`state` of the background session it launched (named
-`minos-<owner>-<repo>-pr<n>`). `running` and `blocked` keep the run going,
-except a lead blocked before its first change to the run tree; `failed` and
-`stopped` end it. An operator can read the same roster:
-
-```sh
-run=/var/lib/minos/runs/minos-run-forgejo-owner-repo-pr1-XXXXXXXX
-HOME="$run/home" CLAUDE_CONFIG_DIR="$run/home/.claude" claude agents --json --all
-```
-
-A lead session waiting on a background workflow between turns is live while
-its unit is active.
-
-For a **Codex lead**, the run body observes process liveness (`kill -0`) and
-exit status: a Codex lead that is still running is live; one that has exited
-with status 0 is stopped (success), and any other exit is failed. There is no
-job-file state to inspect.
-
-The run supervisor's own silence backstop (`MINOS_LEAD_SILENCE_TIMEOUT`)
-already bounds a genuinely wedged driver stage or lead on either engine —
-do not kill a waiting run ahead of it on the strength of quiet files.
+The supervisor's silence backstop (`MINOS_RUN_SILENCE_TIMEOUT`) bounds a
+stage that has stopped making progress.
 
 ## The web page
 
@@ -1224,7 +1158,7 @@ Recognised fields:
   uses it as a trigger alongside path scope.
 - `occasion` — a comma-separated list of occasion tags (for example
   `occasion: release, security-audit`). When declared, the brief runs only
-  on a run that names a matching occasion; the ordinary lifecycle invocation
+  on a run that names a matching occasion; the ordinary invocation
   supplies no occasion, so an occasion-restricted brief is skipped by default.
 - `extent` — `diff` (the default) or `full`. A full-extent brief grounds the
   review on all tracked files within the brief's directory scope, not just
@@ -1285,10 +1219,9 @@ account of its layout, its components and how they connect, written by a
 model from the default branch. It is off until enabled. A run shows it
 beside the guidance sources, as a map of the code made from another
 commit and never as the project's intent, to the legs that plan, propose
-and verify in the specialist, quick and repository-brief reviews. Under
-the scripted driver, push inspection, the review-mode choice, verdict
-classification and the walkthrough stages are shown it as well; a
-resident lead makes those judgements without it. The leg that merges
+and verify in the specialist, quick and repository-brief reviews. Push
+inspection, the review-mode choice, verdict classification and the
+walkthrough stages are shown it as well. The leg that merges
 findings and the earlier-findings and filing-repeats stages are shown none.
 
 Each sweep pass reads the commit each enabled repository's default branch
@@ -1327,7 +1260,7 @@ says which range the review read and which models wrote it. With
 `walkthrough.diagrams = true` as well, it carries sequence diagrams of the
 flows the change touches, drawn by both forges from Mermaid source Minos
 renders. Each is off until enabled, and diagrams apply only where the
-walkthrough is on. The resident lead writes no walkthrough.
+walkthrough is on.
 
 Before either walkthrough stage starts, the summary comment holds the
 verdict and Minos records the run's completion. A refused status or marker
@@ -1421,9 +1354,8 @@ observation, and files none at a place where any of these stands:
 - a finding the round confirmed, at each place it names: one fix's merged
   finding stands at every site it was raised at;
 - an earlier blocking finding that still stands, at the place its defect is
-  at on the current head: the `earlier-findings` stage, or the resident
-  lead, gives that place, and a finding raised on the current head stands
-  where it was published;
+  at on the current head, as given by the `earlier-findings` stage. A
+  finding raised on the current head stands where it was published;
 - an entry the destination already holds for the reviewed repository, at
   its marker's place and, for a merged finding, at each other place its
   text lists after "also at". A configuration diagnostic holds no place.
@@ -1438,8 +1370,7 @@ a marker frees its places as well.
 
 Place does not tell every repeat. A change above a defect moves its lines,
 so the line an entry on file names goes stale, and two reviewers of one
-round name one defect a line apart. Under the scripted driver the
-`filing-repeats` judgement stage therefore reads the unverified entries
+round name one defect a line apart. The `filing-repeats` judgement stage reads the unverified entries
 that the rules of place leave, before the run publishes anything. It is
 shown those entries in the order they would be filed, with what the
 destination holds: the file's text on the default branch, lines people
@@ -1460,5 +1391,4 @@ reason. Where the run could not read what the destination holds, or the
 stage gave no usable answer, the round files none of its unverified
 entries, since it cannot tell which are repeats, and the report records
 the reason. The verdict, the review and the verified entries are
-unaffected. The resident lead asks no judgement stage and holds unverified
-material back by place alone.
+unaffected.

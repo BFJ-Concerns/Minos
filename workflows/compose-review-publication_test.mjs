@@ -12,7 +12,7 @@ import { issueLogEntry, readFindingSites } from "./finding-presentation.mjs";
 // The composer is the one step between validated verdicts and what leaves
 // the run. These tests drive the real CLI over fixture verdicts and
 // decisions and read back the files it writes: the plan's order and verdict
-// arguments are the publication contract the lifecycle posts without
+// arguments are the publication contract the driver posts without
 // judgement, and the triage entries are what the issue-log filing delivers.
 
 const cliPath = fileURLToPath(new URL("./compose-review-publication.mjs", import.meta.url));
@@ -251,51 +251,6 @@ test("no unverified material is filed at the place of an earlier confirmed findi
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(readJson(plan.triage.entries).map(({ kind, line }) => [kind, line]),
     [["out-of-scope-observation", 30]]);
-});
-
-test("the composer calls the resident lead's run prompt gives keep unverified material from outstanding findings", (t) => {
-  const lifecycle = readFileSync(fileURLToPath(new URL("../lifecycle/lifecycle.md", import.meta.url)), "utf8");
-  const calls = [...lifecycle.matchAll(/```sh\n([^`]*compose-review-publication\.mjs[^`]*)```/g)].map(([, block]) => block);
-  assert.equal(calls.length, 2, "one call without the brief stage and one with it");
-  // The outstanding file in the shape the prompt's example gives it, a
-  // merged finding's other sites included.
-  const example = JSON.parse(lifecycle.match(/outstanding-findings\.json`[\s\S]*?```json\n([\s\S]*?)```/)[1]);
-  const merged = example.find((finding) => Array.isArray(finding.alsoAt));
-  assert.ok(merged, "the example shows a merged finding");
-  const otherSite = merged.alsoAt.at(-1);
-  const [otherPath, otherLine] = [otherSite.slice(0, otherSite.lastIndexOf(":")), Number(otherSite.slice(otherSite.lastIndexOf(":") + 1))];
-  for (const [index, call] of calls.entries()) {
-    const runDir = mkdtempSync(join(tmpdir(), "lead-composer-call-"));
-    t.after(() => rmSync(runDir, { recursive: true, force: true }));
-    const write = (name, value) => writeFileSync(join(runDir, name), JSON.stringify(value));
-    const observations = [
-      observed("specialist-correctness", 1, { path: example[0].path, line: example[0].line }),
-      observed("specialist-correctness", 2, { title: "At a merged finding's other site", path: otherPath, line: otherLine }),
-      observed("specialist-correctness", 3, { title: "Elsewhere", line: 30 }),
-    ];
-    write("review-result.json", verdict([], { outOfScopeObservations: observations }));
-    write("verdict-decision.json", decision("clean", []));
-    // The brief stage's own material, so the second call is shown to hand
-    // the composer the brief's verdict and decision: one observation at an
-    // outstanding place, kept out, and one elsewhere, filed.
-    write("review-brief-result.json", verdict([], { outOfScopeObservations: [
-      observed("brief-unit-1", 1, { title: "Brief, at the outstanding finding", path: example[0].path, line: example[0].line }),
-      observed("brief-unit-1", 2, { title: "Brief, elsewhere", line: 31 }),
-    ] }));
-    write("verdict-decision-brief.json", decision("clean", []));
-    write("orientation.json", { repository: join(runDir, "workspace"), source: { owner: "owner", repo: "repo" }, misconfigurations: [] });
-    write("outstanding-findings.json", example);
-    const env = {
-      ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(MINOS_|ENSEMBLE_)/.test(name))),
-      MINOS_RUN_DIR: runDir, MINOS_ORIENTATION: join(runDir, "orientation.json"), MINOS_REVIEW_THRESHOLD: "High",
-      MINOS_REVIEW_WORKFLOW: fileURLToPath(new URL("./review.js", import.meta.url)),
-    };
-    const result = spawnSync("bash", ["-c", call], { encoding: "utf8", env });
-    assert.equal(result.status, 0, `call ${index + 1}: ${result.stderr}`);
-    const entries = JSON.parse(readFileSync(join(runDir, "publication", "triage-entries.json"), "utf8"));
-    const expected = index === 0 ? [30] : [30, 31];
-    assert.deepEqual(entries.map(({ kind, line }) => [kind, line]), expected.map((line) => ["out-of-scope-observation", line]), `call ${index + 1}`);
-  }
 });
 
 test("no unverified material is filed at any other site an outstanding finding names", (t) => {

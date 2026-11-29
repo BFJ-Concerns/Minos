@@ -73,7 +73,7 @@ func TestArchiveRunSummaryKeepsSkipEvidence(t *testing.T) {
 	writeTestFile(t, filepath.Join(root, "report.md"), "Only the target changed.\n")
 	summary := runArchiveSummary(t, root, false)
 	if summary["outcome"] != "clean" || summary["review_skipped"] != true || summary["report_excerpt"] != "Only the target changed." {
-		t.Fatalf("legacy lead skip evidence: %#v", summary)
+		t.Fatalf("legacy skip evidence: %#v", summary)
 	}
 	writeTestFile(t, filepath.Join(root, "push-inspection-args.json"), "{}")
 	writeTestFile(t, filepath.Join(root, "judgements", "push-inspection.json"), `{"answer":{"outcome":"no-review","reason":"Generated content only."}}`)

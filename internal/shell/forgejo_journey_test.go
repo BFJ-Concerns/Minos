@@ -1504,16 +1504,13 @@ func TestForgeReviewCommentsUseForgejo14ShapeAndForgeReadBackIdempotency(t *test
 			t.Setenv("MINOS_OWNER", "minos-e2e-owner")
 			t.Setenv("MINOS_REPO_NAME", "subject")
 			t.Setenv("MINOS_PR", "1")
-			t.Setenv("MINOS_LEAD_MODEL", "claude-opus-5-5")
 
-			leadModel := "claude-opus-5-5"
 			body := apiShape.Request["body"].(string)
-			attribution := "\n\nReviewed by: `" + leadModel + "`."
 			record, err := product.FormatRecord(map[string]string{"head": head, "target": target})
 			if err != nil {
 				t.Fatal(err)
 			}
-			expectedBody := body + attribution + "\n\n" + record
+			expectedBody := body + "\n\n" + record
 			if test.preseed {
 				review := mapsClone(apiShape.Review)
 				review["commit_id"] = head
@@ -1943,7 +1940,6 @@ func TestForgeReviewFoldsOffDiffFindingsIntoTheBody(t *testing.T) {
 	head, target := installAnchoredWorkspace(t, state, "src/code.txt", 10)
 	installStrictAdaptation(t, state)
 	configureForgeCommandFixture(t, state)
-	t.Setenv("MINOS_LEAD_MODEL", "claude-opus-5-5")
 	comments := []requestedReviewComment{
 		{Path: "src/code.txt", Line: 10, Body: "Anchored concern."},
 		{Path: "src/code.txt", Line: 1, Body: "Outside-hunk concern."},
@@ -1960,8 +1956,8 @@ func TestForgeReviewFoldsOffDiffFindingsIntoTheBody(t *testing.T) {
 	}
 	body := payload["body"].(string)
 	addendum := strings.Index(body, "Findings that could not be anchored inline:")
-	attribution := strings.Index(body, "Reviewed by: `claude-opus-5-5`.")
-	if addendum < 0 || attribution < 0 || attribution < addendum {
+	record := strings.Index(body, "<!-- Minos: head=")
+	if addendum < 0 || record < 0 || record < addendum {
 		t.Fatalf("review body order = %q", body)
 	}
 	for _, want := range []string{
@@ -3419,33 +3415,6 @@ dir = %q
 	}
 	if err := os.WriteFile(filepath.Join(cfg.Root, "service.toml"), []byte(body), 0o644); err != nil {
 		t.Fatal(err)
-	}
-}
-
-// run-body reads the last applied status at exit to decide whether the
-// head is spent, so each applied write replaces the record and a refused
-// write leaves it alone.
-func TestForgeStatusRecordsTheLastAppliedStateInTheRunDirectory(t *testing.T) {
-	state := newForgejoFixtureState(t)
-	configureForgeCommandFixture(t, state)
-	runDir := t.TempDir()
-	t.Setenv("MINOS_RUN_DIR", runDir)
-	head, target := state.headSHA(), state.targetSHA()
-	record := filepath.Join(runDir, appliedStatusFile)
-	for _, written := range []string{"clean", "incomplete", "attention"} {
-		var stdout strings.Builder
-		if err := ForgeCommand(t.Context(), []string{"status", head, target, written}, &stdout); err != nil {
-			t.Fatalf("%s status write: %v\n%s", written, err, stdout.String())
-		}
-		assertContainsFile(t, record, written+"\n")
-	}
-	var stdout strings.Builder
-	if err := ForgeCommand(t.Context(), []string{"status", "not-the-head", target, "clean"}, &stdout); err == nil {
-		t.Fatalf("a status write for another head applied:\n%s", stdout.String())
-	}
-	assertContainsFile(t, record, "attention\n")
-	if _, err := os.Stat(record + ".next"); !os.IsNotExist(err) {
-		t.Fatalf("staging file survived: %v", err)
 	}
 }
 

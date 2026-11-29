@@ -293,13 +293,12 @@ func changedPaths(ctx context.Context, workspace string, earlier fileChange, cur
 
 // recordReviewedChange keeps the head a run has just finished on. It runs
 // after the forge accepted the durable outcome: the summary comment's write
-// of a finished state, or a clean or attention status, which the resident
-// lead writes in its place. A record that cannot be written is said on
+// of a finished state. A record that cannot be written is reported on
 // stderr, and the record it would have replaced is removed: left in place,
 // it would name an older head than the one just finished and answer the
 // next earlier-head search ahead of the summary comment, which names the
 // right one.
-func recordReviewedChange(ctx context.Context, guard forge.Guard, outcome string, fromSummary bool) {
+func recordReviewedChange(ctx context.Context, guard forge.Guard, outcome string) {
 	workspace := os.Getenv("MINOS_WORKSPACE")
 	if workspace == "" {
 		return
@@ -315,7 +314,7 @@ func recordReviewedChange(ctx context.Context, guard forge.Guard, outcome string
 		if err != nil {
 			return err
 		}
-		record, err := json.Marshal(reviewedChange{Head: guard.HeadSHA, Target: guard.TargetSHA, Outcome: outcome, Files: change.files, Patches: change.patches, FromSummary: fromSummary})
+		record, err := json.Marshal(reviewedChange{Head: guard.HeadSHA, Target: guard.TargetSHA, Outcome: outcome, Files: change.files, Patches: change.patches, FromSummary: true})
 		if err != nil {
 			return err
 		}

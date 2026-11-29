@@ -296,7 +296,6 @@ test("first and uncomparable heads use the author's paths for push inspection an
       const readInput = (name) => JSON.parse(execFileSync(process.execPath, [
         fileURLToPath(new URL(name, import.meta.url)), run.target, run.head,
       ], { encoding: "utf8", env }));
-      assert.deepEqual(readInput("./review-scope-inputs.mjs"), { briefsEngage: diverged.engages });
       const briefInput = readInput("./review-brief-inputs.mjs");
       assert.deepEqual(briefInput.changedPaths, [diverged.shared]);
       assert.equal(briefInput.briefs[0].disposition.triggered === true, diverged.engages);

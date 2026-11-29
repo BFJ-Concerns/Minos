@@ -311,11 +311,7 @@ func staleTerminalMarker(snapshot forge.Snapshot, botLogin, statusContext string
 // head: a terminal Minos review of it, or else the latest Minos status
 // written for this pull request on it when that status is terminal, where
 // there is no record of this head or where that evidence came after the
-// record's last edit. Those two are all a head carries when the run that
-// finished it wrote no summary comment: the resident lead writes none
-// unless it reports through `minos forge status`, and a pull request
-// finished before the comment existed has none. Such a head reads as
-// finished for as long as it stands.
+// record's last edit. They also cover historical heads without a summary.
 // Admission and marker reconciliation both read this, so a head is never
 // deferred as one outcome while carrying the other's marker.
 func headCompletion(snapshot forge.Snapshot, botLogin, statusContext string) (product.State, bool) {
@@ -413,7 +409,7 @@ func settleCompletedMarkers(ctx context.Context, adapter *forge.Adapter, guard f
 
 // pullRequestAdmissionEligibility holds the non-writing admission chain. The
 // completion marker is head-bound (headCompletion). The sweep never writes
-// statuses itself — the terminal status is the lead's own best-effort write
+// statuses itself — the terminal status is the driver's best-effort write
 // (the 2026-08-30 Decision rejects code-owned status reconciliation).
 type pullRequestAdmissionEligibility struct {
 	workInProgress     bool

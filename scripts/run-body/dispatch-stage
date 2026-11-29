@@ -1,17 +1,10 @@
 #!/usr/bin/env sh
 set -eu
 
-# The one way a lifecycle stage is launched. Every repeatable mechanic of a
-# workflow dispatch lives here rather than in the lead's hands: the
-# stage's file naming, the wrapper nesting (timing outermost, completion flag,
-# atomic result publication innermost), the Ensemble record and status
-# directories, and the diagnostics log. The lead names the stage and the
-# workflow script; everything else is identical on every run.
+# Launch a stage in the foreground with timing, a completion flag, atomic
+# result publication, Ensemble records and a diagnostics log.
 #
 #   dispatch-stage NAME WORKFLOW_SCRIPT [RUNNER]
-#                                         launch the workflow in the
-#                                         foreground of this process
-#   dispatch-stage await NAME             exit once NAME's completion flag exists
 #
 # RUNNER is the command that launches the workflow and prints the stage's
 # result: a script name under the workflows directory, such as
@@ -28,11 +21,11 @@ set -eu
 # runner also writes its failure reason to <NAME>-failure when it fails.
 
 usage() {
-  echo "usage: dispatch-stage NAME WORKFLOW_SCRIPT [RUNNER] | dispatch-stage await NAME" >&2
+  echo "usage: dispatch-stage NAME WORKFLOW_SCRIPT [RUNNER]" >&2
   exit 2
 }
 
-# valid_stage_name accepts the lifecycle's one spelling of a step: lower-case
+# valid_stage_name accepts a stage name: lower-case
 # hyphenated words, optionally followed by @N with N >= 2 and no leading zero.
 valid_stage_name() {
   case "$1" in
@@ -53,14 +46,6 @@ valid_stage_name() {
 
 [ "$#" -eq 2 ] || [ "$#" -eq 3 ] || usage
 : "${MINOS_RUN_DIR:?MINOS_RUN_DIR is required}"
-
-if [ "$1" = "await" ]; then
-  [ "$#" -eq 2 ] || usage
-  name="$2"
-  valid_stage_name "$name" || usage
-  until [ -e "$MINOS_RUN_DIR/$name-result.done" ]; do sleep 1; done
-  exit 0
-fi
 
 name="$1"
 workflow="$2"

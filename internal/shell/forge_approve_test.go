@@ -45,7 +45,6 @@ func TestForgeApprovePostsOneApprovalAfterTheServicesOwnBlock(t *testing.T) {
 	t.Setenv("MINOS_OWNER", "minos-e2e-owner")
 	t.Setenv("MINOS_REPO_NAME", "subject")
 	t.Setenv("MINOS_PR", "1")
-	t.Setenv("MINOS_LEAD_MODEL", "claude-opus-5-5")
 	state.setReviews([]map[string]any{{
 		"id": float64(1), "state": "REQUEST_CHANGES", "commit_id": "earlier-head",
 		"body": "**Blocking**", "user": map[string]any{"login": "Minos"},
@@ -65,7 +64,7 @@ func TestForgeApprovePostsOneApprovalAfterTheServicesOwnBlock(t *testing.T) {
 	body, _ := payload["body"].(string)
 	// The record is how the sweep reads an approving review of the current
 	// head as a clean marker, so the approval carries this head and target.
-	want := cleanApprovalBody + "\n\nReviewed by: `claude-opus-5-5`.\n\n<!-- Minos: head=" + state.headSHA() + " target=" + state.targetSHA() + " -->"
+	want := cleanApprovalBody + "\n\n<!-- Minos: head=" + state.headSHA() + " target=" + state.targetSHA() + " -->"
 	if body != want {
 		t.Fatalf("approval body = %q, want %q", body, want)
 	}
