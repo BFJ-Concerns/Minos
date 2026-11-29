@@ -77,6 +77,16 @@ export function readFindingOpening(text) {
   return { blocking: opening.startsWith(`**${BLOCKING_LABEL}`), ...(title ? { title } : {}) };
 }
 
+// The other sites a published finding's "Also at" line names, as
+// `path:line` strings, wherever a layout placed or styled that line; a
+// finding with none gives an empty object.
+export function readFindingSites(text) {
+  const line = String(text).match(/Also at: (`[^`\r\n]+`(?:, `[^`\r\n]+`)*)\./)?.[1];
+  if (!line) return {};
+  const alsoAt = [...line.matchAll(/`([^`]+)`/g)].map(([, site]) => site).filter((site) => /:\d+$/.test(site));
+  return alsoAt.length > 0 ? { alsoAt } : {};
+}
+
 function hasOtherSites(finding) {
   return Array.isArray(finding.alsoAt) && finding.alsoAt.length > 0;
 }

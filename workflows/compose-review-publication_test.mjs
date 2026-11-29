@@ -279,6 +279,21 @@ test("the composer calls the resident lead's run prompt gives keep unverified ma
   }
 });
 
+test("no unverified material is filed at any other site an outstanding finding names", (t) => {
+  const { result, plan, readJson } = compose(t, {
+    main: verdict([], { outOfScopeObservations: [
+      observed("specialist-correctness", 1, { path: "b.go", line: 20 }),
+      observed("specialist-correctness", 2, { title: "Elsewhere", line: 30 }),
+    ] }),
+    mainDecision: decision("clean", []),
+    outstanding: [{ path: "a.go", line: 10, alsoAt: ["b.go:20"] }],
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(readJson(plan.triage.entries).map(({ path, line }) => [path, line]), [["internal/legacy.go", 30]]);
+  const malformed = compose(t, { main: verdict([]), mainDecision: decision("clean", []), outstanding: [{ path: "a.go", line: 10, alsoAt: ["b.go"] }] });
+  assert.equal(malformed.result.status, 1);
+});
+
 test("an outstanding list that names no place stops the composer", (t) => {
   const { result } = compose(t, {
     main: verdict([]), mainDecision: decision("clean", []), outstanding: [{ key: "k", line: 9 }],

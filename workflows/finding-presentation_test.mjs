@@ -9,6 +9,7 @@ import {
   findingComment,
   issueLogEntry,
   readFindingOpening,
+  readFindingSites,
   reviewBody,
 } from "./finding-presentation.mjs";
 import { outputSettings } from "./publication-layout.mjs";
@@ -205,6 +206,12 @@ test("a finding-comment template restyles what follows the opening line and neve
     "_Also at: `internal/other.go:9`._");
   assert.deepEqual(problems, []);
   assert.deepEqual(readFindingOpening(comment.body), { blocking: true, title: "Lost update on concurrent write" });
+  assert.deepEqual(readFindingSites(comment.body), { alsoAt: ["internal/other.go:9"] });
+});
+
+test("a published finding's other sites are read back from its Also at line", () => {
+  assert.deepEqual(readFindingSites("**Blocking · High: Leak**\n\nWhy.\n\nAlso at: `b.go:20`, `dir/c.go:3`."), { alsoAt: ["b.go:20", "dir/c.go:3"] });
+  assert.deepEqual(readFindingSites("**Blocking · High: Leak**\n\nWhy."), {});
 });
 
 test("no finding-comment template drops a finding's explanation or its models", (t) => {

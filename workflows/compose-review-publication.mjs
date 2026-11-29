@@ -30,7 +30,8 @@
 //   compose-review-publication.mjs [--outstanding OUTSTANDING] OUTPUT_DIR ORIENTATION THRESHOLD MAIN_VERDICT MAIN_DECISION [BRIEF_VERDICT BRIEF_DECISION]
 //
 // OUTSTANDING is a JSON list of the blocking findings earlier rounds
-// confirmed that still stand, each naming its path and line: unverified
+// confirmed that still stand, each naming its path and line and, in
+// `alsoAt`, any other sites as `path:line`: unverified
 // material is kept from their places as from this round's confirmed
 // findings', so nothing Minos confirmed is filed as unchecked.
 //
@@ -132,8 +133,10 @@ function readOutstanding(path) {
   if (path === undefined) return [];
   const outstanding = readJson(path, "outstanding findings");
   if (!Array.isArray(outstanding) || outstanding.some((finding) =>
-    typeof finding?.path !== "string" || !Number.isInteger(finding.line))) {
-    process.stderr.write(`outstanding findings must be a list naming each one's path and line: ${path}\n`);
+    typeof finding?.path !== "string" || !Number.isInteger(finding.line) ||
+    (finding.alsoAt !== undefined && (!Array.isArray(finding.alsoAt) ||
+      finding.alsoAt.some((at) => typeof at !== "string" || !/:\d+$/.test(at)))))) {
+    process.stderr.write(`outstanding findings must be a list naming each one's path and line, and any other sites as path:line: ${path}\n`);
     process.exit(1);
   }
   return outstanding;
@@ -355,7 +358,7 @@ if (verdict === "request-changes") {
 // A confirmed finding at that site takes precedence over any observation,
 // and a merged finding stands at every place it names. So does a blocking
 // finding an earlier round confirmed that still stands.
-const confirmedSites = new Set([...confirmed.flatMap(sitesOf), ...outstanding.map(site)]);
+const confirmedSites = new Set([...confirmed.flatMap(sitesOf), ...outstanding.flatMap(sitesOf)]);
 const occupiedSites = new Set(confirmedSites);
 const observations = groups
   .flatMap((group) => group.verdict.outOfScopeObservations || [])

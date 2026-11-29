@@ -11,7 +11,7 @@
 //
 // Settles `outstanding`: the earlier blocking findings that stand, each
 // { key, where, path, line, head, reason }, with a title when the original
-// finding has one. An empty list means none stands.
+// finding has one and `alsoAt` when it names other sites. An empty list means none stands.
 
 import { REVIEW_BODY, THREAD, earlierMinosFindings } from "../earlier-minos-findings.mjs";
 import { STANDS, stage as earlierFindings } from "../judgements/earlier-findings.mjs";
@@ -56,8 +56,8 @@ export async function settleEarlierFindings(run) {
     outstanding: answer.findings
       .filter((entry) => entry.outcome === STANDS)
       .map(({ key, reason }) => {
-        const { where, path, line, head, title } = byKey.get(key);
-        return { key, where, path, line, head, ...(title ? { title } : {}), reason };
+        const { where, path, line, head, title, alsoAt } = byKey.get(key);
+        return { key, where, path, line, head, ...(title ? { title } : {}), ...(alsoAt ? { alsoAt } : {}), reason };
       }),
   };
 }
