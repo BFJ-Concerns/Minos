@@ -882,7 +882,11 @@ When a run writes the summary comment clean or changes requested, or sets
 a `clean` or `attention` status on a head, Minos records which files the
 pull request changed and how, in `.reviewed/` under `runs.dir`, one file
 per pull request. A later run compares the new head with that record to
-decide how much to review again.
+decide how much to review again. A file the target has changed since
+counts as unchanged where the author's recorded change to it, replayed
+onto the target's new version of the file, gives the file as the new head
+has it; a change the author made to their own part of the file, or the
+same lines moved elsewhere in it, counts as a change.
 
 ### Comparing a later head
 

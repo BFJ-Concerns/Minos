@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -280,5 +281,56 @@ func TestGitHubReviewedChangeLookupRequiresEvidenceOfRetirement(t *testing.T) {
 	}
 	if got := anonymousLookups.Load(); got != 0 {
 		t.Fatalf("pull request lookups without an installation = %d, want 0", got)
+	}
+}
+
+// Each kept patch is the one for its own path, whatever the paths are
+// called and whether the change is to content, mode or a binary file.
+func TestReadFileChangePairsEachPatchWithItsPath(t *testing.T) {
+	workspace := t.TempDir()
+	runGit(t, workspace, "init", "--quiet", "--initial-branch=main")
+	runGit(t, workspace, "config", "user.name", "Author")
+	runGit(t, workspace, "config", "user.email", "author@example.invalid")
+	runGit(t, workspace, "config", "commit.gpgsign", "false")
+	write := func(name, content string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(workspace, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("mode.sh", "echo\n")
+	write("text.txt", "one\n")
+	runGit(t, workspace, "add", ".")
+	runGit(t, workspace, "commit", "--quiet", "-m", "base")
+	runGit(t, workspace, "checkout", "--quiet", "-b", "topic")
+	if err := os.Chmod(filepath.Join(workspace, "mode.sh"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write("binary.bin", "\x00\x01\x02")
+	write("quote \"d\" name.txt", "q\n")
+	write("text.txt", "one\ntwo\n")
+	runGit(t, workspace, "add", ".")
+	runGit(t, workspace, "commit", "--quiet", "-m", "change")
+
+	change, err := readFileChange(t.Context(), workspace, "main", "topic")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantHeaders := map[string]string{
+		"binary.bin":           "diff --git a/binary.bin b/binary.bin\n",
+		"mode.sh":              "diff --git a/mode.sh b/mode.sh\nold mode 100644\n",
+		"quote \"d\" name.txt": "diff --git \"a/quote \\\"d\\\" name.txt\" \"b/quote \\\"d\\\" name.txt\"\n",
+		"text.txt":             "diff --git a/text.txt b/text.txt\n",
+	}
+	if len(change.files) != len(wantHeaders) || len(change.patches) != len(wantHeaders) {
+		t.Fatalf("read %d paths and %d patches: %#v", len(change.files), len(change.patches), change.patches)
+	}
+	for path, header := range wantHeaders {
+		if !strings.HasPrefix(change.patches[path], header) || strings.Count(change.patches[path], "diff --git ") != 1 {
+			t.Errorf("patch for %q is %q", path, change.patches[path])
+		}
+	}
+	if !strings.HasSuffix(change.patches["text.txt"], "+two\n") {
+		t.Errorf("text patch is %q", change.patches["text.txt"])
 	}
 }
