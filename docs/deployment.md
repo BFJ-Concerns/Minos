@@ -26,8 +26,9 @@ nothing between them and the host. Isolating the deployment — a dedicated
 container or VM — is recommended so that a misbehaving run can reach only
 what Minos itself needs; it is not required.
 
-Every model provider the deployment provisions receives the source of the
-enrolled repositories: the review agents, the judgement stages and, where it
+Every model provider that a run's routing sends work to receives the
+source of the enrolled repositories — with the default routing and both
+engines provisioned, that is both: the review agents, the judgement stages and, where it
 runs, the resident lead read the diff and the repository's files through
 their engine, so Anthropic, OpenAI or a gateway
 in between sees that source. The run archives carry it too. Each archive
@@ -76,7 +77,9 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    themselves, and a run-body missing one fails at the step that needed it.
    Install `scripts/provision-archive-transport` and
    `scripts/provision-failure-checkout` under `/opt/minos`, with executable
-   mode. On the archive host, install `scripts/archive-receiver` where the
+   mode; they are used only with an archive host and a failure-ledger
+   repository respectively. Only where runs are archived: on the archive
+   host, install `scripts/archive-receiver` where the
    archive account can run it and provision the account with
    `provision-archive-transport destination PUBLIC_KEY DESTINATION
    AUTHORIZED_KEYS BOX_ADDRESS RECEIVER_PATH`: the box's key lands in the
@@ -172,8 +175,13 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    prefixes, the guidance sources a review is grounded on, the filing
    destination for advisory material and configuration diagnostics,
    and the markers Minos writes on a pull request — are set once under
-   `[repositories]` in `service.toml` and overridden whole by any
-   repository's own file; the shipped `service.toml` documents each knob
+   `[repositories]` in `service.toml` and overridden by any repository's
+   own file that sets them. A repository's `admission`, `markers`,
+   `filing-destination`, `guidance-sources` and
+   `work-in-progress-branch-prefixes` replace the service's whole; under
+   `[review]`, `[push-inspection]`, `[description]`, `[walkthrough]` and
+   `[output]` each key it sets replaces the service's key alone, and
+   `[routing]` follows the rule given below for it. The shipped `service.toml` documents each knob
    and the defaults a repository gets when neither level sets it. A
    guidance source in a secondary repository is cloned read-only beside
    the workspace at setup.
@@ -599,13 +607,17 @@ before the walkthrough: a judged head's ending always, any other ending
 only where recording the failure and withdrawing the marker succeeded. A
 run stopped after that write keeps a `clean` or `changes-requested`
 verdict and exits as a successful run. A run whose ending was never
-written leaves its head eligible.
+written exits as unfinished. Its head is eligible
+again unless the forge already holds a finished summary for it: the
+summary is written before the ending, and admission reads the summary
+first.
 
 Both run modes keep the pull request's summary comment current. A clean
 or changes-requested summary records the result for the head it names.
 The reaction or label and any enabled commit status provide additional
 signals. The scripted driver's incomplete summary names the part of the
-run that stopped; the resident lead's summary carries a short fixed line
+run that stopped where it has words for that step, and otherwise says
+the review stopped before recording a result; the resident lead's summary carries a short fixed line
 for each state. The run report holds the detailed diagnostics for the
 operator.
 
@@ -840,11 +852,12 @@ equals sign.
 - The service's loader validates the edited file before saving it. The
   setting stays open with the reason if the loader refuses the change.
   A fault the loader finds in another file does not block the change, so
-  each file can be repaired on its own page. The settings index shows
-  where the loader stopped if the current configuration fails to load.
-  Every settings page reads `service.toml` first, though: while that file
-  is not valid TOML, neither page shows anything, and it has to be mended
-  by hand.
+  a file the loader refuses can be repaired on its own page. The settings
+  index shows where the loader stopped if the current configuration fails
+  to load. A file that is not valid TOML has to be mended by hand: while
+  `service.toml` is not, no settings page shows anything, and a
+  repository file that is not, or that lacks `forge`, `owner` or `repo`,
+  has no settings page and is listed on the index as unavailable.
 - A change takes effect from the next run, since the sweep, each webhook
   and each run read the files afresh. The page says where a setting is read
   only when the receiver starts, or sizes the runs slice and needs
@@ -954,6 +967,13 @@ delivered within the window — the same per-step and per-agent detail a live ru
 shows, for runs whose directories have already been swept. Without the key the
 route answers with no runs rather than failing.
 
+A response carries at most `limit` runs: 60 unless the query sets `limit`,
+which is held at 500. The window, `hours`, is 24 unless the query sets it,
+and is held at 168 (a week). A value that is not a positive whole number
+takes the default. A surface that needs every run of a busy window asks
+for a larger `limit`; the document's `window_hours` and `limit` say what
+was applied.
+
 Listing the sidecars means reaching the archive host over SSH, so the route
 holds each window's answer in memory and asks again only once it has aged out.
 Two minutes is the default; `recent-timings-cache-seconds` in the same `[runs]`
@@ -990,8 +1010,8 @@ A brief may open with a frontmatter block delimited by `---` fences:
 
 ```markdown
 ---
-relevance: Security-sensitive changes
-occasion: audit
+title: Session handling
+relevance: Changes to authentication or session handling
 ---
 Review body starts here.
 ```
@@ -1157,9 +1177,10 @@ aside is not used: the run posts that text in the shipped layout and its
 report says why. A templates directory that does not exist is reported
 the same way.
 
-Each toggle hides one part of one text and is on unless set to `false`:
+Each toggle controls one part of one text. Every part is shown unless its
+toggle is set to `false`, which hides it:
 
-| Setting | Hides |
+| Setting | Part it shows or hides |
 |---------|-------|
 | `output.summary-sections` | The summary comment's table of the review's sections |
 | `output.review-briefs` | The review body's line naming the repository briefs applied |
