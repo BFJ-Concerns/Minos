@@ -40,8 +40,25 @@ export function filingMarker(entry, reviewedRepository) {
     ? [entry.kind, reviewedRepository, entry.brief, title]
     : entry.kind === "guidance-source-misconfiguration"
       ? [entry.kind, reviewedRepository, entry.sourceRepository || null, entry.path, entry.reason]
-      : [entry.kind, reviewedRepository, entry.path, entry.line, title];
+      : [entry.kind, reviewedRepository, entry.path, entry.line, title,
+        ...(Number.isInteger(entry.occurrence) && entry.occurrence > 1 ? [entry.occurrence] : [])];
   return `<!-- minos:${Buffer.from(JSON.stringify(identity)).toString("base64url")} -->`;
+}
+
+// Confirmed findings no label joins are separate findings even at one site
+// under one title, so each is filed: the second and later of a round's
+// findings sharing a kind, site and title carry their `occurrence`, which
+// sets their marker apart, while the first keeps the marker an entry of its
+// identity has always had.
+export function withOccurrences(entries) {
+  const seen = new Map();
+  return entries.map((entry) => {
+    if (entry.kind !== "advisory-finding" && entry.kind !== "safeguard-request") return entry;
+    const identity = JSON.stringify([entry.kind, entry.path, entry.line, normalisedTitle(entry)]);
+    const occurrence = (seen.get(identity) || 0) + 1;
+    seen.set(identity, occurrence);
+    return occurrence > 1 ? { ...entry, occurrence } : entry;
+  });
 }
 
 function decoded(encoded) {
@@ -73,7 +90,10 @@ export function heldPlaces(text, reviewedRepository) {
     const entry = text.slice(entryStart, match.index);
     entryStart = match.index + match[0].length;
     const [kind, repository, path, line] = identity;
-    if (identity.length !== 5 || repository !== reviewedRepository || kind.endsWith("-misconfiguration")) continue;
+    // A site's identity is five parts, or six where an occurrence sets a
+    // later finding at one site and title apart (`withOccurrences`).
+    const sited = identity.length === 5 || (identity.length === 6 && Number.isInteger(identity[5]) && identity[5] > 1);
+    if (!sited || repository !== reviewedRepository || kind.endsWith("-misconfiguration")) continue;
     add(path, line);
     for (const at of readEntrySites(entry, `${path}:${line}`)) {
       const separator = at.lastIndexOf(":");

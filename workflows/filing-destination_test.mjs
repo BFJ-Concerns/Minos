@@ -9,8 +9,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { issueLogEntry } from "./finding-presentation.mjs";
+import { placeKey } from "./unverified-entries.mjs";
 
-import { SAFEGUARD_REQUESTS_HEADING, appendFilingEntries, deliverFilingEntries, filingMarker, heldPlaces, markedFilingEntry, validFilingDestination } from "./filing-destination.mjs";
+import { SAFEGUARD_REQUESTS_HEADING, appendFilingEntries, deliverFilingEntries, filingMarker, heldPlaces, markedFilingEntry, validFilingDestination, withOccurrences } from "./filing-destination.mjs";
 
 // The filing drives real git against a bare "origin" the test owns and a
 // fixture forge that answers the repository lookup, so what these tests
@@ -299,6 +300,26 @@ test("the marker keys on repository, kind, site and title so one defect files on
   const { text, written } = appendFilingEntries("", [advisory, advisory], "Filed by Minos from o/r#1, 2026-09-12", reviewedRepository);
   assert.equal(written, 1, "a duplicate within one batch files once");
   assert.match(text, /^# Issues\n\n- \*\*Advisory/);
+});
+
+test("separate confirmed findings at one site under one title each file, the first under the marker its identity always had", () => {
+  const attribution = "Filed by Minos from o/r#1, 2026-09-12";
+  const other = { ...advisory, id: "brief:1", source: "Money safety", explanation: "A separate defect." };
+  const numbered = withOccurrences([advisory, other, { ...advisory, kind: "out-of-scope-observation" }]);
+  assert.equal(numbered[0], advisory);
+  assert.equal(numbered[1].occurrence, 2);
+  assert.equal(numbered[2].occurrence, undefined, "unverified material is held to one entry a place before filing");
+  assert.equal(filingMarker(numbered[0], reviewedRepository), filingMarker(advisory, reviewedRepository));
+  assert.notEqual(filingMarker(numbered[1], reviewedRepository), filingMarker(advisory, reviewedRepository));
+  const first = appendFilingEntries("", numbered.slice(0, 2), attribution, reviewedRepository);
+  assert.equal(first.written, 2);
+  assert.match(first.text, /A separate defect\./);
+  const again = appendFilingEntries(first.text, withOccurrences([advisory, other]), attribution, reviewedRepository);
+  assert.equal(again.written, 0, "the same two findings on a later head file nothing more");
+  const secondAlone = appendFilingEntries("", [{ ...numbered[1], alsoAt: ["internal/other.go:7"] }], attribution, reviewedRepository).text;
+  assert.deepEqual([...heldPlaces(secondAlone, reviewedRepository)].sort(),
+    [placeKey(advisory), placeKey({ path: "internal/other.go", line: 7 })].sort(),
+    "a later finding's entry holds its places as the first's does");
 });
 
 test("unverified material files nowhere the destination already holds an entry for, whatever its title", () => {

@@ -581,18 +581,49 @@ for (const [label, contents] of [["unreadable", null], ["invalid JSON", "{nope"]
   });
 }
 
-test("duplicate findings merge once with the higher severity and either group's gating decision", (t) => {
+test("findings at one site under one title that no label joins are published as each was classified", (t) => {
   const { result, plan, readJson } = compose(t, {
     main: verdict([finding("a", { severity: "Medium", title: "Lost update" })]),
     mainDecision: decision("clean", [{ key: "a", gating: false }]),
-    brief: verdict([finding("b", { title: "  LOST   update  ", source: "Money safety" })]),
+    brief: verdict([finding("b", { title: "lost update", source: "Money safety" })]),
     briefDecision: decision("request-changes", [{ key: "b", gating: true }]),
   });
   assert.equal(result.status, 0, result.stderr);
   const comments = readJson(plan.posts[0].comments);
   assert.equal(comments.length, 1);
-  assert.match(comments[0].body, /Blocking · High: Lost update/);
-  assert.match(comments[0].body, /Also raised by: Money safety/);
+  assert.match(comments[0].body, /Blocking · High: lost update/);
+  assert.match(comments[0].body, /Explanation for b\./);
+  assert.doesNotMatch(comments[0].body, /Also raised by/);
+  const triage = readJson(plan.triage.entries);
+  assert.equal(triage.length, 1);
+  assert.equal(triage[0].kind, "advisory-finding");
+  assert.match(JSON.stringify(triage[0]), /Explanation for a\./);
+});
+
+test("advisory findings at one site under one title that no label joins are filed as two entries", (t) => {
+  const { result, plan, readJson } = compose(t, {
+    main: verdict([finding("a", { severity: "Medium", title: "Lost update" })]),
+    mainDecision: decision("clean", [{ key: "a", gating: false }]),
+    brief: verdict([finding("b", { severity: "Medium", title: "Lost update", source: "Money safety" })]),
+    briefDecision: decision("clean", [{ key: "b", gating: false }]),
+  });
+  assert.equal(result.status, 0, result.stderr);
+  const triage = readJson(plan.triage.entries);
+  assert.deepEqual(triage.map((entry) => [entry.id, entry.occurrence]), [["a", undefined], ["b", 2]]);
+});
+
+test("findings at one site under one title that the decisions label as one defect merge once at the higher severity", (t) => {
+  const { result, plan, readJson } = compose(t, {
+    main: verdict([finding("a", { severity: "Medium", title: "Lost update" })]),
+    mainDecision: decision("request-changes", [{ key: "a", gating: true, defect: "lost-update", undergrade: "the lost write is money" }]),
+    brief: verdict([finding("b", { title: "lost update", source: "Money safety" })]),
+    briefDecision: decision("request-changes", [{ key: "b", gating: true, defect: "lost-update" }]),
+  });
+  assert.equal(result.status, 0, result.stderr);
+  const comments = readJson(plan.posts[0].comments);
+  assert.equal(comments.length, 1);
+  assert.match(comments[0].body, /Blocking · High: lost update/);
+  assert.match(comments[0].body, /Also raised by: Correctness\./);
   assert.deepEqual(readJson(plan.triage.entries), []);
 });
 
@@ -681,30 +712,13 @@ test("a label whose findings gate differently across the two decisions stops the
   assert.equal(existsSync(join(scratch, "out", "publication-plan.json")), false);
 });
 
-test("a labelled brief twin merged by site and title still pulls its labelled sibling in", (t) => {
-  const { result, plan, readJson } = compose(t, {
-    main: verdict([finding("a", { title: "Lost update", line: 42 })]),
-    mainDecision: decision("request-changes", [{ key: "a", gating: true }]),
-    brief: verdict([
-      finding("b", { title: "lost update", line: 42, source: "Money safety", alsoAt: ["internal/other.go:5"] }),
-      finding("c", { title: "Update dropped under contention", line: 90, source: "Money safety" }),
-    ]),
-    briefDecision: decision("request-changes", [
-      { key: "b", gating: true, defect: "lost-update" },
-      { key: "c", gating: true, defect: "lost-update" },
-    ]),
-  });
-  assert.equal(result.status, 0, result.stderr);
-  const comments = readJson(plan.posts[0].comments);
-  assert.equal(comments.length, 1);
-  assert.equal(comments[0].line, 42);
-  assert.match(comments[0].body, /Also raised by: Money safety\./);
-  assert.deepEqual(readFindingSites(comments[0].body).alsoAt, ["internal/other.go:5", "internal/review.go:90"]);
-});
-
-for (const className of ["declared-out-of-scope", "speculative-hardening"])
+// Findings at one site under one title that no label joins are separate
+// findings, so each keeps the call its decision gave it: a gating one is
+// posted and the other is counted, filed or set aside by its own class,
+// whichever decision holds which.
+for (const className of ["declared-out-of-scope", "speculative-hardening", "already-raised"])
   for (const classedGroup of ["main", "brief"])
-    test(`a gating finding is posted though its ${classedGroup} twin was classed ${className}`, (t) => {
+    test(`a gating finding is posted and a ${classedGroup} finding at its site and title classed ${className} keeps its class`, (t) => {
       const classed = { gating: false, class: className };
       const gating = { gating: true };
       const { result, plan, readJson } = compose(t, {
@@ -718,88 +732,31 @@ for (const className of ["declared-out-of-scope", "speculative-hardening"])
       const comments = readJson(plan.posts[0].comments);
       assert.equal(comments.length, 1);
       assert.match(comments[0].body, /Blocking · High: Lost update/);
-      assert.equal(plan.alreadyRaised, 0);
-      assert.equal(plan.speculativeHardening, 0);
+      assert.doesNotMatch(comments[0].body, /Also raised by/);
+      assert.equal(plan.alreadyRaised, className === "already-raised" ? 1 : 0);
+      assert.equal(plan.speculativeHardening, className === "speculative-hardening" ? 1 : 0);
+      assert.equal(plan.declaredOutOfScope, className === "declared-out-of-scope" ? 1 : 0);
       assert.deepEqual(readJson(plan.triage.entries), []);
     });
 
-for (const raisedGroup of ["main", "brief"])
-  test(`a gating finding whose ${raisedGroup} twin was judged already raised stops the composer with nothing written`, (t) => {
-    const raised = { gating: false, class: "already-raised" };
-    const gating = { gating: true };
-    const { result, scratch } = compose(t, {
-      main: verdict([finding("a", { title: "Lost update" })]),
-      mainDecision: decision(raisedGroup === "main" ? "clean" : "request-changes", [{ key: "a", ...(raisedGroup === "main" ? raised : gating) }]),
-      brief: verdict([finding("b", { title: "Lost update", source: "Money safety" })]),
-      briefDecision: decision(raisedGroup === "brief" ? "clean" : "request-changes", [{ key: "b", ...(raisedGroup === "brief" ? raised : gating) }]),
-    });
-    assert.equal(result.status, 1);
-    assert.match(result.stderr, /one finding at internal\/review\.go:42 is already raised in one decision and new in the other/);
-    assert.equal(existsSync(join(scratch, "out", "publication-plan.json")), false);
-  });
-
-test("brief twins of one main finding merge to one result in either listing order", (t) => {
-  const briefTwins = [
-    finding("b", { severity: "Critical", title: "Lost update", source: "Money safety" }),
-    finding("c", { severity: "Medium", title: "lost  update", source: "Conservation" }),
-  ];
-  const dispositions = [{ key: "b", gating: true }, { key: "c", gating: false, class: "speculative-hardening" }];
-  const outcomes = [briefTwins, [...briefTwins].reverse()].map((listed) => {
-    const { result, plan, read, readJson } = compose(t, {
-      main: verdict([finding("a", { severity: "Medium", title: "Lost update" })]),
-      mainDecision: decision("clean", [{ key: "a", gating: false, class: "speculative-hardening" }]),
-      brief: verdict(listed),
-      briefDecision: decision("request-changes", listed === briefTwins ? dispositions : [...dispositions].reverse()),
+// Two main findings at one site under one title are two findings unless
+// the decision labels them one defect, so one may be already raised while
+// the other gates, in either listing order.
+for (const order of ["raised first", "gating first"])
+  test(`main findings at one site and title that no label joins take their own answers on already raised (${order})`, (t) => {
+    const mainFindings = [finding("a", { title: "Lost update" }), finding("b", { title: "Lost update" })];
+    const mainDispositions = [{ key: "a", gating: false, class: "already-raised" }, { key: "b", gating: true }];
+    const reversed = order === "gating first";
+    const { result, plan, readJson } = compose(t, {
+      main: verdict(reversed ? [...mainFindings].reverse() : mainFindings),
+      mainDecision: decision("request-changes", reversed ? [...mainDispositions].reverse() : mainDispositions),
     });
     assert.equal(result.status, 0, result.stderr);
-    return { posts: posts(plan), comments: readJson(plan.posts[0].comments), body: read(plan.posts[0].body), triage: readJson(plan.triage.entries) };
+    assert.equal(plan.alreadyRaised, 1);
+    const comments = readJson(plan.posts[0].comments);
+    assert.equal(comments.length, 1);
+    assert.match(comments[0].body, /Explanation for b\./);
   });
-  assert.deepEqual(outcomes[0], outcomes[1]);
-  assert.equal(outcomes[0].comments.length, 1);
-  assert.match(outcomes[0].comments[0].body, /Blocking · Critical: Lost update/);
-  assert.match(outcomes[0].comments[0].body, /Also raised by: Conservation, Money safety\./);
-});
-
-for (const order of ["listed", "reversed"])
-  test(`brief twins classed apart from their main twin stop the composer whichever is listed first (${order})`, (t) => {
-    const listed = [
-      finding("b", { severity: "Medium", title: "Lost update", source: "Money safety" }),
-      finding("c", { severity: "Medium", title: "Lost update", source: "Conservation" }),
-    ];
-    const dispositions = [{ key: "b", gating: false, class: "declared-out-of-scope" }, { key: "c", gating: false }];
-    const { result } = compose(t, {
-      main: verdict([finding("a", { severity: "Medium", title: "Lost update" })]),
-      mainDecision: decision("clean", [{ key: "a", gating: false }]),
-      brief: verdict(order === "listed" ? listed : [...listed].reverse()),
-      briefDecision: decision("clean", order === "listed" ? dispositions : [...dispositions].reverse()),
-    });
-    assert.equal(result.status, 1);
-    assert.match(result.stderr, /classed differently across the decisions: unclassed and declared-out-of-scope/);
-  });
-
-// Two main findings at one site and title describe one defect at one site,
-// so whether the author already has it is one answer: a main decision that
-// calls one already raised and the other new is refused, with or without a
-// brief twin beside them, and the refusal says the main decision is the
-// one to correct.
-for (const order of ["raised first", "gating first"])
-  for (const briefTwin of [false, true])
-    test(`main findings at one site and title that disagree on whether the finding is new stop the composer (${order}, ${briefTwin ? "with" : "without"} a brief twin)`, (t) => {
-      const mainFindings = [finding("a", { title: "Lost update" }), finding("b", { title: "Lost update" })];
-      const mainDispositions = [{ key: "a", gating: false, class: "already-raised" }, { key: "b", gating: true }];
-      const reversed = order === "gating first";
-      const { result, scratch } = compose(t, {
-        main: verdict(reversed ? [...mainFindings].reverse() : mainFindings),
-        mainDecision: decision("request-changes", reversed ? [...mainDispositions].reverse() : mainDispositions),
-        ...(briefTwin ? {
-          brief: verdict([finding("c", { title: "Lost update", source: "Money safety" })]),
-          briefDecision: decision("clean", [{ key: "c", gating: false, class: "already-raised" }]),
-        } : {}),
-      });
-      assert.equal(result.status, 1);
-      assert.equal(result.stderr, "main decision does not validate: findings at internal/review.go:42 under one title are already raised in one disposition and new in another\n");
-      assert.equal(existsSync(join(scratch, "out", "publication-plan.json")), false);
-    });
 
 // A label's findings at one line under two titles are one defect at one
 // site too: one already raised beside one that gates would post the defect
@@ -829,24 +786,6 @@ for (const order of ["raised first", "gating first"])
 for (const order of ["listed", "reversed"]) {
   const listed = (items) => (order === "listed" ? items : [...items].reverse());
 
-  test(`a brief twin merges into the lowest-keyed of the main findings at its site and title (${order})`, (t) => {
-    const mainFindings = [finding("m1", { title: "Lost update" }), finding("m2", { title: "Lost update" })];
-    const { result, plan, readJson } = compose(t, {
-      main: verdict(listed(mainFindings)),
-      mainDecision: decision("request-changes", listed([{ key: "m1", gating: true }, { key: "m2", gating: true }])),
-      brief: verdict([finding("b", { severity: "Critical", title: "Lost update", source: "Money safety" })]),
-      briefDecision: decision("request-changes", [{ key: "b", gating: true }]),
-    });
-    assert.equal(result.status, 0, result.stderr);
-    const comments = readJson(plan.posts[0].comments);
-    const merged = comments.find((comment) => comment.body.includes("Explanation for m1."));
-    const other = comments.find((comment) => comment.body.includes("Explanation for m2."));
-    assert.match(merged.body, /Blocking · Critical: Lost update/);
-    assert.match(merged.body, /Also raised by: Money safety\./);
-    assert.match(other.body, /Blocking · High: Lost update/);
-    assert.doesNotMatch(other.body, /Also raised by/);
-  });
-
   test(`a labelled defect's canonical member at one site is the first title, not the first listed (${order})`, (t) => {
     const members = [finding("z", { title: "Alpha: lost update" }), finding("a", { title: "Beta: update dropped", source: "Conservation" })];
     const { result, plan, readJson } = compose(t, {
@@ -873,54 +812,23 @@ for (const order of ["listed", "reversed"]) {
     assert.match(comments[0].body, /Also raised by: Beta\./);
   });
 
-  test(`a refusal names the brief twins' calls in one order however they are listed (${order})`, (t) => {
-    const twins = [
-      finding("b", { severity: "Medium", title: "Lost update", source: "Money safety" }),
-      finding("c", { severity: "Medium", title: "Lost update", source: "Conservation" }),
-    ];
-    const classed = compose(t, {
-      main: verdict([finding("a", { severity: "Medium", title: "Lost update" })]),
-      mainDecision: decision("clean", [{ key: "a", gating: false, class: "speculative-hardening" }]),
-      brief: verdict(listed(twins)),
-      briefDecision: decision("clean", listed([{ key: "b", gating: false }, { key: "c", gating: false, class: "declared-out-of-scope" }])),
-    });
-    assert.equal(classed.result.status, 1);
-    assert.equal(classed.result.stderr, "one finding at internal/review.go:42 is classed differently across the decisions: speculative-hardening and declared-out-of-scope and unclassed\n");
-    const labelled = compose(t, {
-      main: verdict([finding("a", { title: "Lost update" })]),
-      mainDecision: decision("request-changes", [{ key: "a", gating: true, defect: "one" }]),
-      brief: verdict(listed(twins.map((twin) => ({ ...twin, severity: "High" })))),
-      briefDecision: decision("request-changes", listed([{ key: "b", gating: true, defect: "two" }, { key: "c", gating: true, defect: "three" }])),
-    });
-    assert.equal(labelled.result.status, 1);
-    assert.equal(labelled.result.stderr, "one finding at internal/review.go:42 carries two defect labels across the decisions: one and three and two\n");
-  });
 }
 
-test("advisory twins sharing a class keep it", (t) => {
-  const { result, plan, readJson } = compose(t, {
-    main: verdict([finding("a", { title: "Lost update" })]),
-    mainDecision: decision("clean", [{ key: "a", gating: false, class: "already-raised" }]),
-    brief: verdict([finding("b", { title: "Lost update", source: "Money safety" })]),
-    briefDecision: decision("clean", [{ key: "b", gating: false, class: "already-raised" }]),
-  });
-  assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(plan.posts, []);
-  assert.equal(plan.alreadyRaised, 1);
-  assert.deepEqual(readJson(plan.triage.entries), []);
-});
-
-for (const [mainClass, briefClass] of [["already-raised", undefined], [undefined, "speculative-hardening"], ["already-raised", "declared-out-of-scope"]])
-  test(`advisory twins classed ${mainClass ?? "unclassed"} and ${briefClass ?? "unclassed"} stop the composer with nothing written`, (t) => {
-    const { result, scratch } = compose(t, {
+for (const [mainClass, briefClass] of [["already-raised", "already-raised"], ["already-raised", undefined], [undefined, "speculative-hardening"], ["already-raised", "declared-out-of-scope"]])
+  test(`advisory findings at one site and title classed ${mainClass ?? "unclassed"} and ${briefClass ?? "unclassed"} with no label keep their own classes`, (t) => {
+    const { result, plan, readJson } = compose(t, {
       main: verdict([finding("a", { severity: "Medium", title: "Lost update" })]),
       mainDecision: decision("clean", [{ key: "a", gating: false, ...(mainClass ? { class: mainClass } : {}) }]),
       brief: verdict([finding("b", { severity: "Medium", title: "Lost update", source: "Money safety" })]),
       briefDecision: decision("clean", [{ key: "b", gating: false, ...(briefClass ? { class: briefClass } : {}) }]),
     });
-    assert.equal(result.status, 1);
-    assert.match(result.stderr, new RegExp(`classed differently across the decisions: ${mainClass ?? "unclassed"} and ${briefClass ?? "unclassed"}`));
-    assert.equal(existsSync(join(scratch, "out", "publication-plan.json")), false);
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(plan.posts, []);
+    const classes = [mainClass, briefClass];
+    assert.equal(plan.alreadyRaised, classes.filter((name) => name === "already-raised").length);
+    assert.equal(plan.speculativeHardening, classes.filter((name) => name === "speculative-hardening").length);
+    assert.equal(plan.declaredOutOfScope, classes.filter((name) => name === "declared-out-of-scope").length);
+    assert.equal(readJson(plan.triage.entries).length, classes.filter((name) => name === undefined).length);
   });
 
 test("a label whose findings are classed differently across the two decisions stops the composer with nothing written", (t) => {
@@ -935,15 +843,17 @@ test("a label whose findings are classed differently across the two decisions st
   assert.equal(existsSync(join(scratch, "out", "publication-plan.json")), false);
 });
 
-test("site-and-title twins carrying two different labels stop the composer", (t) => {
-  const { result } = compose(t, {
+test("findings at one site under one title with two different labels are two defects that cross-reference each other", (t) => {
+  const { result, plan, readJson } = compose(t, {
     main: verdict([finding("a", { title: "Lost update" })]),
     mainDecision: decision("request-changes", [{ key: "a", gating: true, defect: "one" }]),
     brief: verdict([finding("b", { title: "Lost update", source: "Money safety" })]),
     briefDecision: decision("request-changes", [{ key: "b", gating: true, defect: "two" }]),
   });
-  assert.equal(result.status, 1);
-  assert.match(result.stderr, /two defect labels across the decisions: one and two/);
+  assert.equal(result.status, 0, result.stderr);
+  const comments = readJson(plan.posts[0].comments);
+  assert.equal(comments.length, 2);
+  for (const comment of comments) assert.match(comment.body, /See also on this line: "Lost update"/);
 });
 
 test("a distinct defect at an absorbed member's site cross-references the merged defect", (t) => {

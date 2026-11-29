@@ -80,6 +80,8 @@ Call a grade too low only when, having read the finding and the code it cites, y
 
 Reviewers work apart, so two findings sometimes describe one defect: the same mistake restated at another line, or at one line under another title, within a group or across `main` and `brief`. Give every finding of one defect the same `defect` label, a short slug you choose, spelled identically wherever you use it. The author is then told of the defect once, at its most severe site, with its other sites named. Distinct defects never share a label, even at one line, and a finding that restates no other needs none.
 
+The label is the only thing that makes findings one defect. Nothing after you compares paths, lines or titles: a finding you leave unlabelled is posted, filed or set aside on its own, as you classified it, however closely another finding matches it. Two findings of one defect left unlabelled are therefore put to the author as two findings, and that is as true of a `main` finding and a `brief` finding at one path and line under one title as of any other pair. Whether two findings are one defect turns on what they describe. A shared line or title is a reason to read the pair, and settles nothing.
+
 Findings under one label take one call:
 
 - They gate alike. Where one gates, they all do, so a finding below the threshold that restates a gating defect gates too, and its `undergrade` names the finding it restates.
@@ -87,9 +89,9 @@ Findings under one label take one call:
 
 `already-raised` is the one class that stands outside that call, because it is a fact about a site and not about the defect. An earlier review may have raised a defect at one place, where the code has not changed, and this run finds the same mistake there and at a line the author has not been told of. Give all of those findings the one label. Class the finding at the earlier site `already-raised`: it is not posted again, and the label's call passes it by. The findings at the new sites take their own call, gating or not, and share it between them as a label's findings do, so the author hears of the defect where it is new.
 
-Whether the author already has a defect at a site is one fact, so findings of one defect at one site take one answer on it. Two findings at one path and line under one title, and a label's findings at one path and line whatever their titles, all take `already-raised` or none of them does. Called both ways, the decision would count the defect as said and post it again at the same line.
+Whether the author already has a defect at a site is one fact, so a label's findings at one path and line take one answer on it, whatever their titles: all take `already-raised` or none does. Called both ways, the decision would count the defect as said and post it again at the same line.
 
-All of this holds across the two groups as it does within one. A `brief` finding at the same path and line and under the same title as a `main` finding is treated as that same finding whether or not you label the pair, so give both the same call: the same gating, the same class, and the same label where either has one.
+All of this holds across the two groups as it does within one. A label you use in both decisions names one defect: its findings take one call between them, and at one path and line one answer on `already-raised`, whichever group each is in.
 
 A script checks these rules before anything is posted, and refuses the whole answer when one is broken: the run then ends with no review published. So settle each defect's call once, with both groups in front of you, and write it into every finding of that defect.
 

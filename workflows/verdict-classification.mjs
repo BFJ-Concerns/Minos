@@ -209,25 +209,19 @@ export function validateVerdictDecision(decision, digest) {
     callByDefect.set(disposition.defect, disposition);
   }
   // Whether the author already has a defect is a fact about its site, so
-  // findings describing one defect at one site take one answer: those
-  // sharing a site and title, and those sharing a site and a label. Where
-  // one is already raised and the other is not, the decision would count
-  // the defect as said and post it again at the same line. A title and a
-  // label are separate identities, so each key names its kind and a label
-  // spelled like another finding's title never joins that title's findings.
+  // the findings a label names at one site take one answer: where one is
+  // already raised and the other is not, the decision would count the
+  // defect as said and post it again at the same line. Findings no label
+  // joins are separate findings, whatever their titles.
   const raisedBySite = new Map();
   for (const disposition of decision.findings) {
-    const { path, line, title } = digestByKey.get(disposition.key);
-    const at = `${path}:${line}`;
-    const identities = [{ id: JSON.stringify(["title", path, line, normalisedTitle({ title })]), what: `findings at ${at} under one title` }];
-    if (typeof disposition.defect === "string")
-      identities.push({ id: JSON.stringify(["defect", path, line, disposition.defect]), what: `findings labelled ${disposition.defect} at ${at}` });
-    for (const { id, what } of identities) {
-      const seen = raisedBySite.get(id);
-      if (seen !== undefined && seen !== alreadyRaised(disposition))
-        return { ok: false, reason: `${what} are already raised in one disposition and new in another` };
-      raisedBySite.set(id, alreadyRaised(disposition));
-    }
+    if (typeof disposition.defect !== "string") continue;
+    const { path, line } = digestByKey.get(disposition.key);
+    const id = JSON.stringify([path, line, disposition.defect]);
+    const seen = raisedBySite.get(id);
+    if (seen !== undefined && seen !== alreadyRaised(disposition))
+      return { ok: false, reason: `findings labelled ${disposition.defect} at ${path}:${line} are already raised in one disposition and new in another` };
+    raisedBySite.set(id, alreadyRaised(disposition));
   }
   const anyGating = decision.findings.some((disposition) => disposition.gating === true);
   if (anyGating && decision.verdict !== "request-changes")
