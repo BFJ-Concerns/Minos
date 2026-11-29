@@ -17,13 +17,13 @@ func TestGitHubReviewThreadsCarryResolutionAndRepliesForTheServicesOwnThreads(t 
 	state := newGitHubFixtureState(t)
 	state.reviewThreadPages = []string{
 		`{"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":true,"endCursor":"cursor-1"},"nodes":[
-			{"isResolved":true,"isOutdated":false,"path":"src/code.txt","line":7,"originalLine":4,"comments":{"nodes":[
+			{"isResolved":true,"isOutdated":false,"path":"src/code.txt","line":7,"originalLine":4,"diffSide":"RIGHT","comments":{"nodes":[
 				{"body":"**Blocking · High: Lost update**","author":{"__typename":"Bot","login":"minos-review"},"originalCommit":{"oid":"old-head"},"pullRequestReview":{"databaseId":601}},
 				{"body":"Fixed in the next push.","author":{"__typename":"User","login":"author"},"originalCommit":{"oid":"old-head"},"pullRequestReview":{"databaseId":602}}]}},
 			{"isResolved":false,"isOutdated":false,"path":"src/code.txt","line":8,"originalLine":8,"comments":{"nodes":[
 				{"body":"A colleague's thread.","author":{"__typename":"User","login":"colleague"},"originalCommit":{"oid":"old-head"},"pullRequestReview":{"databaseId":501}}]}}]}}}}}`,
 		`{"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[
-			{"isResolved":false,"isOutdated":true,"path":"src/other.txt","line":null,"originalLine":12,"comments":{"nodes":[
+			{"isResolved":false,"isOutdated":true,"path":"src/other.txt","line":null,"originalLine":12,"diffSide":"LEFT","comments":{"nodes":[
 				{"body":"**Blocking · High: Remainder dropped**","author":{"__typename":"Bot","login":"minos-review"},"originalCommit":{"oid":"old-head"},"pullRequestReview":{"databaseId":601}}]}}]}}}}}`,
 	}
 	threads, err := state.adapter(t).ReviewThreads(t.Context(), state.guard().Repository, 7)
@@ -35,7 +35,7 @@ func TestGitHubReviewThreadsCarryResolutionAndRepliesForTheServicesOwnThreads(t 
 			{User: githubFixtureBotLogin, Body: "**Blocking · High: Lost update**", CommitID: "old-head", ReviewID: 601},
 			{User: "author", Body: "Fixed in the next push.", CommitID: "old-head", ReviewID: 602},
 		}},
-		{Path: "src/other.txt", Line: 12, Outdated: true, Comments: []forge.ReviewThreadComment{
+		{Path: "src/other.txt", Line: 12, Removed: true, Outdated: true, Comments: []forge.ReviewThreadComment{
 			{User: githubFixtureBotLogin, Body: "**Blocking · High: Remainder dropped**", CommitID: "old-head", ReviewID: 601},
 		}},
 	}
@@ -120,11 +120,11 @@ func TestForgejoReviewThreadsKeepSeparateConversationsOnTheSameSite(t *testing.T
 		{Path: "a.go", Line: 4, Resolved: true, Comments: []forge.ReviewThreadComment{
 			{User: "Minos", Body: "**Blocking · High: Lost update**", CommitID: "old-head", ReviewID: 31},
 		}},
-		{Path: "b.go", Line: 9, Resolved: true, Comments: []forge.ReviewThreadComment{
+		{Path: "b.go", Line: 9, Removed: true, Resolved: true, Comments: []forge.ReviewThreadComment{
 			{User: "Minos", Body: "**Blocking · High: Remainder dropped**", CommitID: "old-head", ReviewID: 31},
 			{User: "author", Body: "Not a defect: the remainder is carried.", CommitID: "old-head", ReviewID: 31},
 		}},
-		{Path: "b.go", Line: 9, Comments: []forge.ReviewThreadComment{
+		{Path: "b.go", Line: 9, Removed: true, Comments: []forge.ReviewThreadComment{
 			{User: "Minos", Body: "**Blocking · Medium: Remainder unchecked**", CommitID: "old-head", ReviewID: 31},
 			{User: "author", Body: "Not a defect: the remainder is carried.", CommitID: "old-head", ReviewID: 31},
 		}},

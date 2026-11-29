@@ -22,9 +22,10 @@ They are listed in the order they would be filed. Each carries:
 
 - `key`: the name your answer refers to it by.
 - `kind`: `unsettled-finding` for a finding a verifier could neither confirm nor refute, or `out-of-scope-observation` for a problem noticed outside the change.
-- `path` and `line`: the place its reviewer cited, as the file stands at this head.
+- `path` and `line`: the place its reviewer cited. Unless the entry carries `removed`, that is a line of the file as it stands at this head.
 - `title` and `explanation`: the entry as its reviewer wrote it.
 - `severity`, `outsideFact` and `wouldSettle`, on an unsettled finding: its grade, the fact it rests on that the repository does not show, and what would settle it.
+- `removed` and `reviewTarget`, on an unsettled finding about code the change removed: `removed` is true, and `path` and `line` are then the removed line itself, which this head does not have, in a file it may not have at all. The line is numbered as in the file at the merge base of `reviewTarget` and this head, where `reviewTarget` is the commit the review read from: the pull request's target where it read the whole pull request, and an earlier head where it read only what a later push added. `git show $(git merge-base REVIEW_TARGET HEAD):PATH` shows that file. A removed line and a line of this head that share a path and a number are lines of two copies of the file, so the shared number connects them in no way.
 
 ## What is on file
 
@@ -36,7 +37,7 @@ This is what the destination held when this run read it: the file's text, or the
 
 One destination may serve several repositories. An entry Minos filed ends with the pull request it came from, written `OWNER/NAME#NUMBER`, which names the repository it is about. An entry about any repository other than `{{repository}}` is never what one of this round's entries repeats, however alike the two read, because the same words about another repository's code describe another problem. An entry that does not say which repository it concerns is about this one only where the code it describes is in this repository.
 
-A path and line in an entry on file are as the file stood when that entry was filed, which may be many commits before this head. The `<!-- minos:… -->` comment after an entry is a marker Minos keeps for itself and tells you nothing.
+A path and line in an entry on file are as the file stood when that entry was filed, which may be many commits before this head. An entry on file that says its line is one the change removed cites a line of an older copy still, numbered as the entry itself says. The `<!-- minos:… -->` comment after an entry is a marker Minos keeps for itself and tells you nothing.
 
 ## What a repeat is
 

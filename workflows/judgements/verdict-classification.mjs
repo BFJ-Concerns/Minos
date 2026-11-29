@@ -8,6 +8,7 @@
 // answer becomes one `minos-verdict-decision-v1` decision per verdict,
 // held to the same validation the publication composer applies.
 
+import { placeFacts, placeFactsProblem } from "../earlier-minos-findings.mjs";
 import { projectGuidanceFromInput, projectGuidanceSection } from "../orientation-guidance.mjs";
 import { pullRequestFromInput, pullRequestSection } from "../pull-request-description.mjs";
 import { repositoryDescriptionFromInput, repositoryDescriptionSection } from "../repository-description.mjs";
@@ -61,12 +62,19 @@ function findingsProblem(findings) {
 
 function earlierProblem(earlier) {
   if (!Array.isArray(earlier)) return "earlierFindings must be a list";
-  for (const finding of earlier)
+  for (const finding of earlier) {
     if (
       !finding || typeof finding.path !== "string" || typeof finding.line !== "number" ||
       typeof finding.head !== "string" || typeof finding.finding !== "string"
     ) return "each earlier finding needs its path, line, head and finding";
+    const place = placeFactsProblem(finding, `the earlier finding at ${finding.path}:${finding.line}`);
+    if (place) return place;
+  }
   return null;
+}
+
+function earlierFindingForPrompt({ path, line, removed, numberedAt, numberedAtMergeBaseOf, head, finding }) {
+  return { path, line, ...(removed === undefined ? {} : placeFacts({ removed, numberedAt, numberedAtMergeBaseOf })), head, finding };
 }
 
 // The digest validateVerdictDecision checks a group's decision against,
@@ -133,7 +141,9 @@ export const stage = {
   //                           explanation, verification, source }, brief
   //                           only where the brief stage returned a verdict
   //   earlierFindings         every finding Minos posted on the pull
-  //                           request before, as { path, line, head, finding }
+  //                           request before, as { path, line, removed,
+  //                           head, finding } with what numbers a removed
+  //                           line (`placeFacts` in earlier-minos-findings.mjs)
   //   filedEntries            the filing destination's text, or a sentence
   //                           saying why the run could not read it
   // }
@@ -157,7 +167,7 @@ export const stage = {
       "pull-request": pullRequestSection(pullRequestFromInput(input)),
       threshold: input.threshold,
       findings: JSON.stringify(findings, null, 2),
-      "earlier-findings": JSON.stringify(input.earlierFindings.map(({ path, line, head, finding }) => ({ path, line, head, finding })), null, 2),
+      "earlier-findings": JSON.stringify(input.earlierFindings.map(earlierFindingForPrompt), null, 2),
       "filed-entries": input.filedEntries,
     };
   },
@@ -188,8 +198,8 @@ export const stage = {
     const members = groupsOf(input).flatMap((group) => {
       const findingOf = new Map(input.findings[group].map((finding) => [finding.key, finding]));
       return decisionFrom(answer[group]).findings.map((disposition) => {
-        const { path, line } = findingOf.get(disposition.key);
-        return { disposition, path, line };
+        const { path, line, removed, reviewTarget } = findingOf.get(disposition.key);
+        return { disposition, path, line, removed, reviewTarget };
       });
     });
     return labelsAcrossDecisionsProblem(members);

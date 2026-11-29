@@ -15,7 +15,7 @@ import { readFileSync } from "node:fs";
 
 import { briefEngagement } from "../brief-dispositions.mjs";
 import { changedPaths } from "../changed-paths.mjs";
-import { THREAD, earlierMinosFindings } from "../earlier-minos-findings.mjs";
+import { THREAD, earlierMinosFindings, placeFacts, resolveNumbering } from "../earlier-minos-findings.mjs";
 import { FULL, INCREMENT, NO_REVIEW, OUTCOMES, stage as pushInspection } from "../judgements/push-inspection.mjs";
 import { guidanceFromOrientation } from "../orientation-guidance.mjs";
 import { pullRequestFromOrientation } from "../pull-request-description.mjs";
@@ -63,16 +63,23 @@ function authorChangedPaths(run, earlier) {
 }
 
 // The blocking findings Minos raised on earlier heads of the pull request,
-// as the stage is shown them: each with the place it was published at, the
-// head it was raised on and its text, and a thread finding with whether
-// its thread is resolved. A finding raised on this head is left out,
-// since no push to this head can have been made in answer to it.
-export function earlierBlockingFindings(snapshot, threads, head) {
-  return earlierMinosFindings(snapshot, threads)
-    .filter((finding) => finding.blocking && finding.head !== head)
-    .map(({ where, path, line, alsoAt, head: raisedOn, resolved, finding }) => ({
-      path, line, ...(alsoAt ? { alsoAt } : {}), head: raisedOn, ...(where === THREAD ? { resolved } : {}), finding,
-    }));
+// as the stage is shown them: each with the place it was published at,
+// whether that place is a removed line and what numbers it, the head it
+// was raised on and its text, and a thread finding with whether its thread
+// is resolved. A finding raised on this head is left out, since no push to
+// this head can have been made in answer to it. `workspace`, the clone,
+// resolves the commit that numbers a removed line where it can.
+export function earlierBlockingFindings(snapshot, threads, head, workspace) {
+  const blocking = earlierMinosFindings(snapshot, threads)
+    .filter((finding) => finding.blocking && finding.head !== head);
+  return resolveNumbering(blocking, workspace)
+    .map((earlier) => {
+      const { where, path, line, alsoAt, head: raisedOn, resolved, finding } = earlier;
+      return {
+        path, line, ...placeFacts(earlier), ...(alsoAt ? { alsoAt } : {}), head: raisedOn,
+        ...(where === THREAD ? { resolved } : {}), finding,
+      };
+    });
 }
 
 export async function inspectPush(run) {
@@ -81,7 +88,7 @@ export async function inspectPush(run) {
   const earlier = answered.outcome === "none"
     ? { outcome: "none" }
     : { head: answered.head, outcome: answered.outcome, ancestor: answered.ancestor, changedPaths: answered.changed_paths };
-  const earlierFindings = earlierBlockingFindings(await currentSnapshot(run), await run.forge("threads"), run.head);
+  const earlierFindings = earlierBlockingFindings(await currentSnapshot(run), await run.forge("threads"), run.head, run.workspace);
   const { briefs } = reviewBriefsFromWorkspace(run.workspace);
   const { briefsEngage } = briefEngagement(briefs, null, authorChangedPaths(run, earlier));
   const orientation = JSON.parse(readFileSync(run.orientation, "utf8"));

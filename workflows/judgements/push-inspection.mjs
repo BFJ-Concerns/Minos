@@ -7,6 +7,7 @@
 // what is mechanical before asking. Its agent reads the change itself in
 // the clone.
 
+import { placeFacts, placeFactsProblem } from "../earlier-minos-findings.mjs";
 import { parsePlace } from "./earlier-findings.mjs";
 import { projectGuidanceFromInput, projectGuidanceSection } from "../orientation-guidance.mjs";
 import { pullRequestFromInput, pullRequestSection } from "../pull-request-description.mjs";
@@ -49,12 +50,17 @@ function earlierFindingsProblem(findings) {
       return `the earlier finding at ${finding.path}:${finding.line} gives its other sites as a non-empty list of path:line`;
     if (finding.resolved !== undefined && typeof finding.resolved !== "boolean")
       return `the earlier finding at ${finding.path}:${finding.line} says whether its thread is resolved as a boolean`;
+    const place = placeFactsProblem(finding, `the earlier finding at ${finding.path}:${finding.line}`);
+    if (place) return place;
   }
   return null;
 }
 
-function earlierFindingForPrompt({ path, line, alsoAt, head, resolved, finding }) {
-  return { path, line, ...(alsoAt ? { alsoAt } : {}), head, ...(resolved === undefined ? {} : { resolved }), finding };
+function earlierFindingForPrompt({ path, line, removed, numberedAt, numberedAtMergeBaseOf, alsoAt, head, resolved, finding }) {
+  return {
+    path, line, ...(removed === undefined ? {} : placeFacts({ removed, numberedAt, numberedAtMergeBaseOf })),
+    ...(alsoAt ? { alsoAt } : {}), head, ...(resolved === undefined ? {} : { resolved }), finding,
+  };
 }
 
 // The earlier head as the prompt shows it: the bare `none` where there is
@@ -78,11 +84,14 @@ export const stage = {
   //                           clean or attention
   //   earlierFindings         the blocking findings Minos raised on
   //                           earlier heads of the pull request, each
-  //                           { path, line, head, finding }: where it was
-  //                           published, the head it was raised on and
-  //                           its text, with `alsoAt` where it names
-  //                           other sites as `path:line` and `resolved`
-  //                           where it sits in a thread
+  //                           { path, line, removed, head, finding }:
+  //                           where it was published, whether that is a
+  //                           line the change removed, the head it was
+  //                           raised on and its text, with what numbers a
+  //                           removed line (`placeFacts` in
+  //                           earlier-minos-findings.mjs), `alsoAt` where
+  //                           it names other sites as `path:line` and
+  //                           `resolved` where it sits in a thread
   //   outcomes                the outcomes this run may choose among
   // }
   inputProblem(input) {

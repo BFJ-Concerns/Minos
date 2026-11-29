@@ -31,6 +31,10 @@ function entryProblem(entry) {
     if (entry.kind !== UNSETTLED_FINDING) return `entry ${entry.key} is no unsettled finding and carries ${field}`;
     if (typeof entry[field] !== "string") return `entry ${entry.key} gives its ${field} as something other than text`;
   }
+  if (entry.removed !== undefined && entry.removed !== true) return `entry ${entry.key} marks its line removed as something other than true`;
+  if (entry.removed === true && entry.kind !== UNSETTLED_FINDING) return `entry ${entry.key} is no unsettled finding and is marked removed`;
+  if ((entry.removed === true) !== (typeof entry.reviewTarget === "string" && entry.reviewTarget !== ""))
+    return `entry ${entry.key} must carry a reviewTarget exactly when its line was removed`;
   return null;
 }
 
@@ -48,7 +52,10 @@ export const stage = {
   //                  each { key, kind, path, line, title, explanation }
   //                  with the kind unsettled-finding or
   //                  out-of-scope-observation, and on an unsettled finding
-  //                  its severity, outsideFact and wouldSettle
+  //                  its severity, outsideFact and wouldSettle, and
+  //                  `removed: true` and `reviewTarget` where its line is
+  //                  one the change removed, numbered at the merge base of
+  //                  that target and the head
   //   filedEntries   the destination's text as read (the file on the
   //                  default branch, or the open issues' titles and
   //                  bodies), or a sentence saying that it holds nothing.

@@ -4,7 +4,7 @@
 // stage is shown needs reading: a rejection from the author, or the defect
 // gone from the code. Its agent reads the code in the clone.
 
-import { REVIEW_BODY, THREAD } from "../earlier-minos-findings.mjs";
+import { REVIEW_BODY, THREAD, placeFactsProblem } from "../earlier-minos-findings.mjs";
 
 export const STANDS = "stands";
 export const AUTHOR_REJECTED = "author-rejected";
@@ -28,6 +28,8 @@ function findingProblem(finding) {
   for (const field of ["key", "path", "head", "finding"])
     if (typeof finding[field] !== "string" || finding[field] === "") return `a finding's ${field} must be a non-empty string`;
   if (typeof finding.line !== "number") return `finding ${finding.key} needs its line`;
+  const place = placeFactsProblem(finding, `finding ${finding.key}`);
+  if (place) return place;
   if (finding.alsoAt !== undefined && (!Array.isArray(finding.alsoAt) || finding.alsoAt.length === 0 ||
     finding.alsoAt.some((at) => parsePlace(at) === null)))
     return `finding ${finding.key} gives its other sites as a non-empty list of path:line`;
@@ -54,7 +56,9 @@ export const stage = {
   // {
   //   head       the commit the pull request stands at
   //   findings   the blocking findings not settled mechanically, each
-  //              { key, path, line, head, finding, where }, with `alsoAt`
+  //              { key, path, line, removed, head, finding, where }, with
+  //              what numbers a removed line (`placeFacts` in
+  //              earlier-minos-findings.mjs), `alsoAt`
   //              where it names other sites as `path:line` and, on a
   //              thread finding, its replies as { byAuthor, body } and, on
   //              a review-body finding, the author's pull-request comments

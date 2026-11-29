@@ -12,7 +12,7 @@
 
 import { readFileSync } from "node:fs";
 
-import { earlierMinosFindings, reviewText } from "../earlier-minos-findings.mjs";
+import { earlierMinosFindings, placeFacts, resolveNumbering, reviewText } from "../earlier-minos-findings.mjs";
 import { filedReviewBodies, readDefaultBranchFile, readOpenIssues } from "../filing-destination.mjs";
 import { decisionFrom, stage as verdictClassification } from "../judgements/verdict-classification.mjs";
 import { guidanceFromOrientation } from "../orientation-guidance.mjs";
@@ -116,7 +116,8 @@ export async function classify(run, settled) {
     ...(repositoryDescription === undefined ? {} : { repositoryDescription }),
     threshold,
     findings,
-    earlierFindings: earlierMinosFindings(snapshot, threads).map(({ path, line, head, finding }) => ({ path, line, head, finding })),
+    earlierFindings: resolveNumbering(earlierMinosFindings(snapshot, threads), run.workspace)
+      .map((earlier) => ({ path: earlier.path, line: earlier.line, ...placeFacts(earlier), head: earlier.head, finding: earlier.finding })),
     filedEntries: await filedEntries(run, filingDestination(run.env), snapshot),
   };
 

@@ -85,6 +85,18 @@ test("an input missing what the stage is told is refused, naming the part", () =
   assert.equal(stage.inputProblem(input({ entries: [listed("entry-1", question(8, { outsideFact: undefined }), "unsettled-finding")] })), null);
 });
 
+test("an unsettled finding about removed code is shown with the target that numbers its line, and only then", () => {
+  const removed = listed("entry-1", question(8, { removed: true, reviewTarget: "a".repeat(40) }), "unsettled-finding");
+  assert.equal(stage.inputProblem(input({ entries: [removed] })), null);
+  assert.ok(judgementArgs(stage, input({ entries: [removed] }), { env }).prompt.includes(`"reviewTarget": "${"a".repeat(40)}"`));
+  for (const [entry, problem] of [
+    [{ ...removed, reviewTarget: undefined }, /reviewTarget exactly when its line was removed/],
+    [{ ...removed, removed: undefined }, /reviewTarget exactly when its line was removed/],
+    [{ ...removed, removed: false }, /marks its line removed as something other than true/],
+    [listed("entry-1", observation(8, { removed: true, reviewTarget: "a".repeat(40) })), /no unsettled finding and is marked removed/],
+  ]) assert.match(stage.inputProblem(input({ entries: [entry] })), problem);
+});
+
 test("an answer names each entry once, with its own outcome's field and no other", () => {
   const filed = answered("entry-1", REPEATS_FILED, { filedEntry: "Unverified: The legacy handle leaks", reason: "Both describe the unclosed handle." });
   const afterFirst = answered("entry-2", REPEATS_LISTED, { listedKey: "entry-1", reason: "Both describe the unclosed handle." });

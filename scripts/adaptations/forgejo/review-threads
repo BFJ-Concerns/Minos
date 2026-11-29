@@ -9,7 +9,9 @@ set -eu
 # carries. A review can open more than one finding at a site, so each
 # comment the review's own author wrote there opens a thread of its own,
 # carrying its own resolution, and every other comment at the site is a
-# reply to each of them, as the forge shows it.
+# reply to each of them, as the forge shows it. A comment on the old side
+# of the diff carries its line in original_position and none in position,
+# and its thread is a removed line's.
 owner="$1"
 repo="$2"
 pr="$3"
@@ -32,6 +34,7 @@ while read -r review_id reviewer; do
       $openers[] | {
         path: (.path // ""),
         line: (site | if . < 0 then -. else . end),
+        removed: (site < 0),
         resolved: (.resolver != null),
         outdated: false,
         comments: ([.] + $replies | map({
