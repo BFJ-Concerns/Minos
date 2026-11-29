@@ -85,13 +85,15 @@ out what differs between the two.
 With both engines available, specialists propose findings on Codex
 (`gpt-6.2-astra`) and the verifier checks them on Claude (`claude-opus-5-5`),
 both at medium effort, so every finding is checked by the family that did
-not propose it. The planning roles run on Codex (`gpt-6.1-sol`).
+not propose it. Minos pairs the families this way because a verifier from
+the proposer's own family tends to favour that family's findings. The
+planning roles run on Codex (`gpt-6.1-sol`).
 `[routing]` in `service.toml` moves any role, or any one specialist
 concern, to another engine, model or effort, and a repository's own
 `[routing]` replaces any role or concern it sets; a box with only one
-engine runs every role on it. Such a box
-gives up the cross-family check: no finding there is checked by a family
-other than the one that proposed it.
+engine runs every role on it. Such a box gives up the cross-family check:
+no finding there is checked by a family other than the one that proposed
+it, so a verifier's lean towards its own family goes unchecked.
 
 ## What the author sees
 
@@ -219,8 +221,11 @@ want a pull request's author to reach. This is a recommendation, not a
 requirement: Minos runs anywhere the requirements above hold.
 
 Every model provider that a run's routing sends work to receives the
-source of the enrolled repositories; with the default routing and both
-engines provisioned, that is both. The review agents, the judgement stages and, where it
+source of the enrolled repositories, and so does the provider of the
+`description` role wherever [repository descriptions](docs/deployment.md#repository-descriptions)
+are enabled, since that stage reads the default branch outside any run.
+With the default routing and both engines provisioned, that is both. The
+review agents, the judgement stages, the description stage and, where it
 runs, the resident lead read the pull request's diff and the repository's
 files through their engine, so Anthropic (for Claude Code), OpenAI (for
 Codex) or the gateway in between sees that source.

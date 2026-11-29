@@ -17,7 +17,9 @@ default routing uses both engines: `claude-opus-5-5` on Claude Code, and
 subscription or gateway credential for the Claude engine, and a Codex
 (ChatGPT) account for the Codex engine. A host with only one engine
 provisioned runs every role on it, and so checks no finding with a family
-other than the one that proposed it. Reviews never build or test the
+other than the one that proposed it. The default pairs the families
+because a verifier from the proposer's own family tends to favour that
+family's findings; a single-engine host gives that check up. Reviews never build or test the
 reviewed repository, so no repository toolchains are needed.
 
 Minos adds no sandbox of its own: a run holds the engine and forge
@@ -27,9 +29,12 @@ container or VM — is recommended so that a misbehaving run can reach only
 what Minos itself needs; it is not required.
 
 Every model provider that a run's routing sends work to receives the
-source of the enrolled repositories — with the default routing and both
-engines provisioned, that is both: the review agents, the judgement stages and, where it
-runs, the resident lead read the diff and the repository's files through
+source of the enrolled repositories, and so does the provider of the
+`description` role wherever [repository descriptions](#repository-descriptions)
+are enabled, since that stage clones and reads the default branch outside
+any run. With the default routing and both engines provisioned, that is
+both: the review agents, the judgement stages, the description stage and,
+where it runs, the resident lead read the diff and the repository's files through
 their engine, so Anthropic, OpenAI or a gateway
 in between sees that source. The run archives carry it too. Each archive
 holds the run's Claude transcripts, Codex rollouts and Ensemble records, and
