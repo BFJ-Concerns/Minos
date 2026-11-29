@@ -274,7 +274,13 @@ test("the composer calls the resident lead's run prompt gives keep unverified ma
     ];
     write("review-result.json", verdict([], { outOfScopeObservations: observations }));
     write("verdict-decision.json", decision("clean", []));
-    write("review-brief-result.json", verdict([]));
+    // The brief stage's own material, so the second call is shown to hand
+    // the composer the brief's verdict and decision: one observation at an
+    // outstanding place, kept out, and one elsewhere, filed.
+    write("review-brief-result.json", verdict([], { outOfScopeObservations: [
+      observed("brief-unit-1", 1, { title: "Brief, at the outstanding finding", path: example[0].path, line: example[0].line }),
+      observed("brief-unit-1", 2, { title: "Brief, elsewhere", line: 31 }),
+    ] }));
     write("verdict-decision-brief.json", decision("clean", []));
     write("orientation.json", { repository: join(runDir, "workspace"), source: { owner: "owner", repo: "repo" }, misconfigurations: [] });
     write("outstanding-findings.json", example);
@@ -286,7 +292,8 @@ test("the composer calls the resident lead's run prompt gives keep unverified ma
     const result = spawnSync("bash", ["-c", call], { encoding: "utf8", env });
     assert.equal(result.status, 0, `call ${index + 1}: ${result.stderr}`);
     const entries = JSON.parse(readFileSync(join(runDir, "publication", "triage-entries.json"), "utf8"));
-    assert.deepEqual(entries.map(({ kind, line }) => [kind, line]), [["out-of-scope-observation", 30]], `call ${index + 1}`);
+    const expected = index === 0 ? [30] : [30, 31];
+    assert.deepEqual(entries.map(({ kind, line }) => [kind, line]), expected.map((line) => ["out-of-scope-observation", line]), `call ${index + 1}`);
   }
 });
 
