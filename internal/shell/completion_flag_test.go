@@ -9,11 +9,7 @@ import (
 	"testing"
 )
 
-// flag-on-exit is the completion signal the lead's background watcher arms
-// on: the flag file appears, complete, only after the wrapped command has
-// exited. Watching the command's own result file is unreliable — shell
-// redirection creates it empty at launch — so the wrapper is the one place
-// creation-after-exit is guaranteed.
+// flag-on-exit publishes the wrapped command’s exit status after it ends.
 
 func runFlagOnExit(t *testing.T, args ...string) ([]byte, error) {
 	t.Helper()
@@ -81,8 +77,7 @@ func TestCompletionFlagClearsAStaleFlagBeforeRunning(t *testing.T) {
 	}
 
 	// The command observes the pre-launch state: a stale flag from an
-	// earlier invocation must be gone before the new command starts, or a
-	// watcher armed on existence would fire on old news.
+	// earlier invocation must be gone before the new command starts.
 	seen := filepath.Join(dir, "flag-state-during-command")
 	output, err := runFlagOnExit(t, flag, "sh", "-c",
 		`if [ -e "$0" ]; then echo present >"$1"; else echo absent >"$1"; fi`, flag, seen)

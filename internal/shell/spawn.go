@@ -33,9 +33,9 @@ type SpawnResult struct {
 
 const runOwnerMarker = ".runwrap-owner"
 
-// staleReviewResultName preserves a complete predecessor verdict whose head no
-// longer matches the admitted one. The driver determines reuse from the
-// workspace's history; an exact carry always supersedes it.
+// staleReviewResultName preserves a complete predecessor verdict for the
+// run record. A continuation reuses a review only from the carried record
+// for its own head and review target.
 const staleReviewResultName = "stale-review-result.json"
 
 func preserveStaleReviewResult(path, stalePath string) error {

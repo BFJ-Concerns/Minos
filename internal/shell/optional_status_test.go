@@ -122,10 +122,22 @@ func TestForgeEarlierWithStatusesOffUsesReviewOrSummary(t *testing.T) {
 	first := f.commit("feature.txt", "one\n", "feature")
 	f.status(first, "clean")
 	second := f.commit("feature.txt", "two\n", "extend the feature")
+	if got := f.earlier(second); got.Head != first || got.Outcome != "clean" {
+		t.Fatalf("enabled commit status supplied %#v", got)
+	}
 	t.Setenv("MINOS_COMMIT_STATUS", "false")
 
 	if got := f.earlier(second); got.Outcome != "none" {
 		t.Fatalf("old status or its cache supplied a baseline: %#v", got)
+	}
+
+	// Historic status-backed records had no summary provenance marker.
+	cfg, _, facts := f.state.service(t)
+	guard := forge.Guard{Repository: forge.Repository{Owner: facts.Owner, Name: facts.Repo}, PullRequest: 1}
+	cache := fmt.Sprintf(`{"head":%q,"target":%q,"outcome":"clean","files":{}}`, first, f.target())
+	writeTestFile(t, reviewedChangePath(cfg, facts.Forge, guard), cache)
+	if got := f.earlier(second); got.Outcome != "none" {
+		t.Fatalf("historic status-backed cache supplied a baseline: %#v", got)
 	}
 
 	f.state.setReviews([]map[string]any{{"id": 4, "state": "APPROVED", "commit_id": first, "user": map[string]any{"login": "Minos"}}})

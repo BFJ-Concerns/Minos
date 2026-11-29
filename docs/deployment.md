@@ -383,7 +383,7 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    after the driver exits. These processes stop before archiving begins.
    The run unit stops any remaining processes when it ends.
    `MINOS_RUN_POLL_SECONDS` sets the supervisory polling interval, three
-   seconds by default.
+   seconds by default. It accepts non-negative decimal seconds.
 
    Choose one Claude authentication mode in `run-body.env`:
 

@@ -1557,7 +1557,7 @@ func TestGitHubStackedChildClaimSurvivesRetarget(t *testing.T) {
 	if snapshot.TargetBranch != "parent" || snapshot.TargetSHA != guard.TargetSHA || eligibility.dependencyDeferred || eligibility.completedRun {
 		t.Fatalf("stacked child snapshot %#v, admission %#v", snapshot, eligibility)
 	}
-	// The lead's real writes establish completion; the fixture does not seed it.
+	// The publication writes establish completion.
 	githubApplied(t, adapter.SetProductStatus(t.Context(), guard, product.Clean()))
 	githubApplied(t, adapter.PostReview(t.Context(), guard, forge.ReviewApprove, "Child reviewed against parent.", nil))
 	githubApplied(t, adapter.AddMarker(t.Context(), guard, forge.Marker{Reaction: "+1"}))

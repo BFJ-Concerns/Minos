@@ -34,7 +34,6 @@
 import { execFile, spawn } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { JUDGEMENT_RUNNER, JUDGEMENT_WORKFLOW, answerFrom, answeringModel, judgementArgs, judgementRecord } from "./judgement-stage.mjs";
 import { CHANGES_REQUESTED, CLEAN, CONTINUATION, INCOMPLETE, SUPERSEDED, spendsHead } from "./run-endings.mjs";
@@ -282,7 +281,7 @@ export function openRun(env = process.env) {
   return run;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   const ending = await driveRun(openRun(), { complete: true });
   process.stdout.write(`${JSON.stringify(ending)}\n`);
   process.exitCode = spendsHead(ending) || ending.outcome === CONTINUATION ? EXIT_HEAD_SPENT : EXIT_HEAD_ELIGIBLE;

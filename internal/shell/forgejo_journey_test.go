@@ -388,7 +388,7 @@ func TestForgejoAdmissionUsesFreshPullRequestSnapshot(t *testing.T) {
 		var commands []string
 		commandCombinedOutput = func(_ context.Context, name string, _ ...string) ([]byte, error) {
 			commands = append(commands, name)
-			return []byte("minos-run-other-repo-pr9.service loaded active running Minos lead\n"), nil
+			return []byte("minos-run-other-repo-pr9.service loaded active running Minos review\n"), nil
 		}
 
 		result, err := reconcilePullRequest(t.Context(), cfg, repo, facts)
@@ -406,7 +406,7 @@ func TestForgejoAdmissionUsesFreshPullRequestSnapshot(t *testing.T) {
 		}
 	})
 
-	t.Run("a pull request beyond the configured concurrency waits for a lead to exit", func(t *testing.T) {
+	t.Run("a pull request beyond the configured concurrency waits for a run to exit", func(t *testing.T) {
 		state := newForgejoFixtureState(t)
 		cfg, repo, firstFacts := state.service(t)
 		cfg.Runs.MaxConcurrent = 2
@@ -420,7 +420,7 @@ func TestForgejoAdmissionUsesFreshPullRequestSnapshot(t *testing.T) {
 			case "systemctl":
 				listing := ""
 				for _, unit := range activeUnits {
-					listing += unit + " loaded active running Minos lead\n"
+					listing += unit + " loaded active running Minos review\n"
 				}
 				return []byte(listing), nil
 			case "systemd-run":
@@ -464,13 +464,13 @@ func TestForgejoAdmissionUsesFreshPullRequestSnapshot(t *testing.T) {
 			t.Fatal(err)
 		}
 		if result.Decision != "suppressed" {
-			t.Fatalf("third result while both leads active = %q, want suppressed", result)
+			t.Fatalf("third result while both runs active = %q, want suppressed", result)
 		}
 		if result.BlockingUnit != activeUnits[0] {
 			t.Fatalf("blocking unit = %q, want %q", result.BlockingUnit, activeUnits[0])
 		}
 		if len(startedUnits) != 2 {
-			t.Fatalf("started units while both leads active = %v, want two", startedUnits)
+			t.Fatalf("started units while both runs active = %v, want two", startedUnits)
 		}
 
 		activeUnits = activeUnits[1:]
@@ -479,7 +479,7 @@ func TestForgejoAdmissionUsesFreshPullRequestSnapshot(t *testing.T) {
 			t.Fatal(err)
 		}
 		if result.Decision != "started" {
-			t.Fatalf("third result after a lead exited = %q, want started", result)
+			t.Fatalf("third result after a run exited = %q, want started", result)
 		}
 		if len(startedUnits) != 3 || !strings.Contains(startedUnits[2], "pr3") {
 			t.Fatalf("started units = %v, want third pull request unit", startedUnits)
@@ -1548,7 +1548,7 @@ func TestForgeReviewCommentsUseForgejo14ShapeAndForgeReadBackIdempotency(t *test
 					t.Fatalf("review comment = %#v", comment)
 				}
 				if comment["body"] != "The transition accepts an invalid state." {
-					t.Fatalf("review comment carries lead attribution the composer already supplies per finding: %#v", comment["body"])
+					t.Fatalf("review comment carries duplicate attribution the composer already supplies per finding: %#v", comment["body"])
 				}
 			}
 		})
@@ -2160,9 +2160,8 @@ func adjudicatedReviewPayload(t *testing.T, findings []map[string]any) map[strin
 }
 
 // postComposedReview runs the publication composer over an adjudicated
-// verdict and the lead's decision for it — the same seam the lifecycle's
-// publish step drives — and posts each planned review through the guarded
-// command in the plan's order. The decision gates exactly the finding ids
+// verdict and its classification decision, then posts each planned review
+// through the guarded command in the plan's order. The decision gates exactly the finding ids
 // in gating; every other confirmed finding is advisory. The returned plan
 // names the triage entries the composer set aside.
 func postComposedReview(t *testing.T, head, target string, verdict map[string]any, gating ...string) map[string]any {

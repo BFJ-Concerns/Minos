@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// publish-on-exit is the atomic publication seam for lead-facing workflow
+// publish-on-exit is the atomic publication seam for workflow
 // result files: the result path holds either a whole, successfully produced
 // result or nothing. Shell redirection creates the result empty at launch,
 // so a supervisor reading it mid-run — or after a kill — sees a plausible

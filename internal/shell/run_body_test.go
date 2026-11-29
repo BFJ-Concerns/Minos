@@ -197,14 +197,21 @@ func TestRunBodyExportsTheProvisionedEnginesFromTheSeedsItNames(t *testing.T) {
 	both.run(t, nil)
 	assertContainsFile(t, both.record+".worker-env", "MINOS_PROVISIONED_ENGINES=claude codex")
 
-	// A deployment that seeds no Codex auth is a single-engine deployment:
-	// the run proceeds with Claude alone and says so to the workflows.
-	claudeOnly := newRunBodyFixture(t)
-	claudeOnly.appendConfig(t, map[string]string{"MINOS_CODEX_CONFIG_SEED": ""})
-	claudeOnly.run(t, nil)
-	assertContainsFile(t, claudeOnly.record+".worker-env", "MINOS_PROVISIONED_ENGINES=claude")
-	if _, err := os.Stat(filepath.Join(claudeOnly.runDir, "home", ".codex", "auth.json")); !os.IsNotExist(err) {
-		t.Fatalf("an unprovisioned engine's home still received seed state: %v", err)
+	for _, engine := range []string{"claude", "codex"} {
+		t.Run(engine+" only", func(t *testing.T) {
+			fixture := newRunBodyFixture(t)
+			other := "codex"
+			if engine == "codex" {
+				other = "claude"
+			}
+			fixture.appendConfig(t, map[string]string{"MINOS_" + strings.ToUpper(other) + "_CONFIG_SEED": ""})
+			fixture.run(t, nil)
+			assertContainsFile(t, fixture.record+".worker-env", "MINOS_PROVISIONED_ENGINES="+engine+"\n")
+			seedFile := map[string]string{"claude": ".credentials.json", "codex": "auth.json"}[other]
+			if _, err := os.Stat(filepath.Join(fixture.runDir, "home", "."+other, seedFile)); !os.IsNotExist(err) {
+				t.Fatalf("unprovisioned engine's seed state: %v", err)
+			}
+		})
 	}
 }
 
@@ -584,25 +591,55 @@ esac
 	if err := os.Symlink(timings, filepath.Join(filepath.Dir(fixture.setupStub), "collect-timings")); err != nil {
 		t.Fatal(err)
 	}
-	fixture.appendConfig(t, map[string]string{"MINOS_RUN_DRIVER": driver, "MINOS_BIN": forge})
-	output, err := fixture.execute(map[string]string{
-		"MINOS_PUSH_INSPECTION_OUTCOMES": `["no-review","increment","full"]`,
-		"MINOS_ROUTING":                  "{}",
-	})
-	if err != nil {
-		t.Fatalf("scripted run: %v\n%s", err, output)
+	linkedDirectory := filepath.Join(fixture.root, "current")
+	if err := os.Symlink(filepath.Dir(driver), linkedDirectory); err != nil {
+		t.Fatal(err)
 	}
-	assertContainsFile(t, filepath.Join(fixture.runDir, "lead-complete"), "clean")
-	assertContainsFile(t, filepath.Join(fixture.runDir, "report.md"), "No file changed.")
-	assertContainsFile(t, filepath.Join(fixture.runDir, "forge-calls"), "summary head-sha target-sha inspecting")
-	assertContainsFile(t, filepath.Join(fixture.runDir, "forge-calls"), "summary head-sha target-sha clean")
-	assertContainsFile(t, filepath.Join(fixture.runDir, "summary-comment.md"), "No blocking findings.")
-	assertContainsFile(t, filepath.Join(fixture.runDir, "forge-calls"), "status head-sha target-sha clean")
-	assertContainsFile(t, filepath.Join(fixture.runDir, "forge-calls"), "marker head-sha target-sha clean add")
-	assertContainsFile(t, filepath.Join(fixture.runDir, "forge-calls"), "marker head-sha target-sha in-flight remove")
-	assertFileEmpty(t, fixture.failureLog)
-	if _, err := os.Stat(fixture.record + ".env"); !os.IsNotExist(err) {
-		t.Fatalf("unexpected driver launch record: %v", err)
+	linkFolder := filepath.Join(fixture.root, "entry point")
+	if err := os.Mkdir(linkFolder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	linkedDriver := filepath.Join(linkFolder, "driver.mjs")
+	if err := os.Symlink(filepath.Join("..", "current", filepath.Base(driver)), linkedDriver); err != nil {
+		t.Fatal(err)
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	relativeDriver, err := filepath.Rel(cwd, driver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ name, path string }{
+		{"absolute", driver},
+		{"relative", relativeDriver},
+		{"directory symlink", filepath.Join(linkedDirectory, filepath.Base(driver))},
+		{"file symlink", linkedDriver},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture := fixture.withRun(strings.ReplaceAll(tc.name, " ", "-"), "driver-record")
+			fixture.appendConfig(t, map[string]string{"MINOS_RUN_DRIVER": tc.path, "MINOS_BIN": forge})
+			output, err := fixture.execute(map[string]string{
+				"MINOS_PUSH_INSPECTION_OUTCOMES": `["no-review","increment","full"]`,
+				"MINOS_ROUTING":                  "{}",
+			})
+			if err != nil {
+				t.Fatalf("scripted run: %v\n%s", err, output)
+			}
+			assertContainsFile(t, filepath.Join(fixture.runDir, "lead-complete"), "clean")
+			assertContainsFile(t, filepath.Join(fixture.runDir, "report.md"), "No file changed.")
+			assertContainsFile(t, filepath.Join(fixture.runDir, "forge-calls"), "summary head-sha target-sha inspecting")
+			assertContainsFile(t, filepath.Join(fixture.runDir, "forge-calls"), "summary head-sha target-sha clean")
+			assertContainsFile(t, filepath.Join(fixture.runDir, "summary-comment.md"), "No blocking findings.")
+			assertContainsFile(t, filepath.Join(fixture.runDir, "forge-calls"), "status head-sha target-sha clean")
+			assertContainsFile(t, filepath.Join(fixture.runDir, "forge-calls"), "marker head-sha target-sha clean add")
+			assertContainsFile(t, filepath.Join(fixture.runDir, "forge-calls"), "marker head-sha target-sha in-flight remove")
+			assertFileEmpty(t, fixture.failureLog)
+			if _, err := os.Stat(fixture.record + ".env"); !os.IsNotExist(err) {
+				t.Fatalf("unexpected driver launch record: %v", err)
+			}
+		})
 	}
 }
 
@@ -758,30 +795,77 @@ writeFileSync(join(runDir, "driver-pids"), ` + "`${process.pid} ${stage.pid} ${w
 `
 
 func TestRunBodyStopsAScriptedDriversSilentStageAndLetsTheDriverClose(t *testing.T) {
+	for _, activity := range []string{"none", "home", "memory-peak"} {
+		t.Run(activity, func(t *testing.T) {
+			testSilentStageClosing(t, activity)
+		})
+	}
+}
+
+func testSilentStageClosing(t *testing.T, activity string) {
+	t.Helper()
 	fixture := scriptedDriverFixture(t, silentStageDriver+`
 stage.once("close", () => {
   writeFileSync(join(runDir, "closing-ran"), "yes\n");
   writeFileSync(join(runDir, "lead-complete"), "incomplete\n");
   process.exitCode = 75;
 });
+writeFileSync(join(runDir, "stage-ready"), "yes\n");
 `)
 	pidFile := filepath.Join(fixture.runDir, "driver-pids")
 	t.Cleanup(func() { killRecordedProcesses(pidFile) })
-	output, err := fixture.execute(map[string]string{"MINOS_RUN_SILENCE_TIMEOUT": "1"})
+	output, err := fixture.runWithSampleClock(t, map[string]string{"MINOS_TEST_ACTIVITY": activity})
 	var exitErr *exec.ExitError
 	if !errors.As(err, &exitErr) || exitErr.ExitCode() != 75 {
 		t.Fatalf("scripted run exit = %v, want 75 from the driver's own ending\n%s", err, output)
 	}
-	if !strings.Contains(string(output), "no run activity for 1 seconds; stopping the driver's stage") {
+	if !strings.Contains(string(output), "no run activity for 2 seconds; stopping the driver's stage") {
 		t.Fatalf("missing stage-stop diagnostic:\n%s", output)
 	}
 	assertContainsFile(t, filepath.Join(fixture.runDir, "closing-ran"), "yes")
-	assertContainsFile(t, filepath.Join(fixture.runDir, "stage-stopped"), "no run activity for 1 seconds")
+	assertContainsFile(t, filepath.Join(fixture.runDir, "stage-stopped"), "no run activity for 2 seconds")
 	pids := recordedPIDs(t, pidFile)
 	if len(pids) != 3 {
 		t.Fatalf("recorded processes = %v, want the driver, stage and orphan", pids)
 	}
 	assertProcessesGone(t, pids)
+}
+
+func (f runBodyFixture) runWithSampleClock(t *testing.T, env map[string]string) ([]byte, error) {
+	t.Helper()
+	f.appendConfigScript(t, `
+# Advance after the stage has started and its readiness write has been seen.
+# Closing fixtures hold the clock at the stage stop. Escalation fixtures
+# keep ticking until the supervisor terminates the driver.
+date() {
+  if [ "$*" != +%s ]; then command date "$@"; return; fi
+  if [ ! -f "$MINOS_RUN_DIR/stage-ready" ]; then echo 0; return; fi
+  clock_file="$MINOS_TEST_RECORD.clock"
+  now=0
+  if [ -f "$clock_file" ]; then read -r now <"$clock_file"; fi
+  if [ "${MINOS_TEST_ESCALATE:-}" = yes ] || [ ! -f "$MINOS_RUN_DIR/stage-stopped" ]; then
+    now=$((now + 1))
+  fi
+  printf '%s\n' "$now" >"$clock_file"
+  case "${MINOS_TEST_ACTIVITY:-}" in
+    home) touch -m -d "@$((4102444800 + now))" "$HOME/activity" ;;
+    memory-peak) touch -m -d "@$((4102444800 + now))" "$MINOS_RUN_DIR/memory-peak" ;;
+    stage-progress)
+      printf '%s\n' "$now" >"$MINOS_TEST_RECORD.progress"
+      touch -m -d "@$((4102444800 + now))" "$MINOS_TEST_RECORD.progress"
+      mv "$MINOS_TEST_RECORD.progress" "$MINOS_RUN_DIR/stage-progress"
+      ;;
+  esac
+  echo "$now"
+}
+`)
+	env["MINOS_RUN_SILENCE_TIMEOUT"] = "2"
+	env["MINOS_RUN_POLL_SECONDS"] = "0.05"
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	cmd := f.command(ctx, env)
+	cmd.WaitDelay = time.Second
+	return cmd.CombinedOutput()
 }
 
 // An orphan may still appear in the process table after it has stopped.
@@ -812,6 +896,7 @@ const helper = spawn("/bin/sh", ["-c", 'sleep 300 & echo "$!"; wait'], {
 });
 helper.stdout.once("data", (pid) => {
   appendFileSync(join(runDir, "driver-pids"), helper.pid + " " + pid.toString());
+  writeFileSync(join(runDir, "stage-ready"), "yes\n");
 });
 setInterval(() => {}, 1000);
 `)
@@ -830,14 +915,14 @@ setInterval(() => {}, 1000);
 		_ = other.Wait()
 	})
 
-	output, err := fixture.execute(map[string]string{"MINOS_RUN_SILENCE_TIMEOUT": "1", "MINOS_ARCHIVE_RUN": archive})
+	output, err := fixture.runWithSampleClock(t, map[string]string{"MINOS_TEST_ESCALATE": "yes", "MINOS_ARCHIVE_RUN": archive})
 	var exitErr *exec.ExitError
 	if !errors.As(err, &exitErr) || exitErr.ExitCode() != 1 {
 		t.Fatalf("scripted run exit = %v, want 1\n%s", err, output)
 	}
 	assertContainsFile(t, filepath.Join(fixture.runDir, "alive-at-archive"), "none")
 	assertFailureLine(t, fixture.failureLog, "stage=run-driver",
-		"cause=scripted driver did not end within 1 seconds of its silent stage being stopped")
+		"cause=scripted driver did not end within 2 seconds of its silent stage being stopped")
 	pids := recordedPIDs(t, pidFile)
 	if len(pids) != 5 {
 		t.Fatalf("recorded processes = %v, want the driver, stage, orphan, helper and untagged grandchild", pids)
@@ -885,6 +970,69 @@ writeFileSync(join(process.env.MINOS_RUN_DIR, "driver-pids"), worker + "\n");
 	}
 }
 
+func TestRunBodyMapsDriverEndingsToUnitExitAndFailureLog(t *testing.T) {
+	for _, tc := range []struct {
+		name, marker         string
+		driverExit, wantExit int
+		failure              string
+	}{
+		{"clean", "clean", 1, 0, ""},
+		{"changes requested", "changes-requested", 1, 0, ""},
+		{"continuation", "continuation", 0, 0, ""},
+		{"incomplete", "incomplete", 75, 75, ""},
+		{"superseded", "superseded", 75, 75, ""},
+		{"successful exit without ending", "", 0, 75, "exit 75"},
+		{"failed exit without ending", "", 42, 42, "exit 42"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture := scriptedDriverFixture(t, `
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+const { MINOS_RUN_DIR, MINOS_TEST_ENDING, MINOS_TEST_EXIT } = process.env;
+if (MINOS_TEST_ENDING) writeFileSync(join(MINOS_RUN_DIR, "lead-complete"), MINOS_TEST_ENDING + "\n");
+process.exitCode = Number(MINOS_TEST_EXIT);
+`)
+			cgroup := writeTestCgroup(t, fixture.root, 90_000, 100_000, 0, 90_000, 0)
+			writeTestFile(t, filepath.Join(cgroup, "memory.events"), "oom_kill 3\n")
+			writeTestFile(t, filepath.Join(cgroup, "memory.peak"), "98000\n")
+			writeTestFile(t, filepath.Join(cgroup, "memory.pressure"), "some avg10=0.00 avg60=0.00 avg300=0.00 total=123\n")
+			output, err := fixture.execute(map[string]string{
+				"MINOS_TEST_ENDING": tc.marker,
+				"MINOS_TEST_EXIT":   strconv.Itoa(tc.driverExit),
+				"MINOS_CGROUP_DIR":  cgroup,
+			})
+			exit := 0
+			if err != nil {
+				var exitErr *exec.ExitError
+				if !errors.As(err, &exitErr) {
+					t.Fatalf("run-body failed to execute: %v\n%s", err, output)
+				}
+				exit = exitErr.ExitCode()
+			}
+			if exit != tc.wantExit {
+				t.Fatalf("run-body exited %d, want %d\n%s", exit, tc.wantExit, output)
+			}
+			evidence := filepath.Join(fixture.runDir, "cgroup-death-evidence")
+			if tc.failure == "" {
+				assertFileEmpty(t, fixture.failureLog)
+				if _, err := os.Stat(evidence); !os.IsNotExist(err) {
+					t.Fatalf("unexpected cgroup death evidence: %v", err)
+				}
+				return
+			}
+			assertFailureLine(t, fixture.failureLog, "stage=run-driver",
+				"cause=scripted driver exited before completing the run ("+tc.failure+")")
+			for _, counter := range []string{
+				"[memory.events]\noom_kill 3",
+				"[memory.peak]\n98000",
+				"[memory.pressure]\nsome avg10=0.00 avg60=0.00 avg300=0.00 total=123",
+			} {
+				assertContainsFile(t, evidence, counter)
+			}
+		})
+	}
+}
+
 func TestRunBodyPreservesJudgedOutcomeAfterDriverIsKilled(t *testing.T) {
 	for _, tc := range []struct {
 		marker string
@@ -928,23 +1076,19 @@ import { join } from "node:path";
 const runDir = process.env.MINOS_RUN_DIR;
 writeFileSync(join(runDir, "lead-complete"), process.env.MINOS_TEST_COMPLETION_MARKER + "\n");
 writeFileSync(join(runDir, "driver-pids"), process.pid + "\n");
+writeFileSync(join(runDir, "stage-ready"), "yes\n");
 setInterval(() => {}, 1000);
 `)
 			pidFile := filepath.Join(fixture.runDir, "driver-pids")
 			t.Cleanup(func() { killRecordedProcesses(pidFile) })
-			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
-			defer cancel()
-			cmd := fixture.command(ctx, map[string]string{
+			output, err := fixture.runWithSampleClock(t, map[string]string{
 				"MINOS_TEST_COMPLETION_MARKER": verdict,
-				"MINOS_RUN_SILENCE_TIMEOUT":    "1",
-				"MINOS_RUN_POLL_SECONDS":       "0.05",
+				"MINOS_TEST_ESCALATE":          "yes",
 			})
-			cmd.WaitDelay = time.Second
-			output, err := cmd.CombinedOutput()
 			if err != nil {
 				t.Fatalf("supervised run exit = %v, want 0\n%s", err, output)
 			}
-			assertContainsFile(t, filepath.Join(fixture.runDir, "stage-stopped"), "no run activity for 1 seconds")
+			assertContainsFile(t, filepath.Join(fixture.runDir, "stage-stopped"), "no run activity for 2 seconds")
 			assertContainsFile(t, filepath.Join(fixture.runDir, "lead-complete"), verdict)
 			assertProcessesGone(t, recordedPIDs(t, pidFile))
 			assertFileEmpty(t, fixture.failureLog)
@@ -954,28 +1098,31 @@ setInterval(() => {}, 1000);
 
 func TestRunBodyKeepsAnActiveScriptedStagePastTheSilenceTimeout(t *testing.T) {
 	fixture := scriptedDriverFixture(t, `
-import { spawn } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { setTimeout } from "node:timers/promises";
+
 const runDir = process.env.MINOS_RUN_DIR;
-const stage = spawn(process.execPath, ["-e",
-  'let tick = 0; const timer = setInterval(() => { console.log(++tick); if (tick === 16) clearInterval(timer); }, 200);',
-], { stdio: ["ignore", "pipe", "inherit"] });
-stage.stdout.on("data", (chunk) => writeFileSync(join(runDir, "stage-progress"), chunk));
-stage.once("close", (code) => {
-  if (code !== 0) { process.exitCode = 1; return; }
-  writeFileSync(join(runDir, "lead-complete"), "clean\n");
-});
+const progress = join(runDir, "stage-progress");
+const deadline = Date.now() + 15_000;
+writeFileSync(join(runDir, "stage-ready"), "yes\n");
+while (!existsSync(progress) || Number(readFileSync(progress, "utf8")) < 4) {
+  if (Date.now() >= deadline) throw new Error("supervisor did not observe stage activity");
+  await setTimeout(10);
+}
+writeFileSync(join(runDir, "lead-complete"), "clean\n");
 `)
-	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
-	defer cancel()
-	output, err := fixture.executeContext(ctx, map[string]string{
-		"MINOS_RUN_SILENCE_TIMEOUT": "2", "MINOS_RUN_POLL_SECONDS": "0.1",
-	})
+	output, err := fixture.runWithSampleClock(t, map[string]string{"MINOS_TEST_ACTIVITY": "stage-progress"})
 	if err != nil {
 		t.Fatalf("active scripted run: %v\n%s", err, output)
 	}
-	assertContainsFile(t, filepath.Join(fixture.runDir, "stage-progress"), "16")
+	progress, err := os.ReadFile(filepath.Join(fixture.runDir, "stage-progress"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if samples, err := strconv.Atoi(strings.TrimSpace(string(progress))); err != nil || samples < 4 {
+		t.Fatalf("progress = %q, want at least four seconds of activity", progress)
+	}
 	if _, err := os.Stat(filepath.Join(fixture.runDir, "stage-stopped")); !os.IsNotExist(err) {
 		t.Fatalf("active stage has a stop record or unexpected stat error: %v", err)
 	}
@@ -1041,8 +1188,39 @@ func assertProcessesGone(t *testing.T, pids []int) {
 	}
 }
 
+// The driver stays live until the supervisor has sampled twice. The poll
+// hook observes completed iterations from outside the run's activity tree.
+func pressureRunBodyFixture(t *testing.T) runBodyFixture {
+	t.Helper()
+	fixture := scriptedDriverFixture(t, `
+import { existsSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { setTimeout } from "node:timers/promises";
+
+const { MINOS_RUN_DIR, MINOS_TEST_RECORD } = process.env;
+const deadline = Date.now() + 15_000;
+while (!existsSync(MINOS_TEST_RECORD + ".sampled")) {
+  if (Date.now() >= deadline) throw new Error("supervisor did not sample twice");
+  await setTimeout(10);
+}
+writeFileSync(join(MINOS_RUN_DIR, "lead-complete"), "clean\n");
+`)
+	fixture.appendConfigScript(t, `
+sleep() {
+  samples=$(("${samples:-0}" + 1))
+  if [ "$samples" -eq 1 ] && [ -e "$MINOS_RUN_DIR/memory-pressure" ]; then
+    echo "run-body test: pressure latched after just one sample" >&2
+    exit 1
+  fi
+  if [ "$samples" -eq 2 ]; then : >"$MINOS_TEST_RECORD.sampled"; fi
+  command sleep 0.01
+}
+`)
+	return fixture
+}
+
 func TestRunBodySignalsSustainedMemoryPressureToTheDriver(t *testing.T) {
-	fixture := newRunBodyFixture(t)
+	fixture := pressureRunBodyFixture(t)
 	cgroup := writeTestCgroup(t, fixture.root, 900_000_000, 1_000_000_000, 0, 900_000_000, 0)
 	fixture.run(t, map[string]string{
 		"MINOS_CGROUP_DIR": cgroup,
@@ -1053,7 +1231,7 @@ func TestRunBodySignalsSustainedMemoryPressureToTheDriver(t *testing.T) {
 }
 
 func TestRunBodyDoesNotSignalReclaimablePageCache(t *testing.T) {
-	fixture := newRunBodyFixture(t)
+	fixture := pressureRunBodyFixture(t)
 	cgroup := writeTestCgroup(t, fixture.root, 1_072_668_082, 1_073_741_824, 1_060_000_000, 12_000_000, 0)
 	fixture.run(t, map[string]string{
 		"MINOS_CGROUP_DIR": cgroup,
@@ -1064,7 +1242,7 @@ func TestRunBodyDoesNotSignalReclaimablePageCache(t *testing.T) {
 }
 
 func TestRunBodyDoesNotSignalGrossUsageAtCeilingWithLowAnonymousMemory(t *testing.T) {
-	fixture := newRunBodyFixture(t)
+	fixture := pressureRunBodyFixture(t)
 	cgroup := writeTestCgroup(t, fixture.root, 1_000_000_000, 1_000_000_000, 80_000_000, 85_000_000, 0)
 	fixture.run(t, map[string]string{
 		"MINOS_CGROUP_DIR": cgroup,
@@ -1075,7 +1253,7 @@ func TestRunBodyDoesNotSignalGrossUsageAtCeilingWithLowAnonymousMemory(t *testin
 }
 
 func TestRunBodySignalsWhenAnonymousMemoryPlusSwapCrossesThreshold(t *testing.T) {
-	fixture := newRunBodyFixture(t)
+	fixture := pressureRunBodyFixture(t)
 	cgroup := writeTestCgroup(t, fixture.root, 900_000_000, 1_000_000_000, 100_000_000, 700_000_000, 160_000_000)
 	fixture.run(t, map[string]string{
 		"MINOS_CGROUP_DIR": cgroup,
@@ -1110,7 +1288,7 @@ func TestRunBodyDisablesMemoryPressureWatchForInvalidUnreclaimableCounters(t *te
 
 	for name, invalidate := range tests {
 		t.Run(name, func(t *testing.T) {
-			fixture := newRunBodyFixture(t)
+			fixture := pressureRunBodyFixture(t)
 			cgroup := writeTestCgroup(t, fixture.root, 900_000_000, 1_000_000_000, 0, 900_000_000, 0)
 			invalidate(t, cgroup)
 			output, err := fixture.execute(map[string]string{
@@ -1124,6 +1302,27 @@ func TestRunBodyDisablesMemoryPressureWatchForInvalidUnreclaimableCounters(t *te
 			}
 			if _, err := os.Stat(filepath.Join(fixture.runDir, "memory-pressure")); !os.IsNotExist(err) {
 				t.Fatalf("invalid unreclaimable counter produced a pressure signal or stat failed: %v", err)
+			}
+		})
+	}
+}
+
+func TestRunBodyRejectsInvalidPollingIntervalBeforeSetup(t *testing.T) {
+	for _, value := range []string{"fast", "-1", ".", "0.1.2", "--help"} {
+		t.Run(value, func(t *testing.T) {
+			fixture := newRunBodyFixture(t)
+			output, err := fixture.execute(map[string]string{"MINOS_RUN_POLL_SECONDS": value})
+			var exitErr *exec.ExitError
+			if !errors.As(err, &exitErr) || exitErr.ExitCode() != 1 {
+				t.Fatalf("run-body exit = %v, want 1\n%s", err, output)
+			}
+			const cause = "MINOS_RUN_POLL_SECONDS must be non-negative decimal seconds"
+			if !strings.Contains(string(output), cause) {
+				t.Fatalf("missing diagnostic %q:\n%s", cause, output)
+			}
+			assertFailureLine(t, fixture.failureLog, "stage=configuration", "cause="+cause)
+			if _, err := os.Stat(fixture.record + ".setup"); !os.IsNotExist(err) {
+				t.Fatalf("unexpected setup record: %v", err)
 			}
 		})
 	}
@@ -1552,18 +1751,22 @@ func (f runBodyFixture) withRun(name, record string) runBodyFixture {
 
 func (f runBodyFixture) appendConfig(t *testing.T, values map[string]string) {
 	t.Helper()
+	var config strings.Builder
+	for name, value := range values {
+		fmt.Fprintf(&config, "%s=%s\n", name, strconv.Quote(value))
+	}
+	f.appendConfigScript(t, config.String())
+}
+
+func (f runBodyFixture) appendConfigScript(t *testing.T, script string) {
+	t.Helper()
 	configPath := filepath.Join(f.configRoot, "run-body.env")
 	config, err := os.OpenFile(configPath, os.O_APPEND|os.O_WRONLY, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, value := range values {
-		if _, err := fmt.Fprintf(config, "%s=%s\n", name, strconv.Quote(value)); err != nil {
-			_ = config.Close()
-			t.Fatal(err)
-		}
-	}
-	if err := config.Close(); err != nil {
+	_, err = config.WriteString(script)
+	if err := errors.Join(err, config.Close()); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -1854,7 +2057,7 @@ func TestRunBodyHonoursConfiguredPressureThreshold(t *testing.T) {
 		{"higher threshold waits", "95", 900_000_000, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			fixture := newRunBodyFixture(t)
+			fixture := pressureRunBodyFixture(t)
 			cgroup := writeTestCgroup(t, fixture.root, 900_000_000, 1_000_000_000, 0, test.anon, 0)
 			fixture.run(t, map[string]string{
 				"MINOS_PRESSURE_THRESHOLD_PERCENT": test.threshold,

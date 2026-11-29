@@ -87,8 +87,7 @@ if [ "$name" != "$base" ] && [ ! -e "$args" ]; then
   cp "$base_args" "$args"
 fi
 
-# A stale flag from an earlier attempt of the same name would wake a watcher
-# on old news; the wrapper clears it too, but only once it is running.
+# Clear the previous attempt’s completion flag before starting the wrappers.
 MINOS_STAGE_FAILURE="$MINOS_RUN_DIR/$name-failure"
 rm -f "$MINOS_RUN_DIR/$name-result.done" "$MINOS_STAGE_FAILURE"
 export MINOS_STAGE_FAILURE
