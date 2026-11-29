@@ -23,15 +23,20 @@ import { DECISION_KIND, findingKey, verdictDigest } from "../verdict-classificat
 import { currentSnapshot } from "./forge-writes.mjs";
 
 // One verdict's confirmed findings as the stage is shown them: the digest's
-// facts with the reviewer's and the verifier's words beside them.
+// facts with the reviewer's and the verifier's words beside them. A finding
+// about removed code also carries the target its review read from, which
+// numbers its line and is not the pull request's target in an increment.
 export function groupFindings(verdict, threshold) {
   const digest = verdictDigest({ review: verdict, threshold });
   if (digest.status !== "complete") throw new Error(`the verdict cannot be classified: ${digest.reason}`);
   const confirmed = new Map(verdict.confirmedFindings.map((finding) => [findingKey(finding), finding]));
   return digest.findings.map(({ key, severity, atOrAboveThreshold, path, line, title }) => {
     const finding = confirmed.get(key);
+    const removed = finding.removed === true;
     return {
-      key, severity, atOrAboveThreshold, path, line, removed: finding.removed === true, title,
+      key, severity, atOrAboveThreshold, path, line, removed,
+      ...(removed ? { reviewTarget: String(verdict.reviewed?.target ?? "") } : {}),
+      title,
       explanation: String(finding.explanation ?? ""),
       verification: String(finding.verification ?? ""),
       source: String(finding.source ?? ""),

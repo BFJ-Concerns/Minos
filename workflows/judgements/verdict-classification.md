@@ -20,7 +20,7 @@ Each finding carries:
 - `severity`: the verifier's grade of it.
 - `atOrAboveThreshold`: whether that grade reaches this repository's threshold, which is `{{threshold}}`.
 - `path`, `line`, `title` and `explanation`: the finding as its reviewer wrote it.
-- `removed`: true where `path` and `line` are a line the change deleted, numbered as in the file before the change, and false where they are a line of the head.
+- `removed`: true where `path` and `line` are a line the change deleted, and false where they are a line of the head. A deleted line is numbered as in the file at the merge base of the finding's `reviewTarget` and the head, where `reviewTarget` is the commit its review read from: in a review of a later push that is an earlier head and not the pull request's target. `git show $(git merge-base REVIEW_TARGET HEAD):PATH` shows that file.
 - `verification`: the verifier's reason for confirming it.
 - `source`: the review concern, or the brief, that raised it.
 

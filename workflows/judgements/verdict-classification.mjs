@@ -46,6 +46,8 @@ function findingsProblem(findings) {
       if (!finding || typeof finding !== "object") return `findings.${group} holds a finding that is not an object`;
       for (const [field, type] of Object.entries(FINDING_FIELDS))
         if (typeof finding[field] !== type) return `findings.${group} holds a finding whose ${field} is not a ${type}`;
+      if (finding.removed && (typeof finding.reviewTarget !== "string" || finding.reviewTarget === ""))
+        return `findings.${group} holds a finding about removed code with no reviewTarget`;
       if (!Object.hasOwn(SEVERITY, finding.severity)) return `findings.${group} holds a finding of unknown severity ${finding.severity}`;
       if (keys.has(finding.key)) return `findings.${group} names ${finding.key} twice`;
       keys.add(finding.key);

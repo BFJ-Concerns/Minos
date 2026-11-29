@@ -81,6 +81,8 @@ test("an input missing what the stage is told is refused, naming the part", () =
   assert.match(stage.inputProblem(input({ findings: { brief: [] } })), /findings\.main is required/);
   assert.match(stage.inputProblem(input({ findings: { main: [], extra: [] } })), /findings\.extra is not a group/);
   assert.match(stage.inputProblem(input({ findings: { main: [finding(), finding()] } })), /names f1 twice/);
+  assert.match(stage.inputProblem(input({ findings: { main: [finding({ removed: true })] } })), /removed code with no reviewTarget/);
+  assert.equal(stage.inputProblem(input({ findings: { main: [finding({ removed: true, reviewTarget: "abc" })] } })), null);
   assert.match(stage.inputProblem(input({ findings: { main: [finding({ verification: undefined })] } })), /verification/);
   assert.match(stage.inputProblem(input({ earlierFindings: [{ path: "a" }] })), /earlier finding needs/);
   assert.match(stage.inputProblem(input({ filedEntries: "" })), /filedEntries/);
@@ -150,8 +152,12 @@ test("a verdict's findings are shown with their digest facts and the reviewer's 
     verification: "Confirmed.",
     source: "logic",
   }]);
-  const [removed] = groupFindings({ ...verdict, confirmedFindings: verdict.confirmedFindings.map((entry) => ({ ...entry, removed: true })) }, "High");
+  const [removed] = groupFindings({
+    ...verdict, reviewed: { ...verdict.reviewed, target: "e".repeat(40) },
+    confirmedFindings: verdict.confirmedFindings.map((entry) => ({ ...entry, removed: true })),
+  }, "High");
   assert.equal(removed.removed, true);
+  assert.equal(removed.reviewTarget, "e".repeat(40));
   assert.throws(() => groupFindings({ ...verdict, status: "incomplete" }, "High"), /cannot be classified/);
 });
 
