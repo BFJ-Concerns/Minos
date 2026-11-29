@@ -1,7 +1,7 @@
 import "./isolate-from-live-run.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -110,31 +110,71 @@ test("a blocking round posts only what blocks and files the rest", (t) => {
 });
 
 test("a blocking finding about removed code carries the target of the range its review read", (t) => {
-  const confirmed = [finding("gone", { removed: true, line: 18 }), finding("kept", { path: "internal/other.go" })];
+  const confirmed = [finding("gone", { removed: true, line: 18, endLine: 20 }), finding("kept", { path: "internal/other.go" })];
   const { result, plan, readJson } = compose(t, {
     main: verdict(confirmed, { reviewed: { target: "a1b2c3d4e5f6a7b8", head: "2c518981234abcd", occasion: null } }),
     mainDecision: decision("request-changes", confirmed.map((f) => ({ key: f.id, gating: true }))),
   });
   assert.equal(result.status, 0, result.stderr);
   const comments = readJson(plan.posts[0].comments);
-  assert.deepEqual(comments.map(({ path, line, removed, review_target }) => ({ path, line, removed, review_target })), [
-    { path: "internal/review.go", line: 18, removed: true, review_target: "a1b2c3d4e5f6a7b8" },
-    { path: "internal/other.go", line: 42, removed: undefined, review_target: undefined },
+  assert.deepEqual(comments.map(({ path, line, end_line, removed, review_target }) => ({ path, line, end_line, removed, review_target })), [
+    { path: "internal/review.go", line: 18, end_line: 20, removed: true, review_target: "a1b2c3d4e5f6a7b8" },
+    { path: "internal/other.go", line: 42, end_line: undefined, removed: undefined, review_target: undefined },
   ]);
 });
 
-test("advice and open questions about removed code are filed with the target of the range their review read", (t) => {
-  const confirmed = [finding("gate", { path: "internal/other.go" }), finding("advice", { removed: true, line: 18, severity: "Low" })];
-  const question = { ...finding("q", { removed: true, line: 30, severity: "Medium" }), verdict: "unsettled", outsideFact: "A fact.", wouldSettle: "A document." };
+test("filed findings name the commit numbering their removed line in each reviewed range", (t) => {
+  const workspace = mkdtempSync(join(tmpdir(), "compose-review-workspace-"));
+  t.after(() => rmSync(workspace, { recursive: true, force: true }));
+  const git = (...args) => execFileSync("git", args, { cwd: workspace, encoding: "utf8" }).trim();
+  const commit = (message) => {
+    git("-c", "user.name=Minos Test", "-c", "user.email=minos@example.invalid",
+      "commit", "-q", "--allow-empty", "--no-gpg-sign", "-m", message);
+    return git("rev-parse", "HEAD");
+  };
+  git("init", "-q", "-b", "main");
+  const base = commit("merge base");
+  git("checkout", "-q", "-b", "change");
+  const earlier = commit("earlier head");
+  const head = commit("head");
+  git("checkout", "-q", "main");
+  const target = commit("target moves on");
+
+  const advice = finding("advice", { removed: true, line: 18, severity: "Low" });
+  const question = { ...finding("q", { removed: true, line: 30, severity: "Medium" }),
+    verdict: "unsettled", outsideFact: "A fact.", wouldSettle: "A document." };
   const { result, plan, readJson } = compose(t, {
-    main: verdict(confirmed, { reviewed: { target: "a1b2c3d4e5f6a7b8", head: "2c518981234abcd", occasion: null }, unsettledFindings: [question] }),
-    mainDecision: decision("request-changes", confirmed.map((f) => ({ key: f.id, gating: f.id === "gate" }))),
+    main: verdict([advice], { reviewed: { target, head } }),
+    mainDecision: decision("clean", [{ key: advice.id, gating: false }]),
+    brief: verdict([], { reviewed: { target: earlier, head }, unsettledFindings: [question] }),
+    briefDecision: decision("clean", []),
+    orientation: { repository: workspace, source: { owner: "owner", repo: "repo" } },
   });
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(readJson(plan.triage.entries).map(({ kind, line, removed, reviewTarget }) => ({ kind, line, removed, reviewTarget })), [
-    { kind: "advisory-finding", line: 18, removed: true, reviewTarget: "a1b2c3d4e5f6a7b8" },
-    { kind: "unsettled-finding", line: 30, removed: true, reviewTarget: "a1b2c3d4e5f6a7b8" },
+  assert.deepEqual(plan.problems, []);
+  const entries = readJson(plan.triage.entries);
+  assert.deepEqual(entries.map(({ kind, line, removed, reviewTarget, numberedAt }) => ({ kind, line, removed, reviewTarget, numberedAt })), [
+    { kind: "advisory-finding", line: 18, removed: true, reviewTarget: target, numberedAt: base },
+    { kind: "unsettled-finding", line: 30, removed: true, reviewTarget: earlier, numberedAt: earlier },
   ]);
+  for (const [index, commit] of [base, earlier].entries()) {
+    const filed = issueLogEntry(entries[index], "Filed by Minos");
+    assert.match(filed, new RegExp(`numbered as at ${commit.slice(0, 12)}\\)`));
+  }
+});
+
+test("filing retains its merge-base description when the numbering commit is unavailable", (t) => {
+  const target = "a1b2c3d4e5f6a7b8";
+  const advice = finding("advice", { removed: true, line: 18, severity: "Low" });
+  const { result, plan, readJson } = compose(t, {
+    main: verdict([advice], { reviewed: { target, head: "2c518981234abcd" } }),
+    mainDecision: decision("clean", [{ key: advice.id, gating: false }]),
+    orientation: { source: { owner: "owner", repo: "repo" } },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(plan.problems, ["Could not resolve the commit numbering filed removed lines for review target a1b2c3d4e5f6."]);
+  const [entry] = readJson(plan.triage.entries);
+  assert.match(issueLogEntry(entry, "Filed by Minos"), /numbered as at the merge base of a1b2c3d4e5f6 and the head/);
 });
 
 test("the review is laid out by the repository's templates, and a template that cannot be used is a problem the plan carries", (t) => {

@@ -242,12 +242,11 @@ export function readEntrySites(entry, place) {
   return [...list.matchAll(/`([^`]+)`/g)].map(([, site]) => site).filter((site) => /:\d+$/.test(site));
 }
 
-// What an entry about removed code adds after its place: its line is the
-// deleted line's in the file at the merge base of its review's target and
-// the head, so the entry names that target. An entry about a head line
-// adds nothing.
+// A removed entry names the commit in which its line is numbered. A
+// record without that commit describes how it can be found.
 function removedPlace(entry) {
   if (entry.removed !== true) return "";
+  if (entry.numberedAt) return `, a line the change removed, numbered as at ${entry.numberedAt.slice(0, 12)}`;
   if (typeof entry.reviewTarget !== "string" || entry.reviewTarget === "")
     throw new Error(`the entry about removed code at ${entry.path}:${entry.line} has no reviewed target to number its line by`);
   return `, a line the change removed, numbered as at the merge base of ${entry.reviewTarget.slice(0, 12)} and the head`;

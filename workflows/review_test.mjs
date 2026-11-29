@@ -10,6 +10,7 @@ import test from "node:test";
 
 import { invokeWorkflow, loadWorkflow } from "./workflow-invocation-fixture.mjs";
 import { adjudicateEnvelope } from "./archive-fixture.mjs";
+import { operationRoot } from "./temporary-directory-fixture.mjs";
 import { findingsFromVerifierPrompt, verdictFor } from "./verifier-prompt-fixture.mjs";
 
 const inputScriptPath = fileURLToPath(new URL("./review-inputs.mjs", import.meta.url));
@@ -1046,6 +1047,49 @@ test("findings one fix would resolve are merged and verified once, with the grou
     { kind: "concern", name: "logic", findings: 1 },
     { kind: "concern", name: "failure", findings: 1 },
   ]);
+});
+
+test("a removed proposal keeps its side through merge, verification and the published comment", async (t) => {
+  const plan = [unit("logic", "logic"), unit("failure", "failure")];
+  const { result } = await runScript(ARGS, responder({
+    exploration: explorationFixture({ plan }),
+    specialist: () => specialistResult([finding({ removed: true, title: "Guard deleted" })]),
+    merge: (_label, prompt) => {
+      const proposals = findingsFromVerifierPrompt(prompt);
+      assert.deepEqual(proposals.map(({ removed }) => removed), [true, true]);
+      const ids = proposals.map(({ id }) => id);
+      return { groups: [{ findingIds: ids, primary: ids[0], sharedCause: "Restore the guard." }] };
+    },
+    verify: (_label, prompt) => {
+      assert.deepEqual(findingsFromVerifierPrompt(prompt).map(({ removed }) => removed), [true]);
+      return verifierResult(prompt);
+    },
+  }));
+  const verdict = await adjudicateEnvelope(t, result);
+  assert.equal(verdict.status, "complete", verdict.incomplete.join("\n"));
+  assert.equal(verdict.confirmedFindings.length, 1);
+  const [confirmed] = verdict.confirmedFindings;
+  assert.equal(confirmed.mergedFrom.length, 1);
+  assert.equal(confirmed.removed, true);
+
+  const root = operationRoot(t, "minos-removed-publication-");
+  function write(name, value) {
+    const path = join(root, name);
+    writeFileSync(path, JSON.stringify(value));
+    return path;
+  }
+  const composer = fileURLToPath(new URL("./compose-review-publication.mjs", import.meta.url));
+  const publication = JSON.parse(execFileSync(process.execPath, [
+    composer, root, write("orientation.json", {}), "High", write("verdict.json", verdict), write("decision.json", {
+      kind: "minos-verdict-decision-v1", verdict: "request-changes", basis: "The deleted guard is required.",
+      findings: [{ key: confirmed.id, gating: true }],
+    }),
+  ], { encoding: "utf8" }));
+  const [comment] = JSON.parse(readFileSync(publication.posts[0].comments, "utf8"));
+  assert.equal(comment.path, "internal/x.go");
+  assert.equal(comment.line, 3);
+  assert.equal(comment.removed, true);
+  assert.equal(comment.review_target, ARGS.target);
 });
 
 test("a grouping that loses or repeats a finding stops the review before verification", async (t) => {

@@ -51,6 +51,7 @@
 // composer with exit 1 and nothing written: nothing leaves the run from an
 // unvalidated decision.
 
+import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -138,7 +139,7 @@ function readOrientation(path) {
     process.stderr.write(`orientation misconfigurations are malformed: ${path}\n`);
     process.exit(1);
   }
-  return { repository: `${owner}/${repo}`, misconfigurations };
+  return { repository: `${owner}/${repo}`, workspace: orientation?.repository, misconfigurations };
 }
 const orientation = readOrientation(orientationPath);
 const guidanceMisconfigurations = orientation.misconfigurations;
@@ -314,13 +315,36 @@ if (verdict === "request-changes") {
   posts.push({ review: "main", verdict, body, comments });
 }
 
+// The reviewed range can start at a different target for the main and
+// brief reviews. Both end at the run head. Resolve each start once in the
+// workspace before handing the entries to the filing destinations.
+const numberingCommits = new Map();
+function numberRemovedEntry(entry) {
+  if (entry.removed !== true || !entry.reviewTarget) return entry;
+  const target = entry.reviewTarget;
+  if (!numberingCommits.has(target)) {
+    let base;
+    try {
+      if (!orientation.workspace) throw new Error("the orientation names no workspace");
+      base = execFileSync("git", ["merge-base", "--", target, reviewed.head], {
+        cwd: orientation.workspace, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
+      }).trim();
+    } catch {
+      layout.problems.push(`Could not resolve the commit numbering filed removed lines for review target ${target.slice(0, 12)}.`);
+    }
+    numberingCommits.set(target, base);
+  }
+  const numberedAt = numberingCommits.get(target);
+  return numberedAt ? { ...entry, numberedAt } : entry;
+}
+
 const triageEntries = [
   ...withOccurrences([
     ...advisory.map((finding) => ({ ...finding, ...reviewTargetOf(finding), kind: "advisory-finding" })),
     ...safeguardRequests.map((finding) => ({ ...finding, ...reviewTargetOf(finding), kind: "safeguard-request" })),
   ]),
   ...unverified,
-];
+].map(numberRemovedEntry);
 for (const group of groups)
   for (const misconfiguration of group.verdict.misconfigurations || [])
     triageEntries.push({ ...misconfiguration, kind: "review-brief-misconfiguration" });
