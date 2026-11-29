@@ -65,10 +65,12 @@ export async function settleEarlierFindings(run) {
     outstanding: answer.findings
       .filter((entry) => entry.outcome === STANDS)
       .map(({ key, standsAt, reason }) => {
-        const { where, path, line, alsoAt, head, title } = byKey.get(key);
+        const { where, path, line, removed, alsoAt, head, title } = byKey.get(key);
         // Code at the head a finding was raised on cannot have moved, so
         // such a finding stands where it was published.
-        const sites = head === run.head ? { path, line, ...(alsoAt ? { alsoAt } : {}) } : presentSites(standsAt);
+        const sites = head === run.head
+          ? { path, line, ...(removed === true ? { removed } : {}), ...(alsoAt ? { alsoAt } : {}) }
+          : presentSites(standsAt);
         return { key, where, ...sites, head, ...(title ? { title } : {}), reason };
       }),
   };

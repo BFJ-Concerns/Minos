@@ -17,7 +17,8 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 
 import { issueLogEntry, readEntrySites } from "./finding-presentation.mjs";
-import { UNVERIFIED_KINDS, placeKey } from "./unverified-entries.mjs";
+import { parsePlace, placeKey } from "./finding-places.mjs";
+import { UNVERIFIED_KINDS } from "./unverified-entries.mjs";
 import { normalisedTitle } from "./verdict-classification.mjs";
 
 const PUSH_ATTEMPTS = 2;
@@ -33,7 +34,10 @@ const ENTRY_KINDS = ["advisory-finding", "safeguard-request", "out-of-scope-obse
 // same defect at the same site finds its marker already at the destination
 // and skips it, so a destination never fills with one defect per push. The
 // reviewed repository is part of the identity because one destination may
-// serve several repositories, whose sites are only relative paths.
+// serve several repositories, whose sites are only relative paths. A
+// removed line is another place than the head's line of its path and
+// number, so an entry on one ends its identity with "removed", and an
+// entry on a line of the head keeps the identity it has always had.
 export function filingMarker(entry, reviewedRepository) {
   const title = normalisedTitle(entry);
   const identity = entry.kind === "review-brief-misconfiguration"
@@ -41,8 +45,23 @@ export function filingMarker(entry, reviewedRepository) {
     : entry.kind === "guidance-source-misconfiguration"
       ? [entry.kind, reviewedRepository, entry.sourceRepository || null, entry.path, entry.reason]
       : [entry.kind, reviewedRepository, entry.path, entry.line, title,
-        ...(Number.isInteger(entry.occurrence) && entry.occurrence > 1 ? [entry.occurrence] : [])];
+        ...(Number.isInteger(entry.occurrence) && entry.occurrence > 1 ? [entry.occurrence] : []),
+        ...(entry.removed === true ? [REMOVED] : [])];
   return `<!-- minos:${Buffer.from(JSON.stringify(identity)).toString("base64url")} -->`;
+}
+
+const REMOVED = "removed";
+
+// What a sited marker's identity says after its title: a later finding's
+// occurrence, a removed line's mark, both or neither. Null where the
+// identity is not a site's.
+function siteIdentityTail(identity) {
+  if (identity.length < 5) return null;
+  const tail = identity.slice(5);
+  const removed = tail.at(-1) === REMOVED;
+  if (removed) tail.pop();
+  if (tail.length > 1 || (tail.length === 1 && !(Number.isInteger(tail[0]) && tail[0] > 1))) return null;
+  return { removed };
 }
 
 // Confirmed findings no label joins are separate findings even at one site
@@ -54,7 +73,7 @@ export function withOccurrences(entries) {
   const seen = new Map();
   return entries.map((entry) => {
     if (entry.kind !== "advisory-finding" && entry.kind !== "safeguard-request") return entry;
-    const identity = JSON.stringify([entry.kind, entry.path, entry.line, normalisedTitle(entry)]);
+    const identity = JSON.stringify([entry.kind, entry.path, entry.line, entry.removed === true, normalisedTitle(entry)]);
     const occurrence = (seen.get(identity) || 0) + 1;
     seen.set(identity, occurrence);
     return occurrence > 1 ? { ...entry, occurrence } : entry;
@@ -69,9 +88,10 @@ function decoded(encoded) {
   }
 }
 
-// The places, as [path, line] keys, that the entries already at a
+// The places, as keys (finding-places.mjs), that the entries already at a
 // destination stand at for one reviewed repository: each entry's marker
-// names its first place, and a merged finding's entry names its others in
+// names its first place and whether it is a removed line, and a merged
+// finding's entry names its others in
 // its text, read from the end of the marker before it (or the start of the
 // text) to its own marker. A marker is one that decodes to an entry kind,
 // wherever it sits in its line; anything else in a marker's shape, such as
@@ -80,8 +100,8 @@ function decoded(encoded) {
 export function heldPlaces(text, reviewedRepository) {
   text = String(text);
   const places = new Set();
-  const add = (path, line) => {
-    if (typeof path === "string" && Number.isInteger(line)) places.add(placeKey({ path, line }));
+  const add = (place) => {
+    if (typeof place?.path === "string" && Number.isInteger(place.line)) places.add(placeKey(place));
   };
   let entryStart = 0;
   for (const match of text.matchAll(/<!-- minos:([A-Za-z0-9_-]+) -->/g)) {
@@ -90,15 +110,13 @@ export function heldPlaces(text, reviewedRepository) {
     const entry = text.slice(entryStart, match.index);
     entryStart = match.index + match[0].length;
     const [kind, repository, path, line] = identity;
-    // A site's identity is five parts, or six where an occurrence sets a
-    // later finding at one site and title apart (`withOccurrences`).
-    const sited = identity.length === 5 || (identity.length === 6 && Number.isInteger(identity[5]) && identity[5] > 1);
-    if (!sited || repository !== reviewedRepository || kind.endsWith("-misconfiguration")) continue;
-    add(path, line);
-    for (const at of readEntrySites(entry, `${path}:${line}`)) {
-      const separator = at.lastIndexOf(":");
-      add(at.slice(0, separator), Number(at.slice(separator + 1)));
-    }
+    // A site's identity is five parts, then an occurrence where one sets
+    // a later finding at one site and title apart (`withOccurrences`) and
+    // the removed mark on a removed line (`filingMarker`).
+    const tail = siteIdentityTail(identity);
+    if (!tail || repository !== reviewedRepository || kind.endsWith("-misconfiguration")) continue;
+    add({ path, line, ...(tail.removed ? { removed: true } : {}) });
+    for (const at of readEntrySites(entry, `${path}:${line}`)) add(parsePlace(at));
   }
   return places;
 }

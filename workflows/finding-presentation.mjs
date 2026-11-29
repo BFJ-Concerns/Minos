@@ -14,6 +14,7 @@
 // are laid out is the repository's to choose by template
 // (publication-layout.mjs); what they say is this module's.
 
+import { PLACE_LIST_PATTERN, placeListMarkdown, readPlaceList } from "./finding-places.mjs";
 import { FINDING_COMMENT, MAXIMUM_COMMENT_CHARACTERS, REVIEW_BODY, composeText, outputSettings } from "./publication-layout.mjs";
 
 // A prose location is trustworthy only when it names this finding's anchor.
@@ -77,13 +78,13 @@ export function readFindingOpening(text) {
   return { blocking: opening.startsWith(`**${BLOCKING_LABEL}`), ...(title ? { title } : {}) };
 }
 
-// The other sites a published finding's "Also at" line names, as
-// `path:line` strings, wherever a layout placed or styled that line; a
-// finding with none gives an empty object.
+// The other sites a published finding's "Also at" line names, as place
+// texts (finding-places.mjs), wherever a layout placed or styled that
+// line; a finding with none gives an empty object.
 export function readFindingSites(text) {
-  const line = String(text).match(/Also at: (`[^`\r\n]+`(?:, `[^`\r\n]+`)*)\./)?.[1];
+  const line = String(text).match(new RegExp(`Also at: (${PLACE_LIST_PATTERN})\\.`))?.[1];
   if (!line) return {};
-  const alsoAt = [...line.matchAll(/`([^`]+)`/g)].map(([, site]) => site).filter((site) => /:\d+$/.test(site));
+  const alsoAt = readPlaceList(line);
   return alsoAt.length > 0 ? { alsoAt } : {};
 }
 
@@ -98,10 +99,11 @@ const FINDING_PARTS = {
   "also-raised": (finding) => Array.isArray(finding.alsoRaisedBy) && finding.alsoRaisedBy.length > 0
     ? `Also raised by: ${finding.alsoRaisedBy.map((source) => normaliseProse(source, finding)).join(", ")}.`
     : "",
-  // The other sites of a defect the decision merged here; literal sites,
-  // never normalised to this comment's anchor.
+  // The other sites of a defect the decision merged here, each saying
+  // whether it is a removed line; literal sites, never normalised to this
+  // comment's anchor.
   "also-at": (finding) => hasOtherSites(finding)
-    ? `Also at: ${finding.alsoAt.map((site) => `\`${site}\``).join(", ")}.`
+    ? `Also at: ${placeListMarkdown(finding.alsoAt)}.`
     : "",
   "see-also": (finding) => Array.isArray(finding.crossReferences) && finding.crossReferences.length > 0
     ? `See also on this line: ${finding.crossReferences.map((title) => `"${normaliseProse(title, finding)}"`).join(", ")}.`
@@ -231,15 +233,17 @@ function sentence(text) {
 
 // The other sites an issue-log entry names after its own place `place`
 // (`path:line`, as its marker gives it): the ", also at" list issueLogEntry
-// writes for a merged finding, as `path:line` strings. An entry naming
-// none gives an empty list.
+// writes for a merged finding, after what it says of a removed own place,
+// as place texts (finding-places.mjs). An entry naming none gives an empty
+// list.
 export function readEntrySites(entry, place) {
   entry = String(entry);
-  const opening = `(\`${place}\`, also at `;
+  const opening = `(\`${place}\``;
   const at = entry.indexOf(opening);
   if (at === -1) return [];
-  const list = entry.slice(at + opening.length).match(/^`[^`\r\n]+`(?:, `[^`\r\n]+`)*/)?.[0] ?? "";
-  return [...list.matchAll(/`([^`]+)`/g)].map(([, site]) => site).filter((site) => /:\d+$/.test(site));
+  const list = entry.slice(at + opening.length)
+    .match(new RegExp(`^(?:, a line the change removed, numbered as at [^,)]+)?, also at (${PLACE_LIST_PATTERN})`))?.[1];
+  return list ? readPlaceList(list) : [];
 }
 
 // A removed entry names the commit in which its line is numbered. A
@@ -263,7 +267,7 @@ export function issueLogEntry(entry, attribution) {
   if (entry.kind === "advisory-finding" || entry.kind === "safeguard-request") {
     const attributionLine = provenance(entry);
     const alsoAt = Array.isArray(entry.alsoAt) && entry.alsoAt.length > 0
-      ? `, also at ${entry.alsoAt.map((site) => `\`${site}\``).join(", ")}`
+      ? `, also at ${placeListMarkdown(entry.alsoAt)}`
       : "";
     const alsoRaised = Array.isArray(entry.alsoRaisedBy) && entry.alsoRaisedBy.length > 0
       ? `; also raised by ${entry.alsoRaisedBy.map((source) => normaliseProse(source, entry)).join(", ")}`
@@ -272,7 +276,7 @@ export function issueLogEntry(entry, attribution) {
       ? ["Safeguard request", " This asks for a safeguard against a failure nobody has observed: a hardening suggestion, not a defect."]
       : ["Advisory", ""];
     return (
-      `- **${label} · ${entry.severity}: ${normaliseProse(entry.title, entry)}** (\`${entry.path}:${entry.line}\`${alsoAt}${removedPlace(entry)}${alsoRaised}) — ${sentence(normaliseProse(entry.explanation, entry))}` +
+      `- **${label} · ${entry.severity}: ${normaliseProse(entry.title, entry)}** (\`${entry.path}:${entry.line}\`${removedPlace(entry)}${alsoAt}${alsoRaised}) — ${sentence(normaliseProse(entry.explanation, entry))}` +
       `${note}${attributionLine === "" ? "" : ` ${attributionLine}`} ${attribution}.`
     );
   }

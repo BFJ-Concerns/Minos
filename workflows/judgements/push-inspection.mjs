@@ -8,7 +8,7 @@
 // the clone.
 
 import { placeFacts, placeFactsProblem } from "../earlier-minos-findings.mjs";
-import { parsePlace } from "./earlier-findings.mjs";
+import { parsePlace } from "../finding-places.mjs";
 import { projectGuidanceFromInput, projectGuidanceSection } from "../orientation-guidance.mjs";
 import { pullRequestFromInput, pullRequestSection } from "../pull-request-description.mjs";
 import { repositoryDescriptionFromInput, repositoryDescriptionSection } from "../repository-description.mjs";

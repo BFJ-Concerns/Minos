@@ -1091,3 +1091,71 @@ test("the publication composer writes anchor-normalised finding prose to its com
       "Compare internal/review.go and cmd/minos/main.go with internal/review.go:42.",
   }], "the producer's comments file leaked model-written lines unrelated to its mechanical anchor");
 });
+
+test("a merged defect names a removed site as removed, beside the head's line of its path and number", (t) => {
+  const { result, plan, readJson } = compose(t, {
+    main: verdict([finding("head-line", { title: "Bounds check missing" })]),
+    mainDecision: decision("request-changes", [{ key: "head-line", gating: true, defect: "bounds" }]),
+    brief: verdict([finding("removed-line", { severity: "Medium", title: "Bounds check removed", removed: true, alsoAt: ["internal/other.go:5 (removed)", "internal/review.go:42"] })]),
+    briefDecision: decision("request-changes", [{ key: "removed-line", gating: true, defect: "bounds", undergrade: "the check guarded user input" }]),
+  });
+  assert.equal(result.status, 0, result.stderr);
+  const [comment] = readJson(plan.posts[0].comments);
+  assert.equal(comment.line, 42);
+  assert.equal(comment.removed, undefined);
+  assert.match(comment.body, /Also at: `internal\/review\.go:42` \(removed\), `internal\/other\.go:5` \(removed\)\./);
+  assert.deepEqual(readFindingSites(comment.body).alsoAt, ["internal/review.go:42 (removed)", "internal/other.go:5 (removed)"]);
+});
+
+test("a removed line and the head's line of its path and number are not one line to a blocking comment", (t) => {
+  const { plan, readJson } = compose(t, {
+    main: verdict([finding("a", { title: "Lost update" }), finding("b", { title: "Removed lock", removed: true })]),
+    mainDecision: decision("request-changes", [{ key: "a", gating: true }, { key: "b", gating: true }]),
+  });
+  for (const comment of readJson(plan.posts[0].comments)) assert.doesNotMatch(comment.body, /See also on this line/);
+});
+
+test("unverified material gives way only at a place whose path, line and removed mark all agree", (t) => {
+  const question = (id, overrides) => ({ ...finding(id, { path: "internal/legacy.go", ...overrides }), verdict: "unsettled" });
+  const { result, plan, readJson } = compose(t, {
+    main: verdict([finding("confirmed", { path: "internal/legacy.go", line: 5, severity: "Low" })], {
+      unsettledFindings: [
+        question("removed-beside-confirmed", { line: 5, removed: true }),
+        question("removed-at-outstanding", { line: 9, removed: true }),
+        question("removed-beside-outstanding-site", { line: 30, removed: true }),
+      ],
+      outOfScopeObservations: [
+        observed("specialist-correctness", 1, { line: 9 }),
+        observed("specialist-correctness", 2, { line: 30 }),
+        observed("specialist-correctness", 3, { line: 11 }),
+      ],
+    }),
+    mainDecision: decision("clean", [{ key: "confirmed", gating: false }]),
+    outstanding: [{ path: "internal/legacy.go", line: 9, removed: true, alsoAt: ["internal/legacy.go:30", "internal/legacy.go:11 (removed)"] }],
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(readJson(plan.triage.entries).filter((entry) => entry.kind !== "advisory-finding")
+    .map(({ kind, line, removed }) => [kind, line, removed === true]), [
+    ["unsettled-finding", 5, true],
+    ["unsettled-finding", 30, true],
+    ["out-of-scope-observation", 9, false],
+    ["out-of-scope-observation", 11, false],
+  ]);
+});
+
+test("a held-back entry holds back the entry of its own removed mark and no other", (t) => {
+  const main = verdict([], {
+    unsettledFindings: [{ ...finding("q", { path: "internal/legacy.go", line: 9, removed: true }), verdict: "unsettled" }],
+    outOfScopeObservations: [observed("specialist-correctness", 1)],
+  });
+  const removed = compose(t, { main, mainDecision: decision("clean", []), heldBack: [{ path: "internal/legacy.go", line: 9, removed: true }] });
+  assert.equal(removed.result.status, 0, removed.result.stderr);
+  assert.deepEqual(removed.readJson(removed.plan.triage.entries).map(({ kind }) => kind), ["out-of-scope-observation"]);
+  const headLine = compose(t, { main, mainDecision: decision("clean", []), heldBack: [{ path: "internal/legacy.go", line: 9 }] });
+  assert.equal(headLine.result.status, 0, headLine.result.stderr);
+  assert.deepEqual(headLine.readJson(headLine.plan.triage.entries).map(({ kind }) => kind), ["unsettled-finding"]);
+  const unknown = compose(t, { main: verdict([], { outOfScopeObservations: [observed("specialist-correctness", 1)] }), mainDecision: decision("clean", []),
+    heldBack: [{ path: "internal/legacy.go", line: 9, removed: true }] });
+  assert.equal(unknown.result.status, 1);
+  assert.match(unknown.result.stderr, /internal\/legacy\.go:9 \(removed\)/);
+});

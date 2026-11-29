@@ -5,23 +5,12 @@
 // gone from the code. Its agent reads the code in the clone.
 
 import { REVIEW_BODY, THREAD, placeFactsProblem } from "../earlier-minos-findings.mjs";
+import { parsePlace, placeKey, placeText } from "../finding-places.mjs";
 
 export const STANDS = "stands";
 export const AUTHOR_REJECTED = "author-rejected";
 export const DEFECT_GONE = "defect-gone";
 export const OUTCOMES = [STANDS, AUTHOR_REJECTED, DEFECT_GONE];
-
-// A place as `path:line`, read as { path, line }, or null where it is not
-// one: the path is everything before the last colon, so a path may hold
-// colons of its own, and the line is a whole number from 1.
-export function parsePlace(at) {
-  if (typeof at !== "string") return null;
-  const separator = at.lastIndexOf(":");
-  const path = at.slice(0, separator);
-  const line = at.slice(separator + 1);
-  if (separator <= 0 || path.trim() === "" || !/^[1-9]\d*$/.test(line)) return null;
-  return { path, line: Number(line) };
-}
 
 function findingProblem(finding) {
   if (!finding || typeof finding !== "object" || Array.isArray(finding)) return "each finding must be an object";
@@ -133,10 +122,11 @@ export const stage = {
 };
 
 // The places a standing finding's answer names, each once, in the order
-// given, as { path, line, alsoAt? }: the first place in `path` and `line`,
-// the rest in `alsoAt`, the shape the publication composer reads.
+// given, as { path, line, removed?, alsoAt? }: the first place in `path`,
+// `line` and, where it is a removed line, `removed`, the rest in `alsoAt`,
+// the shape the publication composer reads.
 export function presentSites(standsAt) {
-  const [first, ...rest] = [...new Set(standsAt)];
-  const { path, line } = parsePlace(first);
-  return { path, line, ...(rest.length > 0 ? { alsoAt: rest } : {}) };
+  const places = new Map(standsAt.map(parsePlace).map((place) => [placeKey(place), place]));
+  const [first, ...rest] = places.values();
+  return { ...first, ...(rest.length > 0 ? { alsoAt: rest.map(placeText) } : {}) };
 }
