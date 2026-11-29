@@ -430,6 +430,27 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
 
    Each seed directory must contain only seed content readable by the run user.
 
+   A run copies the Claude seed whole into the directory it gives Claude
+   Code as `CLAUDE_CONFIG_DIR`, and the Codex seed into the directory it
+   gives Codex as `CODEX_HOME`. A seed is therefore the configuration
+   directory of an engine that is already signed in. To make one, sign
+   each engine in as the deployment user with its configuration directory
+   pointed at the seed path the shipped `run-body.env` names, then check
+   the sign-in without starting a session:
+
+   ```sh
+   sudo install -d -m 700 -o "$USER" /etc/minos/claude-config-seed /etc/minos/codex-config-seed
+   CLAUDE_CONFIG_DIR=/etc/minos/claude-config-seed claude auth login
+   CLAUDE_CONFIG_DIR=/etc/minos/claude-config-seed claude auth status --text
+   CODEX_HOME=/etc/minos/codex-config-seed codex login --device-auth
+   CODEX_HOME=/etc/minos/codex-config-seed codex login status
+   ```
+
+   Make only the seeds for the engines the deployment runs. With gateway
+   authentication, the Claude seed needs no sign-in: the gateway settings
+   above authenticate, and the seed holds only any other Claude
+   configuration.
+
    `MINOS_LIFECYCLE_INSTRUCTION` points to the vendored `lifecycle.md`: editable
    markdown fed to a resident lead session as its standing instructions and
    launch prompt; the scripted driver does not read it. A
@@ -581,17 +602,25 @@ one included:
 - The newest command decides between skip and review. While a skip is the
   newest, the pull request is deferred as `skipped by comment command`,
   whatever its head.
-- A review command waits until a run started for it is answered: a
-  terminal Minos result, on a head a run was started on for the command,
-  that the forge did not show when Minos read it back just after that run
-  started. A terminal result is the summary comment written clean,
-  changes requested or stopped, an approving or request-changes review, or a clean or
-  attention status when commit statuses are enabled. While it waits, it spends the current head's
+- A review command keeps asking for a review until a run started for it
+  finishes with a result. While it waits, it spends the current head's
   completion marker, so the next pass starts a run, and every run started
-  is started for it. A run already started when the command arrived,
-  whose scope was fixed then, never answers it, and nor does a result
-  Minos left on an older head before the command, such as one the author
-  resets the branch to. Once answered, a command stays answered.
+  while it waits is started for it. Once answered, a command stays
+  answered. What answers it:
+  - a terminal Minos result: the summary comment written clean, changes
+    requested or stopped, an approving or request-changes review, or,
+    when commit statuses are enabled, a clean or attention status;
+  - on a head a run was started on for the command;
+  - that the forge did not yet show when Minos read it back just after
+    that run started.
+
+  So a run already under way when the command arrived never answers it,
+  since its scope was fixed before the command, and nor does a result
+  Minos left before the command on an older head, such as one the author
+  resets the branch to. For example, a command posted while a run reviews
+  the head is not answered by that run's summary: once that run ends, the
+  next pass starts another run for the command, and that run's result
+  answers it.
 - The run it starts may not choose `no-review`. It is given a full review
   alone where the command asked for one or a run already judged the head,
   over which an increment would be empty; a head admission stopped
@@ -1150,7 +1179,7 @@ is itself a satisfied trigger.
 A brief whose path scope names a directory that does not exist in the
 workspace is reported as a misconfiguration rather than silently skipped.
 
-### Guidance sources
+## Guidance sources
 
 The review is grounded on the guidance sources configured per repository:
 a `[[guidance-sources]]` array in the repository's TOML file, each entry
@@ -1167,7 +1196,7 @@ as a misconfiguration and reported with the run's configuration
 diagnostics, never silently skipped; when
 every configured source fails, setup stops the run.
 
-### Repository descriptions
+## Repository descriptions
 
 With `enabled = true` under `[repositories.description]` in
 `service.toml`, or under `[description]` in a repository's own file
@@ -1206,7 +1235,7 @@ description. The sweep removes the record of a repository whose
 description is switched off or that is no longer enrolled, and a run of
 such a repository is shown none.
 
-### Walkthroughs
+## Walkthroughs
 
 With `enabled = true` under `[repositories.walkthrough]` in `service.toml`,
 or under `[walkthrough]` in a repository's own file
@@ -1243,7 +1272,7 @@ Starting a run with the walkthrough off also removes both files. The
 record is a cache. Removing it costs the display of the earlier
 walkthrough until the next reviewed head.
 
-### Output settings
+## Output settings
 
 A repository's `[output]` settings, or `[repositories.output]` in
 `service.toml`, choose how what a run posts is laid out. A repository's

@@ -400,19 +400,6 @@ Node.js (26.12 or later recommended), jq and [just](https://github.com/casey/jus
 just verify
 ```
 
-## Repository layout
-
-| Path | Contents |
-|------|----------|
-| [`cmd/minos`](cmd/minos) | The service binary |
-| [`internal/`](internal) | Webhook receiver, sweep, run lifecycle, forge bridge and the web page |
-| [`workflows/`](workflows) | The run driver and its judgement stages, the Ensemble review workflows, the prompts their agents receive and the publication templates |
-| [`runtime/`](runtime) | The vendored Ensemble runtime |
-| [`scripts/`](scripts) | Forge adaptations, per-run scripts and installers |
-| [`lifecycle/`](lifecycle) | The resident lead's run prompt |
-| [`deploy/`](deploy) | Example configuration and systemd units |
-| [`docs/`](docs) | The deployment guide |
-
 ## Licence
 
 Copyright © 2026 BFJ Concerns.

@@ -32,13 +32,7 @@ Claude Code by default or on Codex (`MINOS_LEAD_ENGINE`).
   claim to close, asking one-shot stages for judgements. A driven run
   ends `clean`, `changes-requested`, `incomplete`, `superseded` or
   `continuation` (`workflows/run-endings.mjs`) and writes the ending to
-  the run directory's `lead-complete` (`recordCompletion` in
-  `workflows/run-driver.mjs`): a `clean` or `changes-requested` ending
-  always, any other only where the `recordFailure` and `withdraw`
-  closing duties returned without throwing, which for `continuation`
-  they always do, both returning at once. A resident lead writes
-  `clean`, `non-clean` or
-  `continuation` there.
+  the run directory's `lead-complete` by the completion rule below.
 - `workflows/judgements/` — the one-shot judgement stages, each a prompt
   and a definition of one name; its `README.md` says what a stage is, how
   one runs and how one is replayed on a recorded input.
@@ -61,6 +55,25 @@ Claude Code by default or on Codex (`MINOS_LEAD_ENGINE`).
   driver (`run-body/`).
 - `lifecycle/lifecycle.md` — the lead's own run prompt.
 - `deploy/` — the shipped systemd units and configuration.
+
+## Run completion
+
+The driver writes its ending to the run directory's `lead-complete`
+(`recordCompletion` in `workflows/run-driver.mjs`) after the `recordFailure`
+and `withdraw` closing duties and before `writeWalkthrough`:
+
+- `clean` or `changes-requested`: always written, whatever the closing
+  duties did.
+- `continuation`: always written. `recordFailure` and `withdraw` both
+  return at once for it, recording and withdrawing nothing.
+- `incomplete` or `superseded`: written only where `recordFailure` and
+  `withdraw` both returned without throwing.
+
+`on_exit` in `scripts/run-body/run-body` reads it: a driven run that exits
+non-zero exits 0 where it holds `clean` or `changes-requested`, and one
+that exits non-zero with no ending written is logged as a `run-driver`
+failure unless the driver recorded its own (`.salvage-recorded`). A resident lead writes `clean`, `non-clean` or `continuation` to
+the same file.
 
 ## Product boundary
 
