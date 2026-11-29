@@ -855,6 +855,13 @@ rebase or rewrite of only the commits made after that head leaves it an
 ancestor, so an increment stays possible, subject to the repository's
 `push-inspection.outcomes` and any full-review command.
 
+Under the scripted driver, push inspection is shown the blocking findings
+Minos raised on earlier heads of the pull request, read from Minos's
+review threads and review bodies on the forge. Where what the author
+changed since the earlier head is small, it checks the change itself and
+skips the review when it finds nothing a reviewer would raise. A skipped
+head is still marked clean only when no earlier blocking finding stands.
+
 Minos finds that earlier head from the record above. The record is a cache. Without it, Minos
 takes the last finished head the summary comment's record names, and
 compares against it where the commit is still in the clone. Where the

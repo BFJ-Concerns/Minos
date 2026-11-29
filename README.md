@@ -28,7 +28,15 @@ author, and the forge's own CI remains the build evidence.
    inspection. A pull request's first head is reviewed in full, unless
    nothing in it gives a reviewer anything to judge. A later head is
    usually reviewed only for what the author changed since the head Minos
-   last finished on, or not at all when that is nothing. It is reviewed
+   last finished on, or not at all when that is nothing. Where that
+   change is small, push inspection checks it itself, against what it was
+   meant to do: it is shown the blocking findings Minos raised on earlier
+   heads, so a push that does what a finding asked for and gives a
+   reviewer nothing to raise is not sent to a review. It publishes
+   nothing of its own: where it finds a problem or cannot tell, the head
+   is reviewed and the review finds and verifies the problem. The scripted
+   driver's stage does this; a resident lead follows its own prompt. It
+   is reviewed
    in full when that change cannot be isolated, or reworks so much of the
    pull request that reading it alone would mislead. The comparison is of the author's changes to the pull
    request's files, not its commits, so a rebase, squash, reworded history

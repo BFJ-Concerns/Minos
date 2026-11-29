@@ -123,7 +123,16 @@ other case, archiving included.
   the whole pull request. The scripted driver calls the push-inspection
   judgement stage, which chooses among the outcomes the repository's `push-inspection.outcomes` setting allows
   (`MINOS_PUSH_INSPECTION_OUTCOMES`; all three by default, `full` always
-  among them). That earlier head is known by the
+  among them). The driver's stage is also shown the blocking findings
+  Minos raised on earlier heads of the pull request, resolved threads
+  among them and none raised on the inspected head
+  (`earlierBlockingFindings` in `workflows/run-steps/inspect-push.mjs`).
+  It may check a small change itself, an earlier finding's remedy among
+  the things it reads the change against, and answer `no-review` where it
+  finds nothing a reviewer would raise; what counts as small is the
+  stage's to judge and no script sets a threshold. Its answer is still
+  only an outcome and a reason: it publishes no finding, and a problem it
+  sees is found and verified by the review it sends the head to. That earlier head is known by the
   content of the pull request's files, not by its commits (`minos forge
   earlier`), from a record kept under the runs directory when a finished
   summary comment is written. The record
