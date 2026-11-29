@@ -660,7 +660,7 @@ if (args.join(" ") === "forge snapshot") {
     const f = await fixture(t);
     const outcome = await f.deliver([safeguardRequest, advisory]);
     assert.equal(outcome.written, 2);
-    const attribution = `Filed by ${identity.name} from owner/repository#17, 2026-09-12`;
+    const attribution = `Filed by ${identity.name} from owner/repository#17`;
     assert.equal(f.state().calls[0].body,
       `${markedFilingEntry(advisory, attribution, reviewedRepository)}\n\n${SAFEGUARD_REQUESTS_HEADING}\n\n` +
       `${markedFilingEntry(safeguardRequest, attribution, reviewedRepository)}\n`);
@@ -677,11 +677,12 @@ if (args.join(" ") === "forge snapshot") {
     assert.deepEqual(calls[0].args.slice(0, 5), ["forge", "review", f.env.MINOS_HEAD_SHA, f.env.MINOS_TARGET_SHA, "comment"]);
     assert.equal(calls[0].args.length, 6, "there is no comments file");
     assert.ok(calls[0].args[5].startsWith(`${f.directory}/`));
-    const attribution = `Filed by ${identity.name} from owner/repository#17, 2026-09-12`;
+    const attribution = `Filed by ${identity.name} from owner/repository#17`;
     for (const entry of [advisory, misconfiguration]) {
       assert.ok(calls[0].body.includes(markedFilingEntry(entry, attribution, reviewedRepository)));
       assert.equal(calls[0].body.split(filingMarker(entry, reviewedRepository)).length - 1, 1);
     }
+    assert.doesNotMatch(calls[0].body, /2026-09-12/);
     assert.doesNotMatch(calls[0].body, /Unrelated nil deref|Stream lookup|all.clear/i, "unverified material stays off the pull request");
     const again = await f.deliver();
     assert.equal(again.outcome, "nothing-to-file");

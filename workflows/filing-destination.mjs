@@ -402,7 +402,8 @@ export async function deliverFilingEntries({
   if ([source && source.owner, source && source.repo, source && source.pr, source && source.date]
     .some((value) => typeof value !== "string" || value === ""))
     return { kind, outcome: "unfiled", reason: "the orientation record carries no source attribution" };
-  const attribution = `Filed by ${identity.name} from ${source.owner}/${source.repo}#${source.pr}, ${source.date}`;
+  const dateSuffix = kind === "pull-request-comment" ? "" : `, ${source.date}`;
+  const attribution = `Filed by ${identity.name} from ${source.owner}/${source.repo}#${source.pr}${dateSuffix}`;
   if (kind === "file") {
     if ((!destination.repository || destination.repository === reviewedRepository) && !protection)
       return { kind, outcome: "unfiled", reason: "filing to the reviewed repository needs the pull-request branch and the push guard (protection)" };

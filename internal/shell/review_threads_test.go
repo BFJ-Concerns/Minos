@@ -85,7 +85,7 @@ func TestForgejoReviewThreadsKeepSeparateConversationsOnTheSameSite(t *testing.T
 			}
 		case "/api/v1/repos/owner/repo/pulls/17/reviews/31/comments":
 			response = `[{"id":1,"path":"a.go","position":4,"original_position":0,"body":"**Blocking · High: Lost update**","user":{"login":"Minos"},"resolver":{"login":"author"},"original_commit_id":"old-head","commit_id":"new-head","pull_request_review_id":31,"created_at":"2026-11-01T10:00:00Z"},
-				{"id":2,"path":"b.go","position":0,"original_position":9,"body":"**Blocking · High: Remainder dropped**","user":{"login":"Minos"},"resolver":null,"commit_id":"old-head","pull_request_review_id":31,"created_at":"2026-11-01T10:00:00Z"},
+				{"id":2,"path":"b.go","position":0,"original_position":9,"body":"**Blocking · High: Remainder dropped**","user":{"login":"Minos"},"resolver":null,"original_commit_id":"","commit_id":"old-head","pull_request_review_id":31,"created_at":"2026-11-01T10:00:00Z"},
 				{"id":5,"path":"b.go","position":0,"original_position":9,"body":"Not a defect: the remainder is carried.","user":{"login":"author"},"resolver":null,"commit_id":"old-head","pull_request_review_id":31,"created_at":"2026-11-01T11:00:00Z"}]`
 		case "/api/v1/repos/owner/repo/pulls/17/reviews/33/comments":
 			response = `[{"id":8,"path":"a.go","position":4,"body":"**Blocking · High: Later update lost**","user":{"login":"Minos"},"resolver":null,"commit_id":"later-head","pull_request_review_id":33,"created_at":"2026-11-02T10:00:00Z"}]`
