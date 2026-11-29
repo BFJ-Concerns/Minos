@@ -55,9 +55,16 @@ These are the findings Minos posted on this pull request before this run, from e
 {{earlier-findings}}
 </earlier-findings>
 
-Each carries its `path` and `line` as they were when it was posted, the `head` commit it was raised on, and in `finding` its text as the author read it.
+Each carries:
 
-A finding of this run is `already-raised` when it describes the same defect as one of these, in the code that earlier finding cites, and that code has not changed since the earlier finding's `head`. Lines move between heads, so match the code and not the line number. Where the clone still has the earlier commit, `git diff EARLIER_HEAD {{head}} -- PATH` shows what changed. Where it does not, compare what the earlier finding says of the code with the code as it stands. Code the author has changed since is fair game: a defect in what they wrote after being told is a new finding, and is said.
+- `path` and `line`: the line it was posted on.
+- `removed`: whether that line is one removed by the change its review read. Where it is false, the line is a line of the file as the finding's `head` had it. Where it is true, the finding is about code that was taken out, and the line is the removed line itself: that head did not have it, in a file it may not have had at all. Its number is counted in an older copy of the file, and one of the next two fields says which.
+- `numberedAt`, on a removed line: the commit whose copy of the file the line is numbered in. `git show NUMBERED_AT:PATH` shows that copy where the clone has the commit.
+- `numberedAtMergeBaseOf`, on a removed line, in place of `numberedAt`: a commit whose merge base with the finding's `head` is the commit that numbers the line. It is given where that merge base could not be worked out in this clone, as where the clone lacks one of the two commits, so the copy the line is numbered in is probably out of your reach as well. A removed line that carries neither field came from a review whose record could not be read, and which copy of the file numbers it is not known.
+- `head`: the commit it was raised on.
+- `finding`: its text as the author read it.
+
+A finding of this run is `already-raised` when it describes the same defect as one of these, in the code that earlier finding cites, and that code has not changed since the earlier finding's `head`. Lines move between heads, and a removed line's number depends on which copy of the file numbers it, so match the code and not the line number. An earlier finding on a removed line cites code that had already left its file at its `head`, and that code counts as unchanged for as long as it is still gone: a finding of this run that describes the same defect in the same removed code restates it. A line of this head that shares the removed line's path and number is another place, holding other code. Where the clone still has the earlier commit, `git diff EARLIER_HEAD {{head}} -- PATH` shows what changed. Where it does not, compare what the earlier finding says of the code with the code as it stands. Code the author has changed since is fair game: a defect in what they wrote after being told is a new finding, and is said.
 
 Whether an earlier finding still blocks this pull request is not your question. It is settled separately, whatever you decide here, so a finding you class `already-raised` is not thereby forgiven.
 
@@ -90,7 +97,7 @@ Findings under one label take one call:
 
 `already-raised` is the one class that stands outside that call, because it is a fact about a site and not about the defect. An earlier review may have raised a defect at one place, where the code has not changed, and this run finds the same mistake there and at a line the author has not been told of. Give all of those findings the one label. Class the finding at the earlier site `already-raised`: it is not posted again, and the label's call passes it by. The findings at the new sites take their own call, gating or not, and share it between them as a label's findings do, so the author hears of the defect where it is new.
 
-Whether the author already has a defect at a site is one fact, so a label's findings at one path and line take one answer on it, whatever their titles: all take `already-raised` or none does. Called both ways, the decision would count the defect as said and post it again at the same line.
+Whether the author already has a defect at a site is one fact, so a label's findings at one path and line take one answer on it, whatever their titles: all take `already-raised` or none does. Called both ways, the decision would count the defect as said and post it again at the same line. A removed line and a line of the head are two sites even where their path and number are the same, because the one is a line of the old file and the other a line of this head. A label's finding whose `removed` is true and another whose `removed` is false therefore each take their own answer, and the two answers may differ.
 
 All of this holds across the two groups as it does within one. A label you use in both decisions names one defect: its findings take one call between them, and at one path and line one answer on `already-raised`, whichever group each is in.
 
