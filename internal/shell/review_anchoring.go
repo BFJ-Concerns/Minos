@@ -25,11 +25,19 @@ type requestedReviewComment struct {
 	// the finding concerns Line alone.
 	EndLine int64  `json:"end_line,omitempty"`
 	Body    string `json:"body"`
+	// Removed marks a finding about code the change deleted. Its Path and
+	// Line are then the deleted line's place in the file at the merge base
+	// of ReviewTarget and the head: the old side of the range the review
+	// read, which for an increment is the earlier head and not the pull
+	// request's target.
+	Removed      bool   `json:"removed,omitempty"`
+	ReviewTarget string `json:"review_target,omitempty"`
 }
 
 func validRequestedReviewComment(comment requestedReviewComment) bool {
 	return comment.Path != "" && comment.Body != "" && comment.Line > 0 &&
-		(comment.EndLine == 0 || comment.EndLine >= comment.Line)
+		(comment.EndLine == 0 || comment.EndLine >= comment.Line) &&
+		comment.Removed == (comment.ReviewTarget != "")
 }
 
 // extraLines is the count Forgejo's review-comment schema wants: the lines
@@ -43,10 +51,21 @@ func (comment requestedReviewComment) extraLines() int64 {
 
 // location names the lines a finding concerns for prose that has to say so.
 func (comment requestedReviewComment) location() string {
+	place := fmt.Sprintf("line %d", comment.Line)
 	if comment.EndLine > comment.Line {
-		return fmt.Sprintf("lines %d-%d", comment.Line, comment.EndLine)
+		place = fmt.Sprintf("lines %d-%d", comment.Line, comment.EndLine)
 	}
-	return fmt.Sprintf("line %d", comment.Line)
+	if comment.Removed {
+		return fmt.Sprintf("removed %s, numbered as at %s", place, shortCommit(comment.ReviewTarget))
+	}
+	return place
+}
+
+func shortCommit(commit string) string {
+	if len(commit) > 12 {
+		return commit[:12]
+	}
+	return commit
 }
 
 // anchoringCapabilities are the anchoring freedoms an adaptation declares its
@@ -92,7 +111,7 @@ func readRequestedComments(path string) ([]requestedReviewComment, error) {
 	}
 	for index, comment := range comments {
 		if !validRequestedReviewComment(comment) {
-			return nil, fmt.Errorf("review comment %d needs path, body, a positive line and an end line no earlier than it", index+1)
+			return nil, fmt.Errorf("review comment %d needs path, body, a positive line, an end line no earlier than it, and a review target exactly when it is about removed code", index+1)
 		}
 	}
 	return comments, nil
@@ -101,7 +120,11 @@ func readRequestedComments(path string) ([]requestedReviewComment, error) {
 // anchorReviewComments places each finding on the line it concerns, reading
 // the merge-base-to-head diff for the geometry: a line the head still carries
 // anchors on the new side, a line the change removed anchors on the old side,
-// and a finding about a range covers it. How far past the diff hunks a finding
+// and a finding about a range covers it. A finding marked removed is only
+// ever anchored on the old side, at its line carried from the review's own
+// merge base to the pull request's (removedPlace); one whose line the pull
+// request's base never had, or that no hunk removed, folds rather than
+// landing on whatever head line shares its number. How far past the diff hunks a finding
 // may still be anchored is the adaptation's declaration, not this module's
 // assumption. Geometry failures degrade every remaining finding into the
 // review body: anchoring is presentation, while losing the finding would be a
@@ -129,6 +152,16 @@ func anchorReviewComments(
 			Body:            comment.Body,
 			ExtraLinesCount: comment.extraLines(),
 		}
+		if comment.Removed {
+			path, line, placed := removedPlace(ctx, workspace, target, head, comment)
+			if !placed || !lineInIntervals(line, oldSide[path]) {
+				folded = append(folded, comment)
+				continue
+			}
+			anchored.Path, anchored.OldPosition = path, line
+			inline = append(inline, anchored)
+			continue
+		}
 		switch {
 		case lineInIntervals(comment.Line, newSide[comment.Path]):
 			anchored.NewPosition = comment.Line
@@ -143,6 +176,116 @@ func anchorReviewComments(
 		inline = append(inline, anchored)
 	}
 	return inline, foldedReviewComments(folded), ""
+}
+
+// removedPlace carries a removed line's place from the file at the merge
+// base of the review's target and the head to the file at the pull
+// request's merge base, where the pull request's own diff numbers its old
+// side. A full review read from the pull request's target, so the two
+// bases are one commit and the place stands as cited. An increment read
+// from an earlier head: the place moves past the lines the target's side
+// changed between the two bases, and has none where that change wrote or
+// took out the line itself, as for a line the pull request added on an
+// earlier head and removed on this one.
+func removedPlace(ctx context.Context, workspace, target, head string, comment requestedReviewComment) (string, int64, bool) {
+	reviewBase, err := reviewGitOutput(ctx, workspace, "merge-base", comment.ReviewTarget, head)
+	if err != nil {
+		return "", 0, false
+	}
+	pullBase, err := reviewGitOutput(ctx, workspace, "merge-base", target, head)
+	if err != nil {
+		return "", 0, false
+	}
+	from, to := strings.TrimSpace(string(reviewBase)), strings.TrimSpace(string(pullBase))
+	if from == to {
+		return comment.Path, comment.Line, true
+	}
+	diff, err := reviewGitOutput(ctx, workspace, "diff", "--no-ext-diff", "--no-color", "--unified=0", "-M", from, to)
+	if err != nil {
+		return "", 0, false
+	}
+	return carryLine(diff, comment.Path, comment.Line)
+}
+
+// carryLine follows one line of an old-side file through a zero-context
+// diff to the same line on its new side: past each hunk wholly above it,
+// shifted by what that hunk added less what it removed. A line inside a
+// hunk's old side was changed, so it has no counterpart, nor has a line of
+// a file the diff deletes. A file the diff does not name is unchanged.
+func carryLine(diff []byte, path string, line int64) (string, int64, bool) {
+	for _, file := range diffFiles(diff) {
+		if file.oldPath != path {
+			continue
+		}
+		if file.newPath == "" {
+			return "", 0, false
+		}
+		shift := int64(0)
+		for _, hunk := range file.hunks {
+			oldStart, oldCount, newCount := hunk[0], hunk[1], hunk[3]
+			above := line < oldStart || (oldCount == 0 && line <= oldStart)
+			if above {
+				break
+			}
+			if line < oldStart+oldCount {
+				return "", 0, false
+			}
+			shift += newCount - oldCount
+		}
+		return file.newPath, line + shift, true
+	}
+	return path, line, true
+}
+
+// diffFile is one file of a diff: its path on each side, empty where the
+// file is absent there, and each hunk's old start, old count, new start
+// and new count.
+type diffFile struct {
+	oldPath, newPath string
+	hunks            [][4]int64
+}
+
+// diffFiles reads a diff file by file. It skips each hunk's content by the
+// hunk's own counts, so no content line is read as a header.
+func diffFiles(diff []byte) []diffFile {
+	var files []diffFile
+	lines := strings.Split(string(diff), "\n")
+	for index := 0; index < len(lines); index++ {
+		line := lines[index]
+		switch {
+		case strings.HasPrefix(line, "diff --git "):
+			files = append(files, diffFile{})
+		case len(files) == 0:
+		case strings.HasPrefix(line, "rename from "):
+			files[len(files)-1].oldPath = diffSidePath(strings.TrimPrefix(line, "rename from "), "")
+		case strings.HasPrefix(line, "rename to "):
+			files[len(files)-1].newPath = diffSidePath(strings.TrimPrefix(line, "rename to "), "")
+		case strings.HasPrefix(line, "--- "):
+			files[len(files)-1].oldPath = diffSidePath(strings.TrimPrefix(line, "--- "), "a/")
+		case strings.HasPrefix(line, "+++ "):
+			files[len(files)-1].newPath = diffSidePath(strings.TrimPrefix(line, "+++ "), "b/")
+		default:
+			match := hunkHeader.FindStringSubmatch(line)
+			if match == nil {
+				continue
+			}
+			hunk := [4]int64{}
+			for part, raw := range []string{match[1], match[2], match[3], match[4]} {
+				hunk[part] = 1
+				if raw != "" {
+					hunk[part], _ = strconv.ParseInt(raw, 10, 64)
+				}
+			}
+			files[len(files)-1].hunks = append(files[len(files)-1].hunks, hunk)
+			for remaining := hunk[1] + hunk[3]; remaining > 0 && index+1 < len(lines); {
+				index++
+				if !strings.HasPrefix(lines[index], "\\") {
+					remaining--
+				}
+			}
+		}
+	}
+	return files
 }
 
 // pathInDiff reports whether the change touched the file at all. A finding
