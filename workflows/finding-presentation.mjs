@@ -14,7 +14,7 @@
 // are laid out is the repository's to choose by template
 // (publication-layout.mjs); what they say is this module's.
 
-import { PLACE_LIST_PATTERN, placeListMarkdown, readPlaceList } from "./finding-places.mjs";
+import { PLACE_LIST_PATTERN, REMOVED_MARK, placeListMarkdown, readPlaceList } from "./finding-places.mjs";
 import { FINDING_COMMENT, MAXIMUM_COMMENT_CHARACTERS, REVIEW_BODY, composeText, outputSettings } from "./publication-layout.mjs";
 
 // A prose location is trustworthy only when it names this finding's anchor.
@@ -311,4 +311,8 @@ export function codeSpan(text) {
   const fence = "`".repeat(longest + 1);
   const pad = longest > 0 || (value.startsWith(" ") && value.endsWith(" ") && value.trim() !== "");
   return !pad ? `${fence}${value}${fence}` : `${fence} ${value} ${fence}`;
+}
+
+export function placeMarkdown({ path, line, removed }) {
+  return `${codeSpan(`${path}:${line}`)}${removed === true ? REMOVED_MARK : ""}`;
 }

@@ -103,6 +103,13 @@ test("the report says what became of the round's unverified entries before filin
   assert.ok(judged.includes("- 1 unverified entry read for repeats — 0 held back from filing\n  - `legacy.go:8` The handle is left open — not-a-repeat. Nothing on file describes it."), judged);
   assert.doesNotMatch(judged, /## Anomalies/);
 
+  const repeat = await report({
+    heldBack: [{ ...place, removed: true }],
+    judged: [{ ...place, removed: true, title: "The handle is left open", outcome: "repeats-listed",
+      listedAt: "legacy.go:7 (removed)", reason: "Both paths leave it open." }],
+  });
+  assert.ok(repeat.includes("`legacy.go:8` (removed) The handle is left open — repeats-listed of the entry at `legacy.go:7` (removed)."), repeat);
+
   const unjudged = await report({ heldBack: [place], judged: [], problem: "What the filing destination holds could not be read." });
   assert.ok(unjudged.includes("- 1 unverified entry held back from filing, unjudged."), unjudged);
   assert.ok(unjudged.includes("- 1 unverified entry of this round was not filed, because whether any repeats a problem already on file could not be judged. What the filing destination holds could not be read."), unjudged);

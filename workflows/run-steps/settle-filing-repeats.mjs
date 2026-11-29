@@ -28,12 +28,13 @@
 //   heldBack   the entries the composer keeps out of the filing, each
 //              { path, line }, with `removed: true` on a removed line
 //   judged     the stage's answer for each entry it was shown, as { path,
-//              line, title, outcome, reason } with `listedAt`, the place
+//              line, removed (where true), title, outcome, reason } with `listedAt`, the place
 //              of the entry repeated, or `filedEntry`, the filed entry's
 //              own words, under the outcome that carries one
 //   problem    why nothing could be judged, where nothing was
 
 import { readDefaultBranchFile, readOpenIssues, withoutHeldUnverified } from "../filing-destination.mjs";
+import { placeText } from "../finding-places.mjs";
 import { REPEATS_FILED, REPEATS_LISTED, repeats, stage as filingRepeats } from "../judgements/filing-repeats.mjs";
 import { unverifiedEntries } from "../unverified-entries.mjs";
 import { filingDestination } from "./classify.mjs";
@@ -100,15 +101,14 @@ export async function settleFilingRepeats(run, { review, briefReview, outstandin
     return unjudged("The filing-repeats stage called an entry a repeat of one on file where the destination holds nothing.");
 
   const byKey = new Map(listed.map((entry) => [entry.key, entry]));
-  const placeOf = (key) => `${byKey.get(key).path}:${byKey.get(key).line}`;
   return {
     filingRepeats: {
       heldBack: places(repeats(answer).map(({ key }) => byKey.get(key))),
       judged: answer.entries.map(({ key, outcome, listedKey, filedEntry, reason }) => {
-        const { path, line, title } = byKey.get(key);
+        const { path, line, removed, title } = byKey.get(key);
         return {
-          path, line, title, outcome, reason,
-          ...(outcome === REPEATS_LISTED ? { listedAt: placeOf(listedKey) } : {}),
+          path, line, ...(removed === true ? { removed } : {}), title, outcome, reason,
+          ...(outcome === REPEATS_LISTED ? { listedAt: placeText(byKey.get(listedKey)) } : {}),
           ...(filedEntry === "" ? {} : { filedEntry }),
         };
       }),

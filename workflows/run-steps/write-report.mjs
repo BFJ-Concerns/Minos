@@ -1,6 +1,8 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { parsePlace } from "../finding-places.mjs";
+import { placeMarkdown } from "../finding-presentation.mjs";
 import { AUTOMATIC } from "../review-mode.mjs";
 import { runCommand } from "../run-process.mjs";
 
@@ -80,9 +82,10 @@ function filingRepeatLines(filingRepeats) {
   if (filingRepeats.problem) return [`- ${unverifiedCount(filingRepeats.heldBack.length)} held back from filing, unjudged.`];
   return [
     `- ${unverifiedCount(filingRepeats.judged.length)} read for repeats — ${filingRepeats.heldBack.length} held back from filing`,
-    ...filingRepeats.judged.map(({ path, line, title, outcome, listedAt, filedEntry, reason }) => {
-      const repeated = listedAt ? ` of the entry at \`${listedAt}\`` : filedEntry ? ` of “${filedEntry}”` : "";
-      return `  - \`${path}:${line}\` ${title} — ${outcome}${repeated}. ${reason}`;
+    ...filingRepeats.judged.map((entry) => {
+      const { title, outcome, listedAt, filedEntry, reason } = entry;
+      const repeated = listedAt ? ` of the entry at ${placeMarkdown(parsePlace(listedAt))}` : filedEntry ? ` of “${filedEntry}”` : "";
+      return `  - ${placeMarkdown(entry)} ${title} — ${outcome}${repeated}. ${reason}`;
     }),
   ];
 }

@@ -206,6 +206,20 @@ test("a problem on file at a line that has since moved, named a line apart by tw
   assert.equal(settled.filingRepeats.problem, undefined);
 });
 
+test("a repeat retains the removed mark on both of the listed entries it names", async () => {
+  const { run } = stepRun({
+    answer: answer(answered("entry-1"), answered("entry-2", REPEATS_LISTED, { listedKey: "entry-1" })),
+  });
+  const unsettledFindings = [8, 9].map((line) => question(line, { removed: true }));
+  const settled = await settle(run, {
+    review: verdict({ unsettledFindings, reviewed: { target: head } }),
+  });
+
+  assert.deepEqual(settled.filingRepeats.heldBack, [{ path: "internal/legacy.go", line: 9, removed: true }]);
+  assert.equal(settled.filingRepeats.judged[1].removed, true);
+  assert.equal(settled.filingRepeats.judged[1].listedAt, "internal/legacy.go:8 (removed)");
+});
+
 test("the stage is shown the round's entries in filing order, unsettled findings first, with what each carries", async () => {
   const { run, asked } = stepRun({ answer: ({ entries }) => answer(...entries.map(({ key }) => answered(key))) });
 
