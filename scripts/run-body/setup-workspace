@@ -277,8 +277,9 @@ elif [ "$guidance_entries" = '[]' ]; then
 fi
 
 # The repository description the service keeps travels as a copy in the
-# run directory, so every leg of the run is shown the one description
-# whatever the service keeps by the time the leg starts. It is grounding,
+# run directory, so every leg that is shown a description is shown the one
+# copy, whatever the service keeps by the time the leg starts; the merge leg
+# and the earlier-findings stage are shown none. It is grounding,
 # never required: a record that cannot be copied leaves the run without
 # one, and the review goes on.
 repository_description=""
