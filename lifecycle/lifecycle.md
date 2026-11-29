@@ -678,20 +678,27 @@ write, matching the target rule above.)
    gating or not, and share it between them as a label's findings do, so
    the author hears of the defect where it is new.
 
-   Whether the author already has a defect at a site is one fact, so
-   findings of one defect at one site take one answer on it. Two findings
-   at one line under one title, and a label's findings at one line
-   whatever their titles, all take `already-raised` or none of them
-   does. Called both ways, the decision would count the defect as said
-   and post it again at the same line.
+   Whether the author already has a defect at a site is one fact, so a
+   label's findings at one line take one answer on it, whatever their
+   titles: all take `already-raised` or none does. Called both ways, the
+   decision would count the defect as said and post it again at the same
+   line.
 
    One defect gets one call across the two decisions as much as within
    one, so write the brief decision with the main decision beside it.
-   That covers a brief finding at the same line and under the same title
-   as a main-review finding even where you gave them no label, because
-   the composer merges the two as one finding. A site's one answer on
-   `already-raised` holds across the two decisions as well, for those
-   twins and for a label's findings at one line where the decisions each
+   Only a shared label makes two findings one defect, in one decision or
+   across the two. The composer compares no paths, lines or titles: it
+   publishes, files or sets aside each unlabelled finding as its own
+   disposition says, however closely another finding matches it. So a
+   brief finding that describes the same defect as a main-review finding
+   takes that finding's label, at the same line and under the same title
+   as much as anywhere else; left unlabelled, the two are put to the
+   author as two findings. Whether two findings are one defect turns on
+   what they describe: a shared line or title is a reason to read the
+   pair, and settles nothing.
+
+   A site's one answer on `already-raised` holds across the two decisions
+   as well, for a label's findings at one line where the decisions each
    hold one: settle it first and give them the same answer. All take
    `already-raised` and none gates, or none takes the class. A gate on
    one would post again what the author already has.
@@ -703,14 +710,11 @@ write, matching the target rule above.)
    its new sites alone, and names no earlier one. Those findings aside,
    it refuses, with nothing written, a label whose findings gate
    differently across the two decisions, and a non-gating defect the two
-   decisions class differently. It
-   refuses as well findings of one defect at one site, twins under one
-   title or a label's findings at one line, that are already raised in
-   one decision and new in the other, even where the other gates them.
-   Distinct
-   defects at one line take no label — the composer cross-references
-   them. The label is this run's vocabulary only; a later run over a new
-   head names its own.
+   decisions class differently. It refuses as well a label's findings at
+   one line that are already raised in one decision and new in the
+   other, even where the other gates them. Distinct defects at one line
+   take no label — the composer cross-references them. The label is this
+   run's vocabulary only; a later run over a new head names its own.
 
    Validate each decision before any forge write:
 
@@ -723,7 +727,7 @@ write, matching the target rule above.)
    declassification, an unnamed undergrade, a finding with no
    disposition, a `class` on a gating finding, a blank `defect` label,
    one whose findings, those already raised aside, gate or are classed
-   differently, or findings of one defect at one site that are already
+   differently, or a label's findings at one site that are already
    raised in one disposition and new in another — is corrected and
    re-validated rather than worked around; nothing has touched the forge
    yet. The run's overall verdict is
