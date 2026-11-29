@@ -279,9 +279,9 @@ fi
 # The repository description the service keeps travels as a copy in the
 # run directory, so every leg that is shown a description is shown the one
 # copy, whatever the service keeps by the time the leg starts; the merge leg
-# and the earlier-findings stage are shown none. It is grounding,
-# never required: a record that cannot be copied leaves the run without
-# one, and the review goes on.
+# and the earlier-findings and filing-repeats stages are shown none. It is
+# grounding, never required: a record that cannot be copied leaves the run
+# without one, and the review goes on.
 repository_description=""
 if [ -n "${MINOS_REPOSITORY_DESCRIPTION:-}" ]; then
   description_copy="$MINOS_RUN_DIR/repository-description.json"

@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { promisify } from "node:util";
 
+import { markedFilingEntry } from "./filing-destination.mjs";
 import { driveRun, judge } from "./run-driver.mjs";
 import { operationRoot } from "./temporary-directory-fixture.mjs";
 
@@ -42,7 +43,7 @@ function fixture(t, {
   pressure = false, pressureOnPublish = false, moved = false, movedAtSnapshot, movedOnReview = false,
   carry = false, killedFirstReview = false, refusedSummary, refusedStatus, movedOnSummary, movedOnMarker,
   reviewMode, modeAnswer, earlierOutcome = "stands", standsAt = ["lexer.go:5"], approval = "not-needed",
-  unrenderableSection = false, output, observations = [],
+  unrenderableSection = false, output, observations = [], filesUnverified = false, openIssues = [], repeatsAnswer,
 } = {}) {
   const runDir = operationRoot(t, "minos-course-");
   const workspace = join(runDir, "workspace");
@@ -72,9 +73,15 @@ function fixture(t, {
   });
   const filingAttempts = join(runDir, "filing-attempts");
   const minos = join(runDir, "minos");
+  // The tracker as the filing delivery asks it: its open issues, and each
+  // issue filed, whose title is kept.
+  const filedIssues = openIssues.filter((issue) => issue.filed).map(({ title, body }) => ({ title, body }));
+  write("filed-issues.json", filedIssues);
   writeFileSync(minos, `#!/bin/sh
+[ "$1:$2:$3" = "forge:filed-issues:owner/issues" ] && exec cat "$MINOS_RUN_DIR/filed-issues.json"
 [ "$1:$2:$3" = "forge:file-issue:owner/issues" ] || exit 2
 printf '%s\\n' 'attempted' >> "$MINOS_RUN_DIR/filing-attempts"
+printf '%s\\n' "$(cat "$4")" >> "$MINOS_RUN_DIR/filed-titles"
 printf '%s\\n' '{"outcome":"applied","written":1}'
 `, { mode: 0o700 });
   const setup = fileURLToPath(new URL("../scripts/run-body/setup-workspace", import.meta.url));
@@ -88,7 +95,7 @@ printf '%s\\n' '{"outcome":"applied","written":1}'
     ...process.env, MINOS_BIN: minos, MINOS_SETUP_WORKSPACE: setup, MINOS_ORIENTATION: orientation, MINOS_WORKSPACE: workspace,
     MINOS_REVIEW_THRESHOLD: "High", MINOS_PROVISIONED_ENGINES: "claude", MINOS_ROUTING: "{}",
     MINOS_RUN_DIR: runDir, MINOS_HANDOFF: join(runDir, "handoff.json"), MINOS_FAILURE_LOG: failureLog,
-    MINOS_FILING_DESTINATION: advisory ? '{"kind":"issue","repository":"owner/issues"}' : '{"kind":"none"}', MINOS_COMMIT_AUTHOR_NAME: "Minos",
+    MINOS_FILING_DESTINATION: advisory || filesUnverified ? '{"kind":"issue","repository":"owner/issues"}' : '{"kind":"none"}', MINOS_COMMIT_AUTHOR_NAME: "Minos",
     MINOS_COMMIT_AUTHOR_EMAIL: "minos@example.test", MINOS_OWNER: "owner", MINOS_REPO_NAME: "repo",
     MINOS_HEAD_BRANCH: "work", MINOS_PR: "7", MINOS_TARGET_SHA: target,
     MINOS_PUSH_INSPECTION_OUTCOMES: '["no-review","increment","full"]',
@@ -111,7 +118,8 @@ printf '%s\\n' '{"outcome":"applied","written":1}'
           reviews: [{ id: 7, user: "minos", commit_id: run.head }, { id: 12, user: "author", commit_id: run.head }],
         };
       }
-      if (operation === "filed-issues") return [];
+      if (operation === "filed-issues") return filedIssues;
+      if (operation === "open-issues") return openIssues;
       if (operation === "earlier") return {
         head: briefBase, ancestor: true, outcome: "clean", changed_paths: ["parser.go"],
       };
@@ -195,6 +203,10 @@ printf '%s\\n' '{"outcome":"applied","written":1}'
               standsAt: earlierOutcome === "stands" ? standsAt : [],
               reason: earlierOutcome === "stands" ? "Fixture defect still stands." : "Fixture defect is gone." }] };
             break;
+          case "filing-repeats":
+            if (repeatsAnswer instanceof Error) throw repeatsAnswer;
+            answer = repeatsAnswer(args.input);
+            break;
           default:
             assert.fail(`unexpected judgement stage ${args.stage}`);
         }
@@ -251,6 +263,83 @@ test("the course keeps unverified material from where a standing finding's defec
   await f.drive();
   assert.deepEqual(f.json("outstanding-findings.json").map(({ path, line }) => [path, line]), [["lexer.go", 9]]);
   assert.deepEqual(f.json("publication/triage-entries.json").map(({ path, line }) => [path, line]), [["lexer.go", 5]]);
+});
+
+// A round whose reviewers noticed one leak at two lines and a second
+// problem elsewhere, filing to a tracker that already holds the leak at
+// the line it stood at before the file changed.
+function unverifiedRound(repeatsAnswer) {
+  const observation = (line, title) => ({ id: `logic:observation:${line}`, source: "logic", title, path: "legacy.go", line, explanation: "Not verified." });
+  const onFile = { kind: "out-of-scope-observation", title: "The legacy handle leaks", path: "legacy.go", line: 5, explanation: "Not verified." };
+  return {
+    filesUnverified: true, repeatsAnswer,
+    openIssues: [{ title: onFile.title, body: `${markedFilingEntry(onFile, "Filed by Minos from owner/repo#3, 2026-11-20", "owner/repo")}\n`, filed: true }],
+    observations: [observation(8, "The handle is left open"), observation(9, "Close is never called"), observation(40, "The retry loop never backs off")],
+  };
+}
+
+test("the course files once a problem already on file under another line and wording, and still files a different one", async (t) => {
+  const f = fixture(t, unverifiedRound(({ entries, filedEntries, repository }) => {
+    assert.deepEqual(entries.map(({ key, line }) => [key, line]), [["entry-1", 8], ["entry-2", 9], ["entry-3", 40]]);
+    assert.match(filedEntries, /^The legacy handle leaks\n\n/);
+    assert.equal(repository, "owner/repo");
+    return { entries: [
+      { key: "entry-1", outcome: "repeats-filed", listedKey: "", filedEntry: "The legacy handle leaks", reason: "Both describe the handle left open; the lines above it moved." },
+      { key: "entry-2", outcome: "repeats-listed", listedKey: "entry-1", filedEntry: "", reason: "It cites the call the first entry's line omits." },
+      { key: "entry-3", outcome: "not-a-repeat", listedKey: "", filedEntry: "", reason: "It concerns the retry loop, which no other entry describes." },
+    ] };
+  }));
+
+  assert.deepEqual(await f.drive(), { outcome: "clean" });
+
+  // The judgement is made before anything is published or filed.
+  const judged = f.calls.findIndex(([operation, name]) => operation === "judge" && name === "filing-repeats");
+  assert.ok(judged !== -1 && judged < f.calls.findIndex(([operation, , , state]) => operation === "summary" && state === "clean"));
+  assert.deepEqual(f.json("held-back-unverified.json"), [{ path: "legacy.go", line: 8 }, { path: "legacy.go", line: 9 }]);
+  assert.deepEqual(f.json("publication/triage-entries.json").map(({ path, line }) => [path, line]), [["legacy.go", 40]]);
+  assert.equal(f.json("publication/publication-plan.json").heldBackUnverified, 2);
+  assert.equal(f.read("filed-titles"), "The retry loop never backs off\n");
+  assert.equal(f.json("judgements/filing-repeats.json").answer.entries.length, 3);
+  const report = f.read("report.md");
+  assert.ok(report.includes("- 3 unverified entries read for repeats — 2 held back from filing"), report);
+  assert.ok(report.includes("  - `legacy.go:8` The handle is left open — repeats-filed of “The legacy handle leaks”. Both describe the handle left open; the lines above it moved."), report);
+  assert.ok(report.includes("  - `legacy.go:9` Close is never called — repeats-listed of the entry at `legacy.go:8`. It cites the call the first entry's line omits."), report);
+  assert.ok(report.includes("  - `legacy.go:40` The retry loop never backs off — not-a-repeat. It concerns the retry loop, which no other entry describes."), report);
+  assert.doesNotMatch(report, /## Anomalies/);
+});
+
+test("a filing-repeats stage with no usable answer files none of the round's unverified entries and the head keeps its verdict", async (t) => {
+  for (const repeatsAnswer of [
+    new Error("The stage did not finish."),
+    // An entry held back as the repeat of one listed after it is refused.
+    () => ({ entries: [
+      { key: "entry-1", outcome: "repeats-listed", listedKey: "entry-2", filedEntry: "", reason: "Both describe the handle left open." },
+      { key: "entry-2", outcome: "not-a-repeat", listedKey: "", filedEntry: "", reason: "It resembles nothing before it." },
+      { key: "entry-3", outcome: "not-a-repeat", listedKey: "", filedEntry: "", reason: "It concerns the retry loop." },
+    ] }),
+  ]) {
+    const f = fixture(t, unverifiedRound(repeatsAnswer));
+
+    assert.deepEqual(await f.drive(), { outcome: "clean" });
+
+    assert.deepEqual(f.json("publication/triage-entries.json"), []);
+    assert.equal(f.json("publication/publication-plan.json").heldBackUnverified, 3);
+    assert.equal(existsSync(f.filingAttempts), false);
+    const report = f.read("report.md");
+    assert.ok(report.includes("- 3 unverified entries held back from filing, unjudged."), report);
+    assert.match(report, /## Anomalies\n\n- 3 unverified entries of this round were not filed, because whether any repeats a problem already on file could not be judged\. The filing-repeats stage gave no usable answer: /);
+  }
+});
+
+test("under memory pressure the finished repeats judgement hands off before anything is published", async (t) => {
+  const f = fixture(t, unverifiedRound(({ entries }) => {
+    writeFileSync(join(f.runDir, "memory-pressure"), "fixture pressure");
+    return { entries: entries.map(({ key }) => ({ key, outcome: "not-a-repeat", listedKey: "", filedEntry: "", reason: "It resembles nothing before it." })) };
+  }));
+
+  assert.deepEqual(await f.drive(), { outcome: "continuation", step: "filing-repeats", cause: "memory pressure" });
+  assert.equal(f.json("handoff.json").stoppedAt, "filing-repeats");
+  assert.equal(existsSync(join(f.runDir, "publication")), false);
 });
 
 test("the course posts only the validated blocking review and records changes requested", async (t) => {

@@ -89,6 +89,27 @@ test("under automatic the report says how the head came by its mode", async (t) 
   assert.doesNotMatch(await read({ mode: "quick", setting: "quick" }), /left to each head/);
 });
 
+test("the report says what became of the round's unverified entries before filing", async (t) => {
+  const report = async (filingRepeats) => {
+    const run = reportedRun(t, record);
+    await writeReport(run, { filingRepeats }, { outcome: "clean" });
+    return readFileSync(join(run.runDir, "report.md"), "utf8");
+  };
+  const place = { path: "legacy.go", line: 8 };
+
+  const judged = await report({
+    heldBack: [], judged: [{ ...place, title: "The handle is left open", outcome: "not-a-repeat", reason: "Nothing on file describes it." }],
+  });
+  assert.ok(judged.includes("- 1 unverified entry read for repeats — 0 held back from filing\n  - `legacy.go:8` The handle is left open — not-a-repeat. Nothing on file describes it."), judged);
+  assert.doesNotMatch(judged, /## Anomalies/);
+
+  const unjudged = await report({ heldBack: [place], judged: [], problem: "What the filing destination holds could not be read." });
+  assert.ok(unjudged.includes("- 1 unverified entry held back from filing, unjudged."), unjudged);
+  assert.ok(unjudged.includes("- 1 unverified entry of this round was not filed, because whether any repeats a problem already on file could not be judged. What the filing destination holds could not be read."), unjudged);
+
+  assert.doesNotMatch(await report(undefined), /unverified/);
+});
+
 test("the report lists what a successful forge command said", async (t) => {
   const note = "minos forge review: forge review: inline comments folded into the body: no diff";
   const run = reportedRun(t, { commands: [], phases: [], workers: [] }, { forgeNotes: [note] });

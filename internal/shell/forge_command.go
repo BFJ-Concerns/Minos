@@ -20,20 +20,28 @@ import (
 // the pull request it was started for.
 func ForgeCommand(ctx context.Context, args []string, stdout io.Writer) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: minos forge snapshot|threads|comments|claim|status|summary|earlier|review|approve|marker|file-issue|filed-issues|repository-metadata|clone-credential")
+		return fmt.Errorf("usage: minos forge snapshot|threads|comments|claim|status|summary|earlier|review|approve|marker|file-issue|filed-issues|open-issues|repository-metadata|clone-credential")
 	}
 	// These repository reads need the run's forge but no pull-request coordinates.
 	switch args[0] {
-	case "filed-issues":
+	// filed-issues gives the open issues the service filed, and open-issues
+	// every open issue with whether the service filed it.
+	case "filed-issues", "open-issues":
 		if len(args) != 2 || !repositoryName.MatchString(args[1]) {
-			return fmt.Errorf("usage: minos forge filed-issues REPOSITORY")
+			return fmt.Errorf("usage: minos forge %s REPOSITORY", args[0])
 		}
 		adapter, _, err := runForge()
 		if err != nil {
 			return err
 		}
 		owner, name, _ := strings.Cut(args[1], "/")
-		issues, err := adapter.FiledIssues(ctx, forge.Repository{Owner: owner, Name: name})
+		repository := forge.Repository{Owner: owner, Name: name}
+		var issues any
+		if args[0] == "open-issues" {
+			issues, err = adapter.OpenIssues(ctx, repository)
+		} else {
+			issues, err = adapter.FiledIssues(ctx, repository)
+		}
 		if err != nil {
 			return err
 		}

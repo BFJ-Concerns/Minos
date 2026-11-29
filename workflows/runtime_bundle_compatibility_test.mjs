@@ -187,6 +187,14 @@ const judgementSamples = {
     input: { findings: [{ key: "thread-1" }] },
     answer: { findings: [{ key: "thread-1", outcome: "stands", standsAt: ["parser.go:12"], reason: "The parser still drops the record." }] },
   }],
+  "filing-repeats": [{
+    input: { entries: [{ key: "entry-1" }, { key: "entry-2" }, { key: "entry-3" }] },
+    answer: { entries: [
+      { key: "entry-1", outcome: "repeats-filed", listedKey: "", filedEntry: "The legacy handle leaks", reason: "Both describe the handle left open." },
+      { key: "entry-2", outcome: "repeats-listed", listedKey: "entry-1", filedEntry: "", reason: "It cites the call the first entry's line omits." },
+      { key: "entry-3", outcome: "not-a-repeat", listedKey: "", filedEntry: "", reason: "It concerns the retry loop, which no other entry describes." },
+    ] },
+  }],
   "review-mode": [{
     input: {},
     answer: { mode: "quick", reason: "The change rewords one comment in a test helper." },

@@ -161,8 +161,19 @@ other case, archiving included. A resident lead writes `clean`,
   earlier blocking finding that still stands (the `earlier-findings`
   stage's `standsAt`, or the lead's `outstanding-findings.json`; a finding
   raised on this head keeps its published place), or at a place an entry
-  already at the destination holds (`compose-review-publication.mjs
-  --outstanding`, `heldPlaces` in `workflows/filing-destination.mjs`).
+  already at the destination holds (`workflows/unverified-entries.mjs`,
+  `compose-review-publication.mjs --outstanding`, `heldPlaces` in
+  `workflows/filing-destination.mjs`). Place does not tell a problem whose
+  lines moved or that two legs anchored a line apart, so the scripted
+  driver puts the entries place leaves to the `filing-repeats` judgement
+  stage with what the destination holds
+  (`workflows/run-steps/settle-filing-repeats.mjs`), and one the stage
+  calls a repeat, of an entry on file or of an entry before it in the
+  round, is held back (`compose-review-publication.mjs --held-back`).
+  Where the destination cannot be read or the stage gives no usable
+  answer, none of the round's unverified material is filed and the
+  report says why; the verdict is untouched. The resident lead asks no
+  stage and holds back by place alone.
   A finding in one of the three never-gating classes stays in the run
   record alone: a gap the pull-request description declares as known or out of scope
   (`declared-out-of-scope`),
@@ -190,8 +201,8 @@ other case, archiving included. A resident lead writes `clean`,
   kept record, shown beside the guidance and never as the project's
   intent to the legs that plan, propose and verify and, under the
   scripted driver, to the judgement and walkthrough stages. The merge
-  leg and the `earlier-findings` stage are shown none, and a resident
-  lead reads no description.
+  leg and the `earlier-findings` and `filing-repeats` stages are shown
+  none, and a resident lead reads no description.
 - A repository with `walkthrough.enabled` on gets a walkthrough of the
   pull request in the summary comment of each head the scripted driver
   reviewed and finished (`workflows/walkthrough.mjs`, the

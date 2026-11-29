@@ -359,6 +359,34 @@ func (a *Adapter) AddMarker(ctx context.Context, guard Guard, marker Marker) Wri
 	return a.markerWrite(ctx, guard, marker, "guarded-add-reaction", "guarded-add-label")
 }
 
+// OpenIssue is an open issue of a filing destination's repository. Filed
+// says the service filed it: its own issue, carrying a filing marker.
+type OpenIssue struct {
+	Title string `json:"title"`
+	Body  string `json:"body"`
+	Filed bool   `json:"filed"`
+}
+
+// OpenIssues reads every open issue in the destination repository,
+// whoever wrote it.
+func (a *Adapter) OpenIssues(ctx context.Context, repository Repository) ([]OpenIssue, error) {
+	out, err := a.runner.Run(ctx, RunRequest{
+		Operation: "open-issues",
+		Arguments: []string{repository.Owner, repository.Name, a.serviceLogin},
+	})
+	if err != nil {
+		return nil, err
+	}
+	var issues []OpenIssue
+	if err := json.Unmarshal(out, &issues); err != nil {
+		return nil, fmt.Errorf("decode forge open issues: %w", err)
+	}
+	if issues == nil {
+		return nil, fmt.Errorf("forge open issues must be a JSON array")
+	}
+	return issues, nil
+}
+
 // FiledIssue is an open issue carrying the service's filing marker.
 type FiledIssue struct {
 	Title string `json:"title"`
@@ -367,19 +395,15 @@ type FiledIssue struct {
 
 // FiledIssues reads the open issues filed by the service in the destination repository.
 func (a *Adapter) FiledIssues(ctx context.Context, repository Repository) ([]FiledIssue, error) {
-	out, err := a.runner.Run(ctx, RunRequest{
-		Operation: "filed-issues",
-		Arguments: []string{repository.Owner, repository.Name, a.serviceLogin},
-	})
+	open, err := a.OpenIssues(ctx, repository)
 	if err != nil {
 		return nil, err
 	}
-	var issues []FiledIssue
-	if err := json.Unmarshal(out, &issues); err != nil {
-		return nil, fmt.Errorf("decode forge filed issues: %w", err)
-	}
-	if issues == nil {
-		return nil, fmt.Errorf("forge filed issues must be a JSON array")
+	issues := []FiledIssue{}
+	for _, issue := range open {
+		if issue.Filed {
+			issues = append(issues, FiledIssue{Title: issue.Title, Body: issue.Body})
+		}
 	}
 	return issues, nil
 }

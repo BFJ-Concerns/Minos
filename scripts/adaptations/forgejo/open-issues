@@ -3,8 +3,10 @@ set -eu
 # shellcheck source-path=SCRIPTDIR
 . "$(dirname "$0")/common.sh"
 
+# Every open issue of a repository, oldest first, each with whether the
+# service filed it: its own issue, carrying a filing marker.
 owner="$1"; repo="$2"; login="$3"
-list_filed_issues() {
+list_open_issues() {
   page=1
   previous=''
   while :; do
@@ -13,13 +15,13 @@ list_filed_issues() {
     [ "$count" -gt 0 ] || break
     ! repeats_previous_page "$current" "$previous" || return 1
     printf '%s' "$current" | jq -c --arg login "$login" '
-      .[] | select(.pull_request == null and .state == "open" and (.user.login // .user.username) == $login)
-          | select((.body // "") | test("<!-- minos:[A-Za-z0-9_-]+ -->"))
-          | {title, body}' || return 1
+      .[] | select(.pull_request == null and .state == "open")
+          | {title, body: (.body // "")}
+            + {filed: ((.user.login // .user.username) == $login and ((.body // "") | test("<!-- minos:[A-Za-z0-9_-]+ -->")))}' || return 1
     previous="$current"
     page=$((page + 1))
   done
 }
 
-issues="$(list_filed_issues)"
+issues="$(list_open_issues)"
 printf '%s' "$issues" | jq -cs '.'

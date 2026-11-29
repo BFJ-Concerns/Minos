@@ -230,8 +230,9 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    surface on a repository whose destination is `pull-request-comment`.
    An entry files once, known by its marker, and unverified material files
    only at a path and line that no confirmed finding, still-standing
-   earlier blocking finding or existing entry holds;
-   [Filing deduplication](#filing-deduplication) gives both rules.
+   earlier blocking finding or existing entry holds, and only where it
+   repeats no problem already on file;
+   [Filing deduplication](#filing-deduplication) gives the rules.
    The `none` kind discards everything it is given. A
    file-kind destination is a separate write path committed as
    `service.commit-author-name` (default: the bot login) and
@@ -713,8 +714,8 @@ The shipped `run-body.env` selects the scripted driver. The script carries
 the run from claim to close and launches a one-shot judgement stage
 (`workflows/judgements/`) wherever a decision needs the change read: push
 inspection, the review mode under `automatic`, the verdict, whether each
-earlier blocking finding still stands, and the walkthrough and its
-diagrams. Before the driver starts, `run-body` checks that each of those
+earlier blocking finding still stands, which unverified entries repeat a
+problem already on file, and the walkthrough and its diagrams. Before the driver starts, `run-body` checks that each of those
 stages' modules is installed beside it; a missing one stops the run, and
 the failure log names the module's path (`stage=configuration`). The run
 body and the driver write their failure records to the file
@@ -1277,7 +1278,7 @@ and verify in the specialist, quick and repository-brief reviews. Under
 the scripted driver, push inspection, the review-mode choice, verdict
 classification and the walkthrough stages are shown it as well; a
 resident lead makes those judgements without it. The leg that merges
-findings and the earlier-findings stage are shown none.
+findings and the earlier-findings and filing-repeats stages are shown none.
 
 Each sweep pass reads the commit each enabled repository's default branch
 stands at (the adaptation's `default-branch-tip` operation) and, when the
@@ -1399,9 +1400,10 @@ removes the deduplication history: subsequent reviews can then file the same
 finding again.
 
 Unverified material — observations from outside the change and unsettled
-findings — is also held back by place, because reviewers word one problem
-differently from round to round and a changed title would otherwise file it
-again. A place is a path and line, compared exactly. A round files at most
+findings — is also held back by place, and then by what it says, because
+reviewers word one problem differently from round to round and a changed
+title would otherwise file it again. A place is a path and line, compared
+exactly. A round files at most
 one unverified entry for each place, an unsettled finding ahead of an
 observation, and files none at a place where any of these stands:
 
@@ -1422,3 +1424,30 @@ the project has closed it, a new entry may file at its place. Where the
 round has unverified material to file and the open issues cannot be read,
 the round's issue delivery fails and the run report records it. Removing
 a marker frees its places as well.
+
+Place does not tell every repeat. A change above a defect moves its lines,
+so the line an entry on file names goes stale, and two reviewers of one
+round name one defect a line apart. Under the scripted driver the
+`filing-repeats` judgement stage therefore reads the unverified entries
+that the rules of place leave, before the run publishes anything. It is
+shown those entries in the order they would be filed, with what the
+destination holds: the file's text on the default branch, lines people
+wrote by hand included, or the title and body of every open issue on the
+tracker, whoever wrote it. It reads the code where it must to tell what an
+entry is about, and names each entry that describes a problem already on
+file, or one an entry before it in the round describes. Those entries are
+held back: they stay in the run record and are filed nowhere. An entry
+that describes a different problem is filed, at the same line or anywhere
+else in the file, and where the stage cannot tell whether two entries
+describe one problem it treats them as two. An entry is called a repeat
+only of one listed before it, so the first entry on a problem is the one
+filed. The stage is not asked where it has nothing to judge: the
+destination holds nothing and the round has a single such entry.
+
+The run report lists each entry the stage read with its answer and the
+reason. Where the run could not read what the destination holds, or the
+stage gave no usable answer, the round files none of its unverified
+entries, since it cannot tell which are repeats, and the report records
+the reason. The verdict, the review and the verified entries are
+unaffected. The resident lead asks no judgement stage and holds unverified
+material back by place alone.

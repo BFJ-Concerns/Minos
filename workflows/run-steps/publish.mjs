@@ -16,12 +16,14 @@ function recordInput(run, name, value) {
   return path;
 }
 
-export async function publish(run, { review, briefReview, reviewFile, briefReviewFile, decisions, outstanding }) {
+export async function publish(run, { review, briefReview, reviewFile, briefReviewFile, decisions, outstanding, filingRepeats }) {
   if (!review) return;
   if (!Array.isArray(outstanding)) throw new Error("earlier findings have no settlement result");
   const output = join(run.runDir, "publication");
+  const heldBack = filingRepeats?.heldBack ?? [];
   const args = [
     "--outstanding", recordInput(run, "outstanding-findings.json", outstanding),
+    ...(heldBack.length > 0 ? ["--held-back", recordInput(run, "held-back-unverified.json", heldBack)] : []),
     output, run.orientation, run.env.MINOS_REVIEW_THRESHOLD || DEFAULT_THRESHOLD,
     reviewFile, recordInput(run, "verdict-decision.json", decisions.main),
   ];

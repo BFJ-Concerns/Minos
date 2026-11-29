@@ -5,7 +5,10 @@
 // in a repository's default branch, an issue on a named repository, a
 // comment on the pull request, or nowhere. One entry files once,
 // deduplicated by a marker, and unverified material files nowhere the
-// destination already holds an entry for. A failed delivery stays in the run record and
+// destination already holds an entry for. Whether an unverified entry
+// repeats one on file at another place or in other words is judged before
+// delivery (run-steps/settle-filing-repeats.mjs), and what is called a
+// repeat never arrives here. A failed delivery stays in the run record and
 // never falls back to another surface.
 
 import { execFile, execFileSync } from "node:child_process";
@@ -13,8 +16,9 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import { join } from "node:path";
 import { promisify } from "node:util";
 
-import { normalisedTitle } from "./verdict-classification.mjs";
 import { issueLogEntry, readEntrySites } from "./finding-presentation.mjs";
+import { UNVERIFIED_KINDS, placeKey } from "./unverified-entries.mjs";
+import { normalisedTitle } from "./verdict-classification.mjs";
 
 const PUSH_ATTEMPTS = 2;
 const execFileAsync = promisify(execFile);
@@ -24,9 +28,6 @@ export const FILING_KINDS = ["file", "issue", "pull-request-comment", "none"];
 // Every kind of entry a destination is given.
 const ENTRY_KINDS = ["advisory-finding", "safeguard-request", "out-of-scope-observation", "unsettled-finding",
   "review-brief-misconfiguration", "guidance-source-misconfiguration"];
-
-// Entry kinds nobody confirmed.
-const UNVERIFIED_KINDS = ["out-of-scope-observation", "unsettled-finding"];
 
 // One entry is filed once: a repeat run over a later head that raises the
 // same defect at the same site finds its marker already at the destination
@@ -63,7 +64,7 @@ export function heldPlaces(text, reviewedRepository) {
   text = String(text);
   const places = new Set();
   const add = (path, line) => {
-    if (typeof path === "string" && Number.isInteger(line)) places.add(JSON.stringify([path, line]));
+    if (typeof path === "string" && Number.isInteger(line)) places.add(placeKey({ path, line }));
   };
   let entryStart = 0;
   for (const match of text.matchAll(/<!-- minos:([A-Za-z0-9_-]+) -->/g)) {
@@ -84,14 +85,16 @@ export function heldPlaces(text, reviewedRepository) {
 
 // Unverified material adds nothing at a place the destination already holds
 // an entry for. Its marker carries its title, and reviewers word one problem
-// differently from round to round, so only the place tells a repeat; two
+// differently from round to round, so a marker never tells its repeat; two
 // different observations at one line file once, as they do within a round.
-// A verified entry keeps its marker as its identity: the classification
+// Place is the floor that needs no reading: the filing-repeats stage judges
+// the entries it leaves, whose problem may be on file at another line. A
+// verified entry keeps its marker as its identity: the classification
 // stage is shown the destination and judges whether it restates one.
 export function withoutHeldUnverified(entries, text, reviewedRepository) {
   const held = heldPlaces(text, reviewedRepository);
   return entries.filter((entry) =>
-    !UNVERIFIED_KINDS.includes(entry.kind) || !held.has(JSON.stringify([entry.path, entry.line])));
+    !UNVERIFIED_KINDS.includes(entry.kind) || !held.has(placeKey(entry)));
 }
 
 // One entry as every destination kind writes it: the issue-log text the
@@ -276,6 +279,26 @@ export async function readDefaultBranchFile(run, repository, path) {
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+}
+
+// The open issues Minos filed on a repository, each with its title and its
+// body, as a run reads them before it files anything.
+export async function readFiledIssues(run, repository) {
+  const issues = await run.forge("filed-issues", repository);
+  if (!Array.isArray(issues) || issues.some((issue) =>
+    !issue || typeof issue.title !== "string" || typeof issue.body !== "string"))
+    throw new Error("forge did not return readable issues");
+  return issues;
+}
+
+// Every open issue on a repository, whoever wrote it, each with its title,
+// its body and `filed`, whether Minos filed it.
+export async function readOpenIssues(run, repository) {
+  const issues = await run.forge("open-issues", repository);
+  if (!Array.isArray(issues) || issues.some((issue) =>
+    !issue || typeof issue.title !== "string" || typeof issue.body !== "string" || typeof issue.filed !== "boolean"))
+    throw new Error("forge did not return readable issues");
+  return issues;
 }
 
 // A fresh single-branch clone of the destination's default branch under the
