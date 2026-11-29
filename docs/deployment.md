@@ -23,9 +23,11 @@ subscription or gateway credential for the Claude engine, and a Codex
 (ChatGPT) account or a model provider Codex can reach, such as a gateway,
 for the Codex engine. A host with only one engine
 provisioned runs every role on it, and so checks no finding with a family
-other than the one that proposed it. The default pairs the families so
-that no finding is judged only by the family that proposed it; a
-single-engine host gives that pairing up. Reviews never build or test the
+other than the one that proposed it. The default pairs the families
+because a verifier from the proposer's own family measurably prefers that
+family's proposals. A single-engine host gives that check up, so its
+verifier's lean towards its own family's findings goes uncorrected.
+Reviews never build or test the
 reviewed repository, so no repository toolchains are needed.
 
 Minos adds no sandbox of its own: a run holds the engine and forge
@@ -559,8 +561,34 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    starts, the sweep's reason for leaving the pull request is on the web
    page's **Queue** and in `.sweep-deferrals.json` under `runs.dir`
    ([deferrals](#serving-run-status-to-an-operator-surface)), and
-   `journalctl --user -u minos-sweep.service` shows the pass. A run that
-   started and failed is recorded in `MINOS_FAILURE_LOG`.
+   `journalctl --user -u minos-sweep.service` shows the pass.
+
+   The claim shows only that a run started: push inspection, the review
+   and publication are still to come, and any of them can fail. Follow
+   the review on the summary comment, which shows inspecting or reviewing
+   while it is in hand, while **Live runs** on the
+   [web page](#the-web-page) shows the stage a live run has reached
+   ([reading run liveness](#reading-run-liveness)). The review of the
+   head is over when the comment shows clean, changes requested or
+   stopped. Incomplete ends only that attempt: the head stays eligible,
+   and a later sweep pass can claim it again and set the comment back to
+   inspecting. An incomplete comment names the part of the run that
+   stopped where it has wording for that part, and otherwise says the
+   review stopped before recording a result; the run's line in
+   `MINOS_FAILURE_LOG` names the failed step and its cause either way.
+   A run that hands off to a continuation leaves the comment at
+   inspecting or reviewing, whichever it had reached, and exits; its exit
+   requests a sweep pass, which starts a fresh run unit to carry the
+   review on unless admission finds the handoff made no progress and
+   stops the head instead, so for a moment no `minos-run-*` unit is
+   listed while the review is still in hand. Where the comment stays at
+   inspecting or reviewing and sweep passes start no run for the pull
+   request, the **Queue** gives the reason it waits, and
+   `MINOS_FAILURE_LOG` is the first place to look for a run that ended
+   without recording a result. A clean result need not come with a
+   review: a first head has no earlier one to compare with, so push
+   inspection may judge it needs no review, and the run then ends clean
+   with no review posted and no section table in the comment.
 6. Optionally, configure a forge webhook so a review starts as soon as a
    pull request changes rather than on the sweep's next pass; the sweep
    finds every pull request needing review without one. Point it at `/hooks/<forge key>` —
@@ -702,7 +730,11 @@ outcome, or handing off to a continuation. Any other run exits non-zero
 and waits for the timer: 75 where the driver ended it incomplete or
 superseded, or exited cleanly without recording an ending or a salvage
 record, and otherwise the status of the step that failed, workspace
-setup included. The exit status does
+setup included. Where an archive command is configured and the run cannot
+write the `.archive-pending` marker into its directory (a full filesystem,
+for one), it exits 74 whatever status it had reached, a recorded clean or
+changes-requested outcome included, and keeps the directory; like any
+other non-zero exit, it requests no sweep and waits for the timer. The exit status does
 not say whether the head is eligible again; the forge does, as below. An operator's
 `systemctl --user stop` of a run unit also requests a sweep.
 
@@ -1419,9 +1451,11 @@ observation, and files none at a place where any of these stands:
 - a finding the round confirmed, at each place it names: one fix's merged
   finding stands at every site it was raised at;
 - an earlier blocking finding that still stands, at the place its defect is
-  at on the current head, as given by the `earlier-findings` stage, or,
-  for removed code that is still gone, the removed place it was raised
-  at. A finding raised on the current head stands where it was published;
+  at on the current head, as given by the `earlier-findings` stage. Two
+  kinds of site keep the place they were raised at: one whose code the
+  stage could not trace to the current head, and removed code that is
+  still gone, at its removed place. A finding raised on the current head
+  stands where it was published;
 - an entry the destination already holds for the reviewed repository, at
   its marker's place, removed or not, and, for a merged finding, at each
   other place its text lists after "also at". A configuration diagnostic holds no place.

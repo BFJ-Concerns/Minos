@@ -108,14 +108,16 @@ unverified entries repeat one already on file.
 With both engines available, specialists propose findings on Codex
 (`gpt-6.2-astra`) and the verifier checks them on Claude (`claude-opus-5-5`),
 both at medium effort, so every finding is checked by the family that did
-not propose it. The planning roles
-run on Codex (`gpt-6.1-sol`).
+not propose it. Minos pairs the families because a verifier from the
+proposer's own family measurably prefers that family's proposals. The
+planning roles run on Codex (`gpt-6.1-sol`).
 `[routing]` in `service.toml` moves any role, or any one specialist
 concern, to another engine, model or effort, and a repository's own
 `[routing]` replaces any role or concern it sets; a box with only one
 engine runs every role on it. Such a box gives up the cross-family check:
 no finding there is checked by a family other than the one that proposed
-it.
+it, so the verifier's lean towards its own family's findings goes
+uncorrected.
 
 ## What the author sees
 
@@ -141,8 +143,12 @@ the pull request: what changed, grouped with the files each group touched,
 with sequence diagrams of the flows it touches where those are enabled too.
 
 The comment lists earlier blocking findings that still stand, each with
-any title from the earlier review, the place its defect is at on the
-current head and the head it was raised on. A finding raised on the
+any title from the earlier review, one place it still stands at and the
+head it was raised on. That place is a line of the current head, except
+where the finding's code could not be traced there or is removed code
+that is still gone, which is listed at the place it was raised at, a
+removed line marked as one. A finding that stands at several places is
+listed at the first. A finding raised on the
 current head itself is listed at the place it was published. Those
 findings can keep the result at changes requested even when inspection
 called for no new review. A request-changes review carries the round's new
