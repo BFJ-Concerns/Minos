@@ -9,6 +9,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { issueLogEntry } from "./finding-presentation.mjs";
+import { placeKey } from "./unverified-entries.mjs";
 
 import { SAFEGUARD_REQUESTS_HEADING, appendFilingEntries, deliverFilingEntries, filingMarker, heldPlaces, markedFilingEntry, validFilingDestination, withOccurrences } from "./filing-destination.mjs";
 
@@ -315,6 +316,10 @@ test("separate confirmed findings at one site under one title each file, the fir
   assert.match(first.text, /A separate defect\./);
   const again = appendFilingEntries(first.text, withOccurrences([advisory, other]), attribution, reviewedRepository);
   assert.equal(again.written, 0, "the same two findings on a later head file nothing more");
+  const secondAlone = appendFilingEntries("", [{ ...numbered[1], alsoAt: ["internal/other.go:7"] }], attribution, reviewedRepository).text;
+  assert.deepEqual([...heldPlaces(secondAlone, reviewedRepository)].sort(),
+    [placeKey(advisory), placeKey({ path: "internal/other.go", line: 7 })].sort(),
+    "a later finding's entry holds its places as the first's does");
 });
 
 test("unverified material files nowhere the destination already holds an entry for, whatever its title", () => {

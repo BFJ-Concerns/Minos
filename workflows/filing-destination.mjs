@@ -90,7 +90,10 @@ export function heldPlaces(text, reviewedRepository) {
     const entry = text.slice(entryStart, match.index);
     entryStart = match.index + match[0].length;
     const [kind, repository, path, line] = identity;
-    if (identity.length !== 5 || repository !== reviewedRepository || kind.endsWith("-misconfiguration")) continue;
+    // A site's identity is five parts, or six where an occurrence sets a
+    // later finding at one site and title apart (`withOccurrences`).
+    const sited = identity.length === 5 || (identity.length === 6 && Number.isInteger(identity[5]) && identity[5] > 1);
+    if (!sited || repository !== reviewedRepository || kind.endsWith("-misconfiguration")) continue;
     add(path, line);
     for (const at of readEntrySites(entry, `${path}:${line}`)) {
       const separator = at.lastIndexOf(":");
