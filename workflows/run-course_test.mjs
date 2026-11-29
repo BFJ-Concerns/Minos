@@ -41,7 +41,7 @@ function fixture(t, {
   refusedReview = false, refusedMarker = false, failedSettlement = false, incomplete = false,
   pressure = false, pressureOnPublish = false, moved = false, movedAtSnapshot, movedOnReview = false,
   carry = false, killedFirstReview = false, refusedSummary, refusedStatus, movedOnSummary, movedOnMarker,
-  reviewMode, modeAnswer, earlierOutcome = "stands",
+  reviewMode, modeAnswer, earlierOutcome = "stands", approval = "not-needed",
   unrenderableSection = false, output,
 } = {}) {
   const runDir = operationRoot(t, "minos-course-");
@@ -125,7 +125,7 @@ printf '%s\\n' '{"outcome":"applied","written":1}'
         }));
         return [...earlierThreads, ...postedThreads];
       }
-      if (operation === "approve") return { outcome: "not-needed" };
+      if (operation === "approve") return { outcome: approval };
       if (operation === "summary") {
         const [summaryHead, summaryTarget, state, text] = args;
         assert.equal(summaryHead, run.head);
@@ -258,8 +258,8 @@ test("the course posts only the validated blocking review and records changes re
     [["lexer.go", head]]);
 });
 
-test("a later Forgejo head settles an earlier comment with an empty original commit", async (t) => {
-  const f = fixture(t, { earlierOutcome: "defect-gone" });
+test("a later Forgejo head settles an earlier blocker with an empty original commit and takes an approval", async (t) => {
+  const f = fixture(t, { earlierOutcome: "defect-gone", approval: "applied" });
   const reviewsPath = "/api/v1/repos/owner/repo/pulls/7/reviews";
   const server = createServer((request, response) => {
     const url = new URL(request.url, "http://localhost");
@@ -298,7 +298,13 @@ test("a later Forgejo head settles an earlier comment with an empty original com
   assert.notEqual(settlement.input.head, head);
   assert.equal(settlement.input.findings[0].head, head);
   assert.equal(settlement.answer.findings[0].outcome, "defect-gone");
-  assert.deepEqual(f.calls.find(([op]) => op === "approve"), ["approve", f.run.head, target]);
+  assert.deepEqual(f.calls.slice(-5), [
+    ["approve", f.run.head, target],
+    ["summary", f.run.head, target, "clean", join(f.runDir, "summary-comment.md")],
+    ["status", f.run.head, target, "clean"],
+    ["marker", f.run.head, target, "clean", "add"],
+    ["marker", f.run.head, target, "in-flight", "remove"],
+  ]);
   assert.equal(f.read("lead-complete"), "clean\n");
 });
 
@@ -349,6 +355,8 @@ test("an incomplete review or unconfirmed write withdraws the run without a clea
     [{ incomplete: true, reviewMode: "quick" }, /the quick review did not complete/],
     [{ incomplete: true, reviewMode: "automatic", modeAnswer: { mode: "quick", reason: "Fixture choice." } },
       /the quick review did not complete/],
+    [{ incomplete: true, reviewMode: "automatic", modeAnswer: { mode: "specialist", reason: "Fixture choice." } },
+      /the specialist review did not complete/],
     [{ blocking: true, refusedReview: true }, /the publication of the findings could not be confirmed/],
   ]) {
     const f = fixture(t, options);
