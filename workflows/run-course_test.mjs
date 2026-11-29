@@ -339,7 +339,13 @@ test("a no-review run approves only a clean outcome and never restates earlier f
 });
 
 test("an incomplete review or unconfirmed write withdraws the run without a clean marker", async (t) => {
-  for (const options of [{ incomplete: true }, { blocking: true, refusedReview: true }]) {
+  for (const [options, condition] of [
+    [{ incomplete: true }, /the specialist review did not complete/],
+    [{ incomplete: true, reviewMode: "quick" }, /the quick review did not complete/],
+    [{ incomplete: true, reviewMode: "automatic", modeAnswer: { mode: "quick", reason: "Fixture choice." } },
+      /the quick review did not complete/],
+    [{ blocking: true, refusedReview: true }, /the publication of the findings could not be confirmed/],
+  ]) {
     const f = fixture(t, options);
     const ending = await f.drive();
     assert.equal(ending.outcome, "incomplete");
@@ -350,9 +356,7 @@ test("an incomplete review or unconfirmed write withdraws the run without a clea
     ]);
     assert.equal(f.read("failure-log").trim().split("\n").length, 1);
     assert.deepEqual(f.summaries.map(({ state }) => state), ["inspecting", "reviewing", "incomplete"]);
-    assert.match(f.summaries.at(-1).body, options.incomplete
-      ? /the specialist review did not complete/
-      : /the publication of the findings could not be confirmed/);
+    assert.match(f.summaries.at(-1).body, condition);
     assert.doesNotMatch(f.summaries.at(-1).body, /Minos/);
   }
 });
