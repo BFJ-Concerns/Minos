@@ -42,6 +42,16 @@ test("a head with no earlier head is shown as that and nothing more", () => {
   assert.match(prompt, /<earlier-head>\n\{\n  "outcome": "none"\n\}\n<\/earlier-head>/);
 });
 
+test("the prompt shows the earlier blocking findings and leaves no slot unfilled", () => {
+  const { prompt } = judgementArgs(stage, input({ earlierFindings: [lexerFinding] }), { env });
+
+  const shown = prompt.match(/<earlier-findings>\n([\s\S]*?)\n<\/earlier-findings>/);
+  assert.ok(shown, "the prompt carries the earlier findings in their own block");
+  assert.deepEqual(JSON.parse(shown[1]), [lexerFinding]);
+  assert.doesNotMatch(prompt, /\{\{[a-z-]+\}\}/);
+  assert.match(judgementArgs(stage, input(), { env }).prompt, /<earlier-findings>\n\[\]\n<\/earlier-findings>/);
+});
+
 test("the stage's values carry the earlier blocking findings, and an empty list where there are none", () => {
   const also = { ...lexerFinding, alsoAt: ["src/parse.go:9"], resolved: true };
   const shown = JSON.parse(stage.promptValues(input({ earlierFindings: [lexerFinding, also] }))["earlier-findings"]);
