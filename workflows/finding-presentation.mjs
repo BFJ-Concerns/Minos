@@ -220,11 +220,6 @@ function sentence(text) {
   return /[.!?]$/.test(folded) ? folded : `${folded}.`;
 }
 
-// One issue-log entry: a Markdown list item the project's triage reads cold,
-// carrying the entry's kind, severity where it has one, title, site,
-// explanation, provenance where the run recorded it, and its source. An
-// observation says that it was never verified, so triage does not read it
-// as a confirmed defect.
 // The other sites an issue-log entry names after its own place `place`
 // (`path:line`, as its marker gives it): the ", also at" list issueLogEntry
 // writes for a merged finding, as `path:line` strings. An entry naming
@@ -238,6 +233,11 @@ export function readEntrySites(entry, place) {
   return [...list.matchAll(/`([^`]+)`/g)].map(([, site]) => site).filter((site) => /:\d+$/.test(site));
 }
 
+// One issue-log entry: a Markdown list item the project's triage reads cold,
+// carrying the entry's kind, severity where it has one, title, site,
+// explanation, provenance where the run recorded it, and its source. An
+// observation says that it was never verified, so triage does not read it
+// as a confirmed defect.
 export function issueLogEntry(entry, attribution) {
   // A confirmed finding that does not block: advice on a defect, or a
   // safeguard request, which says it is no defect.
