@@ -34,8 +34,10 @@ Claude Code by default or on Codex (`MINOS_LEAD_ENGINE`).
   `continuation` (`workflows/run-endings.mjs`) and writes the ending to
   the run directory's `lead-complete` (`recordCompletion` in
   `workflows/run-driver.mjs`): a `clean` or `changes-requested` ending
-  always, any other only where its failure record and marker withdrawal
-  succeeded. A resident lead writes `clean`, `non-clean` or
+  always, any other only where the `recordFailure` and `withdraw`
+  closing duties returned without throwing, which for `continuation`
+  they always do, both returning at once. A resident lead writes
+  `clean`, `non-clean` or
   `continuation` there.
 - `workflows/judgements/` — the one-shot judgement stages, each a prompt
   and a definition of one name; its `README.md` says what a stage is, how

@@ -662,21 +662,28 @@ successor inherits the marker, and a superseded run withdraws the marker
 from the pull request's new head. A failed duty is reported and the rest still run.
 The driver writes the ending to the run directory's `lead-complete` file
 before the walkthrough: a judged head's ending always, any other ending
-only where recording the failure and withdrawing the marker succeeded. A
+only where the two duties before it, recording the failure and
+withdrawing the marker, returned without error. A continuation's always
+do, since it records and withdraws nothing. A
 run stopped after that write keeps a `clean` or `changes-requested`
 verdict and exits as a successful run. A run whose ending was never
 written exits as unfinished. Its head is eligible
 again unless the forge already shows it finished by the completion marker
 described below: a finished summary, a terminal Minos review of the head,
 or, with commit statuses on, a clean or attention status. Publication
-posts a request-changes review where a finding blocks, and the last step
-writes the summary, first approving a clean head only where Minos's
-latest verdict on the pull request requested changes; all of this comes
-before the ending is written. A run stopped after a review is posted
-leaves its head finished. A clean head that takes no approval, as a pull
-request's first clean head does, has nothing terminal on the forge until
-its summary is written, so a run stopped before then leaves it eligible
-again.
+posts a request-changes review where this run's own findings block, and
+the last step writes the summary, first approving a clean head only where
+Minos's latest verdict on the pull request requested changes; all of this
+comes before the ending is written. A run stopped part-way therefore
+leaves its head finished only where that evidence already reached the
+forge: a summary written clean or changes requested, or a request-changes
+or approving review of the head. A comment review carrying advisory
+findings finishes nothing. Two kinds of head have nothing terminal on the
+forge until the summary is written, so a run stopped before then leaves
+them eligible again: a clean head that takes no approval, as on a pull
+request Minos has never asked to change, and a head blocked only by
+earlier findings that still stand, which gets no new request-changes
+review.
 
 Both run modes keep the pull request's summary comment current. A clean
 or changes-requested summary records the result for the head it names.
@@ -928,8 +935,10 @@ equals sign.
   - a key the loader does not know, which no page lists, so the page
     cannot remove it and every change to that file is refused while it
     stands. A key inside a table the page edits whole, such as
-    `admission`, is the exception: setting the table again on its page
-    writes it without the unknown key;
+    `admission`, is the exception: the table's form opens holding the
+    whole table as the file has it, the unknown key included, so delete
+    that key from the value and save, and the table is written without
+    it;
   - a `service.toml` that is not valid TOML: until it is mended, no
     settings page shows anything;
   - a repository file that is not valid TOML, or that lacks `forge`,

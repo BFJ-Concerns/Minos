@@ -34,10 +34,13 @@ author, and the forge's own CI remains the build evidence.
    commits, so a rebase, squash or reworded history that leaves the files
    as they were may be skipped, unless the repository's push-inspection
    outcomes leave out the skip or a review command asks for a review.
-   Rewritten history that also changes files cannot be reviewed as an
-   increment: it is reviewed in full, or skipped where a skip is open
-   to it. A head whose change engages one of the
-   repository's [review briefs](#review-briefs) is always reviewed, unless
+   Where the head Minos last finished on is no longer an ancestor of the
+   new head, as after a rebase or a rewrite of that head's own commits,
+   the change cannot be reviewed as an increment: it is reviewed in full,
+   or skipped where a skip is open to it. Rewriting only commits made
+   after that head leaves it an ancestor, so an increment stays open. A
+   head whose change engages one of the repository's
+   [review briefs](#review-briefs) is always reviewed, unless
    nothing changed since the head Minos last finished on.
 4. An exploration pass plans the review and dispatches the specialists the
    change gives work to: logic, failure handling, security, tests, and fit
