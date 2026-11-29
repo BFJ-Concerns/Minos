@@ -256,17 +256,28 @@ test("the composer calls the resident lead's run prompt gives keep unverified ma
   const lifecycle = readFileSync(fileURLToPath(new URL("../lifecycle/lifecycle.md", import.meta.url)), "utf8");
   const calls = [...lifecycle.matchAll(/```sh\n([^`]*compose-review-publication\.mjs[^`]*)```/g)].map(([, block]) => block);
   assert.equal(calls.length, 2, "one call without the brief stage and one with it");
+  // The outstanding file in the shape the prompt's example gives it, a
+  // merged finding's other sites included.
+  const example = JSON.parse(lifecycle.match(/outstanding-findings\.json`[\s\S]*?```json\n([\s\S]*?)```/)[1]);
+  const merged = example.find((finding) => Array.isArray(finding.alsoAt));
+  assert.ok(merged, "the example shows a merged finding");
+  const otherSite = merged.alsoAt.at(-1);
+  const [otherPath, otherLine] = [otherSite.slice(0, otherSite.lastIndexOf(":")), Number(otherSite.slice(otherSite.lastIndexOf(":") + 1))];
   for (const [index, call] of calls.entries()) {
     const runDir = mkdtempSync(join(tmpdir(), "lead-composer-call-"));
     t.after(() => rmSync(runDir, { recursive: true, force: true }));
     const write = (name, value) => writeFileSync(join(runDir, name), JSON.stringify(value));
-    const observations = [observed("specialist-correctness", 1), observed("specialist-correctness", 2, { title: "Elsewhere", line: 30 })];
+    const observations = [
+      observed("specialist-correctness", 1, { path: example[0].path, line: example[0].line }),
+      observed("specialist-correctness", 2, { title: "At a merged finding's other site", path: otherPath, line: otherLine }),
+      observed("specialist-correctness", 3, { title: "Elsewhere", line: 30 }),
+    ];
     write("review-result.json", verdict([], { outOfScopeObservations: observations }));
     write("verdict-decision.json", decision("clean", []));
     write("review-brief-result.json", verdict([]));
     write("verdict-decision-brief.json", decision("clean", []));
     write("orientation.json", { repository: join(runDir, "workspace"), source: { owner: "owner", repo: "repo" }, misconfigurations: [] });
-    write("outstanding-findings.json", [{ path: "internal/legacy.go", line: 9 }]);
+    write("outstanding-findings.json", example);
     const env = {
       ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(MINOS_|ENSEMBLE_)/.test(name))),
       MINOS_RUN_DIR: runDir, MINOS_ORIENTATION: join(runDir, "orientation.json"), MINOS_REVIEW_THRESHOLD: "High",
