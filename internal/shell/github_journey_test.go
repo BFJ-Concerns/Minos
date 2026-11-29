@@ -919,6 +919,7 @@ func TestGitHubGuardedPostReviewAnchorsByLineAndSideAndReadsBack(t *testing.T) {
 		{Path: "src/code.txt", Body: "Single-line concern.", NewPosition: 5},
 		{Path: "src/code.txt", Body: "Range concern.", NewPosition: 4, ExtraLinesCount: 2},
 		{Path: "src/code.txt", Body: "Removed-range concern.", OldPosition: 3, ExtraLinesCount: 2},
+		{Path: "src/code.txt", Body: "Removed-line concern.", OldPosition: 4},
 	}
 
 	result := adapter.PostReview(t.Context(), state.guard(), forge.ReviewRequestChanges, "Review body.", comments)
@@ -937,6 +938,7 @@ func TestGitHubGuardedPostReviewAnchorsByLineAndSideAndReadsBack(t *testing.T) {
 		{"path": "src/code.txt", "body": "Single-line concern.", "line": float64(5), "side": "RIGHT"},
 		{"path": "src/code.txt", "body": "Range concern.", "line": float64(6), "side": "RIGHT", "start_line": float64(4), "start_side": "RIGHT"},
 		{"path": "src/code.txt", "body": "Removed-range concern.", "line": float64(5), "side": "LEFT", "start_line": float64(3), "start_side": "LEFT"},
+		{"path": "src/code.txt", "body": "Removed-line concern.", "line": float64(4), "side": "LEFT"},
 	}
 	if len(posted) != len(want) {
 		t.Fatalf("inline comments = %#v", posted)
@@ -948,7 +950,12 @@ func TestGitHubGuardedPostReviewAnchorsByLineAndSideAndReadsBack(t *testing.T) {
 				t.Fatalf("comment %d %s = %#v, want %#v (comment %#v)", index, key, got[key], value, got)
 			}
 		}
-		for _, absent := range []string{"new_position", "old_position", "extra_lines_count", "position"} {
+		absent := []string{"new_position", "old_position", "extra_lines_count", "position"}
+		if _, isRange := expected["start_line"]; !isRange {
+			// A comment on one line names no start line or side.
+			absent = append(absent, "start_line", "start_side")
+		}
+		for _, absent := range absent {
 			if _, leaked := got[absent]; leaked {
 				t.Fatalf("comment %d carries the protocol's %s into GitHub's payload: %#v", index, absent, got)
 			}
