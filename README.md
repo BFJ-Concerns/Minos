@@ -54,6 +54,9 @@ author, and the forge's own CI remains the build evidence.
    gives no usable answer, the head gets the specialist review. If the
    supervisor stops the choosing stage, the run ends incomplete. The
    run's report gives the choice and its reason when a review is chosen.
+   This choice is the run driver's: under the resident lead described
+   below, a repository set to `automatic` gets the specialist review on
+   every head.
    Either way, findings that one fix would resolve are merged, and a
    verifier checks each of the rest against the code and finds it confirmed,
    refuted or unsettled. Only a confirmed finding is treated as a defect; an
@@ -96,15 +99,13 @@ out what differs between the two.
 With both engines available, specialists propose findings on Codex
 (`gpt-6.2-astra`) and the verifier checks them on Claude (`claude-opus-5-5`),
 both at medium effort, so every finding is checked by the family that did
-not propose it. Minos pairs the families this way because a verifier from
-the proposer's own family tends to favour that family's findings. The
-planning roles run on Codex (`gpt-6.1-sol`).
+not propose it. The planning roles run on Codex (`gpt-6.1-sol`).
 `[routing]` in `service.toml` moves any role, or any one specialist
 concern, to another engine, model or effort, and a repository's own
 `[routing]` replaces any role or concern it sets; a box with only one
 engine runs every role on it. Such a box gives up the cross-family check:
 no finding there is checked by a family other than the one that proposed
-it, so a verifier's lean towards its own family goes unchecked.
+it.
 
 ## What the author sees
 
@@ -323,7 +324,7 @@ Per-repository settings take their defaults from `[repositories]` in
 | `admission` | Ready pull requests from the same repository | Filters by labels, author, base branch, draft state, title, touched paths and fork source. [Admission settings](docs/deployment.md#pull-request-admission) |
 | `review.threshold` | `High` | Severity threshold the verdict classification weighs: `Critical`, `High`, `Medium` or `Low` |
 | `review.depth` | `standard` | How widely exploration plans and how far each reviewer reads around the change: `light`, `standard` or `thorough`; it never bounds the findings a review returns |
-| `review.mode` | `specialist` | Which review a head gets: `specialist`, planned by exploration with a specialist for each concern; `quick`, made by general reviewers with no concerns; or `automatic`, where an agent reads each head's change and chooses between the two by its risk. Both reviews merge and verify every finding alike |
+| `review.mode` | `specialist` | Which review a head gets: `specialist`, planned by exploration with a specialist for each concern; `quick`, made by general reviewers with no concerns; or `automatic`, where an agent reads each head's change and chooses between the two by its risk (a resident lead gives every head the specialist review). Both reviews merge and verify every finding alike |
 | `review.commit-status` | `false` | Whether Minos writes an informational commit status with each head's outcome |
 | `review.request-changes-rounds` | `3` | The distinct head with a request for changes from which a review also suggests reconsidering the approach |
 | `review.file-safeguard-requests` | `false` | Whether a confirmed request for a safeguard against a failure nobody has observed goes to the filing destination, marked as a safeguard request; it never gates either way |

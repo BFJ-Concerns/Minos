@@ -17,9 +17,7 @@ default routing uses both engines: `claude-opus-5-5` on Claude Code, and
 subscription or gateway credential for the Claude engine, and a Codex
 (ChatGPT) account for the Codex engine. A host with only one engine
 provisioned runs every role on it, and so checks no finding with a family
-other than the one that proposed it. The default pairs the families
-because a verifier from the proposer's own family tends to favour that
-family's findings; a single-engine host gives that check up. Reviews never build or test the
+other than the one that proposed it. Reviews never build or test the
 reviewed repository, so no repository toolchains are needed.
 
 Minos adds no sandbox of its own: a run holds the engine and forge
@@ -448,14 +446,15 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    set, otherwise `service.bot-login` — must match the token's
    authenticated identity; the claim adapter rejects a mismatch.
 
-   A token's scopes only narrow what its account may do, so the service
-   account itself needs write access to each repository Minos reviews. On
-   a repository the account does not own, add it as a collaborator with
-   write permission, or give it write access through an organisation
-   team. On a private repository an account without access cannot clone
-   the pull request or read it. On any repository, the review the claim
-   requests from the service account, label markers and commit statuses
-   take write access. For collaborators other than a user-owned
+   A token's scopes only narrow what its account may do: they grant no
+   access to a repository the account itself lacks. Give the service
+   account write access to each repository Minos reviews, as a
+   collaborator with write permission or through an organisation team.
+   On a private repository, an account with no access cannot clone or
+   read the pull request at all. On every repository, Minos writes through
+   the account: the claim requests a review from it and confirms the
+   request, and runs post reviews and comments and write reactions,
+   labels and commit statuses. For collaborators other than a user-owned
    repository's owner to steer Minos from comments, make the account an
    administrator instead ([Comment commands](#comment-commands)).
 
