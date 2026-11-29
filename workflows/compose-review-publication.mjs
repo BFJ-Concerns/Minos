@@ -61,7 +61,7 @@ import { findingComment, reviewBody } from "./finding-presentation.mjs";
 import { promptSettingsFromEnvironment } from "./prompt-settings.mjs";
 import { outputSettings } from "./publication-layout.mjs";
 import { placeKey, placesOf, unverifiedEntries } from "./unverified-entries.mjs";
-import { SEVERITY, alreadyRaised, declaredOutOfScope, findingKey, normalisedTitle, speculativeHardening, validateVerdictDecision, verdictDigest } from "./verdict-classification.mjs";
+import { SEVERITY, alreadyRaised, declaredOutOfScope, findingKey, labelsAcrossDecisionsProblem, normalisedTitle, speculativeHardening, validateVerdictDecision, verdictDigest } from "./verdict-classification.mjs";
 
 // Each option is given at most once, ahead of the positional arguments.
 const OPTIONS = ["--outstanding", "--held-back"];
@@ -201,28 +201,19 @@ const groups = [main, brief].filter(Boolean);
 // ties, so the listing order never picks it), naming every site its
 // members name and the groups that also raised it. Members gate
 // and are classed alike: the validator holds that within one decision, and
-// the composer refuses a label split across the two, so the canonical
+// `labelsAcrossDecisionsProblem` across the two, so the canonical
 // member's own disposition is the defect's. A member already raised merges into
 // nothing: the author has the defect at that site, so it is counted and
 // not said again, while the label's other members carry the defect's call
 // at the sites the author has not been told of.
 //
 // Whether the author already has the defect is a fact about a site, so a
-// label's findings at one line take one answer on it across the decisions,
-// as the validator holds within one: an already-raised member set aside
-// beside a gating one at the same line would post again what the author
-// has.
-const raisedAtLabelledSite = new Map();
-for (const group of groups)
-  for (const finding of group.findings) {
-    const disposition = group.dispositionOf(finding);
-    if (typeof disposition?.defect !== "string") continue;
-    const id = JSON.stringify([finding.path, finding.line, disposition.defect]);
-    const seen = raisedAtLabelledSite.get(id);
-    if (seen !== undefined && seen !== alreadyRaised(disposition))
-      refuse(`findings labelled ${disposition.defect} at ${finding.path}:${finding.line} are already raised in one decision and new in the other`);
-    raisedAtLabelledSite.set(id, alreadyRaised(disposition));
-  }
+// label's findings at one line take one answer on it across the decisions
+// too: an already-raised member set aside beside a gating one at the same
+// line would post again what the author has.
+const labelProblem = labelsAcrossDecisionsProblem(groups.flatMap((group) =>
+  group.findings.map((finding) => ({ disposition: group.dispositionOf(finding), path: finding.path, line: finding.line }))));
+if (labelProblem) refuse(labelProblem);
 const byDefect = new Map();
 for (const group of groups)
   for (const finding of group.findings) {
@@ -233,10 +224,6 @@ for (const group of groups)
   }
 for (const [label, members] of byDefect) {
   if (members.length < 2) continue;
-  const gatings = new Set(members.map(({ group, finding }) => group.dispositionOf(finding)?.gating === true));
-  if (gatings.size > 1) refuse(`findings labelled one defect gate differently across the decisions: ${label}`);
-  const classes = new Set(members.map(({ group, finding }) => group.dispositionOf(finding)?.class));
-  if (classes.size > 1) refuse(`findings labelled one defect are classed differently across the decisions: ${label}`);
   members.sort((a, b) =>
     SEVERITY[b.finding.severity] - SEVERITY[a.finding.severity]
     || groups.indexOf(a.group) - groups.indexOf(b.group)

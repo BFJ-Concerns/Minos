@@ -18,7 +18,8 @@ set -eu
 # projection derives stages from exactly these files. The result lands whole
 # at <NAME>-result.json only on a clean exit, the flag <NAME>-result.done
 # appears after any exit, and diagnostics go to <NAME>.log. The judgement
-# runner also writes its failure reason to <NAME>-failure when it fails.
+# runner also writes its failure to <NAME>-failure when it fails, as the
+# JSON object run-judgement describes.
 
 usage() {
   echo "usage: dispatch-stage NAME WORKFLOW_SCRIPT [RUNNER]" >&2

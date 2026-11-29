@@ -12,7 +12,7 @@ import { projectGuidanceFromInput, projectGuidanceSection } from "../orientation
 import { pullRequestFromInput, pullRequestSection } from "../pull-request-description.mjs";
 import { repositoryDescriptionFromInput, repositoryDescriptionSection } from "../repository-description.mjs";
 import { REVIEWED_CHANGE_SLOTS } from "../review-prompts.mjs";
-import { DECISION_KIND, DIGEST_KIND, NEVER_GATING_CLASSES, SEVERITY, validateVerdictDecision } from "../verdict-classification.mjs";
+import { DECISION_KIND, DIGEST_KIND, NEVER_GATING_CLASSES, SEVERITY, labelsAcrossDecisionsProblem, validateVerdictDecision } from "../verdict-classification.mjs";
 
 export const GROUPS = ["main", "brief"];
 
@@ -183,6 +183,15 @@ export const stage = {
     }
     for (const group of Object.keys(answer))
       if (!groupsOf(input).includes(group)) return `${group} was not shown, so it takes no decision`;
-    return null;
+    // The composer refuses a label split across the two decisions, ending
+    // the run with nothing published; caught here, the stage is asked again.
+    const members = groupsOf(input).flatMap((group) => {
+      const findingOf = new Map(input.findings[group].map((finding) => [finding.key, finding]));
+      return decisionFrom(answer[group]).findings.map((disposition) => {
+        const { path, line } = findingOf.get(disposition.key);
+        return { disposition, path, line };
+      });
+    });
+    return labelsAcrossDecisionsProblem(members);
   },
 };

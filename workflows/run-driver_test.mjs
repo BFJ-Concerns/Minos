@@ -150,7 +150,7 @@ test("a judgement whose answer the stage refuses throws and keeps no record", as
     dispatch: async () => ({ stage: "push-inspection", answer: { outcome: "full", reason: "" } }),
   };
 
-  await assert.rejects(judge(run, pushInspection, inspectionInput), /gave an unusable answer/);
+  await assert.rejects(judge(run, pushInspection, inspectionInput), (error) => /gave an unusable answer/.test(error.message) && error.unusableAnswer === true);
   assert.equal(existsSync(join(runDir, "judgements")), false);
 });
 

@@ -101,6 +101,9 @@ refuses the answer, what follows depends on the stage.
 
 - Push inspection, verdict classification and earlier findings settlement
   require a usable answer. Without one, the run ends incomplete.
+  Verdict classification is asked once more where its `answerProblem`
+  refuses the first answer, and the run ends incomplete only where the
+  second is refused too or the stage fails.
 - Review mode uses the specialist review when the stage gives no usable
   answer and records the reason in the report. The specialist review is
   the default and can review any change. If the run supervisor stops the
