@@ -39,7 +39,7 @@ These are the blocking findings Minos raised on earlier heads of this pull reque
 
 An empty list means Minos raised none. Each finding carries:
 
-- `path` and `line`: the line it was raised on. For most findings that is a line of the file as the finding's `head` had it. A finding about code the pull request removed was raised on the removed line: a line of the file as it was before the pull request, in a file that head may not have had at all.
+- `path` and `line`: the line it was raised on. For most findings that is a line of the file as the finding's `head` had it. For a finding about code that a change removed it can be the removed line itself, which that head did not have, in a file it may not have had at all. Such a line is counted in the file as it stood before the change read by the review that raised the finding: before the pull request where that review read the whole of it, or at a head Minos had already finished on where it read only what was pushed after that head. The finding does not record which.
 - `alsoAt`, on a finding raised once for a defect found at several places: the other places, each as `path:line`, read the same way.
 - `head`: the commit it was raised on. That is always a head before this one, and it can be an older head than the earlier head above.
 - `resolved`, on a finding posted as a thread on the line it concerns: whether that thread is marked resolved. A finding without the field was posted in the body of a review and has no thread.

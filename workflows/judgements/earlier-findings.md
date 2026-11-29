@@ -21,8 +21,8 @@ A reply or a comment below is read for whether it rejects a finding, and for not
 Each finding carries:
 
 - `key`: the name your answer refers to it by.
-- `path` and `line`: where it was raised, as the file stood then.
-- `alsoAt`, on a finding raised once for a defect found at several places: the other places, each as `path:line`, as the files stood then.
+- `path` and `line`: the line it was raised on.
+- `alsoAt`, on a finding raised once for a defect found at several places: the other places, each as `path:line`.
 - `head`: the commit it was raised on, which may be this head.
 - `finding`: its text as the author read it.
 - `where`: `thread` for a finding posted as a thread on the line it concerns, or `review-body` for one the forge could not attach to a line, which was posted in the body of a review and has no thread.
@@ -30,6 +30,8 @@ Each finding carries:
 - `comments`, on a `review-body` finding: every comment the pull request's author made on the pull request after that review was published, oldest first. These are comments on the pull request as a whole, so one may concern this finding, another finding, or neither.
 
 A finding's sites are the place its `path` and `line` give and each place in its `alsoAt`. Most findings have one site.
+
+A site is a line as the review that raised the finding cited it. For most findings that is a line of the file as the finding's `head` has it. For a finding about code that a change removed it can be the removed line itself, which that commit does not have, in a file it may not have at all. Such a line is counted in the file as it stood before the change read by the review that raised the finding: before the pull request where that review read the whole of it, or at a head Minos had already finished on where it read only what was pushed after that head. The finding does not record which.
 
 ## When a finding is settled
 
@@ -44,7 +46,9 @@ You are not asked whether the author is right. The finding was put to them, they
 
 A reply that is not a rejection settles nothing by itself: a question, an acknowledgement, a promise to fix it, or a statement that it is fixed. The last is a claim about the code, and the code decides it.
 
-`defect-gone`: you read the code the finding cites, as it stands at this head, and the defect the finding describes is no longer there. Only that reading shows it. That the cited lines changed is not enough, because a change can miss the fault or move it somewhere else intact. Lines move and files are renamed between heads, so find the code by what the finding describes and not by its line number. Where the clone still has the commit the finding was raised on, `git diff RAISED_HEAD {{head}} -- PATH` shows what has changed since. The defect is gone when the failure the finding describes can no longer happen, whether or not the author fixed it the way the finding suggested, and equally when the code that carried it has been removed.
+`defect-gone`: you read the code the finding cites, as it stands at this head, and the defect the finding describes is no longer there. Only that reading shows it. That the cited lines changed is not enough, because a change can miss the fault or move it somewhere else intact. Lines move and files are renamed between heads, so find the code by what the finding describes and not by its line number. Where the clone still has the commit the finding was raised on, `git diff RAISED_HEAD {{head}} -- PATH` shows what has changed in a file since. The defect is gone when the failure the finding describes can no longer happen, whether or not the author fixed it the way the finding suggested, and equally when the code that carried it has been removed.
+
+A finding about removed code is read the other way round. The removal is what it objects to, and the code had already left its file at the commit the finding was raised on. Finding the code missing at this head therefore shows nothing, and the diff of that file since then can be empty while the answer lies elsewhere: leave off `-- PATH` to see everything pushed since. Such a defect is gone when the code is back, or when what the finding says the removal broke can no longer happen without it.
 
 A finding with several sites describes one defect that was present at each of them. It is `defect-gone` only when that reading shows the defect gone from every site. While the defect remains at any of them the finding stands, whatever the author mended at the others.
 
@@ -58,11 +62,11 @@ A finding is `stands` when neither is shown, including when your reading leaves 
 
 For each finding you answer `stands`, give the place of each of its sites that still carries the defect: one path and line for each such site, as the file stands at this head.
 
-The run uses these places when it files what its reviewers noticed and nobody verified. Each such note is filed saying that it was never checked. That would be false at a place where a defect Minos confirmed still stands, so a note at one of these places is kept back. Places are compared exactly, by path and line, and the reviewers cite the line at fault as it stands at this head. A place given as the file stood when the finding was raised therefore protects nothing once the author's push has moved the code, and it can keep back a note about whatever sits at that line now.
+The run uses these places when it files what its reviewers noticed and nobody verified. Each such note is filed saying that it was never checked. That would be false at a place where a defect Minos confirmed still stands, so a note at one of these places is kept back. Places are compared exactly, by path and line, and the reviewers cite the line at fault as it stands at this head. The place a finding was raised at therefore protects nothing once the author's push has moved the code, and it can keep back a note about whatever sits at that line now.
 
 So give the line at fault as it is now. Where the code a site cited has only moved, because lines were added above it, the file was renamed or the code was carried into another file, that is the same line of code at its present path and number. Where the code was rewritten and is still at fault, it is the line at fault in what replaced it.
 
-Leave out a site where your reading shows the defect gone. Every other site stays in, one your reading left open included. If you cannot tell where a site's code went, give the place it was raised at.
+Leave out a site where your reading shows the defect gone. Every other site stays in, one your reading left open included. Two kinds of site keep the place they were raised at: one whose code you cannot trace to where it went, and removed code that is still gone, which has no line at this head.
 
 A finding raised on this head has every site exactly where it was raised: give them unchanged.
 
