@@ -86,7 +86,10 @@ author, and the forge's own CI remains the build evidence.
    request for a safeguard against a failure the project
    gives no sign of having is recorded with the run and reported nowhere,
    unless the repository sets `review.file-safeguard-requests`: then it is
-   filed as a safeguard request, marked apart from defects.
+   filed as a safeguard request, marked apart from defects. So is a fault
+   in logic that exists only to guard such a state, where classification,
+   having weighed what the guard is relied on for, judges that mending it
+   asks no more than a new safeguard would.
 
 If any reviewer fails to finish, or any finding lacks a complete verifier
 verdict, the run is incomplete. Minos publishes no review, and the sweep

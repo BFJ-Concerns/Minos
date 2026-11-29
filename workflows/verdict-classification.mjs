@@ -40,7 +40,10 @@ export function alreadyRaised(disposition) {
 // is likewise never published, and filed only where the repository asks for
 // safeguard requests, marked apart from the defects: one filed among them is
 // read later as work to do, and work done from these adds guards, checks
-// and tests the project never needed. The run record keeps the finding.
+// and tests the project never needed. The class also takes a fault the
+// stage judges to be in logic that exists only to guard a state nobody has
+// observed, its decision's basis naming that ground; the validator holds
+// it like any other class. The run record keeps the finding.
 export function speculativeHardening(disposition) {
   return Boolean(disposition) && disposition.gating === false && disposition.class === SPECULATIVE_HARDENING_CLASS;
 }
