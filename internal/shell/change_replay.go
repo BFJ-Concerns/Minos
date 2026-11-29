@@ -54,7 +54,7 @@ func carriedOver(ctx context.Context, workspace, earlier, patch, current string)
 		out, err := exec.CommandContext(ctx, "git", append([]string{"-C", workspace}, args...)...).Output()
 		return string(out), err
 	}
-	targetPatch, err := git("diff", "--unified=0", "--no-color", "--no-ext-diff", "--no-textconv", before.oldBlob, after.oldBlob)
+	targetPatch, err := git("diff", "--unified=0", "--inter-hunk-context=0", "--no-color", "--no-ext-diff", "--no-textconv", before.oldBlob, after.oldBlob)
 	if err != nil {
 		return false
 	}

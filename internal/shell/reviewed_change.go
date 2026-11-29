@@ -211,7 +211,7 @@ func changeFingerprints(ctx context.Context, workspace, target, head string) (ma
 // readFileChange reads head's part of the pull request's own diff with the
 // zero-context patch of each path, which carryOver replays.
 func readFileChange(ctx context.Context, workspace, target, head string) (fileChange, error) {
-	out, err := exec.CommandContext(ctx, "git", "-C", workspace, "diff", "--raw", "--patch", "--unified=0", "-z", "--no-renames", "--no-abbrev", "--full-index", "--no-ext-diff", "--no-textconv", "--no-color", target+"..."+head).Output()
+	out, err := exec.CommandContext(ctx, "git", "-C", workspace, "diff", "--raw", "--patch", "--unified=0", "--inter-hunk-context=0", "-z", "--no-renames", "--no-abbrev", "--full-index", "--no-ext-diff", "--no-textconv", "--no-color", target+"..."+head).Output()
 	if err != nil {
 		return fileChange{}, fmt.Errorf("read the change at %s: %w", head, err)
 	}

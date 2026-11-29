@@ -713,6 +713,33 @@ func TestForgeEarlierCarriesAModeChangeOrDeletionOverTheTarget(t *testing.T) {
 	}
 }
 
+// The hunks the replay reads do not depend on the clone's diff settings:
+// with diff.interHunkContext set, two author edits around a target edit
+// still read as carried over by a rebase.
+func TestForgeEarlierCarriesAChangeOverWhateverTheDiffSettings(t *testing.T) {
+	f := newEarlierHeadFixture(t)
+	runGit(t, f.workspace, "config", "diff.interHunkContext", "10")
+	runGit(t, f.workspace, "checkout", "--quiet", "main")
+	f.commit("shared.txt", "1\n2\n3\n4\n5\n6\n7\n", "shared file")
+	runGit(t, f.workspace, "checkout", "--quiet", "topic")
+	runGit(t, f.workspace, "rebase", "--quiet", "main")
+	first := f.commit("shared.txt", "1\nA\n3\n4\n5\nB\n7\n", "author's edits")
+	f.finish(first, "clean")
+
+	runGit(t, f.workspace, "checkout", "--quiet", "main")
+	f.commit("shared.txt", "1\n2\n3\nT\n5\n6\n7\n", "target edits between them")
+	runGit(t, f.workspace, "checkout", "--quiet", "topic")
+	runGit(t, f.workspace, "rebase", "--quiet", "main")
+	rebased := f.follow()
+	if got := f.earlier(rebased); got.Head != first || got.ChangedPaths == nil || len(got.ChangedPaths) != 0 {
+		t.Fatalf("a rebase under diff.interHunkContext reads %#v", got)
+	}
+	edited := f.commit("shared.txt", "1\nA\n3\nT\n5\nC\n7\n", "revise an author edit")
+	if got := f.earlier(edited); got.Head != first || !reflect.DeepEqual(got.ChangedPaths, []string{"shared.txt"}) {
+		t.Fatalf("an author edit revised under diff.interHunkContext reads %#v", got)
+	}
+}
+
 func TestForgeEarlierWithoutARecordAsksThePullRequestsOwnCommits(t *testing.T) {
 	f := newEarlierHeadFixture(t)
 	first := f.commit("feature.txt", "one\n", "feature")
