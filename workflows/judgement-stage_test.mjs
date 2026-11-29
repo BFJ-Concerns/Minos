@@ -174,7 +174,7 @@ test("dispatch records a failed stage and publishes no result for a semantically
   assert.match(readFileSync(join(root, "push-inspection.log"), "utf8"), /gave an unusable answer/);
 });
 
-test("the driver records the answering model and gets a failed leg's reason through the shipped runner", async (t) => {
+test("the driver records the answering model and gets a failed leg's reason, and a refused answer's mark, through the shipped runner", async (t) => {
   const root = installedTree(t, answeringLauncher);
   const stage = await loadStage("push-inspection");
   const run = openRun({
@@ -195,10 +195,17 @@ test("the driver records the answering model and gets a failed leg's reason thro
   assert.equal(record.routing.model, "claude-opus-5-5");
   assert.equal(record.answeredBy, "gpt-6.1-sol");
 
+  run.env.LAUNCHER_ANSWER = JSON.stringify({ outcome: "full", reason: " " });
+  await assert.rejects(run.judge(stage, inspectionInput),
+    (error) => /gave an unusable answer: the reason is blank/.test(error.message) && error.unusableAnswer === true);
+
   delete run.env.LAUNCHER_ANSWER;
-  await assert.rejects(run.judge(stage, inspectionInput), /stage push-inspection failed: the worker session ended/);
-  assert.equal(existsSync(join(root, "push-inspection@2-result.json")), false);
-  assert.equal(existsSync(join(root, "judgements", "push-inspection@2.json")), false);
+  await assert.rejects(run.judge(stage, inspectionInput),
+    (error) => /stage push-inspection failed: the worker session ended/.test(error.message) && error.unusableAnswer === undefined);
+  for (const attempt of ["push-inspection@2", "push-inspection@3"]) {
+    assert.equal(existsSync(join(root, `${attempt}-result.json`)), false);
+    assert.equal(existsSync(join(root, "judgements", `${attempt}.json`)), false);
+  }
 });
 
 test("the walkthrough stage requires every changed path and distinct flows", async () => {

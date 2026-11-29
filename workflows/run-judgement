@@ -9,7 +9,10 @@
 //
 // A stage that gave no usable answer exits non-zero with nothing on
 // standard output, so dispatch-stage leaves no result file and no caller
-// mistakes a missing judgement for one.
+// mistakes a missing judgement for one. Where MINOS_STAGE_FAILURE names a
+// file, the failure is kept there as one JSON object: `reason`, and
+// `unusableAnswer` true where the stage's `answerProblem` refused the
+// answer, which a caller may meet by asking the stage again.
 
 import { spawn } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -55,7 +58,8 @@ try {
   const failurePath = process.env.MINOS_STAGE_FAILURE;
   if (failurePath) {
     try {
-      writeFileSync(failurePath, error.message, { mode: 0o600 });
+      const failure = { reason: error.message, ...(error.unusableAnswer === true ? { unusableAnswer: true } : {}) };
+      writeFileSync(failurePath, `${JSON.stringify(failure)}\n`, { mode: 0o600 });
     } catch (writeError) {
       process.stderr.write(`run-judgement: could not keep the failure reason: ${writeError.message}\n`);
     }
