@@ -24,8 +24,9 @@ import { currentSnapshot } from "./forge-writes.mjs";
 
 // One verdict's confirmed findings as the stage is shown them: the digest's
 // facts with the reviewer's and the verifier's words beside them. A finding
-// about removed code also carries the target its review read from, which
-// numbers its line and is not the pull request's target in an increment.
+// about removed code also carries the target its review read from: its line
+// is numbered at the merge base of that target and the head, and in an
+// increment that target is the earlier head, not the pull request's.
 export function groupFindings(verdict, threshold) {
   const digest = verdictDigest({ review: verdict, threshold });
   if (digest.status !== "complete") throw new Error(`the verdict cannot be classified: ${digest.reason}`);

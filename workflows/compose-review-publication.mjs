@@ -255,8 +255,9 @@ for (const [label, members] of byDefect) {
 }
 
 const groupOf = (finding) => groups.find((group) => group.findings.includes(finding));
-// A finding about removed code is numbered against its own review's
-// target, which every place it is published or filed must name.
+// A finding about removed code is numbered at the merge base of its own
+// review's target and the head, so every place it is published or filed
+// carries that target.
 const reviewTargetOf = (finding) => finding.removed === true ? { reviewTarget: groupOf(finding).verdict.reviewed?.target } : {};
 const dispositionOf = (finding) => groupOf(finding).dispositionOf(finding);
 // What the author already has or has declared is not said again, and a
