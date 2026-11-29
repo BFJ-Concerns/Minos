@@ -590,6 +590,49 @@ func TestForgeEarlierReadsAnAuthorsChangeCarriedOverATargetEditAsNoChange(t *tes
 	}
 }
 
+// The author's change reads as carried over when the target's edit is on
+// the very next line, when the target changes only the file's mode, and
+// when the author's change is large. The author takes the change onto the
+// moved target as one commit, resolving it by hand where git cannot.
+func TestForgeEarlierCarriesAChangeOverAnyTargetEditBesideIt(t *testing.T) {
+	large := strings.Repeat("author line\n", 25000)
+	for _, test := range []struct {
+		name                       string
+		base, author, tip, carried string
+		targetMode                 os.FileMode
+	}{
+		{name: "adjacent line", base: "one\ntwo\nthree\nfour\nfive\n", author: "one\ntwo\nAUTHOR\nfour\nfive\n", tip: "one\nTARGET\nthree\nfour\nfive\n", carried: "one\nTARGET\nAUTHOR\nfour\nfive\n"},
+		{name: "mode only", base: sharedLines("1", "last\n"), author: sharedLines("1", "AUTHOR\n"), carried: sharedLines("1", "AUTHOR\n"), targetMode: 0o755},
+		{name: "large change", base: sharedLines("1", "last\n"), author: sharedLines("1", large), tip: sharedLines("TARGET", "last\n"), carried: sharedLines("TARGET", large)},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			f := newEarlierHeadFixture(t)
+			runGit(t, f.workspace, "checkout", "--quiet", "main")
+			f.commit("shared.txt", test.base, "shared file")
+			runGit(t, f.workspace, "checkout", "--quiet", "topic")
+			runGit(t, f.workspace, "rebase", "--quiet", "main")
+			first := f.commit("shared.txt", test.author, "author's change")
+			f.finish(first, "clean")
+
+			runGit(t, f.workspace, "checkout", "--quiet", "main")
+			if test.tip != "" {
+				f.commit("shared.txt", test.tip, "target edits the shared file")
+			}
+			if test.targetMode != 0 {
+				if err := os.Chmod(filepath.Join(f.workspace, "shared.txt"), test.targetMode); err != nil {
+					t.Fatal(err)
+				}
+				runGit(t, f.workspace, "commit", "--quiet", "-am", "target changes the mode")
+			}
+			runGit(t, f.workspace, "checkout", "--quiet", "-B", "topic", "main")
+			rebased := f.commit("shared.txt", test.carried, "author's change, onto the moved target")
+			if got := f.earlier(rebased); got.Head != first || got.ChangedPaths == nil || len(got.ChangedPaths) != 0 {
+				t.Fatalf("the author's change carried over reads %#v", got)
+			}
+		})
+	}
+}
+
 func TestForgeEarlierWithoutARecordAsksThePullRequestsOwnCommits(t *testing.T) {
 	f := newEarlierHeadFixture(t)
 	first := f.commit("feature.txt", "one\n", "feature")

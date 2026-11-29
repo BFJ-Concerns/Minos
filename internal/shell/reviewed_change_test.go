@@ -334,3 +334,34 @@ func TestReadFileChangePairsEachPatchWithItsPath(t *testing.T) {
 		t.Errorf("text patch is %q", change.patches["text.txt"])
 	}
 }
+
+func TestCarryOverMovesTheAuthorsHunksThroughTheTargetsChange(t *testing.T) {
+	const header = "diff --git a/f b/f\n--- a/f\n+++ b/f\n"
+	for _, test := range []struct {
+		name, base, author, target, want string
+		ok                               bool
+	}{
+		{name: "adjacent replacement", base: "1\nT\n3\n4\n",
+			author: header + "@@ -3 +3 @@\n-3\n+A\n", target: "@@ -2 +2 @@\n-2\n+T\n", want: "1\nT\nA\n4\n", ok: true},
+		{name: "insertion below target lines added above", base: "T\nT\n1\n2\n",
+			author: header + "@@ -2,0 +3 @@\n+A\n", target: "@@ -0,0 +1,2 @@\n+T\n+T\n", want: "T\nT\n1\n2\nA\n", ok: true},
+		{name: "removal below target lines removed above", base: "3\n4\n",
+			author: header + "@@ -4 +3,0 @@\n-4\n", target: "@@ -1,2 +0,0 @@\n-1\n-2\n", want: "3\n", ok: true},
+		{name: "last line without newline", base: "T\n2",
+			author: header + "@@ -2 +2 @@\n-2\n\\ No newline at end of file\n+A\n\\ No newline at end of file\n", target: "@@ -1 +1 @@\n-1\n+T\n", want: "T\nA", ok: true},
+		{name: "same line changed by both", base: "1\nT\n",
+			author: header + "@@ -2 +2 @@\n-2\n+A\n", target: "@@ -2 +2 @@\n-2\n+T\n"},
+		{name: "insertion inside a target change", base: "1\nT\nT\n",
+			author: header + "@@ -2,0 +3 @@\n+A\n", target: "@@ -2,2 +2,2 @@\n-2\n-3\n+T\n+T\n"},
+		{name: "both insert at one place", base: "1\nT\n",
+			author: header + "@@ -1,0 +2 @@\n+A\n", target: "@@ -1,0 +2 @@\n+T\n"},
+		{name: "binary", base: "x", author: header + "Binary files a/f and b/f differ\n"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			got, ok := carryOver(test.base, test.author, test.target)
+			if ok != test.ok || got != test.want {
+				t.Fatalf("carryOver = %q, %v; want %q, %v", got, ok, test.want, test.ok)
+			}
+		})
+	}
+}

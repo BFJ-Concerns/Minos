@@ -209,10 +209,9 @@ func changeFingerprints(ctx context.Context, workspace, target, head string) (ma
 }
 
 // readFileChange reads head's part of the pull request's own diff with the
-// patch of each path. A patch larger than maxKeptPatch is left out, and
-// that path is then compared by fingerprint alone.
+// zero-context patch of each path, which carryOver replays.
 func readFileChange(ctx context.Context, workspace, target, head string) (fileChange, error) {
-	out, err := exec.CommandContext(ctx, "git", "-C", workspace, "diff", "--raw", "--patch", "-z", "--no-renames", "--no-abbrev", "--full-index", "--no-ext-diff", "--no-textconv", "--no-color", target+"..."+head).Output()
+	out, err := exec.CommandContext(ctx, "git", "-C", workspace, "diff", "--raw", "--patch", "--unified=0", "-z", "--no-renames", "--no-abbrev", "--full-index", "--no-ext-diff", "--no-textconv", "--no-color", target+"..."+head).Output()
 	if err != nil {
 		return fileChange{}, fmt.Errorf("read the change at %s: %w", head, err)
 	}
@@ -225,15 +224,10 @@ func readFileChange(ctx context.Context, workspace, target, head string) (fileCh
 		return fileChange{files: files}, nil
 	}
 	for index, path := range order {
-		if len(chunks[index]) <= maxKeptPatch {
-			change.patches[path] = chunks[index]
-		}
+		change.patches[path] = chunks[index]
 	}
 	return change, nil
 }
-
-// maxKeptPatch bounds one file's patch in the reviewed-change record.
-const maxKeptPatch = 256 << 10
 
 // splitRawDiff reads `git diff --raw -z` records, in the order git gave
 // them, up to the empty record that separates them from any patch.
@@ -276,14 +270,13 @@ func splitPatches(text string) []string {
 
 // changedPaths lists the paths whose part of the pull request's own diff
 // differs between an earlier head and the current one. A path whose
-// fingerprint differs is still unchanged where the author's earlier patch,
-// replayed onto the file as the current merge base has it, gives the file
-// as the current head has it: the target moved under the author's change
-// and the author carried that change over as it was.
+// fingerprint differs is still unchanged where the target moved under the
+// author's change and the author carried that change over as it was
+// (carriedOver).
 func changedPaths(ctx context.Context, workspace string, earlier fileChange, current map[string]string) []string {
 	paths := []string{}
 	for path, fingerprint := range current {
-		if earlier.files[path] != fingerprint && !replaysOnto(ctx, workspace, path, earlier.files[path], earlier.patches[path], fingerprint) {
+		if earlier.files[path] != fingerprint && !carriedOver(ctx, workspace, earlier.files[path], earlier.patches[path], fingerprint) {
 			paths = append(paths, path)
 		}
 	}
@@ -294,55 +287,6 @@ func changedPaths(ctx context.Context, workspace string, earlier fileChange, cur
 	}
 	slices.Sort(paths)
 	return paths
-}
-
-// replaysOnto reports whether patch, the earlier head's change to an
-// existing file, applied to the current merge base's blob of that file
-// gives the current head's blob, with the same modes on both sides. Only
-// a modification on both heads qualifies; anything that cannot be replayed
-// reads as a change.
-func replaysOnto(ctx context.Context, workspace, path, earlier, patch, current string) bool {
-	before, beforeOK := parseRawFingerprint(earlier)
-	after, afterOK := parseRawFingerprint(current)
-	if patch == "" || !beforeOK || !afterOK || before.status != "M" || after.status != "M" ||
-		before.oldMode != after.oldMode || before.newMode != after.newMode {
-		return false
-	}
-	scratch, err := os.MkdirTemp("", "minos-replay-")
-	if err != nil {
-		return false
-	}
-	defer os.RemoveAll(scratch)
-	git := func(stdin string, args ...string) ([]byte, error) {
-		command := exec.CommandContext(ctx, "git", append([]string{"-C", workspace}, args...)...)
-		command.Env = append(os.Environ(), "GIT_INDEX_FILE="+filepath.Join(scratch, "index"))
-		command.Stdin = strings.NewReader(stdin)
-		return command.Output()
-	}
-	if _, err := git(after.oldMode+" "+after.oldBlob+"\t"+path+"\x00", "update-index", "-z", "--index-info"); err != nil {
-		return false
-	}
-	if _, err := git(patch, "apply", "--cached", "-C1", "--whitespace=nowarn"); err != nil {
-		return false
-	}
-	out, err := git("", "ls-files", "--stage", "-z")
-	if err != nil {
-		return false
-	}
-	return string(out) == after.newMode+" "+after.newBlob+" 0\t"+path+"\x00"
-}
-
-// rawFingerprint is one `git diff --raw` record's metadata.
-type rawFingerprint struct {
-	oldMode, newMode, oldBlob, newBlob, status string
-}
-
-func parseRawFingerprint(fingerprint string) (rawFingerprint, bool) {
-	fields := strings.Fields(strings.TrimPrefix(fingerprint, ":"))
-	if len(fields) != 5 {
-		return rawFingerprint{}, false
-	}
-	return rawFingerprint{oldMode: fields[0], newMode: fields[1], oldBlob: fields[2], newBlob: fields[3], status: fields[4]}, true
 }
 
 // recordReviewedChange keeps the head a run has just finished on. It runs
