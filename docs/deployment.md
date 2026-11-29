@@ -1408,8 +1408,8 @@ round name one defect a line apart. Under the scripted driver the
 that the rules of place leave, before the run publishes anything. It is
 shown those entries in the order they would be filed, with what the
 destination holds: the file's text on the default branch, lines people
-wrote by hand included, or the title and body of each open issue the
-service account filed. It reads the code where it must to tell what an
+wrote by hand included, or the title and body of every open issue on the
+tracker, whoever wrote it. It reads the code where it must to tell what an
 entry is about, and names each entry that describes a problem already on
 file, or one an entry before it in the round describes. Those entries are
 held back: they stay in the run record and are filed nowhere. An entry

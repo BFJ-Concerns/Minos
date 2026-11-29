@@ -33,7 +33,7 @@
 //              own words, under the outcome that carries one
 //   problem    why nothing could be judged, where nothing was
 
-import { readDefaultBranchFile, readFiledIssues, withoutHeldUnverified } from "../filing-destination.mjs";
+import { readDefaultBranchFile, readOpenIssues, withoutHeldUnverified } from "../filing-destination.mjs";
 import { REPEATS_FILED, REPEATS_LISTED, repeats, stage as filingRepeats } from "../judgements/filing-repeats.mjs";
 import { unverifiedEntries } from "../unverified-entries.mjs";
 import { filingDestination } from "./classify.mjs";
@@ -43,17 +43,20 @@ import { movedHead } from "./forge-writes.mjs";
 const KINDS_TAKING_UNVERIFIED = ["file", "issue"];
 
 // What the destination holds: `marked`, the text its entries' markers are
-// read from, and `shown`, the same entries as the stage reads them, which
-// is empty where nothing is on file.
+// read from, and `shown`, everything on file as the stage reads it, which
+// is empty where nothing is. A tracker holds every open issue, whoever
+// wrote it, and all of them are shown; only those Minos filed hold a
+// place, as at delivery, so a marker someone copied into an issue of
+// their own holds none.
 async function filed(run, destination, reviewedRepository) {
   if (destination.kind === "file") {
     const text = await readDefaultBranchFile(run, destination.repository || reviewedRepository, destination.path) ?? "";
     return { marked: text, shown: text.trim() };
   }
-  const issues = await readFiledIssues(run, destination.repository);
+  const issues = await readOpenIssues(run, destination.repository);
   return {
-    marked: issues.map((issue) => issue.body).join("\n"),
-    shown: issues.map(({ title, body }) => `${title}\n\n${body.trim()}`).join("\n\n"),
+    marked: issues.filter((issue) => issue.filed).map((issue) => issue.body).join("\n"),
+    shown: issues.map(({ title, body }) => `${title}\n\n${body.trim()}`.trim()).join("\n\n"),
   };
 }
 

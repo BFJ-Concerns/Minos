@@ -126,7 +126,7 @@ function stepRun({ destination = { kind: "issue", repository: "owner/issues" }, 
       head,
       pullRequest: { owner: "owner", repository: "repo" },
       forge: forge ?? (async (command, ...args) => {
-        assert.equal(command, "filed-issues");
+        assert.equal(command, "open-issues");
         assert.deepEqual(args, [destination.repository]);
         if (issues instanceof Error) throw issues;
         return issues;
@@ -152,7 +152,7 @@ function verdict(overrides = {}) {
 const attribution = "Filed by Minos from owner/repo#3, 2026-11-20";
 
 function filedIssue(entry, repository = reviewedRepository) {
-  return { title: entry.title, body: `${markedFilingEntry(entry, attribution, repository)}\n` };
+  return { title: entry.title, body: `${markedFilingEntry(entry, attribution, repository)}\n`, filed: true };
 }
 
 const settle = (run, settled) => settleFilingRepeats(run, { outstanding: [], ...settled });
@@ -247,9 +247,29 @@ test("an entry at a place the destination holds is not put to the stage, and an 
   assert.deepEqual(settled.filingRepeats.heldBack, []);
 });
 
+test("an issue someone wrote by hand is on file: one entry is put to the stage against it, and a copied marker holds no place", async () => {
+  const copied = filedIssue({ kind: "out-of-scope-observation", ...observation(9) });
+  const { run, asked } = stepRun({
+    issues: [
+      { title: "Legacy handle is never closed", body: "Seen while debugging the importer.", filed: false },
+      { title: "Notes", body: "", filed: false },
+      // Someone's own issue quoting a marker for the entry's place.
+      { ...copied, title: "Quoting Minos", filed: false },
+    ],
+    answer: answer(answered("entry-1", REPEATS_FILED, { filedEntry: "Legacy handle is never closed", reason: "Both describe the handle left open." })),
+  });
+
+  const settled = await settle(run, { review: verdict({ outOfScopeObservations: [observation(9)] }) });
+
+  assert.deepEqual(asked[0].entries.map(({ line }) => line), [9]);
+  assert.equal(asked[0].filedEntries,
+    `Legacy handle is never closed\n\nSeen while debugging the importer.\n\nNotes\n\nQuoting Minos\n\n${copied.body.trim()}`);
+  assert.deepEqual(settled.filingRepeats.heldBack, [{ path: "internal/legacy.go", line: 9 }]);
+});
+
 test("a destination that cannot be read holds back every unverified entry of the round, unjudged", async () => {
   const review = verdict({ unsettledFindings: [question(8)], outOfScopeObservations: [observation(9)] });
-  for (const issues of [new Error("issue tracker unavailable"), null, [{ title: "No body" }]]) {
+  for (const issues of [new Error("issue tracker unavailable"), null, [{ title: "No body", filed: false }], [{ title: "Not said whose", body: "" }]]) {
     const { run, asked } = stepRun({ issues });
     const settled = await settle(run, { review });
 

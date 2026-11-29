@@ -43,7 +43,7 @@ function fixture(t, {
   pressure = false, pressureOnPublish = false, moved = false, movedAtSnapshot, movedOnReview = false,
   carry = false, killedFirstReview = false, refusedSummary, refusedStatus, movedOnSummary, movedOnMarker,
   reviewMode, modeAnswer, earlierOutcome = "stands", standsAt = ["lexer.go:5"], approval = "not-needed",
-  unrenderableSection = false, output, observations = [], filesUnverified = false, filedIssues = [], repeatsAnswer,
+  unrenderableSection = false, output, observations = [], filesUnverified = false, openIssues = [], repeatsAnswer,
 } = {}) {
   const runDir = operationRoot(t, "minos-course-");
   const workspace = join(runDir, "workspace");
@@ -75,6 +75,7 @@ function fixture(t, {
   const minos = join(runDir, "minos");
   // The tracker as the filing delivery asks it: its open issues, and each
   // issue filed, whose title is kept.
+  const filedIssues = openIssues.filter((issue) => issue.filed).map(({ title, body }) => ({ title, body }));
   write("filed-issues.json", filedIssues);
   writeFileSync(minos, `#!/bin/sh
 [ "$1:$2:$3" = "forge:filed-issues:owner/issues" ] && exec cat "$MINOS_RUN_DIR/filed-issues.json"
@@ -118,6 +119,7 @@ printf '%s\\n' '{"outcome":"applied","written":1}'
         };
       }
       if (operation === "filed-issues") return filedIssues;
+      if (operation === "open-issues") return openIssues;
       if (operation === "earlier") return {
         head: briefBase, ancestor: true, outcome: "clean", changed_paths: ["parser.go"],
       };
@@ -271,7 +273,7 @@ function unverifiedRound(repeatsAnswer) {
   const onFile = { kind: "out-of-scope-observation", title: "The legacy handle leaks", path: "legacy.go", line: 5, explanation: "Not verified." };
   return {
     filesUnverified: true, repeatsAnswer,
-    filedIssues: [{ title: onFile.title, body: `${markedFilingEntry(onFile, "Filed by Minos from owner/repo#3, 2026-11-20", "owner/repo")}\n` }],
+    openIssues: [{ title: onFile.title, body: `${markedFilingEntry(onFile, "Filed by Minos from owner/repo#3, 2026-11-20", "owner/repo")}\n`, filed: true }],
     observations: [observation(8, "The handle is left open"), observation(9, "Close is never called"), observation(40, "The retry loop never backs off")],
   };
 }

@@ -291,6 +291,16 @@ export async function readFiledIssues(run, repository) {
   return issues;
 }
 
+// Every open issue on a repository, whoever wrote it, each with its title,
+// its body and `filed`, whether Minos filed it.
+export async function readOpenIssues(run, repository) {
+  const issues = await run.forge("open-issues", repository);
+  if (!Array.isArray(issues) || issues.some((issue) =>
+    !issue || typeof issue.title !== "string" || typeof issue.body !== "string" || typeof issue.filed !== "boolean"))
+    throw new Error("forge did not return readable issues");
+  return issues;
+}
+
 // A fresh single-branch clone of the destination's default branch under the
 // run directory (guidance/<owner>/<name>: nested, so names never collide): a
 // separate write path, never a guidance clone. When the destination is the
