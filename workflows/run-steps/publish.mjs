@@ -10,20 +10,22 @@ function helper(name) {
   return fileURLToPath(new URL(`../${name}`, import.meta.url));
 }
 
-function recordDecision(run, name, decision) {
+function recordInput(run, name, value) {
   const path = join(run.runDir, name);
-  writeFileSync(path, `${JSON.stringify(decision)}\n`);
+  writeFileSync(path, `${JSON.stringify(value)}\n`);
   return path;
 }
 
-export async function publish(run, { review, briefReview, reviewFile, briefReviewFile, decisions }) {
+export async function publish(run, { review, briefReview, reviewFile, briefReviewFile, decisions, outstanding }) {
   if (!review) return;
+  if (!Array.isArray(outstanding)) throw new Error("earlier findings have no settlement result");
   const output = join(run.runDir, "publication");
   const args = [
+    "--outstanding", recordInput(run, "outstanding-findings.json", outstanding),
     output, run.orientation, run.env.MINOS_REVIEW_THRESHOLD || DEFAULT_THRESHOLD,
-    reviewFile, recordDecision(run, "verdict-decision.json", decisions.main),
+    reviewFile, recordInput(run, "verdict-decision.json", decisions.main),
   ];
-  if (briefReview) args.push(briefReviewFile, recordDecision(run, "verdict-decision-brief.json", decisions.brief));
+  if (briefReview) args.push(briefReviewFile, recordInput(run, "verdict-decision-brief.json", decisions.brief));
   const plan = JSON.parse(await runCommand(run, process.execPath, [helper("compose-review-publication.mjs"), ...args]));
   for (const post of plan.posts) {
     await applied(run, "review", [run.head, run.target, post.verdict, post.body, post.comments]);

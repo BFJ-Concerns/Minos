@@ -66,7 +66,7 @@ function decision(verdictName, findings) {
   };
 }
 
-function compose(t, { main, mainDecision, brief, briefDecision, threshold = "High", environment = {}, orientation = { repository: "/run/minos/review-17/workspace", source: { owner: "owner", repo: "repo" }, misconfigurations: [] } }) {
+function compose(t, { main, mainDecision, brief, briefDecision, outstanding, threshold = "High", environment = {}, orientation = { repository: "/run/minos/review-17/workspace", source: { owner: "owner", repo: "repo" }, misconfigurations: [] } }) {
   const scratch = mkdtempSync(join(tmpdir(), "compose-review-publication-"));
   t.after(() => rmSync(scratch, { recursive: true, force: true }));
   const write = (name, value) => {
@@ -74,7 +74,7 @@ function compose(t, { main, mainDecision, brief, briefDecision, threshold = "Hig
     writeFileSync(path, JSON.stringify(value));
     return path;
   };
-  const args = [cliPath, join(scratch, "out"), write("orientation.json", orientation), threshold, write("main.json", main), write("main-decision.json", mainDecision)];
+  const args = [cliPath, ...(outstanding === undefined ? [] : ["--outstanding", write("outstanding.json", outstanding)]), join(scratch, "out"), write("orientation.json", orientation), threshold, write("main.json", main), write("main-decision.json", mainDecision)];
   if (brief) args.push(write("brief.json", brief), write("brief-decision.json", briefDecision));
   const env = { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(MINOS_|ENSEMBLE_)/.test(name))), ...environment };
   const result = spawnSync(process.execPath, args, { encoding: "utf8", env });
@@ -232,6 +232,32 @@ test("one unverified observation per site is filed across both groups, excluding
     { kind: "out-of-scope-observation", title: "Brief observation", path: "internal/legacy.go", line: 12, explanation: "Not verified." },
     { kind: "out-of-scope-observation", title: "Another file", path: "internal/other.go", line: 9, explanation: "Not verified." },
   ]);
+});
+
+test("no unverified material is filed at the place of an earlier confirmed finding still outstanding", (t) => {
+  const earlier = { key: "review-body:1", where: "review-body", path: "internal/legacy.go", line: 9, head: "0981206c9876fed", title: "Leak on the error path", reason: "The handle still leaks." };
+  const { result, plan, readJson } = compose(t, {
+    main: verdict([], {
+      outOfScopeObservations: [
+        observed("specialist-correctness", 1),
+        observed("specialist-correctness", 2, { title: "Elsewhere", line: 30 }),
+      ],
+      unsettledFindings: [{ ...finding("u", { path: "internal/legacy.go", line: 9 }), verdict: "unsettled", outsideFact: "A fact.", wouldSettle: "A document." }],
+    }),
+    mainDecision: decision("clean", []),
+    outstanding: [earlier],
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(readJson(plan.triage.entries).map(({ kind, line }) => [kind, line]),
+    [["out-of-scope-observation", 30]]);
+});
+
+test("an outstanding list that names no place stops the composer", (t) => {
+  const { result } = compose(t, {
+    main: verdict([]), mainDecision: decision("clean", []), outstanding: [{ key: "k", line: 9 }],
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /outstanding findings must be a list naming each one's path and line/);
 });
 
 test("no unverified material is filed at any place a merged confirmed finding stands at", (t) => {

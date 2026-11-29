@@ -226,6 +226,13 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    nothing is posted — there is no all-clear comment. This kind never posts
    unverified material: observations and unsettled findings reach no
    surface on a repository whose destination is `pull-request-comment`.
+   An entry files once at a `file` or `issue` destination, known by a
+   marker that holds its kind, place and title. Because reviewers word one
+   problem differently from round to round, unverified material also files
+   nowhere the destination already holds an entry for the same path and
+   line (for the `issue` kind, an open issue the service filed), and
+   nowhere a blocking finding Minos confirmed on an earlier head still
+   stands.
    The `none` kind discards everything it is given. A
    file-kind destination is a separate write path committed as
    `service.commit-author-name` (default: the bot login) and
