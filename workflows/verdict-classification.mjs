@@ -1,10 +1,6 @@
-// The verdict classification's one deterministic home. The lead's judgement
-// decides what verdict a completed review earned; this module owns
-// everything about that decision that is genuinely black and white: the
-// mechanical digest of the adjudicated verdict the judgement is informed by,
-// and the fail-closed validation of the recorded decision. Publication
-// structure lives with the guarded forge commands, which consume a validated
-// decision and never re-derive a classification.
+// Builds the digest that informs verdict classification and checks the
+// resulting decision. The publication composer consumes a validated
+// decision to produce the review and filing payloads.
 
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -19,9 +15,8 @@ export const DEFAULT_THRESHOLD = "High";
 // to the kind of finding. The third objects to saying it again: the author
 // already has this finding from Minos and the cited code is unchanged. A
 // below-threshold finding may also repeat a filing entry. The run record
-// keeps classed findings. Any other basis for
-// declassification is the mechanical binding the lead's judgement exists to
-// prevent.
+// keeps classed findings. At or above the threshold, a non-gating finding
+// must carry one of these classes.
 export const DECLARED_OUT_OF_SCOPE_CLASS = "declared-out-of-scope";
 export const ALREADY_RAISED_CLASS = "already-raised";
 export const SPECULATIVE_HARDENING_CLASS = "speculative-hardening";
@@ -34,7 +29,7 @@ export function declaredOutOfScope(disposition) {
   return Boolean(disposition) && disposition.gating === false && disposition.class === DECLARED_OUT_OF_SCOPE_CLASS;
 }
 
-// A finding the lead classed as already raised is published and filed
+// A finding classed as already raised is published and filed
 // nowhere: the review comment or the filed entry it restates is the copy
 // the author has.
 export function alreadyRaised(disposition) {
@@ -79,15 +74,10 @@ function invalidDigestInputReason(input) {
   return null;
 }
 
-// The mechanical facts of one completed review, computed once and consumed
-// twice: the lead reads the digest to judge the verdict, and the validation
-// below recomputes it to check the recorded decision against the same facts.
-// `thresholdIndication` is what the configured threshold alone would say —
-// advisory by design: classification is the lead's judgement, informed by
-// the threshold rather than mechanically bound to it. A finding at or above
-// it gates unless judged a declared out-of-scope gap, a safeguard request or
-// a restatement of a finding the author already has; one below it gates
-// only as a named undergrade.
+// The classification stage and the decision validator both use the digest's
+// facts about one completed review. `thresholdIndication` shows what the
+// threshold alone would decide. A finding at or above it gates unless
+// assigned a never-gating class. One below it gates with an undergrade basis.
 export function verdictDigest(input) {
   const inputFailure = invalidDigestInputReason(input);
   if (inputFailure) return { kind: DIGEST_KIND, status: "invalid", reason: inputFailure };
@@ -127,9 +117,7 @@ export function verdictDigest(input) {
   };
 }
 
-// Fail-closed validation of the lead's recorded classification. The
-// judgement is the lead's; what is validated here is only coherence that is
-// black and white: the decision names this contract, states its basis,
+// A valid classification decision names its contract, states its basis,
 // disposes of every confirmed finding exactly once, declassifies an
 // at-or-above-threshold finding only under one of the never-gating
 // classes (named per finding), puts no such class on a gating finding, gates a below-threshold finding only with an
@@ -192,37 +180,11 @@ export function validateVerdictDecision(decision, digest) {
     if (!disposed.has(key))
       return { ok: false, reason: `confirmed finding has no disposition: ${key}` };
   }
-  // Restatements of one defect are one call: a label whose members gate
-  // or are classed differently is a decision that has not decided, and the
-  // composer would publish or withhold the defect by whichever member it
-  // happened to keep. A member already raised stands apart from that call:
-  // the author has the defect at that site, and the defect's sites the
-  // author has not been told of take the call on their own.
-  const callByDefect = new Map();
-  for (const disposition of decision.findings) {
-    if (typeof disposition.defect !== "string" || alreadyRaised(disposition)) continue;
-    const seen = callByDefect.get(disposition.defect);
-    if (seen !== undefined && seen.gating !== disposition.gating)
-      return { ok: false, reason: `findings labelled one defect gate differently: ${disposition.defect}` };
-    if (seen !== undefined && seen.class !== disposition.class)
-      return { ok: false, reason: `findings labelled one defect are classed differently: ${disposition.defect}` };
-    callByDefect.set(disposition.defect, disposition);
-  }
-  // Whether the author already has a defect is a fact about its site, so
-  // the findings a label names at one site take one answer: where one is
-  // already raised and the other is not, the decision would count the
-  // defect as said and post it again at the same line. Findings no label
-  // joins are separate findings, whatever their titles.
-  const raisedBySite = new Map();
-  for (const disposition of decision.findings) {
-    if (typeof disposition.defect !== "string") continue;
+  const labelProblem = defectLabelsProblem(decision.findings.map((disposition) => {
     const { path, line } = digestByKey.get(disposition.key);
-    const id = JSON.stringify([path, line, disposition.defect]);
-    const seen = raisedBySite.get(id);
-    if (seen !== undefined && seen !== alreadyRaised(disposition))
-      return { ok: false, reason: `findings labelled ${disposition.defect} at ${path}:${line} are already raised in one disposition and new in another` };
-    raisedBySite.set(id, alreadyRaised(disposition));
-  }
+    return { disposition, path, line };
+  }));
+  if (labelProblem) return { ok: false, reason: labelProblem };
   const anyGating = decision.findings.some((disposition) => disposition.gating === true);
   if (anyGating && decision.verdict !== "request-changes")
     return { ok: false, reason: "a gating finding makes the verdict request-changes" };
@@ -231,32 +193,48 @@ export function validateVerdictDecision(decision, digest) {
   return { ok: true };
 }
 
-// A `defect` label is the one thing that joins findings of the two
-// decisions a run can hold, the main review's and the brief stage's, so
-// the label's rules hold across them as they hold within one: the label's
-// findings at one site take one answer on whether they are already raised,
-// and those not already raised gate and are classed alike. Each member is
-// a disposition from either decision with its finding's `path` and `line`.
-// Returns the first rule broken, or null.
+// The main and brief decisions share one label vocabulary.
 export function labelsAcrossDecisionsProblem(members) {
+  return defectLabelsProblem(members, true);
+}
+
+// Members of a label agree on whether the author already has the defect
+// at each site. Members the author has yet to hear about share one gating
+// and class decision, so publication can use any of them for the defect.
+function defectLabelsProblem(members, acrossDecisions = false) {
   const labelled = members.filter(({ disposition }) => typeof disposition?.defect === "string");
-  const raisedAtSite = new Map();
-  for (const { disposition, path, line } of labelled) {
-    const id = JSON.stringify([path, line, disposition.defect]);
-    const seen = raisedAtSite.get(id);
-    if (seen !== undefined && seen !== alreadyRaised(disposition))
-      return `findings labelled ${disposition.defect} at ${path}:${line} are already raised in one decision and new in the other`;
-    raisedAtSite.set(id, alreadyRaised(disposition));
-  }
+  return acrossDecisions
+    ? alreadyRaisedAtSiteProblem(labelled, acrossDecisions) || newMembersProblem(labelled, acrossDecisions)
+    : newMembersProblem(labelled, acrossDecisions) || alreadyRaisedAtSiteProblem(labelled, acrossDecisions);
+}
+
+function newMembersProblem(labelled, acrossDecisions) {
+  const scope = acrossDecisions ? " across the decisions" : "";
   const callByDefect = new Map();
   for (const { disposition } of labelled) {
     if (alreadyRaised(disposition)) continue;
     const seen = callByDefect.get(disposition.defect);
     if (seen !== undefined && seen.gating !== disposition.gating)
-      return `findings labelled one defect gate differently across the decisions: ${disposition.defect}`;
+      return `findings labelled one defect gate differently${scope}: ${disposition.defect}`;
     if (seen !== undefined && seen.class !== disposition.class)
-      return `findings labelled one defect are classed differently across the decisions: ${disposition.defect}`;
+      return `findings labelled one defect are classed differently${scope}: ${disposition.defect}`;
     callByDefect.set(disposition.defect, disposition);
+  }
+  return null;
+}
+
+function alreadyRaisedAtSiteProblem(labelled, acrossDecisions) {
+  const raisedConflict = acrossDecisions
+    ? "in one decision and new in the other"
+    : "in one disposition and new in another";
+  const raisedAtSite = new Map();
+  for (const { disposition, path, line } of labelled) {
+    const id = JSON.stringify([path, line, disposition.defect]);
+    const raised = alreadyRaised(disposition);
+    const seen = raisedAtSite.get(id);
+    if (seen !== undefined && seen !== raised)
+      return `findings labelled ${disposition.defect} at ${path}:${line} are already raised ${raisedConflict}`;
+    raisedAtSite.set(id, raised);
   }
   return null;
 }
@@ -272,9 +250,8 @@ function readJson(path, label) {
 }
 
 // CLI, in the deterministic input-builder idiom: one JSON line on stdout,
-// usage-exit 2 on argument errors. --digest hands the lead the mechanical
-// facts; --validate checks a recorded decision against a fresh digest of the
-// same verdict, so publication can require a validated decision as data.
+// usage-exit 2 on argument errors. --digest reports the facts of a verdict.
+// --validate checks a recorded decision against a fresh digest of that verdict.
 function runVerdictClassificationCli(argv) {
   const usage =
     "usage: node workflows/verdict-classification.mjs --digest VERDICT_FILE [THRESHOLD]\n" +

@@ -2,10 +2,8 @@
 
 // The publication composer: the one deterministic step between the run's
 // validated verdicts and what leaves the run. It turns the adjudicated
-// verdicts and the lead's classification decisions into the exact files
-// the guarded forge review command posts, in the order they are posted,
-// and the triage material the issue-log filing delivers, so no lead ever
-// hand-assembles a payload or re-derives the routing.
+// verdicts and classification decisions into the files the guarded forge
+// review command posts and the material for the configured filing destination.
 //
 // The pull request carries what blocks it and nothing else: a
 // request-changes review holds the gating findings, and a clean result
@@ -18,7 +16,7 @@
 // the two, merge on that judgement, whatever their sites and titles, and
 // findings no label joins are published as each was classified, however
 // alike their sites and titles.
-// A finding the lead classed as already raised or as a gap the description
+// A finding classed as already raised or as a gap the description
 // declares leaves the run on neither surface: the plan counts it and
 // nothing more. One classed as speculative hardening, a request for a
 // safeguard against a failure nobody has observed, is counted the same way
@@ -102,7 +100,7 @@ function readJson(path, label, failureExit = 2) {
 }
 
 // A group is one verdict the run holds: the complete adjudicated verdict
-// and the lead's validated decision over its confirmed findings.
+// and the validated decision over its confirmed findings.
 function loadGroup(name, verdictPath, decisionPath) {
   const verdict = readJson(verdictPath, `${name} verdict`);
   const decision = readJson(decisionPath, `${name} decision`);

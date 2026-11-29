@@ -2,8 +2,9 @@
 
 A run's driver is a script and judges nothing. Wherever a run's course or
 its published result turns on reading the change, a finding or an author's
-reply, the driver asks a judgement stage: one agent, asked once, whose
-answer the driver carries out as given.
+reply, the driver asks a judgement stage and carries out its usable
+answer. Each attempt asks one agent. Verdict classification can make a
+second attempt when its validator refuses the first answer.
 
 | Stage | Decides | Driver step |
 |---|---|---|

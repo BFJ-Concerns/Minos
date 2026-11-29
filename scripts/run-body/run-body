@@ -207,7 +207,11 @@ if [ ! -f "$driver" ] || [ ! -r "$driver" ]; then
   echo "run-body: $failure_cause" >&2
   exit 1
 fi
-driver="$(CDPATH= cd -- "$(dirname "$driver")" && pwd)/$(basename "$driver")"
+failure_cause="could not resolve scripted driver $driver"
+driver="$(realpath -e -- "$driver")" || {
+  echo "run-body: $failure_cause" >&2
+  exit 1
+}
 judgement_dir="$(dirname "$driver")/judgements"
 for judgement_module in push-inspection.mjs review-mode.mjs verdict-classification.mjs earlier-findings.mjs \
   filing-repeats.mjs walkthrough.mjs walkthrough-diagrams.mjs; do
@@ -229,6 +233,39 @@ MINOS_PROVISIONED_ENGINES="$provisioned_engines"
 export MINOS_PROVISIONED_ENGINES
 require_variable MINOS_SETUP_WORKSPACE
 require_variable MINOS_ORIENTATION
+
+# The silence backstop gives a stage an hour between writes by default.
+silence_timeout="${MINOS_RUN_SILENCE_TIMEOUT:-3600}"
+failure_stage="configuration"
+failure_cause="MINOS_RUN_SILENCE_TIMEOUT must be whole seconds"
+case "$silence_timeout" in
+  *[!0-9]*|'')
+    echo "run-body: $failure_cause" >&2
+    exit 1
+    ;;
+esac
+# A digit string too large for shell integer arithmetic makes the backstop
+# comparison error out on every poll, silently removing the backstop rather
+# than lengthening it. Cap it at a week, which is far beyond the systemd unit's
+# own 12-hour bound.
+if [ "$silence_timeout" -gt 604800 ] 2>/dev/null; then
+  failure_cause="MINOS_RUN_SILENCE_TIMEOUT must not exceed 604800 seconds"
+  echo "run-body: $failure_cause" >&2
+  exit 1
+elif ! [ "$silence_timeout" -ge 0 ] 2>/dev/null; then
+  failure_cause="MINOS_RUN_SILENCE_TIMEOUT is out of range"
+  echo "run-body: $failure_cause" >&2
+  exit 1
+fi
+
+poll_seconds="${MINOS_RUN_POLL_SECONDS:-3}"
+case "$poll_seconds" in
+  *[!0-9.]*|*.*.*|.)
+    failure_cause="MINOS_RUN_POLL_SECONDS must be non-negative decimal seconds"
+    echo "run-body: $failure_cause" >&2
+    exit 1
+    ;;
+esac
 
 FORCE_COLOR=0
 export FORCE_COLOR
@@ -371,31 +408,6 @@ sample_memory_pressure() {
 # Presentation-class residue: its absence never blocks the run.
 "$script_dir/memory-telemetry" "$MINOS_RUN_DIR/memory-baseline.json" || true
 
-# A review may write to the run tree only at phase transitions. The
-# silence backstop gives each stage an hour by default.
-silence_timeout="${MINOS_RUN_SILENCE_TIMEOUT:-3600}"
-failure_stage="configuration"
-failure_cause="MINOS_RUN_SILENCE_TIMEOUT must be whole seconds"
-case "$silence_timeout" in
-  *[!0-9]*|'')
-    echo "run-body: $failure_cause" >&2
-    exit 1
-    ;;
-esac
-# A digit string too large for shell integer arithmetic makes the backstop
-# comparison error out on every poll, silently removing the backstop rather
-# than lengthening it. Cap it at a week, which is far beyond the systemd unit's
-# own 12-hour bound.
-if [ "$silence_timeout" -gt 604800 ] 2>/dev/null; then
-  failure_cause="MINOS_RUN_SILENCE_TIMEOUT must not exceed 604800 seconds"
-  echo "run-body: $failure_cause" >&2
-  exit 1
-elif ! [ "$silence_timeout" -ge 0 ] 2>/dev/null; then
-  failure_cause="MINOS_RUN_SILENCE_TIMEOUT is out of range"
-  echo "run-body: $failure_cause" >&2
-  exit 1
-fi
-
 # The newest change anywhere in the run tree outside the private home, the
 # pressure signal and the memory peak: its mtime, inode and size.
 run_activity_signature() {
@@ -440,7 +452,7 @@ while kill -0 "$driver_pid" 2>/dev/null; do
     stop_process_tree "$driver_pid" descendants
     stage_stopped_at="$now"
   fi
-  sleep "${MINOS_RUN_POLL_SECONDS:-3}"
+  sleep "$poll_seconds"
 done
 driver_status=0
 wait "$driver_pid" || driver_status=$?

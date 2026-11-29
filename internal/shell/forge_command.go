@@ -88,7 +88,7 @@ func ForgeCommand(ctx context.Context, args []string, stdout io.Writer) error {
 		// The secret's one destination: the caller's capture of stdout.
 		return json.NewEncoder(stdout).Encode(credential)
 	}
-	adapter, guard, adaptationDirectory, err := leadForge()
+	adapter, guard, adaptationDirectory, err := runForgeGuard()
 	if err != nil {
 		return err
 	}
@@ -332,10 +332,10 @@ func markersFromEnvironment() (Markers, error) {
 	return markers, nil
 }
 
-// leadForge builds the adapter and guard for the pull request this run serves,
+// runForgeGuard builds the adapter and guard for the pull request this run serves,
 // and returns the adaptation directory so the review boundary can read what
 // that forge declares it can anchor.
-func leadForge() (*forge.Adapter, forge.Guard, string, error) {
+func runForgeGuard() (*forge.Adapter, forge.Guard, string, error) {
 	adapter, adaptationDirectory, err := runForge()
 	if err != nil {
 		return nil, forge.Guard{}, "", err

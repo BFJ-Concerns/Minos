@@ -408,9 +408,9 @@ func settleCompletedMarkers(ctx context.Context, adapter *forge.Adapter, guard f
 }
 
 // pullRequestAdmissionEligibility holds the non-writing admission chain. The
-// completion marker is head-bound (headCompletion). The sweep never writes
-// statuses itself — the terminal status is the driver's best-effort write
-// (the 2026-08-30 Decision rejects code-owned status reconciliation).
+// completion marker is head-bound (headCompletion). The driver writes
+// statuses for its runs. Admission writes attention for a continuation
+// it stops, where the repository enables commit statuses.
 type pullRequestAdmissionEligibility struct {
 	workInProgress     bool
 	completedRun       bool

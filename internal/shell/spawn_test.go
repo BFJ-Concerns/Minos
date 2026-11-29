@@ -77,7 +77,7 @@ func TestSpawnRunReportsSuppressedForActiveUnit(t *testing.T) {
 	var commands []string
 	commandCombinedOutput = func(_ context.Context, name string, _ ...string) ([]byte, error) {
 		commands = append(commands, name)
-		return []byte("minos-run-other-repo-pr9.service loaded active running Minos lead\n"), nil
+		return []byte("minos-run-other-repo-pr9.service loaded active running Minos review\n"), nil
 	}
 
 	cfg := ServiceConfig{}
@@ -108,7 +108,7 @@ func TestSpawnRunAdmitsUpToTheConfiguredConcurrency(t *testing.T) {
 		case "systemctl":
 			listing := ""
 			for _, unit := range active {
-				listing += unit + " loaded active running Minos lead\n"
+				listing += unit + " loaded active running Minos review\n"
 			}
 			return []byte(listing), nil
 		case "systemd-run":
@@ -159,7 +159,7 @@ func TestSpawnRunSuppressesOwnLiveUnitWithoutConsumingItsHandoff(t *testing.T) {
 	var commands []string
 	commandCombinedOutput = func(_ context.Context, name string, _ ...string) ([]byte, error) {
 		commands = append(commands, name)
-		return []byte(unit + ".service loaded active running Minos lead\n"), nil
+		return []byte(unit + ".service loaded active running Minos review\n"), nil
 	}
 
 	cfg := ServiceConfig{Root: "/etc/minos", Forges: map[string]ForgeConfig{"forgejo": {}}}
@@ -943,7 +943,7 @@ func TestSpawnRunHoldsConcurrentAdmissionToTheConfiguredCount(t *testing.T) {
 				case "systemctl":
 					listing := ""
 					for _, unit := range active {
-						listing += unit + " loaded active running Minos lead\n"
+						listing += unit + " loaded active running Minos review\n"
 					}
 					return []byte(listing), nil
 				case "systemd-run":
@@ -1094,9 +1094,8 @@ func TestRunHandoffShapeToleranceMatchesTheDeclaredContract(t *testing.T) {
 			}
 		})
 	}
-	// The lifecycle tells the lead field names are validated strictly. A
-	// misspelled optional field silently dropping progress is the hazard the
-	// strict decode removes; schema evolution rides the versioned kind.
+	// Strict decoding catches a misspelt field that would drop progress.
+	// The record’s kind identifies its schema version.
 	t.Run("unknown field", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "handoff.json")
 		content := strings.TrimSuffix(base, "}") + `,"futureField":true}`
@@ -1327,7 +1326,7 @@ func TestSpawnRunSeparatesForgeNamespaces(t *testing.T) {
 					t.Fatal(err)
 				}
 				if matched {
-					fmt.Fprintf(&listing, "%s loaded active running Minos lead\n", unit)
+					fmt.Fprintf(&listing, "%s loaded active running Minos review\n", unit)
 				}
 			}
 			return []byte(listing.String()), nil

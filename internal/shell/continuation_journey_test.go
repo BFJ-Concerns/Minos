@@ -408,7 +408,14 @@ func writeProgressHandoff(t *testing.T, cfg ServiceConfig, facts Facts, progress
 }
 
 func TestPreservedContinuationStartsAWorkingSuccessor(t *testing.T) {
-	fixture := newRunBodyFixture(t)
+	fixture := scriptedDriverFixture(t, `
+import { existsSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+const marker = join(process.env.MINOS_RUN_DIR, "lead-complete");
+if (process.env.MINOS_RESUME !== "true") throw new Error("successor did not resume");
+if (existsSync(marker)) throw new Error("predecessor ending still present");
+writeFileSync(marker, "clean\n");
+`)
 	cfg := ServiceConfig{Root: fixture.configRoot}
 	setTestRunCeilings(&cfg)
 	cfg.Runs.Dir = filepath.Join(fixture.root, "runs")
@@ -486,7 +493,6 @@ func TestPreservedContinuationStartsAWorkingSuccessor(t *testing.T) {
 	fixture.runDir = runDir
 	environment["MINOS_RUN_POLL_SECONDS"] = "0"
 	fixture.run(t, environment)
-	assertContainsFile(t, fixture.record+".env", "MINOS_RESUME=true")
 	assertContainsFile(t, filepath.Join(runDir, "lead-complete"), "clean")
 	if _, err := os.Stat(filepath.Join(runDir, "memory-pressure")); !os.IsNotExist(err) {
 		t.Fatalf("successor inherited memory-pressure or stat failed: %v", err)

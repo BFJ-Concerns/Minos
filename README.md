@@ -34,11 +34,10 @@ author, and the forge's own CI remains the build evidence.
    heads, so a push that does what a finding asked for and gives a
    reviewer nothing to raise is not sent to a review. It publishes
    nothing of its own: where it finds a problem or cannot tell, the head
-   is reviewed and the review finds and verifies the problem. The scripted
-   driver's stage does this; a resident lead follows its own prompt. It
-   is reviewed
-   in full when that change cannot be isolated, or reworks so much of the
-   pull request that reading it alone would mislead. The comparison is of the author's changes to the pull
+   is reviewed and the review finds and verifies the problem. The review
+   covers the whole pull request when that change cannot be isolated or
+   reworks so much of the pull request that reading it alone would mislead.
+   The comparison is of the author's changes to the pull
    request's files, not its commits, so a rebase, squash, reworded history
    or merge of the target that leaves those changes as they were may be
    skipped, even where the target changed the same files, unless the repository's push-inspection

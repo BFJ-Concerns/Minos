@@ -1,6 +1,6 @@
 // Package forge defines the small behavioural protocol Minos requires from a
 // forge. Forge-specific scripts normalise wire formats; this package owns the
-// safety vocabulary consumed by reconciliation and the accountable lead.
+// safety vocabulary consumed by reconciliation and the run driver.
 package forge
 
 import (
