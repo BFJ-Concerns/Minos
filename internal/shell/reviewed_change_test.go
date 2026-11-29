@@ -326,11 +326,12 @@ func TestReadFileChangePairsEachPatchWithItsPath(t *testing.T) {
 		t.Fatalf("read %d paths and %d patches: %#v", len(change.files), len(change.patches), change.patches)
 	}
 	for path, header := range wantHeaders {
-		if !strings.HasPrefix(change.patches[path], header) || strings.Count(change.patches[path], "diff --git ") != 1 {
-			t.Errorf("patch for %q is %q", path, change.patches[path])
+		patch := string(change.patches[path])
+		if !strings.HasPrefix(patch, header) || strings.Count(patch, "diff --git ") != 1 {
+			t.Errorf("patch for %q is %q", path, patch)
 		}
 	}
-	if !strings.HasSuffix(change.patches["text.txt"], "+two\n") {
+	if !strings.HasSuffix(string(change.patches["text.txt"]), "+two\n") {
 		t.Errorf("text patch is %q", change.patches["text.txt"])
 	}
 }

@@ -27,11 +27,13 @@ import (
 // the same files (changedPaths). The record is a cache beside the runs:
 // losing it costs a full review and nothing else.
 type reviewedChange struct {
-	Head        string            `json:"head"`
-	Target      string            `json:"target"`
-	Outcome     string            `json:"outcome"`
-	Files       map[string]string `json:"files"`
-	Patches     map[string]string `json:"patches,omitempty"`
+	Head    string            `json:"head"`
+	Target  string            `json:"target"`
+	Outcome string            `json:"outcome"`
+	Files   map[string]string `json:"files"`
+	// Patches are bytes so that JSON keeps them exactly, as base64: a
+	// string would have invalid UTF-8 in a patch replaced.
+	Patches     map[string][]byte `json:"patches,omitempty"`
 	FromSummary bool              `json:"from_summary,omitempty"`
 }
 
@@ -39,7 +41,7 @@ type reviewedChange struct {
 // path's fingerprint and, where it was read, its patch.
 type fileChange struct {
 	files   map[string]string
-	patches map[string]string
+	patches map[string][]byte
 }
 
 // earlierHead is the answer to `minos forge earlier`. ChangedPaths lists the
@@ -216,7 +218,7 @@ func readFileChange(ctx context.Context, workspace, target, head string) (fileCh
 		return fileChange{}, fmt.Errorf("read the change at %s: %w", head, err)
 	}
 	files, order := splitRawDiff(out)
-	change := fileChange{files: files, patches: map[string]string{}}
+	change := fileChange{files: files, patches: map[string][]byte{}}
 	chunks := splitPatches(string(out[rawDiffLength(out):]))
 	if len(chunks) != len(order) {
 		// The patch does not line up with the paths it was read with, so
@@ -224,7 +226,7 @@ func readFileChange(ctx context.Context, workspace, target, head string) (fileCh
 		return fileChange{files: files}, nil
 	}
 	for index, path := range order {
-		change.patches[path] = chunks[index]
+		change.patches[path] = []byte(chunks[index])
 	}
 	return change, nil
 }
@@ -276,7 +278,7 @@ func splitPatches(text string) []string {
 func changedPaths(ctx context.Context, workspace string, earlier fileChange, current map[string]string) []string {
 	paths := []string{}
 	for path, fingerprint := range current {
-		if earlier.files[path] != fingerprint && !carriedOver(ctx, workspace, earlier.files[path], earlier.patches[path], fingerprint) {
+		if earlier.files[path] != fingerprint && !carriedOver(ctx, workspace, earlier.files[path], string(earlier.patches[path]), fingerprint) {
 			paths = append(paths, path)
 		}
 	}

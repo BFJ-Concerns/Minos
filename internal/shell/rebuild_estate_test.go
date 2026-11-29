@@ -593,7 +593,8 @@ func TestForgeEarlierReadsAnAuthorsChangeCarriedOverATargetEditAsNoChange(t *tes
 // The author's change reads as carried over when the target's edit is on
 // the very next line, when the target changes only the file's mode, and
 // when the author's change is large, as well as where both insert at one
-// place and where a binary file's mode is the target's only change. The author takes the change onto the
+// place, where a binary file's mode is the target's only change, and where
+// the author's text is not UTF-8. The author takes the change onto the
 // moved target as one commit, resolving it by hand where git cannot.
 func TestForgeEarlierCarriesAChangeOverAnyTargetEditBesideIt(t *testing.T) {
 	large := strings.Repeat("author line\n", 25000)
@@ -606,6 +607,7 @@ func TestForgeEarlierCarriesAChangeOverAnyTargetEditBesideIt(t *testing.T) {
 		{name: "mode only", base: sharedLines("1", "last\n"), author: sharedLines("1", "AUTHOR\n"), carried: sharedLines("1", "AUTHOR\n"), targetMode: 0o755},
 		{name: "insertions at one place", base: "one\n", author: "one\nAUTHOR\n", tip: "one\nTARGET\n", carried: "one\nTARGET\nAUTHOR\n"},
 		{name: "binary file, mode only", base: "\x00base", author: "\x00author", carried: "\x00author", targetMode: 0o755},
+		{name: "text that is not UTF-8", base: sharedLines("1", "last\n"), author: sharedLines("1", "caf\xe9\n"), tip: sharedLines("TARGET", "last\n"), carried: sharedLines("TARGET", "caf\xe9\n")},
 		{name: "large change", base: sharedLines("1", "last\n"), author: sharedLines("1", large), tip: sharedLines("TARGET", "last\n"), carried: sharedLines("TARGET", large)},
 	} {
 		t.Run(test.name, func(t *testing.T) {
