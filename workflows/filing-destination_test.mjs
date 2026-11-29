@@ -335,6 +335,32 @@ test("a merged entry holds every place it stands at against later unverified mat
   assert.deepEqual([...heldPlaces(lone, reviewedRepository)], [JSON.stringify([advisory.path, advisory.line])]);
 });
 
+test("a merged entry holds every site it names however its text runs", () => {
+  const attribution = "Filed by Minos from o/r#1, 2026-09-12";
+  const merged = {
+    ...advisory,
+    path: "a.go", line: 10,
+    title: "Offset (unchecked), also\nat the reader",
+    explanation: "The offset is unchecked.\nEmpty input reads past the end; see `a.go:10`, also at the caller.",
+    alsoAt: ["b.go:20", "dir with space/c`d, e.go:3", "x:y.go:7"],
+    alsoRaisedBy: ["brief-unit-1"],
+  };
+  const sites = [JSON.stringify(["a.go", 10]), JSON.stringify(["b.go", 20]), JSON.stringify(["dir with space/c`d, e.go", 3]), JSON.stringify(["x:y.go", 7])].sort();
+  const second = { ...observation, path: "b.go", line: 20 };
+  // A file destination, after an earlier entry and under the safeguard heading.
+  const file = appendFilingEntries("# Issues\n\n- A hand-kept note.\n", [{ ...advisory, title: "Earlier" }, merged, { ...merged, kind: "safeguard-request", path: "s.go", line: 1 }], attribution, reviewedRepository).text;
+  assert.deepEqual([...heldPlaces(file, reviewedRepository)].filter((key) => sites.includes(key)).sort(), sites);
+  assert.equal(appendFilingEntries(file, [second], attribution, reviewedRepository).written, 0);
+  // An issue destination's bodies, as delivery joins them.
+  const bodies = [markedFilingEntry({ ...advisory, title: "Earlier" }, attribution, reviewedRepository), markedFilingEntry(merged, attribution, reviewedRepository)]
+    .map((body) => `${body}\n`).join("\n");
+  assert.deepEqual([...heldPlaces(bodies, reviewedRepository)].filter((key) => sites.includes(key)).sort(), sites);
+  // Without other sites, or without an also-raised list, the entry still reads right.
+  const plain = { ...merged, alsoAt: ["b.go:20"], alsoRaisedBy: [] };
+  assert.ok(heldPlaces(appendFilingEntries("", [plain], attribution, reviewedRepository).text, reviewedRepository).has(JSON.stringify(["b.go", 20])));
+  assert.equal(heldPlaces(appendFilingEntries("", [{ ...merged, alsoAt: [] }], attribution, reviewedRepository).text, reviewedRepository).size, 1);
+});
+
 test("safeguard requests sit in a file under their own heading, after the defects and before any later section", () => {
   const attribution = "Filed by Minos from o/r#1, 2026-09-12";
   const marked = (entry) => markedFilingEntry(entry, attribution, reviewedRepository);

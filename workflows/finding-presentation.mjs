@@ -225,13 +225,29 @@ function sentence(text) {
 // explanation, provenance where the run recorded it, and its source. An
 // observation says that it was never verified, so triage does not read it
 // as a confirmed defect.
-// The other sites an issue-log entry names after its own place (the
-// ", also at" list issueLogEntry writes for a merged finding), as
-// `path:line` strings; an entry naming none gives an empty list.
-export function readEntrySites(text) {
-  const list = String(text).match(/\(`[^`\r\n]+`, also at (`[^`\r\n]+`(?:, `[^`\r\n]+`)*)[;)]/)?.[1];
-  if (!list) return [];
-  return [...list.matchAll(/`([^`]+)`/g)].map(([, site]) => site).filter((site) => /:\d+$/.test(site));
+// The other sites an issue-log entry names after its own place `place`
+// (`path:line`, as its marker gives it): the ", also at" list issueLogEntry
+// writes for a merged finding, as `path:line` strings. Sites are literal,
+// so one may hold a backtick, a comma or a line break; each is read up to
+// the closing backtick after its line number that the list's next
+// separator, or its end, follows. An entry naming none gives an empty list.
+export function readEntrySites(text, place) {
+  text = String(text);
+  const opening = `(\`${place}\`, also at `;
+  let at = text.indexOf(opening);
+  if (at === -1) return [];
+  at += opening.length;
+  const sites = [];
+  const ending = /:\d+`(, `|; also raised by |\) — )/g;
+  while (text[at] === "`") {
+    ending.lastIndex = at + 1;
+    const end = ending.exec(text);
+    if (!end) break;
+    sites.push(text.slice(at + 1, end.index + end[0].indexOf("`")));
+    if (end[1] !== ", `") break;
+    at = end.index + end[0].length - 1;
+  }
+  return sites;
 }
 
 export function issueLogEntry(entry, attribution) {

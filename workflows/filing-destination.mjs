@@ -50,7 +50,8 @@ function decoded(encoded) {
 // The places, as [path, line] keys, that the entries already at a
 // destination stand at for one reviewed repository: each entry's marker
 // names its first place, and a merged finding's entry names its others in
-// its text, which is read back from the entry ahead of that marker. A
+// its text, read from where the entry begins (after the marker before it,
+// or the start of the text) to its own marker, whatever lines it runs to. A
 // configuration diagnostic stands at no place.
 export function heldPlaces(text, reviewedRepository) {
   const places = new Set();
@@ -59,15 +60,14 @@ export function heldPlaces(text, reviewedRepository) {
   };
   let entryStart = 0;
   for (const match of String(text).matchAll(/<!-- minos:([A-Za-z0-9_-]+) -->/g)) {
-    const before = String(text).slice(entryStart, match.index);
-    const entry = before.slice(before.lastIndexOf("\n") + 1);
+    const entry = String(text).slice(entryStart, match.index);
     entryStart = match.index + match[0].length;
     const identity = decoded(match[1]);
     if (!Array.isArray(identity) || identity.length !== 5 || identity[1] !== reviewedRepository) continue;
     const [kind, , path, line] = identity;
     if (typeof kind !== "string" || kind.endsWith("-misconfiguration")) continue;
     add(path, line);
-    for (const at of readEntrySites(entry)) {
+    for (const at of readEntrySites(entry, `${path}:${line}`)) {
       const separator = at.lastIndexOf(":");
       add(at.slice(0, separator), Number(at.slice(separator + 1)));
     }
