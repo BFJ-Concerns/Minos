@@ -539,7 +539,7 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    |-------|----------|
    | `pull_request` | A pull request opened, reopened, edited (a `WIP:` title included) or closed |
    | `pull_request_sync` | A push to the pull request's branch |
-   | `pull_request_label` | A change to the pull request's labels |
+   | `pull_request_label` | A change to the pull request's labels, clearing every label at once included |
    | `pull_request_review_approved`, `pull_request_review_rejected` | A review that approves or requests changes |
    | `pull_request_comment` | A conversation comment on the pull request, which may carry a [comment command](#comment-commands) |
 

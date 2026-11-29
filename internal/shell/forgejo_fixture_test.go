@@ -46,6 +46,33 @@ func TestForgejo14FixturesNormaliseOccasions(t *testing.T) {
 	}
 }
 
+// Forgejo sends a pull request's label clearing as the label event with
+// the action label_cleared (IssueClearLabels in its webhook notifier). No
+// captured delivery carries it, so a captured label change stands in with
+// its action replaced.
+func TestForgejoLabelClearingReconcilesAsALabelChange(t *testing.T) {
+	fixture := readFixture(t, findFixture(t, "pull_request-label_updated"))
+	var body map[string]any
+	if err := json.Unmarshal([]byte(fixture.Body), &body); err != nil {
+		t.Fatal(err)
+	}
+	body["action"] = "label_cleared"
+	cleared, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixture.Body = string(cleared)
+	for _, event := range []string{"pull_request", "pull_request_label"} {
+		t.Run(event, func(t *testing.T) {
+			delivery := webhookFixture{Headers: map[string]string{"X-Forgejo-Event": event}, Body: fixture.Body}
+			facts := runNormaliseEvent(t, delivery)
+			if facts.Occasion != "label-updated" || facts.PR == "" || facts.HeadSHA == "" {
+				t.Fatalf("label clearing not normalised as a label change: %#v", facts)
+			}
+		})
+	}
+}
+
 func TestForgejo14ReviewFixturesCarryConsolidatedHeaders(t *testing.T) {
 	approved := readFixture(t, findFixture(t, "pull_request_approved-reviewed"))
 	if approved.Headers["X-Forgejo-Event"] != "pull_request_approved" {

@@ -17,7 +17,9 @@ case "$event:$action" in
   pull_request:synchronized) occasion="pr-synchronized" ;;
   pull_request:edited) occasion="pr-edited" ;;
   pull_request:closed) occasion="pr-closed" ;;
-  pull_request:label_updated|pull_request_label:label_updated)
+  # Forgejo sends label_cleared, on the same event, when every label is
+  # cleared at once.
+  pull_request:label_updated|pull_request_label:label_updated|pull_request:label_cleared|pull_request_label:label_cleared)
     occasion="label-updated"
     ;;
   pull_request_approved:*|pull_request_review_approved:*) occasion="review-approved" ;;
