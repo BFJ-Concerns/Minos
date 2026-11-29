@@ -182,6 +182,14 @@ A review proposes, merges, then verifies.
    what the last of them raises has no verdict, which leaves the run
    incomplete.
 
+A finding's `path` and `line` cite a line of the head commit, or, where its
+`removed` is true, a line the change deleted, in the file as it stood at the
+merge base of the range the review read (`findingShape` in
+`review-contracts.mjs`). `writing-a-finding.md` says when a proposing leg
+cites a deleted line, `verifier.md` says it of a verifier's own finding, and
+`merge.md` and `verifier.md` each say how to read such a place on the
+findings they are shown.
+
 `workflows/review-stages.mjs` runs the merge and the verification for
 every review workflow. `workflows/finding-disposition.mjs` says what each verdict
 makes of its finding, and what becomes of one left unsettled.

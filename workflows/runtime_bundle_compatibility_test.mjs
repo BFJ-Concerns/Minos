@@ -121,7 +121,7 @@ export {
 }
 
 const sampleFinding = {
-  title: "t", severity: "High", confidence: 80, path: "a.go", line: 1, explanation: "e", dependsOn: "",
+  title: "t", severity: "High", confidence: 80, path: "a.go", line: 1, removed: false, explanation: "e", dependsOn: "",
 };
 const observationSample = { title: "t", path: "a.go", line: 1, explanation: "e" };
 

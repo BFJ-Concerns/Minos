@@ -9,9 +9,15 @@ The author reads your title and explanation as you wrote them, with none of this
 Each finding carries:
 
 - `title`: one plain sentence saying what is wrong.
-- `path` and `line`: the line at fault as it stands at the head commit.
+- `path`, `line` and `removed`: the line at fault. It is a line of the file as it stands at the head commit, with `removed` set to `false`, unless the fault is in code the change removed, which the next section covers.
 - `explanation`: the trigger, the path through the code and the consequence.
 - `severity`, `confidence` and `dependsOn`, as the sections below describe.
+
+## A fault in code the change removed
+
+Sometimes the fault is the removal itself: the change deleted a check, a case, a call or a test that was still needed, and wrote nothing in its place. No line of the head commit is then the line at fault. Cite the deleted line itself, and not a line of the head near where it was: `path` is the path the file had before the change, `line` is the line's number in the file as it stood then, which `git show $(git merge-base {{target}} {{head}}):<path>` prints, and `removed` is `true`. The lines that can be cited this way are the ones `git diff {{target}}...{{head}}` marks with `-`.
+
+`removed` says which of the two files `line` counts in, and the author is shown the finding at that place, so set it to `true` only for a place given this way. Where the change replaced code with other code and the fault is in what it wrote, the line at fault is a line of the head commit and `removed` is `false`.
 
 ## Facts the repository does not show
 
