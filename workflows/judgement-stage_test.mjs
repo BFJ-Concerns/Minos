@@ -34,6 +34,7 @@ const inspectionInput = {
   head: "2222222222222222222222222222222222222222",
   guidance: [{ repository: null, path: "README.md", origin: "checked-in", content: "A library." }],
   earlier: { outcome: "none" },
+  earlierFindings: [],
   outcomes: ["no-review", "full"],
 };
 
@@ -318,6 +319,16 @@ test("a replay puts a record's input to its stage through the runner and prints 
   const refused = replay(foreign, {});
   assert.equal(refused.status, 2);
   assert.match(refused.stderr, new RegExp(RECORD_KIND));
+
+  // A record kept without a field the stage requires is refused by the
+  // definition's own check, before anything is dispatched.
+  const { earlierFindings, ...inputWithoutFindings } = inspectionInput;
+  const incomplete = join(root, "incomplete.json");
+  writeFileSync(incomplete, JSON.stringify(judgementRecord(stage, inputWithoutFindings, recorded, null)));
+  const unanswered = replay(incomplete, { LAUNCHER_ANSWER: JSON.stringify(replayedAnswer) });
+  assert.equal(unanswered.status, 2);
+  assert.match(unanswered.stderr, /push-inspection input: earlierFindings must be a list/);
+  assert.equal(unanswered.stdout, "");
 });
 
 test("every shipped stage has its prompt, a definition that loads and a row in the stage table", async () => {

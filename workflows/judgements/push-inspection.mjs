@@ -1,11 +1,13 @@
 // Push inspection: how much review a head needs, decided before any review
 // runs. The stage is given the pull request as a review is (its bounding
 // commits, the project's guidance and the author's description), what is
-// known of the earlier head Minos finished on (`minos forge earlier`), and
+// known of the earlier head Minos finished on (`minos forge earlier`), the
+// blocking findings Minos raised on earlier heads of the pull request, and
 // the outcomes this run may choose among, which the driver narrowed by
 // what is mechanical before asking. Its agent reads the change itself in
 // the clone.
 
+import { parsePlace } from "./earlier-findings.mjs";
 import { projectGuidanceFromInput, projectGuidanceSection } from "../orientation-guidance.mjs";
 import { pullRequestFromInput, pullRequestSection } from "../pull-request-description.mjs";
 import { repositoryDescriptionFromInput, repositoryDescriptionSection } from "../repository-description.mjs";
@@ -32,6 +34,29 @@ function earlierProblem(earlier) {
   return null;
 }
 
+// A finding is shown with the place and head it was raised at, so the
+// stage can tell which of the author's changes answer it. `resolved` is
+// the state of a finding's thread, and absent on a finding that has none.
+function earlierFindingsProblem(findings) {
+  if (!Array.isArray(findings)) return "earlierFindings must be a list, empty where Minos raised no blocking finding on an earlier head";
+  for (const finding of findings) {
+    if (!finding || typeof finding !== "object" || Array.isArray(finding)) return "each earlier finding must be an object";
+    for (const field of ["path", "head", "finding"])
+      if (typeof finding[field] !== "string" || finding[field] === "") return `an earlier finding's ${field} must be a non-empty string`;
+    if (typeof finding.line !== "number") return `the earlier finding at ${finding.path} needs its line`;
+    if (finding.alsoAt !== undefined && (!Array.isArray(finding.alsoAt) || finding.alsoAt.length === 0 ||
+      finding.alsoAt.some((at) => parsePlace(at) === null)))
+      return `the earlier finding at ${finding.path}:${finding.line} gives its other sites as a non-empty list of path:line`;
+    if (finding.resolved !== undefined && typeof finding.resolved !== "boolean")
+      return `the earlier finding at ${finding.path}:${finding.line} says whether its thread is resolved as a boolean`;
+  }
+  return null;
+}
+
+function earlierFindingForPrompt({ path, line, alsoAt, head, resolved, finding }) {
+  return { path, line, ...(alsoAt ? { alsoAt } : {}), head, ...(resolved === undefined ? {} : { resolved }), finding };
+}
+
 // The earlier head as the prompt shows it: the bare `none` where there is
 // no earlier head, so nothing reads as a fact about a head that is not one.
 function earlierForPrompt(earlier) {
@@ -42,7 +67,7 @@ function earlierForPrompt(earlier) {
 
 export const stage = {
   name: "push-inspection",
-  slots: [...REVIEWED_CHANGE_SLOTS, "earlier", "outcomes"],
+  slots: [...REVIEWED_CHANGE_SLOTS, "earlier", "earlier-findings", "outcomes"],
 
   // {
   //   target, head            the commits bounding the pull request
@@ -51,6 +76,13 @@ export const stage = {
   //   earlier                 { outcome: "none" }, or { head, outcome,
   //                           ancestor, changedPaths } with the outcome
   //                           clean or attention
+  //   earlierFindings         the blocking findings Minos raised on
+  //                           earlier heads of the pull request, each
+  //                           { path, line, head, finding }: where it was
+  //                           published, the head it was raised on and
+  //                           its text, with `alsoAt` where it names
+  //                           other sites as `path:line` and `resolved`
+  //                           where it sits in a thread
   //   outcomes                the outcomes this run may choose among
   // }
   inputProblem(input) {
@@ -60,6 +92,10 @@ export const stage = {
     if (!projectGuidanceFromInput(input)) return "the reviewed project's guidance is missing or malformed";
     const earlier = earlierProblem(input.earlier);
     if (earlier) return earlier;
+    const earlierFindings = earlierFindingsProblem(input.earlierFindings);
+    if (earlierFindings) return earlierFindings;
+    if (input.earlierFindings.some((finding) => finding.head === input.head))
+      return "earlierFindings holds a finding raised on this head, which no push to it can have answered";
     const outcomes = input.outcomes;
     if (
       !Array.isArray(outcomes) || outcomes.length === 0 ||
@@ -82,6 +118,7 @@ export const stage = {
       "repository-description": repositoryDescriptionSection(repositoryDescriptionFromInput(input)),
       "pull-request": pullRequestSection(pullRequestFromInput(input)),
       earlier: JSON.stringify(earlierForPrompt(input.earlier), null, 2),
+      "earlier-findings": JSON.stringify(input.earlierFindings.map(earlierFindingForPrompt), null, 2),
       outcomes: OUTCOMES.filter((outcome) => input.outcomes.includes(outcome)).map((outcome) => `- \`${outcome}\``).join("\n"),
     };
   },

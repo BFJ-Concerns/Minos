@@ -345,10 +345,14 @@ test("the course posts only the validated blocking review and records changes re
   const f = fixture(t, { blocking: true, outstanding: true });
   assert.deepEqual(await f.drive(), { outcome: "changes-requested" });
   assert.deepEqual(f.calls.map(([op, ...args]) => op === "status" ? args[2] : op),
-    ["snapshot", "claim", "summary", "working", "earlier", "judge", "summary", "dispatch", "dispatch", "snapshot", "threads",
+    ["snapshot", "claim", "summary", "working", "earlier", "snapshot", "threads", "judge", "summary", "dispatch", "dispatch", "snapshot", "threads",
       "judge", "snapshot", "threads", "judge", "review", "summary", "attention", "marker", "marker"]);
   const [, reviewHead, reviewTarget, verdict, body] = f.calls.find(([op]) => op === "review");
   assert.deepEqual([reviewHead, reviewTarget, verdict], [f.run.head, target, "request-changes"]);
+  assert.deepEqual(f.json("judgements/push-inspection.json").input.earlierFindings, [{
+    path: "lexer.go", line: 5, head, resolved: false,
+    finding: "**Blocking · High: The lexer drops an empty token**\n\nAn empty token is valid.",
+  }], "push inspection was shown the blocking finding of the earlier head");
   const reviewBase = f.json("review-result.json").reviewed.target;
   assert.match(readFileSync(body, "utf8"), new RegExp(
     `Reviewed what changed from earlier head \`${reviewBase.slice(0, 7)}\` to \`${f.run.head.slice(0, 7)}\`\\. ` +
@@ -432,7 +436,7 @@ test("a summary comment the forge did not take at the claim is reported and the 
 test("a no-review run approves only a clean outcome and never restates earlier findings", async (t) => {
   const clean = fixture(t, { skip: true });
   assert.deepEqual(await clean.drive(), { outcome: "clean" });
-  assert.deepEqual(clean.calls.map(([op]) => op), ["snapshot", "claim", "summary", "status", "earlier", "judge", "snapshot", "threads", "approve", "summary", "status", "marker", "marker"]);
+  assert.deepEqual(clean.calls.map(([op]) => op), ["snapshot", "claim", "summary", "status", "earlier", "snapshot", "threads", "judge", "snapshot", "threads", "approve", "summary", "status", "marker", "marker"]);
   assert.deepEqual(clean.calls.slice(-3), [
     ["status", clean.run.head, target, "clean"], ["marker", clean.run.head, target, "clean", "add"],
     ["marker", clean.run.head, target, "in-flight", "remove"],
@@ -442,7 +446,7 @@ test("a no-review run approves only a clean outcome and never restates earlier f
 
   const blocked = fixture(t, { skip: true, outstanding: true });
   assert.deepEqual(await blocked.drive(), { outcome: "changes-requested" });
-  assert.deepEqual(blocked.calls.map(([op]) => op), ["snapshot", "claim", "summary", "status", "earlier", "judge", "snapshot", "threads", "judge", "summary", "status", "marker", "marker"]);
+  assert.deepEqual(blocked.calls.map(([op]) => op), ["snapshot", "claim", "summary", "status", "earlier", "snapshot", "threads", "judge", "snapshot", "threads", "judge", "summary", "status", "marker", "marker"]);
   assert.match(blocked.read("failure-log"), /earlier review remain outstanding/);
   assert.match(blocked.read("report.md"), /Fixture defect still stands/);
   const settlement = blocked.json("judgements/earlier-findings.json");
@@ -557,8 +561,8 @@ test("the course suppresses verified advice classed as a repeat of a human issue
   assert.equal(existsSync(f.filingAttempts), false);
 });
 
-test("a moved head observed during classification, settlement or filing stops an advisory-only run", async (t) => {
-  for (const [movedAtSnapshot, step] of [[2, "classify"], [3, "settleEarlierFindings"], [4, "publish"]]) {
+test("a moved head observed during inspection, classification, settlement or filing stops an advisory-only run", async (t) => {
+  for (const [movedAtSnapshot, step] of [[2, "inspectPush"], [3, "classify"], [4, "settleEarlierFindings"], [5, "publish"]]) {
     const f = fixture(t, { advisory: true, movedAtSnapshot });
     const ending = await f.drive();
     assert.equal(ending.outcome, "superseded");
