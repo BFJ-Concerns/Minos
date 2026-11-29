@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -280,5 +281,93 @@ func TestGitHubReviewedChangeLookupRequiresEvidenceOfRetirement(t *testing.T) {
 	}
 	if got := anonymousLookups.Load(); got != 0 {
 		t.Fatalf("pull request lookups without an installation = %d, want 0", got)
+	}
+}
+
+// Each kept patch is the one for its own path, whatever the paths are
+// called and whether the change is to content, mode or a binary file.
+func TestReadFileChangePairsEachPatchWithItsPath(t *testing.T) {
+	workspace := t.TempDir()
+	runGit(t, workspace, "init", "--quiet", "--initial-branch=main")
+	runGit(t, workspace, "config", "user.name", "Author")
+	runGit(t, workspace, "config", "user.email", "author@example.invalid")
+	runGit(t, workspace, "config", "commit.gpgsign", "false")
+	write := func(name, content string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(workspace, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("mode.sh", "echo\n")
+	write("text.txt", "one\n")
+	runGit(t, workspace, "add", ".")
+	runGit(t, workspace, "commit", "--quiet", "-m", "base")
+	runGit(t, workspace, "checkout", "--quiet", "-b", "topic")
+	if err := os.Chmod(filepath.Join(workspace, "mode.sh"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write("binary.bin", "\x00\x01\x02")
+	write("quote \"d\" name.txt", "q\n")
+	write("text.txt", "one\ntwo\n")
+	runGit(t, workspace, "add", ".")
+	runGit(t, workspace, "commit", "--quiet", "-m", "change")
+
+	change, err := readFileChange(t.Context(), workspace, "main", "topic")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantHeaders := map[string]string{
+		"binary.bin":           "diff --git a/binary.bin b/binary.bin\n",
+		"mode.sh":              "diff --git a/mode.sh b/mode.sh\nold mode 100644\n",
+		"quote \"d\" name.txt": "diff --git \"a/quote \\\"d\\\" name.txt\" \"b/quote \\\"d\\\" name.txt\"\n",
+		"text.txt":             "diff --git a/text.txt b/text.txt\n",
+	}
+	if len(change.files) != len(wantHeaders) || len(change.patches) != len(wantHeaders) {
+		t.Fatalf("read %d paths and %d patches: %#v", len(change.files), len(change.patches), change.patches)
+	}
+	for path, header := range wantHeaders {
+		patch := string(change.patches[path])
+		if !strings.HasPrefix(patch, header) || strings.Count(patch, "diff --git ") != 1 {
+			t.Errorf("patch for %q is %q", path, patch)
+		}
+	}
+	if !strings.HasSuffix(string(change.patches["text.txt"]), "+two\n") {
+		t.Errorf("text patch is %q", change.patches["text.txt"])
+	}
+}
+
+func TestCarryOverMovesTheAuthorsHunksThroughTheTargetsChange(t *testing.T) {
+	const header = "diff --git a/f b/f\n--- a/f\n+++ b/f\n"
+	for _, test := range []struct {
+		name, base, author, target, head string
+		ok                               bool
+	}{
+		{name: "adjacent replacement", base: "1\nT\n3\n4\n",
+			author: header + "@@ -3 +3 @@\n-3\n+A\n", target: "@@ -2 +2 @@\n-2\n+T\n", head: "1\nT\nA\n4\n", ok: true},
+		{name: "insertion below target lines added above", base: "T\nT\n1\n2\n",
+			author: header + "@@ -2,0 +3 @@\n+A\n", target: "@@ -0,0 +1,2 @@\n+T\n+T\n", head: "T\nT\n1\n2\nA\n", ok: true},
+		{name: "removal below target lines removed above", base: "3\n4\n",
+			author: header + "@@ -4 +3,0 @@\n-4\n", target: "@@ -1,2 +0,0 @@\n-1\n-2\n", head: "3\n", ok: true},
+		{name: "last line without newline", base: "T\n2",
+			author: header + "@@ -2 +2 @@\n-2\n\\ No newline at end of file\n+A\n\\ No newline at end of file\n", target: "@@ -1 +1 @@\n-1\n+T\n", head: "T\nA", ok: true},
+		{name: "same line changed by both", base: "1\nT\n",
+			author: header + "@@ -2 +2 @@\n-2\n+A\n", target: "@@ -2 +2 @@\n-2\n+T\n"},
+		{name: "insertion inside a target change", base: "1\nT\nT\n",
+			author: header + "@@ -2,0 +3 @@\n+A\n", target: "@@ -2,2 +2,2 @@\n-2\n-3\n+T\n+T\n"},
+		{name: "both insert at one place, target first", base: "1\nT\n",
+			author: header + "@@ -1,0 +2 @@\n+A\n", target: "@@ -1,0 +2 @@\n+T\n", head: "1\nT\nA\n", ok: true},
+		{name: "both insert at one place, author first", base: "1\nT\n",
+			author: header + "@@ -1,0 +2 @@\n+A\n", target: "@@ -1,0 +2 @@\n+T\n", head: "1\nA\nT\n", ok: true},
+		{name: "target inserts where the author replaces", base: "T\n1\n",
+			author: header + "@@ -1 +1 @@\n-1\n+A\n", target: "@@ -0,0 +1 @@\n+T\n", head: "A\nT\n", ok: true},
+		{name: "head differs from the replay", base: "1\nT\n3\n4\n",
+			author: header + "@@ -3 +3 @@\n-3\n+A\n", target: "@@ -2 +2 @@\n-2\n+T\n", head: "1\nT\nB\n4\n"},
+		{name: "binary", base: "x", author: header + "Binary files a/f and b/f differ\n"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if got := carryOver(test.base, test.head, test.author, test.target); got != test.ok {
+				t.Fatalf("carryOver onto %q = %v; want %v", test.head, got, test.ok)
+			}
+		})
 	}
 }
