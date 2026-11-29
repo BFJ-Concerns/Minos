@@ -21,6 +21,10 @@ const execFileAsync = promisify(execFile);
 
 export const FILING_KINDS = ["file", "issue", "pull-request-comment", "none"];
 
+// Every kind of entry a destination is given.
+const ENTRY_KINDS = ["advisory-finding", "safeguard-request", "out-of-scope-observation", "unsettled-finding",
+  "review-brief-misconfiguration", "guidance-source-misconfiguration"];
+
 // Entry kinds nobody confirmed.
 const UNVERIFIED_KINDS = ["out-of-scope-observation", "unsettled-finding"];
 
@@ -59,11 +63,15 @@ export function heldPlaces(text, reviewedRepository) {
     if (typeof path === "string" && Number.isInteger(line)) places.add(JSON.stringify([path, line]));
   };
   let entryStart = 0;
-  for (const match of String(text).matchAll(/<!-- minos:([A-Za-z0-9_-]+) -->/g)) {
+  // A marker Minos wrote ends its entry's line and names an entry kind. One
+  // quoted in an entry's title or explanation does neither: issueLogEntry
+  // indents an explanation's later lines and follows both with more text.
+  for (const match of String(text).matchAll(/<!-- minos:([A-Za-z0-9_-]+) -->(?=$|\n(?! ))/g)) {
+    const identity = decoded(match[1]);
+    if (!Array.isArray(identity) || !ENTRY_KINDS.includes(identity[0])) continue;
     const entry = String(text).slice(entryStart, match.index);
     entryStart = match.index + match[0].length;
-    const identity = decoded(match[1]);
-    if (!Array.isArray(identity) || identity.length !== 5 || identity[1] !== reviewedRepository) continue;
+    if (identity.length !== 5 || identity[1] !== reviewedRepository) continue;
     const [kind, , path, line] = identity;
     if (typeof kind !== "string" || kind.endsWith("-misconfiguration")) continue;
     add(path, line);

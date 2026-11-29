@@ -315,7 +315,7 @@ test("unverified material files nowhere the destination already holds an entry f
   assert.match(text, /A confirmed defect at a held place/);
   assert.equal(appendFilingEntries(otherProject, [reworded], attribution, reviewedRepository).written, 1,
     "another project's entry at the same relative path holds nothing for this one");
-  assert.deepEqual([...heldPlaces(`${held} ${filingMarker(misconfiguration, reviewedRepository)} <!-- minos:not-json -->`, reviewedRepository)].sort(),
+  assert.deepEqual([...heldPlaces(`${held}\n${filingMarker(misconfiguration, reviewedRepository)}\n<!-- minos:not-json -->\n`, reviewedRepository)].sort(),
     [JSON.stringify([unsettled.path, unsettled.line]), JSON.stringify([observation.path, observation.line])].sort());
 });
 
@@ -359,6 +359,23 @@ test("a merged entry holds every site it names however its text runs", () => {
   const plain = { ...merged, alsoAt: ["b.go:20"], alsoRaisedBy: [] };
   assert.ok(heldPlaces(appendFilingEntries("", [plain], attribution, reviewedRepository).text, reviewedRepository).has(JSON.stringify(["b.go", 20])));
   assert.equal(heldPlaces(appendFilingEntries("", [{ ...merged, alsoAt: [] }], attribution, reviewedRepository).text, reviewedRepository).size, 1);
+});
+
+test("a marker quoted in an entry's text does not end the entry", () => {
+  const attribution = "Filed by Minos from o/r#1, 2026-09-12";
+  const genuine = filingMarker(advisory, reviewedRepository);
+  for (const explanation of [
+    "The parser accepts `<!-- minos:abc -->` as an entry boundary.",
+    `The parser accepts\n${genuine}\nas an entry boundary.`,
+    `It ends with ${genuine}`,
+  ]) {
+    const merged = { ...advisory, path: "a.go", line: 10, explanation, alsoAt: ["b.go:20"] };
+    const file = appendFilingEntries("", [merged], attribution, reviewedRepository).text;
+    assert.ok(heldPlaces(file, reviewedRepository).has(JSON.stringify(["b.go", 20])), explanation);
+    assert.equal(appendFilingEntries(file, [{ ...observation, path: "b.go", line: 20 }], attribution, reviewedRepository).written, 0, explanation);
+    const body = `${markedFilingEntry(merged, attribution, reviewedRepository)}\n`;
+    assert.ok(heldPlaces(body, reviewedRepository).has(JSON.stringify(["b.go", 20])), explanation);
+  }
 });
 
 test("safeguard requests sit in a file under their own heading, after the defects and before any later section", () => {
