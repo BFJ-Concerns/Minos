@@ -420,7 +420,8 @@ if [ "$setup_status" -ne 0 ]; then
   exit "$setup_status"
 fi
 # Setup re-pins the target when the forge no longer serves the admitted
-# one; the run reviews against, and guards its writes with, that commit.
+# one; the run reviews against that commit and names it in the record its
+# review bodies carry. The forge write guards bind the head alone.
 if [ -f "$MINOS_RUN_DIR/target-sha" ]; then
   failure_cause="setup recorded an unreadable re-pinned target"
   IFS= read -r repinned_target <"$MINOS_RUN_DIR/target-sha" || repinned_target=""
