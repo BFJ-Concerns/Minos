@@ -113,15 +113,15 @@ test("no template and no toggle keeps the state or the outstanding findings from
 
 test("a summary template must place its state and outstanding findings outside HTML comments", (t) => {
   const facts = { state: CHANGES_REQUESTED, head, target, outstanding: [{ path: "lexer.go", line: 5, head: raisedOn }] };
-  for (const [part, template] of [
-    ["state", "<!-- {{state}} -->\n\n{{outstanding}}"],
-    ["outstanding", "{{state}}\n\n<!--\n{{outstanding}}\n-->"],
-    ["outstanding", "{{state}}\n\n<!-- {{outstanding}}"],
+  for (const [reason, template] of [
+    ["it must place state outside HTML comments", "<!-- {{state}} -->\n\n{{outstanding}}"],
+    ["it must place outstanding outside HTML comments", "{{state}}\n\n<!--\n{{outstanding}}\n-->"],
+    ["it has an unclosed HTML comment", "{{state}}\n\n<!-- {{outstanding}}"],
   ]) {
     const { text, problems } = composeSummary(facts, { settings: ownTemplate(t, template) });
     assert.equal(text, summary(facts), template);
     assert.equal(problems.length, 1, template);
-    assert.ok(problems[0].includes(`it must place ${part}`), problems[0]);
+    assert.ok(problems[0].includes(reason), problems[0]);
   }
 });
 

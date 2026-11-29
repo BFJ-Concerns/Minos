@@ -83,7 +83,13 @@ function templateProblem(template, parts, required) {
   const slots = slotNames(template);
   const unknown = slots.filter((slot) => !Object.hasOwn(parts, slot));
   if (unknown.length > 0) return `it has no part named ${unknown.join(", ")}`;
-  const visibleSlots = slotNames(template.replace(/<!--[\s\S]*?(?:-->|$)/g, " "));
+  let unclosedComment = false;
+  const visibleTemplate = template.replace(/<!--[\s\S]*?(?:(-->)|$)/g, (_, closingMarker) => {
+    if (closingMarker === undefined) unclosedComment = true;
+    return " ";
+  });
+  if (unclosedComment) return "it has an unclosed HTML comment";
+  const visibleSlots = slotNames(visibleTemplate);
   const missing = required.filter((part) => !visibleSlots.includes(part));
   if (missing.length > 0) return `it must place ${missing.join(", ")} outside HTML comments`;
   return null;

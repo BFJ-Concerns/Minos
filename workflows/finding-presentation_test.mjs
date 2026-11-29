@@ -173,6 +173,25 @@ test("a review-body template with no visible findings slot gives way to the ship
   }
 });
 
+test("a review-body template with a visible and a commented findings slot keeps its layout", (t) => {
+  const facts = { reviewed, findings: [confirmed] };
+  const template = "Our review.\n\n<!-- {{findings}} -->\n\n{{findings}}\n";
+  const settings = ownTemplates(t, { "review-body.md": template });
+  const problems = [];
+  const body = reviewBody(facts, { settings, problems });
+  assert.match(body, /^Our review\.\n\n<!-- 1 blocking finding .* -->\n\n1 blocking finding /);
+  assert.deepEqual(problems, []);
+});
+
+test("an unclosed HTML comment after the findings slot gives way to the shipped review body", (t) => {
+  const facts = { reviewed, findings: [confirmed] };
+  const template = "Our review.\n\n<!-- A closed comment -->\n\n{{findings}}\n\n<!-- An unclosed comment\n";
+  const settings = ownTemplates(t, { "review-body.md": template });
+  const problems = [];
+  assert.equal(reviewBody(facts, { settings, problems }), reviewBody(facts, { settings: outputSettings({}) }));
+  assert.deepEqual(problems, ["The review body was laid out by the shipped template: the repository's review-body template was not used: it has an unclosed HTML comment."]);
+});
+
 test("a finding-comment template restyles what follows the opening line and never moves that line", (t) => {
   const finding = { ...confirmed, alsoAt: ["internal/other.go:9"] };
   const problems = [];
