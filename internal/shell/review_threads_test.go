@@ -74,6 +74,10 @@ func TestGitHubReviewThreadsFailOnAGraphQLError(t *testing.T) {
 	}
 }
 
+// Two findings one review posts at one site are one conversation on
+// Forgejo, resolved by its first comment alone: each reads back as a
+// thread of its own with its own resolution and the conversation's
+// replies, so resolving the conversation settles only the first.
 func TestForgejoReviewThreadsKeepSeparateConversationsOnTheSameSite(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -81,11 +85,12 @@ func TestForgejoReviewThreadsKeepSeparateConversationsOnTheSameSite(t *testing.T
 		switch r.URL.Path {
 		case "/api/v1/repos/owner/repo/pulls/17/reviews":
 			if r.URL.Query().Get("page") == "1" {
-				response = `[{"id":31,"comments_count":3,"user":{"login":"Minos"}},{"id":32,"comments_count":0,"user":{"login":"Minos"}},{"id":33,"comments_count":1,"user":{"login":"Minos"}},{"id":34,"comments_count":1,"user":{"login":"colleague"}}]`
+				response = `[{"id":31,"comments_count":4,"user":{"login":"Minos"}},{"id":32,"comments_count":0,"user":{"login":"Minos"}},{"id":33,"comments_count":1,"user":{"login":"Minos"}},{"id":34,"comments_count":1,"user":{"login":"colleague"}}]`
 			}
 		case "/api/v1/repos/owner/repo/pulls/17/reviews/31/comments":
 			response = `[{"id":1,"path":"a.go","position":4,"original_position":0,"body":"**Blocking · High: Lost update**","user":{"login":"Minos"},"resolver":{"login":"author"},"original_commit_id":"old-head","commit_id":"new-head","pull_request_review_id":31,"created_at":"2026-11-01T10:00:00Z"},
-				{"id":2,"path":"b.go","position":0,"original_position":9,"body":"**Blocking · High: Remainder dropped**","user":{"login":"Minos"},"resolver":null,"original_commit_id":"","commit_id":"old-head","pull_request_review_id":31,"created_at":"2026-11-01T10:00:00Z"},
+				{"id":2,"path":"b.go","position":0,"original_position":9,"body":"**Blocking · High: Remainder dropped**","user":{"login":"Minos"},"resolver":{"login":"author"},"original_commit_id":"","commit_id":"old-head","pull_request_review_id":31,"created_at":"2026-11-01T10:00:00Z"},
+				{"id":3,"path":"b.go","position":0,"original_position":9,"body":"**Blocking · Medium: Remainder unchecked**","user":{"login":"Minos"},"resolver":null,"original_commit_id":"","commit_id":"old-head","pull_request_review_id":31,"created_at":"2026-11-01T10:00:00Z"},
 				{"id":5,"path":"b.go","position":0,"original_position":9,"body":"Not a defect: the remainder is carried.","user":{"login":"author"},"resolver":null,"commit_id":"old-head","pull_request_review_id":31,"created_at":"2026-11-01T11:00:00Z"}]`
 		case "/api/v1/repos/owner/repo/pulls/17/reviews/33/comments":
 			response = `[{"id":8,"path":"a.go","position":4,"body":"**Blocking · High: Later update lost**","user":{"login":"Minos"},"resolver":null,"commit_id":"later-head","pull_request_review_id":33,"created_at":"2026-11-02T10:00:00Z"}]`
@@ -115,8 +120,12 @@ func TestForgejoReviewThreadsKeepSeparateConversationsOnTheSameSite(t *testing.T
 		{Path: "a.go", Line: 4, Resolved: true, Comments: []forge.ReviewThreadComment{
 			{User: "Minos", Body: "**Blocking · High: Lost update**", CommitID: "old-head", ReviewID: 31},
 		}},
-		{Path: "b.go", Line: 9, Comments: []forge.ReviewThreadComment{
+		{Path: "b.go", Line: 9, Resolved: true, Comments: []forge.ReviewThreadComment{
 			{User: "Minos", Body: "**Blocking · High: Remainder dropped**", CommitID: "old-head", ReviewID: 31},
+			{User: "author", Body: "Not a defect: the remainder is carried.", CommitID: "old-head", ReviewID: 31},
+		}},
+		{Path: "b.go", Line: 9, Comments: []forge.ReviewThreadComment{
+			{User: "Minos", Body: "**Blocking · Medium: Remainder unchecked**", CommitID: "old-head", ReviewID: 31},
 			{User: "author", Body: "Not a defect: the remainder is carried.", CommitID: "old-head", ReviewID: 31},
 		}},
 		{Path: "a.go", Line: 4, Comments: []forge.ReviewThreadComment{
