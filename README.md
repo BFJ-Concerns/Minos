@@ -34,15 +34,9 @@ author, and the forge's own CI remains the build evidence.
    commits, so a rebase, squash or reworded history that leaves the files
    as they were may be skipped, unless the repository's push-inspection
    outcomes leave out the skip or a review command asks for a review.
-   Where the head Minos last finished on is no longer an ancestor of the
-   new head, as after a rebase or a rewrite of that head's own commits,
-   the change cannot be reviewed as an increment: it is reviewed in full,
-   or skipped where a skip is open to it. Rewriting only commits made
-   after that head leaves it an ancestor, which an increment needs; the
-   repository's push-inspection outcomes, a full-review command and
-   whether Minos knows which files changed since that head still decide
-   whether one is open. A
-   head whose change engages one of the repository's
+   After a rebase, the change is reviewed in full or skipped rather than
+   as an increment ([how a later head is compared](docs/deployment.md#comparing-a-later-head)).
+   A head whose change engages one of the repository's
    [review briefs](#review-briefs) is always reviewed, unless
    nothing changed since the head Minos last finished on.
 4. An exploration pass plans the review and dispatches the specialists the
