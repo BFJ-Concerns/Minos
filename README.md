@@ -132,8 +132,8 @@ recording a result.
 A stopped head is one whose continued review made no progress; the
 comment says so and gives the review command that asks for another try.
 
-The table gives one row for each dispatched specialist concern and each
-repository review brief; a quick review's general reviewers share one row. A completed section counts the confirmed findings
+The summary comment's section table gives one row for each dispatched
+specialist concern and each repository review brief; a quick review's general reviewers share one row. A completed section counts the confirmed findings
 it contributed, including advisory findings. If several write-ups merge
 into one finding, it counts once per section that contributed a write-up.
 Skipped sections give the reason they were skipped. If inspection finishes
@@ -163,8 +163,8 @@ status is informational. Keep it out of required branch protection checks.
 
 | Outcome | Status when enabled | On the pull request |
 |---------|--------|---------------------|
-| Under review | — | The in-flight marker (an `eyes` reaction by default) |
-| Continuing | — | The in-flight marker stays while a fresh run carries on the review |
+| Under review | `pending` — Reviewing changes | The in-flight marker (an `eyes` reaction by default) |
+| Continuing | `pending` — Review continuing in a fresh run | The in-flight marker stays while a fresh run carries on the review |
 | Changes needed | `failure` — Changes need attention | New blockers go in a request-changes review, inline where they can be anchored to the diff and in the review body otherwise. Minos adds the attention marker if one is configured |
 | Clean | `success` — Changes approved | The clean marker (a `+1` reaction by default), and an approving review where Minos's latest verdict on the pull request had requested changes |
 | Incomplete | `error` — Review incomplete | The next sweep can retry an eligible head. A run that fails during setup writes no status |

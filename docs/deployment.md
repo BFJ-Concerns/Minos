@@ -451,9 +451,8 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    sign-in. Set `model_provider` to your provider id in the seed's
    `config.toml`, and give the provider a non-empty display `name` under
    `[model_providers.<id>]`. Set `base_url` to the provider's API base URL
-   and use the Responses API. Codex 0.162.1, the minimum version
-   `scripts/expected-tool-versions` recommends, defaults `wire_api` to
-   `"responses"` and refuses `"chat"`.
+   and set `wire_api = "responses"`: Codex refuses `"chat"` when it loads
+   the file (checked with Codex 0.172.0).
 
    ```toml
    model_provider = "gateway"
@@ -491,7 +490,9 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    token. The token needs these Forgejo scopes: `read:user` (identity
    verification), `write:repository` (cloning, branch reads, commit
    statuses, requested reviewers, and reviews), and `write:issue`
-   (reactions, labels, dependency lookups, and issue filing). The account
+   (reactions, labels, dependency lookups, and issue filing), as Forgejo's
+   [token scope reference](https://forgejo.org/docs/latest/user/token-scope/)
+   assigns those API routes. The account
    Minos uses for this forge — the forge table's `bot-login` where it is
    set, otherwise `service.bot-login` — must match the token's
    authenticated identity; the claim adapter rejects a mismatch.
@@ -545,6 +546,23 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    memory envelope, so runs share that envelope rather than a copied
    default. It installs the timer, sweep request path and
    `minos-sweep-after-run@.service` template verbatim.
+
+   To check the first review, open a pull request on an enrolled
+   repository that the [admission rules](#pull-request-admission) accept,
+   and run a sweep pass at once:
+
+   ```sh
+   systemctl --user start minos-sweep.service
+   systemctl --user list-units 'minos-run-*'
+   ```
+
+   A run unit appears, and Minos posts its summary comment and the
+   in-flight marker on the pull request when it claims it. Where no run
+   starts, the sweep's reason for leaving the pull request is on the web
+   page's **Queue** and in `.sweep-deferrals.json` under `runs.dir`
+   ([deferrals](#serving-run-status-to-an-operator-surface)), and
+   `journalctl --user -u minos-sweep.service` shows the pass. A run that
+   started and failed is recorded in `MINOS_FAILURE_LOG`.
 6. Optionally, configure a forge webhook so a review starts as soon as a
    pull request changes rather than on the sweep's next pass; the sweep
    finds every pull request needing review without one. Point it at `/hooks/<forge key>` —
@@ -602,7 +620,8 @@ file list from the forge only when a path filter is needed, and on either
 forge compares its length with the forge's own count of the pull request's
 files. A list that is unavailable or does not match that count leaves the
 pull request unstarted, and the sweep names it in the deferral list.
-This holds on either forge; GitHub, for one, returns at most 3,000 files
+This holds on either forge; GitHub, for one,
+[returns at most 3,000 files](https://docs.github.com/en/rest/pulls/pulls#list-pull-requests-files)
 for a pull request.
 
 Webhook deliveries and the periodic sweep both use current forge facts.
@@ -683,8 +702,11 @@ If a run exits while a sweep is already active, the request stays pending
 and the watcher starts a fresh pass once the active sweep exits.
 
 A successful run exits after recording a clean or changes-requested
-outcome, or handing off to a continuation. A run that leaves its head eligible
-exits with status 75 and waits for the timer. An operator's
+outcome, or handing off to a continuation. Any other run exits non-zero
+and waits for the timer: 75 where the driver ended it incomplete or
+superseded, or exited cleanly without recording an ending; 1 where it
+failed during setup; and the failing step's own status otherwise. The exit status does
+not say whether the head is eligible again; the forge does, as below. An operator's
 `systemctl --user stop` of a run unit also requests a sweep.
 
 The scripted driver carries the run from claim to close and launches a
@@ -912,8 +934,17 @@ whatever its files say; Minos itself counts both states as live.
 exits. A stage the silence backstop stopped leaves a `stage-stopped` file
 in the run directory naming the silence.
 
-The supervisor's silence backstop (`MINOS_RUN_SILENCE_TIMEOUT`) bounds a
-stage that has stopped making progress.
+To see what a live run is doing, open **Live runs** on the
+[web page](#the-web-page), which shows the stage the run has reached and
+the workers it has dispatched, or read the stage from
+[`/status`](#serving-run-status-to-an-operator-surface). A run whose unit
+is active and whose stage holds still is waiting on that stage, which is
+expected during review. The supervisor's silence backstop
+(`MINOS_RUN_SILENCE_TIMEOUT`) bounds a stage that has stopped making
+progress: once it fires, the `stage-stopped` file above appears and the
+driver can close the run as incomplete, and a driver still running one
+more timeout later is stopped whole. Leave a quiet run to the backstop
+rather than stopping it by hand.
 
 ## The web page
 
@@ -1402,9 +1433,9 @@ wrote by hand included, or the title and body of every open issue on the
 tracker, whoever wrote it. It reads the code where it must to tell what an
 entry is about, and names each entry that describes a problem already on
 file, or one an entry before it in the round describes. Those entries are
-held back: they stay in the run record and are filed nowhere. An entry
-that describes a different problem is filed, at the same line or anywhere
-else in the file, and where the stage cannot tell whether two entries
+held back: they stay in the run record and are filed nowhere. Of the
+entries the rules of place leave, one that describes a different problem
+is filed, whatever line it names, and where the stage cannot tell whether two entries
 describe one problem it treats them as two. An entry is called a repeat
 only of one listed before it, so the first entry on a problem is the one
 filed. The stage is not asked where it has nothing to judge: the
