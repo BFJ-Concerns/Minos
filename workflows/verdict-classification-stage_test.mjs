@@ -24,6 +24,7 @@ function finding(overrides = {}) {
     atOrAboveThreshold: true,
     path: "src/parse.go",
     line: 12,
+    removed: false,
     title: "Trailing input is accepted",
     explanation: "The parser stops at the first token.",
     verification: "Confirmed: nothing reads past the token.",
@@ -143,11 +144,14 @@ test("a verdict's findings are shown with their digest facts and the reviewer's 
     atOrAboveThreshold: false,
     path: "src/parse.go",
     line: 12,
+    removed: false,
     title: "Trailing input is accepted",
     explanation: "The parser stops at the first token.",
     verification: "Confirmed.",
     source: "logic",
   }]);
+  const [removed] = groupFindings({ ...verdict, confirmedFindings: verdict.confirmedFindings.map((entry) => ({ ...entry, removed: true })) }, "High");
+  assert.equal(removed.removed, true);
   assert.throws(() => groupFindings({ ...verdict, status: "incomplete" }, "High"), /cannot be classified/);
 });
 

@@ -31,7 +31,7 @@ export function groupFindings(verdict, threshold) {
   return digest.findings.map(({ key, severity, atOrAboveThreshold, path, line, title }) => {
     const finding = confirmed.get(key);
     return {
-      key, severity, atOrAboveThreshold, path, line, title,
+      key, severity, atOrAboveThreshold, path, line, removed: finding.removed === true, title,
       explanation: String(finding.explanation ?? ""),
       verification: String(finding.verification ?? ""),
       source: String(finding.source ?? ""),

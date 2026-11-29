@@ -22,6 +22,7 @@ const FINDING_FIELDS = {
   atOrAboveThreshold: "boolean",
   path: "string",
   line: "number",
+  removed: "boolean",
   title: "string",
   explanation: "string",
   verification: "string",

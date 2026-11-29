@@ -121,6 +121,16 @@ test("a finding about a range carries its end line, a single-line finding does n
   assert.ok(!("end_line" in single), "a single-line finding invented a range");
 });
 
+test("a finding about removed code says so on its comment, with the target its line is numbered against", () => {
+  const removed = { title: "Guard deleted", explanation: "Nothing checks the size now.", severity: "High", path: "internal/store.go", line: 41, removed: true };
+  const comment = findingComment(removed, null, { reviewTarget: "0981206c9876fed" });
+  assert.equal(comment.removed, true);
+  assert.equal(comment.review_target, "0981206c9876fed");
+  assert.throws(() => findingComment(removed), /no reviewed target/);
+  const kept = findingComment({ ...removed, removed: false }, null, { reviewTarget: "0981206c9876fed" });
+  assert.ok(!("removed" in kept) && !("review_target" in kept), "a head-line finding was marked as removed code");
+});
+
 const reviewed = { head: "2c518981234abcd", target: "0981206c9876fed", occasion: null };
 
 test("a blocking review body states what blocks and which head the review covers", () => {

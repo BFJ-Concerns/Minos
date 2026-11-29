@@ -117,8 +117,12 @@ const FINDING_REQUIRED = ["explanation", "attribution"];
 // validated classification for this finding; an absent disposition renders
 // as advisory, since only a recorded gating call may block. `settings` are
 // the run's output settings (publication-layout.mjs), and each
-// presentation problem met is pushed onto `problems`.
-export function findingComment(finding, disposition = null, { settings = outputSettings(), problems = [] } = {}) {
+// presentation problem met is pushed onto `problems`. A finding about
+// removed code cites its line at the merge base of the reviewed range's
+// target and head, so its comment carries `reviewTarget`, the target of
+// the review that raised it, for the service to place the line on the pull
+// request's own diff.
+export function findingComment(finding, disposition = null, { settings = outputSettings(), problems = [], reviewTarget } = {}) {
   const gating = Boolean(disposition && disposition.gating === true);
   const label = gating ? BLOCKING_LABEL : ADVISORY_LABEL;
   const opening = findingOpening(label, finding.severity, normaliseProse(finding.title, finding));
@@ -136,6 +140,12 @@ export function findingComment(finding, disposition = null, { settings = outputS
   // lines it concerns rather than only the first of them.
   if (Number.isInteger(finding.endLine) && finding.endLine > finding.line)
     comment.end_line = finding.endLine;
+  if (finding.removed === true) {
+    if (typeof reviewTarget !== "string" || reviewTarget === "")
+      throw new Error(`the finding about removed code at ${finding.path}:${finding.line} has no reviewed target to place its line by`);
+    comment.removed = true;
+    comment.review_target = reviewTarget;
+  }
   return comment;
 }
 
@@ -195,7 +205,7 @@ const REVIEW_FOOTER_ALLOWANCE = 2_000;
 // anchor it inline and folds it there under a `#### `path` lines N-M`
 // heading (`foldedReviewComments` in internal/shell/review_anchoring.go).
 function foldedLength(comment) {
-  return comment.path.length + comment.body.length + 40;
+  return comment.path.length + comment.body.length + (comment.removed ? 80 : 40);
 }
 
 // The review body uses the reviewed range and, when supplied, the pull

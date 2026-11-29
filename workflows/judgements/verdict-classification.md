@@ -20,6 +20,7 @@ Each finding carries:
 - `severity`: the verifier's grade of it.
 - `atOrAboveThreshold`: whether that grade reaches this repository's threshold, which is `{{threshold}}`.
 - `path`, `line`, `title` and `explanation`: the finding as its reviewer wrote it.
+- `removed`: true where `path` and `line` are a line the change deleted, numbered as in the file before the change, and false where they are a line of the head.
 - `verification`: the verifier's reason for confirming it.
 - `source`: the review concern, or the brief, that raised it.
 
