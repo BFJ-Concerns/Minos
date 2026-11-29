@@ -18,9 +18,8 @@ subscription or gateway credential for the Claude engine, and a Codex
 (ChatGPT) account for the Codex engine. A host with only one engine
 provisioned runs every role on it, and so checks no finding with a family
 other than the one that proposed it. The default pairs the families
-because model judges favour the work of models like themselves: in
-published studies a judge from the proposer's own family scores that
-family's output higher on family identity alone
+because a verifier from the proposer's own family tends to favour that
+family's findings, as published studies of model judges find
 ([arXiv:2502.04313](https://arxiv.org/abs/2502.04313),
 [arXiv:2508.21164](https://arxiv.org/abs/2508.21164)). A single-engine host
 gives that check up, so its verifier's lean towards its own family's
@@ -540,7 +539,7 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    |-------|----------|
    | `pull_request` | A pull request opened, reopened, edited (a `WIP:` title included) or closed |
    | `pull_request_sync` | A push to the pull request's branch |
-   | `pull_request_label` | A change to the pull request's labels |
+   | `pull_request_label` | A change to the pull request's labels, clearing every label at once included |
    | `pull_request_review_approved`, `pull_request_review_rejected` | A review that approves or requests changes |
    | `pull_request_comment` | A conversation comment on the pull request, which may carry a [comment command](#comment-commands) |
 
@@ -701,7 +700,9 @@ only where the two duties before it, recording the failure and
 withdrawing the marker, returned without error. A continuation's always
 do, since it records and withdraws nothing. A
 run stopped after that write keeps a `clean` or `changes-requested`
-verdict and exits as a successful run. A run whose ending was never
+verdict and exits as a successful run, unless an archive is configured
+and its retry marker cannot be written, when it exits 74 with the
+verdict kept. A run whose ending was never
 written exits as unfinished. Its head is eligible
 again unless the forge already shows it finished by the completion marker
 described below: a finished summary, a terminal Minos review of the head,
