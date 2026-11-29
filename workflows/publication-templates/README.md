@@ -19,8 +19,9 @@ Every template must place its required parts outside HTML comments.
 These parts show what blocks the pull request, where findings occur and
 who found them. The shipped template takes over when a repository
 template omits a required part, places it only in an HTML comment,
-uses an unknown slot, cannot be read or produces text beyond the forge's
-limit. The run report records the reason.
+has an unclosed HTML comment, uses an unknown slot, cannot be read or
+still produces text beyond the forge's limit after any earlier steps
+described below. The run report records the reason.
 
 | File | Composed by | Slots | Required |
 |---|---|---|---|
