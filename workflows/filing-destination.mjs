@@ -4,7 +4,8 @@
 // diagnostics — to the repository's configured filing destination: a file
 // in a repository's default branch, an issue on a named repository, a
 // comment on the pull request, or nowhere. One entry files once,
-// deduplicated by a marker. A failed delivery stays in the run record and
+// deduplicated by a marker, and unverified material files nowhere the
+// destination already holds an entry for. A failed delivery stays in the run record and
 // never falls back to another surface.
 
 import { execFile, execFileSync } from "node:child_process";
@@ -38,6 +39,38 @@ export function filingMarker(entry, reviewedRepository) {
   return `<!-- minos:${Buffer.from(JSON.stringify(identity)).toString("base64url")} -->`;
 }
 
+// The places, as [path, line] keys, that the entries already at a
+// destination stand at for one reviewed repository, read back from their
+// markers. A configuration diagnostic stands at no place.
+export function heldPlaces(text, reviewedRepository) {
+  const places = new Set();
+  for (const [, encoded] of String(text).matchAll(/<!-- minos:([A-Za-z0-9_-]+) -->/g)) {
+    let identity;
+    try {
+      identity = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8"));
+    } catch {
+      continue;
+    }
+    if (!Array.isArray(identity) || identity.length !== 5 || identity[1] !== reviewedRepository) continue;
+    const [kind, , path, line] = identity;
+    if (typeof kind !== "string" || kind.endsWith("-misconfiguration") || typeof path !== "string" || !Number.isInteger(line)) continue;
+    places.add(JSON.stringify([path, line]));
+  }
+  return places;
+}
+
+// Unverified material adds nothing at a place the destination already holds
+// an entry for. Its marker carries its title, and reviewers word one problem
+// differently from round to round, so only the place tells a repeat; two
+// different observations at one line file once, as they do within a round.
+// A verified entry keeps its marker as its identity: the classification
+// stage is shown the destination and judges whether it restates one.
+export function withoutHeldUnverified(entries, text, reviewedRepository) {
+  const held = heldPlaces(text, reviewedRepository);
+  return entries.filter((entry) =>
+    !UNVERIFIED_KINDS.includes(entry.kind) || !held.has(JSON.stringify([entry.path, entry.line])));
+}
+
 // One entry as every destination kind writes it: the issue-log text the
 // project's triage reads, followed by the marker that keeps it from filing
 // twice.
@@ -67,7 +100,7 @@ export function appendFilingEntries(contents, entries, attribution, reviewedRepo
   let text = contents.length === 0 ? "# Issues\n" : contents;
   if (!text.endsWith("\n")) text += "\n";
   const markers = new Set();
-  const fresh = entries.filter((entry) => {
+  const fresh = withoutHeldUnverified(entries, text, reviewedRepository).filter((entry) => {
     const marker = filingMarker(entry, reviewedRepository);
     if (text.includes(marker) || markers.has(marker)) return false;
     markers.add(marker);
@@ -296,12 +329,26 @@ export function issueTitle(entry) {
 
 // The forge command owns both marker lookup and the durable write. Temporary
 // payloads stay under the run directory, separate from any guidance clone.
+// Unverified material is first held against the places the service's open
+// issues stand at; a closed issue is one the project has triaged, and
+// suppresses only its own marker.
 async function deliverToIssue({ destination, entries, attribution, reviewedRepository, runDir }) {
   const location = destination.repository;
   let written = 0;
   let payloadDir;
   try {
     if (!process.env.MINOS_BIN) throw new Error("MINOS_BIN is required for issue filing");
+    if (entries.some((entry) => UNVERIFIED_KINDS.includes(entry.kind))) {
+      let issues;
+      try {
+        issues = await askForgeJSON("filed-issues", location);
+      } catch {
+        throw new Error("the open issues could not be read");
+      }
+      if (!Array.isArray(issues) || issues.some((issue) => !issue || typeof issue.body !== "string"))
+        throw new Error("the open issues could not be read");
+      entries = withoutHeldUnverified(entries, issues.map((issue) => issue.body).join("\n"), reviewedRepository);
+    }
     mkdirSync(join(runDir, "filing"), { recursive: true });
     payloadDir = mkdtempSync(join(runDir, "filing", "issue-"));
     const titleFile = join(payloadDir, "title");

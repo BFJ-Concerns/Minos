@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 
 import { issueLogEntry } from "./finding-presentation.mjs";
 
-import { SAFEGUARD_REQUESTS_HEADING, appendFilingEntries, deliverFilingEntries, filingMarker, markedFilingEntry, validFilingDestination } from "./filing-destination.mjs";
+import { SAFEGUARD_REQUESTS_HEADING, appendFilingEntries, deliverFilingEntries, filingMarker, heldPlaces, markedFilingEntry, validFilingDestination } from "./filing-destination.mjs";
 
 // The filing drives real git against a bare "origin" the test owns and a
 // fixture forge that answers the repository lookup, so what these tests
@@ -301,6 +301,24 @@ test("the marker keys on repository, kind, site and title so one defect files on
   assert.match(text, /^# Issues\n\n- \*\*Advisory/);
 });
 
+test("unverified material files nowhere the destination already holds an entry for, whatever its title", () => {
+  const attribution = "Filed by Minos from o/r#1, 2026-09-12";
+  const held = appendFilingEntries("", [observation, { ...advisory, path: unsettled.path, line: unsettled.line }], attribution, reviewedRepository).text;
+  const reworded = { ...observation, id: "specialist-3:observation:1", title: "Map written before it is made" };
+  const rephrased = { ...unsettled, title: "A 404 reads as an empty stream" };
+  const elsewhere = { ...observation, title: "Another place", line: 13 };
+  const otherProject = appendFilingEntries("", [observation], attribution, "other/project").text;
+  const { text, written } = appendFilingEntries(held, [reworded, rephrased, elsewhere, { ...advisory, title: "A confirmed defect at a held place", line: 12, path: observation.path }], attribution, reviewedRepository);
+  assert.equal(written, 2, "a verified entry at a held place keeps its marker as its identity");
+  assert.doesNotMatch(text, /Map written before it is made|A 404 reads as an empty stream/);
+  assert.match(text, /Another place/);
+  assert.match(text, /A confirmed defect at a held place/);
+  assert.equal(appendFilingEntries(otherProject, [reworded], attribution, reviewedRepository).written, 1,
+    "another project's entry at the same relative path holds nothing for this one");
+  assert.deepEqual([...heldPlaces(`${held} ${filingMarker(misconfiguration, reviewedRepository)} <!-- minos:not-json -->`, reviewedRepository)].sort(),
+    [JSON.stringify([unsettled.path, unsettled.line]), JSON.stringify([observation.path, observation.line])].sort());
+});
+
 test("safeguard requests sit in a file under their own heading, after the defects and before any later section", () => {
   const attribution = "Filed by Minos from o/r#1, 2026-09-12";
   const marked = (entry) => markedFilingEntry(entry, attribution, reviewedRepository);
@@ -556,6 +574,24 @@ webhook-secret-file = "${token}"
     assert.deepEqual(await f.deliver([advisory]), { kind: "issue", outcome: "filed", written: 0, location: "owner/plans" });
     assert.equal(f.posted.length, 0);
     assert.ok(f.reads.some((read) => read.page === "2" && read.state === "all" && read.type === "issues"));
+  });
+  await t.test("unverified material is held against the places of the service's open issues", async (t) => {
+    const attribution = `Filed by ${identity.name} from owner/repository#17, 2026-09-12`;
+    const f = await fixture(t, { existing: [
+      { number: 1, state: "open", user: { login: identity.name }, title: observation.title, body: `${markedFilingEntry(observation, attribution, reviewedRepository)}\n` },
+      { number: 2, state: "closed", user: { login: identity.name }, title: unsettled.title, body: `${markedFilingEntry(unsettled, attribution, reviewedRepository)}\n` },
+    ] });
+    const reworded = { ...observation, title: "Map written before it is made" };
+    const rephrased = { ...unsettled, title: "A 404 reads as an empty stream" };
+    assert.deepEqual(await f.deliver([reworded, rephrased]), { kind: "issue", outcome: "filed", written: 1, location: "owner/plans" });
+    assert.deepEqual(f.posted.map((issue) => issue.title), [rephrased.title], "a closed issue is triaged and holds only its own marker");
+  });
+  await t.test("unverified material is not filed when the open issues cannot be read", async (t) => {
+    const f = await fixture(t, { malformed: true });
+    const outcome = await f.deliver([observation]);
+    assert.equal(outcome.outcome, "unfiled");
+    assert.match(outcome.reason, /the open issues could not be read/);
+    assert.equal(f.posted.length, 0);
   });
   await t.test("a failed POST response is reconciled by marker read-back", async (t) => {
     const f = await fixture(t, { lostResponse: true });
