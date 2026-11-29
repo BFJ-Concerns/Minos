@@ -1159,3 +1159,36 @@ test("a held-back entry holds back the entry of its own removed mark and no othe
   assert.equal(unknown.result.status, 1);
   assert.match(unknown.result.stderr, /internal\/legacy\.go:9 \(removed\)/);
 });
+
+test("a label's removed line and the head's line of its number may differ on already-raised, in one decision or across two", (t) => {
+  const old = finding("old", { severity: "Low", title: "Bounds check removed", removed: true });
+  const fresh = finding("fresh", { severity: "Low", title: "Bounds check missing" });
+  const oneDecision = compose(t, {
+    main: verdict([old, fresh]),
+    mainDecision: decision("clean", [
+      { key: "old", gating: false, class: "already-raised", defect: "bounds" },
+      { key: "fresh", gating: false, defect: "bounds" },
+    ]),
+  });
+  assert.equal(oneDecision.result.status, 0, oneDecision.result.stderr);
+  assert.equal(oneDecision.plan.alreadyRaised, 1);
+  assert.deepEqual(oneDecision.readJson(oneDecision.plan.triage.entries).map(({ kind, line, removed }) => [kind, line, removed]),
+    [["advisory-finding", 42, undefined]]);
+
+  const twoDecisions = compose(t, {
+    main: verdict([old]),
+    mainDecision: decision("clean", [{ key: "old", gating: false, class: "already-raised", defect: "bounds" }]),
+    brief: verdict([fresh]),
+    briefDecision: decision("clean", [{ key: "fresh", gating: false, defect: "bounds" }]),
+  });
+  assert.equal(twoDecisions.result.status, 0, twoDecisions.result.stderr);
+  assert.equal(twoDecisions.plan.alreadyRaised, 1);
+
+  const sameSide = compose(t, {
+    main: verdict([{ ...old, removed: false }]),
+    mainDecision: decision("clean", [{ key: "old", gating: false, class: "already-raised", defect: "bounds" }]),
+    brief: verdict([fresh]),
+    briefDecision: decision("clean", [{ key: "fresh", gating: false, defect: "bounds" }]),
+  });
+  assert.equal(sameSide.result.status, 1);
+});
