@@ -32,8 +32,11 @@ Claude Code by default or on Codex (`MINOS_LEAD_ENGINE`).
   claim to close, asking one-shot stages for judgements. A driven run
   ends `clean`, `changes-requested`, `incomplete`, `superseded` or
   `continuation` (`workflows/run-endings.mjs`) and writes the ending to
-  the run directory's `lead-complete`, where a resident lead writes
-  `clean`, `non-clean` or `continuation`.
+  the run directory's `lead-complete` (`recordCompletion` in
+  `workflows/run-driver.mjs`): a `clean` or `changes-requested` ending
+  always, any other only where its failure record and marker withdrawal
+  succeeded. A resident lead writes `clean`, `non-clean` or
+  `continuation` there.
 - `workflows/judgements/` — the one-shot judgement stages, each a prompt
   and a definition of one name; its `README.md` says what a stage is, how
   one runs and how one is replayed on a recorded input.
@@ -115,7 +118,8 @@ Claude Code by default or on Codex (`MINOS_LEAD_ENGINE`).
   summary comment or a clean or attention status is written. The record
   is a cache: without it, `minos forge earlier` takes the last finished
   head the summary comment's record names, and where the record names
-  none looks among the newest 20 of the pull request's commits for one
+  none looks among the newest 20 of the pull request's commits, never the
+  current head, for one
   carrying a terminal Minos review (approving or requesting changes) or,
   with commit statuses on, a clean Minos status. Where none qualifies
   there is no earlier head, and push inspection chooses between

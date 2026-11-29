@@ -33,9 +33,9 @@ source of the enrolled repositories, and so does the provider of the
 `description` role wherever [repository descriptions](#repository-descriptions)
 are enabled, since that stage clones and reads the default branch outside
 any run. With the default routing and both engines provisioned, that is
-both: the review agents, the judgement stages, the description stage and,
-where it runs, the resident lead read the diff and the repository's files through
-their engine, so Anthropic, OpenAI or a gateway
+both: the review agents, the judgement stages and, where it runs, the
+resident lead read the diff and the repository's files through their
+engine, and the description stage reads the default branch's files, so Anthropic, OpenAI or a gateway
 in between sees that source. The run archives carry it too. Each archive
 holds the run's Claude transcripts, Codex rollouts and Ensemble records, and
 those hold the source the agents read, so the archive host and its
@@ -179,7 +179,11 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    `/etc/minos/archive.env` (`run-body` falls back to `archive-run`
    whenever `archive.env` in the configuration root is readable), and
    remove `archive-command` from `[runs]` in `service.toml`. Left on with
-   no host, every run's directory is kept for an archive retry. A
+   no host, every run's directory is kept for an archive retry. A run
+   directory under `runs.dir` that already holds `.archive-pending` when
+   `archive-command` is removed is refused on every later sweep pass
+   (`archive pending but runs.archive-command is unset`) and never
+   removed: archive those directories or delete them by hand first. A
    deployment without a ledger repository removes `failures-repo` and
    `failures-credential-file` from `[runs]`; the sweep then appends crash
    digests to `runs.failure-log`.
@@ -602,7 +606,11 @@ inspection, the review mode under `automatic`, the verdict, whether each
 earlier blocking finding still stands, and the walkthrough and its
 diagrams. Before the driver starts, `run-body` checks that each of those
 stages' modules is installed beside it; a missing one stops the run, and
-`runs.failure-log` names the module's path (`stage=configuration`).
+the failure log names the module's path (`stage=configuration`). The run
+body and the driver write their failure records to the file
+`MINOS_FAILURE_LOG` in `run-body.env` names, not to `runs.failure-log`;
+the shipped files set both to `/var/lib/minos/failures.log`, so move them
+together or the log splits in two.
 
 A driven run ends one of five ways:
 
@@ -615,10 +623,12 @@ A driven run ends one of five ways:
 | `continuation` | Memory pressure handed the run to a successor at a stage boundary | Carried on by the successor |
 
 The closing duties then run for every ending: recording in
-`runs.failure-log` an ending other than `clean` or `continuation`, with
+`MINOS_FAILURE_LOG` an ending other than `clean` or `continuation`, with
 its cause; withdrawing the in-flight marker, and for an incomplete run
 writing the incomplete summary and status; writing the walkthrough; and
-writing the run report. A failed duty is reported and the rest still run.
+writing the run report. A continuation withdraws nothing, since its
+successor inherits the marker, and a superseded run withdraws the marker
+from the pull request's new head. A failed duty is reported and the rest still run.
 The driver writes the ending to the run directory's `lead-complete` file
 before the walkthrough: a judged head's ending always, any other ending
 only where recording the failure and withdrawing the marker succeeded. A
@@ -628,8 +638,14 @@ written exits as unfinished. Its head is eligible
 again unless the forge already shows it finished by the completion marker
 described below: a finished summary, a terminal Minos review of the head,
 or, with commit statuses on, a clean or attention status. Publication
-posts the review and the last step writes the summary before the ending
-is written, so a run stopped between them leaves its head finished.
+posts a request-changes review where a finding blocks, and the last step
+writes the summary, first approving a clean head only where Minos's
+latest verdict on the pull request requested changes; all of this comes
+before the ending is written. A run stopped after a review is posted
+leaves its head finished. A clean head that takes no approval, as a pull
+request's first clean head does, has nothing terminal on the forge until
+its summary is written, so a run stopped before then leaves it eligible
+again.
 
 Both run modes keep the pull request's summary comment current. A clean
 or changes-requested summary records the result for the head it names.
@@ -657,7 +673,7 @@ on every finding. The transient systemd unit bounds the run at
 
 A failure during run setup, such as an unreadable configuration or lifecycle
 instruction, leaves the forge status untouched. The run body
-attempts to append the failure to `runs.failure-log`; when the log path is
+attempts to append the failure to `MINOS_FAILURE_LOG`; when the log path is
 unset or unwritable, stderr carries the evidence instead. The run exits after
 recording the failure. A run whose lead ends with a failing exit and no
 terminal marker is appended to the same log as a `lead-supervision` failure,
@@ -667,7 +683,8 @@ When the forge
 no longer advertises the admitted target SHA (typically because the base
 branch moved), workspace setup re-pins to the target's current tip from its
 own snapshot, and the run reviews against that commit. The forge write
-guards bind the head alone, so a re-pinned target changes no write. Only
+guards bind the head alone, so a re-pinned target refuses no write; the
+record appended to each review body names the re-pinned target. Only
 when the current tip is the refused SHA, or is refused too,
 does setup fail; the failure cause carries the refusal, and the next sweep
 pass re-derives from current forge state.
@@ -753,8 +770,10 @@ the head. It takes the newest such commit with a terminal Minos review
 (approving or requesting changes) or, when statuses are enabled, a clean
 Minos status. When none of those commits qualifies, because the earlier
 head was rewritten away or lies further back, push inspection has no
-earlier head to compare with and chooses between no review and a full
-review. The
+earlier head to compare with and reviews the pull request in full, or
+skips it where nothing closes the skip: no `.review/` brief engages the
+change, the repository's `push-inspection.outcomes` allows `no-review`
+and no review command asks for a review. The
 sweep deletes the `.reviewed/` and `.commands/` records of a pull request
 that has closed, merged or gone from the forge, and the records of a
 repository that no longer has a file under `repos/`.
@@ -877,7 +896,9 @@ equals sign.
   hand:
   - a key the loader does not know, which no page lists, so the page
     cannot remove it and every change to that file is refused while it
-    stands;
+    stands. A key inside a table the page edits whole, such as
+    `admission`, is the exception: setting the table again on its page
+    writes it without the unknown key;
   - a `service.toml` that is not valid TOML: until it is mended, no
     settings page shows anything;
   - a repository file that is not valid TOML, or that lacks `forge`,

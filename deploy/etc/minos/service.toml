@@ -167,10 +167,11 @@ signature-header = "X-Forgejo-Signature"
 # A specialist concern (failure, fit, logic, security, tests) proposes on the
 # proposer's routing unless [routing.concerns.<concern>] sets its own: the
 # fields it sets replace the proposer's, and a concern moved to another
-# engine without a model takes that engine's proposer default. Each finding
-# is verified on the family that did not propose it where both engines are
-# provisioned, so a concern moved to claude is verified on the proposer's
-# codex routing.
+# engine without a model takes that engine's proposer default. Where the
+# proposer's and verifier's engines differ, each finding is verified on the
+# family that did not propose it, so a concern moved to the verifier's
+# engine is verified on the proposer's routing. Where they are the same
+# engine, every finding is verified on it.
 #
 # This table is the service-wide routing. A repository's own [routing]
 # replaces any role or concern it sets, whole: the fields it leaves out take

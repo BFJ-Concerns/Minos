@@ -32,8 +32,11 @@ author, and the forge's own CI remains the build evidence.
    in full when that change cannot be isolated, or reworks so much of the
    pull request that reading it alone would mislead. The comparison is of the pull request's files, not its
    commits, so a rebase, squash or reworded history that leaves the files
-   as they were is not reviewed again; rewritten history that also changes
-   files gets a full review. A head whose change engages one of the
+   as they were may be skipped, unless the repository's push-inspection
+   outcomes leave out the skip or a review command asks for a review.
+   Rewritten history that also changes files cannot be reviewed as an
+   increment: it is reviewed in full, or skipped where a skip is open
+   to it. A head whose change engages one of the
    repository's [review briefs](#review-briefs) is always reviewed, unless
    nothing changed since the head Minos last finished on.
 4. An exploration pass plans the review and dispatches the specialists the
@@ -225,9 +228,9 @@ source of the enrolled repositories, and so does the provider of the
 `description` role wherever [repository descriptions](docs/deployment.md#repository-descriptions)
 are enabled, since that stage reads the default branch outside any run.
 With the default routing and both engines provisioned, that is both. The
-review agents, the judgement stages, the description stage and, where it
-runs, the resident lead read the pull request's diff and the repository's
-files through their engine, so Anthropic (for Claude Code), OpenAI (for
+review agents, the judgement stages and, where it runs, the resident lead
+read the pull request's diff and the repository's files through their
+engine, and the description stage the default branch's files, so Anthropic (for Claude Code), OpenAI (for
 Codex) or the gateway in between sees that source.
 With an archive host configured, each run's archive carries it too: the
 agents' transcripts and run records hold the source they read. So does the
