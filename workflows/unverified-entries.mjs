@@ -48,11 +48,14 @@ export function unverifiedEntries(verdicts, outstanding = []) {
     occupied.add(key);
     return true;
   };
-  const unsettled = verdicts.flatMap((verdict) => verdict.unsettledFindings || []).filter(firstAtItsPlace);
+  // An unsettled finding about removed code keeps its review's target, by
+  // which its line is numbered.
+  const unsettled = verdicts.flatMap((verdict) => (verdict.unsettledFindings || []).map((finding) =>
+    finding.removed === true ? { ...finding, reviewTarget: verdict.reviewed?.target } : finding)).filter(firstAtItsPlace);
   const observations = verdicts.flatMap((verdict) => verdict.outOfScopeObservations || []).filter(firstAtItsPlace);
   return [
-    ...unsettled.map(({ title, severity, path, line, explanation, outsideFact, wouldSettle }) =>
-      ({ kind: UNSETTLED_FINDING, title, severity, path, line, explanation, outsideFact, wouldSettle })),
+    ...unsettled.map(({ title, severity, path, line, removed, reviewTarget, explanation, outsideFact, wouldSettle }) =>
+      ({ kind: UNSETTLED_FINDING, title, severity, path, line, ...(removed === true ? { removed, reviewTarget } : {}), explanation, outsideFact, wouldSettle })),
     ...observations.map(({ title, path, line, explanation }) => ({ kind: OUT_OF_SCOPE_OBSERVATION, title, path, line, explanation })),
   ];
 }

@@ -255,6 +255,9 @@ for (const [label, members] of byDefect) {
 }
 
 const groupOf = (finding) => groups.find((group) => group.findings.includes(finding));
+// A finding about removed code is numbered against its own review's
+// target, which every place it is published or filed must name.
+const reviewTargetOf = (finding) => finding.removed === true ? { reviewTarget: groupOf(finding).verdict.reviewed?.target } : {};
 const dispositionOf = (finding) => groupOf(finding).dispositionOf(finding);
 // What the author already has or has declared is not said again, and a
 // safeguard nothing in the change calls for is not handed on as work unless
@@ -315,7 +318,7 @@ if (verdict === "request-changes") {
   const body = join(outputDir, "main-review.md");
   const comments = join(outputDir, "main-review-comments.json");
   const findingComments = blocking.map((finding) => findingComment(finding, dispositionOf(finding), {
-    ...layout, reviewTarget: groupOf(finding).verdict.reviewed?.target,
+    ...layout, ...reviewTargetOf(finding),
   }));
   writeFileSync(body, `${reviewBody({
     reviewed, target: process.env.MINOS_TARGET_SHA || undefined, findings: blocking,
@@ -327,8 +330,8 @@ if (verdict === "request-changes") {
 
 const triageEntries = [
   ...withOccurrences([
-    ...advisory.map((finding) => ({ ...finding, kind: "advisory-finding" })),
-    ...safeguardRequests.map((finding) => ({ ...finding, kind: "safeguard-request" })),
+    ...advisory.map((finding) => ({ ...finding, ...reviewTargetOf(finding), kind: "advisory-finding" })),
+    ...safeguardRequests.map((finding) => ({ ...finding, ...reviewTargetOf(finding), kind: "safeguard-request" })),
   ]),
   ...unverified,
 ];

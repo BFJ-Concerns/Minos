@@ -243,6 +243,17 @@ export function readEntrySites(entry, place) {
   return [...list.matchAll(/`([^`]+)`/g)].map(([, site]) => site).filter((site) => /:\d+$/.test(site));
 }
 
+// What an entry about removed code adds after its place: its line is the
+// deleted line's in the file at the merge base of its review's target and
+// the head, so the entry names that target. An entry about a head line
+// adds nothing.
+function removedPlace(entry) {
+  if (entry.removed !== true) return "";
+  if (typeof entry.reviewTarget !== "string" || entry.reviewTarget === "")
+    throw new Error(`the entry about removed code at ${entry.path}:${entry.line} has no reviewed target to number its line by`);
+  return `, a line the change removed, numbered as at the merge base of ${entry.reviewTarget.slice(0, 12)} and the head`;
+}
+
 // One issue-log entry: a Markdown list item the project's triage reads cold,
 // carrying the entry's kind, severity where it has one, title, site,
 // explanation, provenance where the run recorded it, and its source. An
@@ -263,7 +274,7 @@ export function issueLogEntry(entry, attribution) {
       ? ["Safeguard request", " This asks for a safeguard against a failure nobody has observed: a hardening suggestion, not a defect."]
       : ["Advisory", ""];
     return (
-      `- **${label} · ${entry.severity}: ${normaliseProse(entry.title, entry)}** (\`${entry.path}:${entry.line}\`${alsoAt}${alsoRaised}) — ${sentence(normaliseProse(entry.explanation, entry))}` +
+      `- **${label} · ${entry.severity}: ${normaliseProse(entry.title, entry)}** (\`${entry.path}:${entry.line}\`${alsoAt}${removedPlace(entry)}${alsoRaised}) — ${sentence(normaliseProse(entry.explanation, entry))}` +
       `${note}${attributionLine === "" ? "" : ` ${attributionLine}`} ${attribution}.`
     );
   }
@@ -277,7 +288,7 @@ export function issueLogEntry(entry, attribution) {
     const openFact = entry.outsideFact ? ` It rests on a fact the repository does not show: ${sentence(normaliseProse(entry.outsideFact, entry))}` : "";
     const settle = entry.wouldSettle ? ` What would settle it: ${sentence(normaliseProse(entry.wouldSettle, entry))}` : "";
     return (
-      `- **Unsettled · ${entry.severity}: ${normaliseProse(entry.title, entry)}** (\`${entry.path}:${entry.line}\`) — ${sentence(normaliseProse(entry.explanation, entry))}` +
+      `- **Unsettled · ${entry.severity}: ${normaliseProse(entry.title, entry)}** (\`${entry.path}:${entry.line}\`${removedPlace(entry)}) — ${sentence(normaliseProse(entry.explanation, entry))}` +
       `${openFact}${settle} A verifier could neither confirm nor refute this from the repository, so it is an open question, not a confirmed defect. ${attribution}.`
     );
   }
