@@ -221,8 +221,8 @@ test("the step shows the stage the blocking findings Minos raised on earlier hea
 
   assert.equal(stage.inputProblem(asked[0].given), null);
   assert.deepEqual(asked[0].given.earlierFindings, [
-    { path: "src/lexer.go", line: 5, alsoAt: ["src/parse.go:9"], head: earlierHead, resolved: true, finding: blocking },
-    { path: "src/parse.go", line: 3, head: earlierHead, finding: folded },
+    { path: "src/lexer.go", line: 5, removed: false, alsoAt: ["src/parse.go:9"], head: earlierHead, resolved: true, finding: blocking },
+    { path: "src/parse.go", line: 3, removed: false, head: earlierHead, finding: folded },
   ]);
 });
 

@@ -295,8 +295,8 @@ test("the step asks once for both verdicts with everything gathered, and settles
   assert.equal(stage.inputProblem(given), null);
   assert.deepEqual(Object.keys(given.findings), ["main", "brief"]);
   assert.deepEqual(given.earlierFindings, [
-    { path: "src/parse.go", line: 9, head: earlierHead, finding: "**Blocking · High: Old**" },
-    { path: "docs/a.md", line: 3, head: earlierHead, finding: "**Blocking · High: Stale claim**\n\nThe page says otherwise." },
+    { path: "src/parse.go", line: 9, removed: false, head: earlierHead, finding: "**Blocking · High: Old**" },
+    { path: "docs/a.md", line: 3, removed: false, head: earlierHead, finding: "**Blocking · High: Stale claim**\n\nThe page says otherwise." },
   ]);
   assert.equal(given.filedEntries, "- Use the shared parser.\n");
   assert.deepEqual(settled.decisions.main, { kind: DECISION_KIND, verdict: "clean", basis: "Below the threshold and advisory.", findings: [{ key: "logic-1", gating: false }] });

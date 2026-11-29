@@ -350,7 +350,7 @@ test("the course posts only the validated blocking review and records changes re
   const [, reviewHead, reviewTarget, verdict, body] = f.calls.find(([op]) => op === "review");
   assert.deepEqual([reviewHead, reviewTarget, verdict], [f.run.head, target, "request-changes"]);
   assert.deepEqual(f.json("judgements/push-inspection.json").input.earlierFindings, [{
-    path: "lexer.go", line: 5, head, resolved: false,
+    path: "lexer.go", line: 5, removed: false, head, resolved: false,
     finding: "**Blocking · High: The lexer drops an empty token**\n\nAn empty token is valid.",
   }], "push inspection was shown the blocking finding of the earlier head");
   const reviewBase = f.json("review-result.json").reviewed.target;

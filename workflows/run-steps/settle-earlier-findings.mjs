@@ -16,7 +16,7 @@
 // so unverified material is kept from where the defect is now and not
 // from where it was published. An empty list means none stands.
 
-import { REVIEW_BODY, THREAD, earlierMinosFindings } from "../earlier-minos-findings.mjs";
+import { REVIEW_BODY, THREAD, earlierMinosFindings, placeFacts, resolveNumbering } from "../earlier-minos-findings.mjs";
 import { STANDS, presentSites, stage as earlierFindings } from "../judgements/earlier-findings.mjs";
 import { currentSnapshot } from "./forge-writes.mjs";
 
@@ -32,15 +32,21 @@ export function authorCommentsAfter(comments, author, submittedAt) {
 }
 
 // The blocking findings that need reading, as the stage is shown them.
-export function findingsToRead({ snapshot, threads, comments }) {
-  return earlierMinosFindings(snapshot, threads)
-    .filter((finding) => finding.blocking && !(finding.where === THREAD && finding.resolved))
-    .map(({ key, where, path, line, alsoAt, head: raisedOn, finding, replies, submittedAt }) => ({
-      key, path, line, ...(alsoAt ? { alsoAt } : {}), head: raisedOn, finding, where,
-      ...(where === THREAD
-        ? { replies: replies.map((reply) => ({ byAuthor: reply.user === snapshot.author, body: reply.body })) }
-        : { comments: authorCommentsAfter(comments, snapshot.author, submittedAt) }),
-    }));
+// `workspace`, the clone, resolves the commit that numbers a removed line
+// where it can.
+export function findingsToRead({ snapshot, threads, comments, workspace }) {
+  const unsettled = earlierMinosFindings(snapshot, threads)
+    .filter((finding) => finding.blocking && !(finding.where === THREAD && finding.resolved));
+  return resolveNumbering(unsettled, workspace)
+    .map((earlier) => {
+      const { key, where, path, line, alsoAt, head: raisedOn, finding, replies, submittedAt } = earlier;
+      return {
+        key, path, line, ...placeFacts(earlier), ...(alsoAt ? { alsoAt } : {}), head: raisedOn, finding, where,
+        ...(where === THREAD
+          ? { replies: replies.map((reply) => ({ byAuthor: reply.user === snapshot.author, body: reply.body })) }
+          : { comments: authorCommentsAfter(comments, snapshot.author, submittedAt) }),
+      };
+    });
 }
 
 export async function settleEarlierFindings(run) {
@@ -50,7 +56,7 @@ export async function settleEarlierFindings(run) {
   const needsComments = earlier
     .some((finding) => finding.blocking && finding.where === REVIEW_BODY);
   const comments = needsComments ? await run.forge("comments") : [];
-  const findings = findingsToRead({ snapshot, threads, comments });
+  const findings = findingsToRead({ snapshot, threads, comments, workspace: run.workspace });
   if (findings.length === 0) return { outstanding: [] };
 
   const answer = await run.judge(earlierFindings, { head: run.head, findings });

@@ -1,11 +1,15 @@
 import "./isolate-from-live-run.mjs";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import test from "node:test";
 
-import { earlierMinosFindings, foldedEntries } from "./earlier-minos-findings.mjs";
+import { earlierMinosFindings, foldedEntries, placeFacts, placeFactsProblem, recordedTarget, resolveNumbering } from "./earlier-minos-findings.mjs";
 import { judgementArgs } from "./judgement-stage.mjs";
 import { AUTHOR_REJECTED, DEFECT_GONE, STANDS, stage } from "./judgements/earlier-findings.mjs";
 import { authorCommentsAfter, findingsToRead, settleEarlierFindings } from "./run-steps/settle-earlier-findings.mjs";
+import { operationRoot } from "./temporary-directory-fixture.mjs";
 
 const head = "2222222222222222222222222222222222222222";
 const earlierHead = "3333333333333333333333333333333333333333";
@@ -37,6 +41,78 @@ test("a folded entry about removed code is read as a finding of its own", () => 
     ["src/c.go", 19, "**Blocking · High: Guard deleted**"],
     ["src/d.go", 4, "**Blocking · High: Check deleted**"],
   ]);
+});
+
+test("a folded entry about removed code keeps the mark and what its heading says numbers its line", () => {
+  const body = foldedBody.replace("\nReviewed by:",
+    "\n#### `src/c.go` removed lines 19-21, numbered as at 333333333333\n\n**Blocking · High: Guard deleted**\n" +
+    "\n#### `src/d.go` removed line 4, numbered as at the merge base of 444444444444 and the head\n\n**Blocking · High: Check deleted**\n\nReviewed by:");
+  const [stale, , guard, check] = foldedEntries(body);
+  assert.equal(stale.removed, undefined);
+  assert.deepEqual(guard, { path: "src/c.go", line: 19, removed: true, numberedAt: "333333333333", finding: "**Blocking · High: Guard deleted**" });
+  assert.deepEqual(check, { path: "src/d.go", line: 4, removed: true, numberedAtMergeBaseOf: "444444444444", finding: "**Blocking · High: Check deleted**" });
+
+  const found = earlierMinosFindings(snapshotWith([{ ...minosReview, body }]), []);
+  assert.deepEqual(found.map(placeFacts), [
+    { removed: false }, { removed: false },
+    { removed: true, numberedAt: "333333333333" },
+    { removed: true, numberedAtMergeBaseOf: "444444444444" },
+  ]);
+});
+
+test("a thread on a removed line is numbered at the merge base of the target its review recorded and its head", () => {
+  const removedThread = { path: "src/gone.go", line: 7, removed: true, resolved: false, comments: [
+    { user: "minos", body: "**Blocking · High: Check deleted**", commit_id: earlierHead, review_id: 7 }] };
+  const unrecorded = { ...removedThread, comments: [{ ...removedThread.comments[0], review_id: 99 }] };
+  const [headLine, removed, unknown] = earlierMinosFindings(snapshotWith([minosReview]), [threads[0], removedThread, unrecorded]);
+
+  assert.equal(recordedTarget(minosReview.body), head);
+  assert.deepEqual(placeFacts(headLine), { removed: false });
+  assert.deepEqual(placeFacts(removed), { removed: true, numberedAtMergeBaseOf: head });
+  assert.deepEqual(placeFacts(unknown), { removed: true });
+});
+
+test("the clone resolves the commit that numbers a removed line, and one it cannot keeps the commit it was given", (t) => {
+  const workspace = join(operationRoot(t, "minos-earlier-numbering-"), "clone");
+  const git = (...args) => execFileSync("git", ["-C", workspace, ...args], { encoding: "utf8" }).trim();
+  execFileSync("git", ["init", "-q", workspace]);
+  const commit = (file, message) => {
+    writeFileSync(join(workspace, file), `${message}\n`);
+    git("add", ".");
+    git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", "commit", "-qm", message);
+    return git("rev-parse", "HEAD");
+  };
+  const base = commit("a.txt", "base");
+  const target = commit("b.txt", "target moves");
+  git("checkout", "-q", "--detach", base);
+  const raisedOn = commit("c.txt", "the author's head");
+
+  const findings = [
+    { removed: true, numberedAtMergeBaseOf: target, head: raisedOn },
+    { removed: true, numberedAtMergeBaseOf: "5".repeat(40), head: raisedOn },
+    { removed: true, numberedAt: "333333333333", head: raisedOn },
+    { removed: false, head: raisedOn },
+  ];
+  assert.deepEqual(resolveNumbering(findings, workspace).map(placeFacts), [
+    { removed: true, numberedAt: base },
+    { removed: true, numberedAtMergeBaseOf: "5".repeat(40) },
+    { removed: true, numberedAt: "333333333333" },
+    { removed: false },
+  ]);
+  assert.deepEqual(resolveNumbering(findings, undefined), findings);
+});
+
+test("the stages refuse place facts that contradict each other", () => {
+  assert.equal(placeFactsProblem({}, "f"), null);
+  assert.equal(placeFactsProblem({ removed: false }, "f"), null);
+  assert.equal(placeFactsProblem({ removed: true, numberedAt: "abc1234" }, "f"), null);
+  assert.match(placeFactsProblem({ removed: "yes" }, "f"), /boolean/);
+  assert.match(placeFactsProblem({ removed: false, numberedAt: "abc1234" }, "f"), /line of the head/);
+  assert.match(placeFactsProblem({ removed: true, numberedAt: "abc1234", numberedAtMergeBaseOf: "def5678" }, "f"), /both/);
+  const [shown] = findingsToRead({ snapshot: snapshotWith([]), threads: [{ ...threads[0], removed: true }], comments: [] });
+  assert.equal(shown.removed, true);
+  assert.equal(stage.inputProblem({ head, findings: [shown] }), null);
+  assert.match(stage.inputProblem({ head, findings: [{ ...shown, removed: false, numberedAt: "abc1234" }] }), /line of the head/);
 });
 
 function snapshotWith(reviews) {
@@ -82,11 +158,11 @@ test("what is settled mechanically is set aside: resolved threads and findings t
 
   assert.deepEqual(findings, [
     {
-      key: "thread-1", path: "src/parse.go", line: 9, head: earlierHead, finding: "**Blocking · High: Trailing input**", where: "thread",
+      key: "thread-1", path: "src/parse.go", line: 9, removed: false, head: earlierHead, finding: "**Blocking · High: Trailing input**", where: "thread",
       replies: [{ byAuthor: false, body: "This is intended." }, { byAuthor: true, body: "Intended: the format allows it." }],
     },
     {
-      key: "review-7-1", path: "docs/a.md", line: 3, head: earlierHead, finding: "**Blocking · High: Stale claim**\n\nThe page says otherwise.", where: "review-body",
+      key: "review-7-1", path: "docs/a.md", line: 3, removed: false, head: earlierHead, finding: "**Blocking · High: Stale claim**\n\nThe page says otherwise.", where: "review-body",
       comments: ["The Stale claim finding is wrong."],
     },
   ]);

@@ -62,9 +62,14 @@ type Review struct {
 
 // ReviewThread is one inline conversation on a pull request: where it sits,
 // whether the forge records it as resolved, and its comments oldest first.
+// Removed says which side of the diff it sits on: true where Path and Line
+// are a line the pull request removed, counted in the file at the merge
+// base the diff was read from when the thread was opened, and false where
+// they are a line of the head.
 type ReviewThread struct {
 	Path     string                `json:"path"`
 	Line     int64                 `json:"line"`
+	Removed  bool                  `json:"removed"`
 	Resolved bool                  `json:"resolved"`
 	Outdated bool                  `json:"outdated"`
 	Comments []ReviewThreadComment `json:"comments"`
