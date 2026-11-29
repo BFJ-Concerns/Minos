@@ -126,9 +126,11 @@ func readRequestedComments(path string) ([]requestedReviewComment, error) {
 
 // anchorReviewComments places each finding on the line it concerns, reading
 // the merge-base-to-head diff for the geometry: a line the head still carries
-// anchors on the new side, a line the change removed anchors on the old side,
-// and a finding about a range covers it. A finding marked removed is only
-// ever anchored on the old side, at its line carried from the review's own
+// anchors on the new side, and a finding about a range covers it. A finding
+// not marked removed is a line of the head, so it is never tried against
+// the old side, where a removed line that happens to share its number
+// would take it. A finding marked removed is only ever anchored on the old
+// side, at its line carried from the review's own
 // merge base to the pull request's (removedPlace); one whose line the pull
 // request's base never had, or that no hunk removed, folds rather than
 // landing on whatever head line shares its number. How far past the diff hunks a finding
@@ -173,8 +175,6 @@ func anchorReviewComments(
 		switch {
 		case lineInIntervals(comment.Line, newSide[comment.Path]):
 			anchored.NewPosition = comment.Line
-		case lineInIntervals(comment.Line, oldSide[comment.Path]):
-			anchored.OldPosition = comment.Line
 		case capabilities.ReviewComments.OutOfHunkAnchoring && pathInDiff(comment.Path, newSide, oldSide):
 			anchored.NewPosition = comment.Line
 		default:

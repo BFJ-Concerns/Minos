@@ -134,7 +134,7 @@ func TestAnchorReviewCommentsHandlesAdversarialDiffSurfaces(t *testing.T) {
 		{Path: "src/code.txt", Line: 10, Body: "inside"},
 		{Path: "src/code.txt", Line: 1, Body: "outside"},
 		{Path: "new.txt", Line: 2, Body: "new"},
-		{Path: "deleted.txt", Line: 1, Body: "deleted"},
+		{Path: "deleted.txt", Line: 1, Body: "deleted", Removed: true, ReviewTarget: target},
 		{Path: "binary.dat", Line: 1, Body: "binary"},
 		{Path: "untouched.txt", Line: 1, Body: "untouched"},
 		{Path: "does-not-exist.txt", Line: 1, Body: "missing"},
@@ -401,6 +401,18 @@ func TestAnchorReviewCommentsPlaceRemovedLinesByTheRangeTheReviewRead(t *testing
 		t.Fatalf("a removed line the pull request's base never had did not fold with its place: %q", addendum)
 	}
 
+	// A finding not marked removed is about the head's line 12, which lies
+	// outside every new-side hunk. Base line 12 lies inside the old side of
+	// the hunk that removed base line 15, shares its number and must not
+	// take it.
+	inline, addendum, diagnostic = anchorReviewComments(
+		context.Background(), workspace, target, head, []requestedReviewComment{
+			{Path: "src/code.txt", Line: 12, Body: "Head line outside the hunks."},
+		}, anchoringCapabilities{},
+	)
+	if diagnostic != "" || len(inline) != 0 || !strings.Contains(addendum, "`src/code.txt` line 12\n") {
+		t.Fatalf("a head-line finding landed on a removed line: inline=%#v addendum=%q diagnostic=%q", inline, addendum, diagnostic)
+	}
 }
 
 // A removed line is numbered at the merge base of its review's target and
