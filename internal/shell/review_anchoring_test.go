@@ -67,7 +67,7 @@ func TestNewSideIntervalsDistinguishesAddedContentFromHeaders(t *testing.T) {
 	runGit(t, workspace, "commit", "-q", "-m", "head")
 	head := strings.TrimSpace(gitOutput(t, workspace, "rev-parse", "HEAD"))
 
-	diff, err := mergeBaseDiff(t.Context(), workspace, target, head)
+	diff, _, err := mergeBaseDiff(t.Context(), workspace, target, head)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -415,6 +415,76 @@ func TestAnchorReviewCommentsPlaceRemovedLinesByTheRangeTheReviewRead(t *testing
 	}
 }
 
+func TestAnchorReviewCommentsRequiresEveryCitedLineToBeRemoved(t *testing.T) {
+	workspace := t.TempDir()
+	runGit(t, workspace, "init", "-q")
+	runGit(t, workspace, "config", "user.name", "Minos Test")
+	runGit(t, workspace, "config", "user.email", "minos@example.invalid")
+	const path = "src/code sample.txt"
+	commit := func(lines []string, message string) string {
+		writeReviewFixtureFile(t, workspace, path, strings.Join(lines, "\n")+"\n")
+		runGit(t, workspace, "add", "-A")
+		runGit(t, workspace, "commit", "-q", "-m", message)
+		return strings.TrimSpace(gitOutput(t, workspace, "rev-parse", "HEAD"))
+	}
+
+	var baseLines, earlierLines, headLines []string
+	for line := 1; line <= 30; line++ {
+		value := "base " + strconv.Itoa(line)
+		baseLines = append(baseLines, value)
+		earlierLines = append(earlierLines, value)
+		if line == 5 || line == 12 {
+			earlierLines = append(earlierLines, "earlier insertion after "+value)
+		}
+		switch line {
+		case 5, 6, 8, 10, 11, 16, 18:
+		default:
+			headLines = append(headLines, value)
+		}
+	}
+	target := commit(baseLines, "target")
+	earlier := commit(earlierLines, "earlier head")
+	head := commit(headLines, "head")
+
+	requested := []requestedReviewComment{
+		{Path: path, Line: 11, EndLine: 12, Body: "Shifted range.", Removed: true, ReviewTarget: earlier},
+		{Path: path, Line: 9, Body: "Between nearby changes.", Removed: true, ReviewTarget: earlier},
+		{Path: path, Line: 5, EndLine: 7, Body: "Contains an earlier insertion.", Removed: true, ReviewTarget: earlier},
+		{Path: path, Line: 10, EndLine: 12, Body: "Extends past a removal.", Removed: true, ReviewTarget: target},
+		{Path: path, Line: 16, EndLine: 18, Body: "Spans an unchanged line.", Removed: true, ReviewTarget: target},
+		{Path: path, Line: 9, Body: "Unchanged context.", Removed: true, ReviewTarget: target},
+	}
+	check := func(t *testing.T) {
+		t.Helper()
+		inline, addendum, diagnostic := anchorReviewComments(t.Context(), workspace, target, head, requested, permissiveAnchoring())
+		if diagnostic != "" || len(inline) != 2 {
+			t.Fatalf("inline = %#v, addendum = %q, diagnostic = %q", inline, addendum, diagnostic)
+		}
+		for index, want := range []struct{ line, extra int64 }{{10, 1}, {8, 0}} {
+			got := inline[index]
+			if got.Path != path || got.Body != requested[index].Body ||
+				got.NewPosition != 0 || got.OldPosition != want.line || got.ExtraLinesCount != want.extra {
+				t.Errorf("inline[%d] = %#v, want old position %d and %d extra lines", index, got, want.line, want.extra)
+			}
+		}
+		for _, comment := range requested[2:] {
+			if !strings.Contains(addendum, comment.Body) {
+				t.Errorf("folded findings omitted %q: %s", comment.Body, addendum)
+			}
+		}
+		if !strings.Contains(addendum, "removed lines 5-7, numbered as at "+earlier[:12]) {
+			t.Errorf("folded range lost its original coordinates: %s", addendum)
+		}
+	}
+	t.Run("defaults", check)
+	t.Run("configured diff", func(t *testing.T) {
+		runGit(t, workspace, "config", "diff.interHunkContext", "10")
+		runGit(t, workspace, "config", "diff.noprefix", "true")
+		runGit(t, workspace, "config", "diff.algorithm", "histogram")
+		check(t)
+	})
+}
+
 // A removed line is numbered at the merge base of its review's target and
 // the head. Once the target has moved on since the branch left it, that
 // base is not the target, and a folded finding names the base, where an
@@ -461,7 +531,7 @@ func TestFoldedRemovedLineNamesTheCommitItIsNumberedIn(t *testing.T) {
 	}
 }
 
-func TestCarryLineFollowsRenamesAndRefusesChangedLines(t *testing.T) {
+func TestCarryRangeFollowsRenamesAndRefusesChangedLines(t *testing.T) {
 	diff := []byte(`diff --git a/old.txt b/new.txt
 similarity index 90%
 rename from old.txt
@@ -490,22 +560,26 @@ deleted file mode 100644
 	cases := []struct {
 		path     string
 		line     int64
+		end      int64
 		wantPath string
 		wantLine int64
 		placed   bool
 	}{
-		{"old.txt", 2, "new.txt", 2, true},
-		{"old.txt", 3, "", 0, false},
-		{"old.txt", 10, "new.txt", 8, true},
-		{"old.txt", 11, "new.txt", 13, true},
-		{"moved.txt", 7, "elsewhere.txt", 7, true},
-		{"gone.txt", 1, "", 0, false},
-		{"untouched.txt", 5, "untouched.txt", 5, true},
+		{"old.txt", 2, 2, "new.txt", 2, true},
+		{"old.txt", 3, 3, "", 0, false},
+		{"old.txt", 10, 10, "new.txt", 8, true},
+		{"old.txt", 11, 11, "new.txt", 13, true},
+		{"old.txt", 2, 5, "", 0, false},
+		{"old.txt", 9, 11, "", 0, false},
+		{"old.txt", 9, 10, "new.txt", 7, true},
+		{"moved.txt", 7, 7, "elsewhere.txt", 7, true},
+		{"gone.txt", 1, 1, "", 0, false},
+		{"untouched.txt", 5, 5, "untouched.txt", 5, true},
 	}
 	for _, tc := range cases {
-		path, line, placed := carryLine(diff, tc.path, tc.line)
+		path, line, placed := carryRange(diff, tc.path, tc.line, tc.end)
 		if path != tc.wantPath || line != tc.wantLine || placed != tc.placed {
-			t.Errorf("carryLine(%s:%d) = %s:%d %v, want %s:%d %v", tc.path, tc.line, path, line, placed, tc.wantPath, tc.wantLine, tc.placed)
+			t.Errorf("carryRange(%s:%d-%d) = %s:%d %v, want %s:%d %v", tc.path, tc.line, tc.end, path, line, placed, tc.wantPath, tc.wantLine, tc.placed)
 		}
 	}
 }

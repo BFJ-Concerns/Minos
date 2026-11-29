@@ -35,7 +35,6 @@
 // each cost their own part of the layout and are named in `problem`.
 
 import { text } from "node:stream/consumers";
-import { fileURLToPath } from "node:url";
 
 import { summaryText } from "./run-steps/forge-writes.mjs";
 import { checkHead } from "./summary-comment.mjs";
@@ -56,7 +55,7 @@ function isObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   try {
     const answer = requestedSummary(JSON.parse(await text(process.stdin)));
     process.stdout.write(`${JSON.stringify(answer)}\n`);

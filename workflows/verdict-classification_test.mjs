@@ -2,7 +2,7 @@ import "./isolate-from-live-run.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -368,4 +368,16 @@ test("CLI --digest and --validate run the same policy; argument errors exit 2", 
   usage([]);
   usage(["--digest"]);
   usage(["--validate", verdictPath]);
+});
+
+test("the classification command prints a digest when invoked through a link", (t) => {
+  const scratch = mkdtempSync(join(tmpdir(), "minos-verdict-classification-"));
+  t.after(() => rmSync(scratch, { recursive: true, force: true }));
+  const command = join(scratch, "linked-command.mjs");
+  symlinkSync(cliPath, command);
+  const review = verdict([finding()]);
+  const verdictPath = join(scratch, "verdict.json");
+  writeFileSync(verdictPath, JSON.stringify(review));
+  const output = execFileSync(process.execPath, [command, "--digest", verdictPath], { encoding: "utf8" });
+  assert.deepEqual(JSON.parse(output), verdictDigest({ review }));
 });

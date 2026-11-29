@@ -918,7 +918,7 @@ func TestGitHubGuardedPostReviewAnchorsByLineAndSideAndReadsBack(t *testing.T) {
 	comments := []forge.ReviewComment{
 		{Path: "src/code.txt", Body: "Single-line concern.", NewPosition: 5},
 		{Path: "src/code.txt", Body: "Range concern.", NewPosition: 4, ExtraLinesCount: 2},
-		{Path: "src/code.txt", Body: "Removed-line concern.", OldPosition: 3},
+		{Path: "src/code.txt", Body: "Removed-range concern.", OldPosition: 3, ExtraLinesCount: 2},
 	}
 
 	result := adapter.PostReview(t.Context(), state.guard(), forge.ReviewRequestChanges, "Review body.", comments)
@@ -936,7 +936,7 @@ func TestGitHubGuardedPostReviewAnchorsByLineAndSideAndReadsBack(t *testing.T) {
 	want := []map[string]any{
 		{"path": "src/code.txt", "body": "Single-line concern.", "line": float64(5), "side": "RIGHT"},
 		{"path": "src/code.txt", "body": "Range concern.", "line": float64(6), "side": "RIGHT", "start_line": float64(4), "start_side": "RIGHT"},
-		{"path": "src/code.txt", "body": "Removed-line concern.", "line": float64(3), "side": "LEFT"},
+		{"path": "src/code.txt", "body": "Removed-range concern.", "line": float64(5), "side": "LEFT", "start_line": float64(3), "start_side": "LEFT"},
 	}
 	if len(posted) != len(want) {
 		t.Fatalf("inline comments = %#v", posted)
