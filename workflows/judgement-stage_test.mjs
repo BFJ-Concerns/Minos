@@ -298,7 +298,7 @@ test("an answer is taken only from its own stage, and only when the stage finds 
 test("a replay puts a record's input to its stage through the runner and prints the recorded answer beside the new one", async (t) => {
   const root = installedTree(t, answeringLauncher);
   const stage = await loadStage("push-inspection");
-  const recorded = { outcome: "full", reason: "The lead reviewed the whole pull request." };
+  const recorded = { outcome: "full", reason: "The whole pull request needs review." };
   const recordFile = join(root, "record.json");
   writeFileSync(recordFile, JSON.stringify(judgementRecord(stage, inspectionInput, recorded, null)));
   const workspace = join(root, "clone");

@@ -2,10 +2,9 @@
 // class, which are advisory. That is a judgement, so this step gathers what
 // the verdict-classification stage is given (each verdict's confirmed
 // findings with their digest facts, everything Minos posted on this pull
-// request before, and what the filing destination already holds), asks the
-// stage once for both verdicts, and settles its answer as decisions the
-// stage's definition has already held to verdict-classification.mjs's
-// validation.
+// request before, and what the filing destination already holds). One
+// answer covers both verdicts. If the stage's validator refuses the first
+// answer, the step asks once more and requires a usable answer.
 //
 // Takes `review` and `briefReview`. Does nothing when no review ran.
 // Settles `decisions`: `{ main, brief }`, each a validated verdict
