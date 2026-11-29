@@ -34,15 +34,11 @@ author, and the forge's own CI remains the build evidence.
    commits, so a rebase, squash or reworded history that leaves the files
    as they were may be skipped, unless the repository's push-inspection
    outcomes leave out the skip or a review command asks for a review.
-   Where the head Minos last finished on is no longer an ancestor of the
-   new head, as after a rebase or a rewrite of that head's own commits,
-   the change cannot be reviewed as an increment: it is reviewed in full,
-   or skipped where a skip is open to it. Rewriting only commits made
-   after that head leaves it an ancestor, which an increment needs; the
-   repository's push-inspection outcomes, a full-review command and
-   whether Minos knows which files changed since that head still decide
-   whether one is open. A
-   head whose change engages one of the repository's
+   Where a rebase or rewrite leaves the head Minos last finished on out of
+   the new head's history, the change is reviewed in full or skipped
+   rather than as an increment
+   ([how a later head is compared](docs/deployment.md#comparing-a-later-head)).
+   A head whose change engages one of the repository's
    [review briefs](#review-briefs) is always reviewed, unless
    nothing changed since the head Minos last finished on.
 4. An exploration pass plans the review and dispatches the specialists the
@@ -139,8 +135,10 @@ Where the repository enables it, the comment also carries a walkthrough of
 the pull request: what changed, grouped with the files each group touched,
 with sequence diagrams of the flows it touches where those are enabled too.
 
-The comment lists earlier blocking findings that still stand, with their
-original locations, heads and any titles from the earlier review. Those
+The comment lists earlier blocking findings that still stand, each with
+any title from the earlier review, the place its defect is at on the
+current head and the head it was raised on. A finding raised on the
+current head itself is listed at the place it was published. Those
 findings can keep the result at changes requested even when inspection
 called for no new review. A request-changes review carries the round's new
 blocking findings. Starting with the third distinct head that receives a
@@ -177,7 +175,12 @@ On either outcome, confirmed findings that do not block go to the
 [filing destination](#configuration) instead of the review, by default a
 separate comment review. Defects reviewers noticed outside the change are
 filed marked as unverified, but only to a file or issue destination: with the
-default comment-review destination they are not posted anywhere.
+default comment-review destination they are not posted anywhere. A round
+files at most one unverified entry, these defects and unsettled findings
+alike, for each path and line, and none at a line where a confirmed
+finding stands, where an earlier blocking finding still stands or where
+the destination already holds an entry
+([filing deduplication](docs/deployment.md#filing-deduplication)).
 
 ### Commands in a comment
 

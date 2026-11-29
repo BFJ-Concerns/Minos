@@ -153,9 +153,18 @@ other case, archiving included. A resident lead writes `clean`,
   a separate comment review on the pull request
   (`internal/shell/config.go`) — as do unverified observations from
   outside the
-  change where that destination is a `file` or an `issue`. A finding in
-  one of the three never-gating classes stays in the run record alone:
-  a gap the pull-request description declares as known or out of scope
+  change where that destination is a `file` or an `issue`. Unverified
+  material (observations and unsettled findings) is held back by place,
+  an exact path and line: a round files at most one such entry for a
+  place, unsettled ahead of observation, and none at any place a
+  confirmed finding of the round names, at the present-head place of an
+  earlier blocking finding that still stands (the `earlier-findings`
+  stage's `standsAt`, or the lead's `outstanding-findings.json`; a finding
+  raised on this head keeps its published place), or at a place an entry
+  already at the destination holds (`compose-review-publication.mjs
+  --outstanding`, `heldPlaces` in `workflows/filing-destination.mjs`).
+  A finding in one of the three never-gating classes stays in the run
+  record alone: a gap the pull-request description declares as known or out of scope
   (`declared-out-of-scope`),
   a request for a safeguard against something the project is not shown to
   face (`speculative-hardening`), and a restatement of a finding the

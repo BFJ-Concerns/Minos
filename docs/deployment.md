@@ -228,13 +228,10 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    nothing is posted — there is no all-clear comment. This kind never posts
    unverified material: observations and unsettled findings reach no
    surface on a repository whose destination is `pull-request-comment`.
-   An entry files once at a `file` or `issue` destination, known by a
-   marker that holds its kind, place and title. Because reviewers word one
-   problem differently from round to round, unverified material also files
-   nowhere the destination already holds an entry for the same path and
-   line (for the `issue` kind, an open issue the service filed), and
-   nowhere a blocking finding Minos confirmed on an earlier head still
-   stands.
+   An entry files once, known by its marker, and unverified material files
+   only at a path and line that no confirmed finding, still-standing
+   earlier blocking finding or existing entry holds;
+   [Filing deduplication](#filing-deduplication) gives both rules.
    The `none` kind discards everything it is given. A
    file-kind destination is a separate write path committed as
    `service.commit-author-name` (default: the bot login) and
@@ -469,10 +466,12 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    A Codex seed for a gateway, or any other model provider, needs no
    sign-in either. It holds a `config.toml` that sets `model_provider` to
    a provider id and defines that provider under
-   `[model_providers.<id>]`: its `base_url`, its `wire_api` (`responses`,
-   the one value Codex accepts) and where its key comes from — `env_key`
-   naming an environment variable, or an `auth` table whose `command` and
-   `args` print the key. Since the seed becomes the run's `CODEX_HOME`,
+   `[model_providers.<id>]`: its `base_url`, its `wire_api` and where its
+   key comes from — `env_key` naming an environment variable, or an `auth`
+   table whose `command` and `args` print the key. These are Codex's own
+   keys, not Minos's: Codex 0.162.1, the minimum
+   `scripts/expected-tool-versions` recommends, takes `wire_api =
+   "responses"` and refuses `"chat"` when it loads the file. Since the seed becomes the run's `CODEX_HOME`,
    Codex reads that file in every run. A variable `env_key` names reaches
    Codex when `run-body.env` sets it, since `run-body` exports everything
    that file sets; an `auth` command runs as the run user, so a key file
@@ -703,13 +702,13 @@ together or the log splits in two.
 
 A driven run ends one of five ways:
 
-| Ending | Meaning | The head |
-|--------|---------|----------|
-| `clean` | Judged, and nothing blocks it; the forge holds the result | Spent |
-| `changes-requested` | Judged, and a blocking finding stands, this run's or an earlier one's; the forge holds the result | Spent |
-| `incomplete` | A step failed, so the head was not judged | Eligible again |
-| `superseded` | The pull request's head moved during the run | The new head is eligible |
-| `continuation` | Memory pressure handed the run to a successor at a stage boundary | Carried on by the successor |
+| Ending | Meaning | The head | Written to `lead-complete` |
+|--------|---------|----------|----------------------------|
+| `clean` | Judged, and nothing blocks it; the forge holds the result | Spent | Always |
+| `changes-requested` | Judged, and a blocking finding stands, this run's or an earlier one's; the forge holds the result | Spent | Always |
+| `incomplete` | A step failed, so the head was not judged | Eligible again | Only where recording the failure and withdrawing the marker both succeeded |
+| `superseded` | The pull request's head moved during the run | The new head is eligible | Only where recording the failure and withdrawing the marker both succeeded |
+| `continuation` | Memory pressure handed the run to a successor at a stage boundary | Carried on by the successor | Always, since it records and withdraws nothing |
 
 The closing duties then run for every ending: recording in
 `MINOS_FAILURE_LOG` an ending other than `clean` or `continuation`, with
@@ -719,16 +718,15 @@ writing the run report. A continuation withdraws nothing, since its
 successor inherits the marker, and a superseded run withdraws the marker
 from the pull request's new head. A failed duty is reported and the rest still run.
 The driver writes the ending to the run directory's `lead-complete` file
-before the walkthrough: a judged head's ending always, any other ending
-only where the two duties before it, recording the failure and
-withdrawing the marker, returned without error. A continuation's always
-do, since it records and withdraws nothing. A
+after recording the failure and withdrawing the marker and before the
+walkthrough, under the condition the table's last column gives. A
 run stopped after that write keeps a `clean` or `changes-requested`
 verdict and, in the usual case, exits as a successful run, and a run whose
 ending was never written exits as unfinished; `on_exit` in
 `scripts/run-body/run-body` decides the exit and the failure-log entry in
-every case, archiving included. An unfinished run's head is eligible
-again unless the forge already shows it finished by the completion marker
+every case, archiving included.
+
+An unfinished run's head is eligible again unless the forge already shows it finished by the completion marker
 described below: a finished summary, a terminal Minos review of the head,
 or, with commit statuses on, a clean or attention status. Publication
 posts a request-changes review where this run's own findings block, and
@@ -859,7 +857,20 @@ When a run writes the summary comment clean or changes requested, or sets
 a `clean` or `attention` status on a head, Minos records which files the
 pull request changed and how, in `.reviewed/` under `runs.dir`, one file
 per pull request. A later run compares the new head with that record to
-decide how much to review again. The record is a cache. Without it, Minos
+decide how much to review again.
+
+### Comparing a later head
+
+Push inspection can review a later head as an increment only where the head
+Minos last finished on is still an ancestor of it and Minos knows which
+files changed since that head. Where a rebase or rewrite takes that head
+out of the new head's history, as rewriting that head's own commits does,
+the change is reviewed in full, or skipped where a skip is open to it. A
+rebase or rewrite of only the commits made after that head leaves it an
+ancestor, so an increment stays possible, subject to the repository's
+`push-inspection.outcomes` and any full-review command.
+
+Minos finds that earlier head from the record above. The record is a cache. Without it, Minos
 takes the last finished head the summary comment's record names, and
 compares against it where the commit is still in the clone. Where the
 summary comment's record names no earlier finished head, Minos looks among
@@ -991,19 +1002,20 @@ equals sign.
   a file the loader refuses for a value its page shows can be repaired on
   that page. The settings index shows where the loader stopped if the
   current configuration fails to load. Some faults have to be mended by
-  hand:
-  - a key the loader does not know, which no page lists, so the page
-    cannot remove it and every change to that file is refused while it
-    stands. A key inside a table the page edits whole, such as
-    `admission`, is the exception: the table's form opens holding the
-    whole table as the file has it, the unknown key included, so delete
-    that key from the value and save, and the table is written without
-    it;
+  editing the file:
+  - a key the loader does not know, outside a table the page edits whole,
+    which no page lists, so the page cannot remove it and every change to
+    that file is refused while it stands;
   - a `service.toml` that is not valid TOML: until it is mended, no
     settings page shows anything;
   - a repository file that is not valid TOML, or that lacks `forge`,
     `owner` or `repo`, which has no settings page and is listed on the
     index as unavailable.
+
+  An unknown key inside a table the page edits whole, such as `admission`,
+  can be removed on the page: the table's form opens holding the whole
+  table as the file has it, the unknown key included, so delete that key
+  from the value and save, and the table is written without it.
 - A change takes effect from the next run, since the sweep, each webhook
   and each run read the files afresh. The page says where a setting is read
   only when the receiver starts, or sizes the runs slice and needs
@@ -1361,3 +1373,28 @@ while changing its title does not. Deduplication checks the destination for
 an existing marker before filing. Removing these markers during editing
 removes the deduplication history: subsequent reviews can then file the same
 finding again.
+
+Unverified material — observations from outside the change and unsettled
+findings — is also held back by place, because reviewers word one problem
+differently from round to round and a changed title would otherwise file it
+again. A place is a path and line, compared exactly. A round files at most
+one unverified entry for each place, an unsettled finding ahead of an
+observation, and files none at a place where any of these stands:
+
+- a finding the round confirmed, at each place it names: one fix's merged
+  finding stands at every site it was raised at;
+- an earlier blocking finding that still stands, at the place its defect is
+  at on the current head: the `earlier-findings` stage, or the resident
+  lead, gives that place, and a finding raised on the current head stands
+  where it was published;
+- an entry the destination already holds for the reviewed repository, at
+  its marker's place and, for a merged finding, at each other place its
+  text lists after "also at". A configuration diagnostic holds no place.
+
+For a `file` destination, the held entries are those in the file. For an
+`issue` destination, they are the open issues the service account filed
+that carry a marker; a closed issue holds back only its own marker, so once
+the project has closed it, a new entry may file at its place. Where the
+round has unverified material to file and the open issues cannot be read,
+the round's issue delivery fails and the run report records it. Removing
+a marker frees its places as well.
