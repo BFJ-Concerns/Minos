@@ -1893,14 +1893,15 @@ func TestForgeReviewAnchorsOutOfHunkFindingsTheAdaptationDeclares(t *testing.T) 
 }
 
 // A finding about code the change removed anchors on the deletion side: the
-// guarded review consumer accepts old_position naming the removed line.
+// guarded review consumer carries the removed range as old-position lines.
 func TestForgeReviewAnchorsDeletionSideFindings(t *testing.T) {
 	state := newForgejoFixtureState(t)
 	head, target := installDeletingWorkspace(t, state, "src/code.txt", 10, 22)
 	configureForgeCommandFixture(t, state)
 
 	runReviewAttempts(t, head, target, "Review findings.", []requestedReviewComment{
-		{Path: "src/code.txt", Line: 20, Body: "The removed guard was the only bounds check.", Removed: true, ReviewTarget: target},
+		{Path: "src/code.txt", Line: 20, EndLine: 22, Body: "The removed guard was the only bounds check.", Removed: true, ReviewTarget: target},
+		{Path: "src/code.txt", Line: 20, EndLine: 23, Body: "The cited range includes one unchanged line.", Removed: true, ReviewTarget: target},
 	}, 2)
 	writes, payload := state.reviewWriteFacts()
 	if writes != 1 {
@@ -1911,8 +1912,12 @@ func TestForgeReviewAnchorsDeletionSideFindings(t *testing.T) {
 		t.Fatalf("inline comments = %#v", posted)
 	}
 	comment := posted[0].(map[string]any)
-	if comment["old_position"] != float64(20) || comment["new_position"] != float64(0) {
+	if comment["old_position"] != float64(20) || comment["new_position"] != float64(0) ||
+		comment["extra_lines_count"] != float64(2) {
 		t.Fatalf("deletion-side comment = %#v", comment)
+	}
+	if body := payload["body"].(string); !strings.Contains(body, "removed lines 20-23, numbered as at "+target[:12]) {
+		t.Fatalf("review did not fold the range that includes unchanged context: %s", body)
 	}
 }
 
@@ -2424,7 +2429,7 @@ func installDeletingWorkspace(t *testing.T, state *forgejoFixtureState, path str
 	runGit(t, workspace, "commit", "-q", "-m", "head")
 	head = strings.TrimSpace(gitOutput(t, workspace, "rev-parse", "HEAD"))
 
-	diff, err := mergeBaseDiff(t.Context(), workspace, target, head)
+	diff, _, err := mergeBaseDiff(t.Context(), workspace, target, head)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2475,7 +2480,7 @@ func installAnchoredWorkspace(t *testing.T, state *forgejoFixtureState, path str
 	runGit(t, workspace, "commit", "-q", "-m", "head")
 	head = strings.TrimSpace(gitOutput(t, workspace, "rev-parse", "HEAD"))
 
-	diff, err := mergeBaseDiff(t.Context(), workspace, target, head)
+	diff, _, err := mergeBaseDiff(t.Context(), workspace, target, head)
 	if err != nil {
 		t.Fatal(err)
 	}

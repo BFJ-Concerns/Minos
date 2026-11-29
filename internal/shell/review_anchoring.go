@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -130,10 +131,9 @@ func readRequestedComments(path string) ([]requestedReviewComment, error) {
 // not marked removed is a line of the head, so it is never tried against
 // the old side, where a removed line that happens to share its number
 // would take it. A finding marked removed is only ever anchored on the old
-// side, at its line carried from the review's own
-// merge base to the pull request's (removedPlace); one whose line the pull
-// request's base never had, or that no hunk removed, folds rather than
-// landing on whatever head line shares its number. How far past the diff hunks a finding
+// side, where the entire range can be carried from the review's merge base
+// and the pull request removed all of it. Other removed ranges fold into
+// the review body. How far past the diff hunks a finding
 // may still be anchored is the adaptation's declaration, not this module's
 // assumption. Geometry failures degrade every remaining finding into the
 // review body: anchoring is presentation, while losing the finding would be a
@@ -150,11 +150,20 @@ func anchorReviewComments(
 		return nil, "", ""
 	}
 	requested = numberRemovedLines(ctx, workspace, head, requested)
-	diff, err := mergeBaseDiff(ctx, workspace, target, head)
+	diff, pullBase, err := mergeBaseDiff(ctx, workspace, target, head)
 	if err != nil {
 		return nil, foldedReviewComments(requested), err.Error()
 	}
 	newSide, oldSide := sideIntervals(diff)
+	var removedSide map[string][][2]int64
+	if slices.ContainsFunc(requested, func(comment requestedReviewComment) bool { return comment.Removed }) {
+		removedDiff, err := reviewDiff(ctx, workspace, pullBase, head, 0)
+		if err != nil {
+			diagnostic = fmt.Sprintf("anchoring unavailable for removed lines: %v", err)
+		} else {
+			removedSide = removedIntervals(removedDiff)
+		}
+	}
 	var folded []requestedReviewComment
 	for _, comment := range requested {
 		anchored := forge.ReviewComment{
@@ -163,8 +172,8 @@ func anchorReviewComments(
 			ExtraLinesCount: comment.extraLines(),
 		}
 		if comment.Removed {
-			path, line, placed := removedPlace(ctx, workspace, target, head, comment)
-			if !placed || !lineInIntervals(line, oldSide[path]) {
+			path, line, placed := removedPlace(ctx, workspace, pullBase, comment)
+			if !placed || !rangeInIntervals(line, comment.extraLines(), removedSide[path]) {
 				folded = append(folded, comment)
 				continue
 			}
@@ -183,35 +192,41 @@ func anchorReviewComments(
 		}
 		inline = append(inline, anchored)
 	}
-	return inline, foldedReviewComments(folded), ""
+	return inline, foldedReviewComments(folded), diagnostic
 }
 
-// removedPlace carries a removed line's place from the file at the merge
-// base of the review's target and the head to the file at the pull
-// request's merge base, where the pull request's own diff numbers its old
-// side. A full review read from the pull request's target, so the two
-// bases are one commit and the place stands as cited. An increment read
-// from an earlier head: the place moves past the lines the target's side
-// changed between the two bases, and has none where that change wrote or
-// took out the line itself, as for a line the pull request added on an
-// earlier head and removed on this one.
-func removedPlace(ctx context.Context, workspace, target, head string, comment requestedReviewComment) (string, int64, bool) {
+// removedPlace carries the whole cited range from the review's merge base
+// to the pull request's. Every cited line must have a counterpart there,
+// and those counterparts must be consecutive to form one inline range.
+func removedPlace(ctx context.Context, workspace, pullBase string, comment requestedReviewComment) (string, int64, bool) {
 	if comment.numberedAt == "" {
 		return "", 0, false
 	}
-	pullBase, err := reviewGitOutput(ctx, workspace, "merge-base", target, head)
-	if err != nil {
-		return "", 0, false
-	}
-	from, to := comment.numberedAt, strings.TrimSpace(string(pullBase))
-	if from == to {
+	if comment.numberedAt == pullBase {
 		return comment.Path, comment.Line, true
 	}
-	diff, err := reviewGitOutput(ctx, workspace, "diff", "--no-ext-diff", "--no-color", "--unified=0", "-M", from, to)
+	diff, err := reviewDiff(ctx, workspace, comment.numberedAt, pullBase, 0)
 	if err != nil {
 		return "", 0, false
 	}
-	return carryLine(diff, comment.Path, comment.Line)
+	return carryRange(diff, comment.Path, comment.Line, comment.Line+comment.extraLines())
+}
+
+// removedIntervals uses the old side of a zero-context diff, where every
+// old-side line was removed and each hunk is one consecutive range.
+func removedIntervals(diff []byte) map[string][][2]int64 {
+	intervals := make(map[string][][2]int64)
+	for _, file := range diffFiles(diff) {
+		if file.oldPath == "" {
+			continue
+		}
+		for _, hunk := range file.hunks {
+			if start, count := hunk[0], hunk[1]; count > 0 {
+				intervals[file.oldPath] = append(intervals[file.oldPath], [2]int64{start, start + count - 1})
+			}
+		}
+	}
+	return intervals
 }
 
 // numberRemovedLines returns the comments with each removed one's
@@ -221,7 +236,7 @@ func numberRemovedLines(ctx context.Context, workspace, head string, requested [
 	numbered := make([]requestedReviewComment, len(requested))
 	for index, comment := range requested {
 		if comment.Removed && workspace != "" {
-			if base, err := reviewGitOutput(ctx, workspace, "merge-base", comment.ReviewTarget, head); err == nil {
+			if base, err := reviewGitOutput(ctx, workspace, "merge-base", "--", comment.ReviewTarget, head); err == nil {
 				comment.numberedAt = strings.TrimSpace(string(base))
 			}
 		}
@@ -230,12 +245,10 @@ func numberRemovedLines(ctx context.Context, workspace, head string, requested [
 	return numbered
 }
 
-// carryLine follows one line of an old-side file through a zero-context
-// diff to the same line on its new side: past each hunk wholly above it,
-// shifted by what that hunk added less what it removed. A line inside a
-// hunk's old side was changed, so it has no counterpart, nor has a line of
-// a file the diff deletes. A file the diff does not name is unchanged.
-func carryLine(diff []byte, path string, line int64) (string, int64, bool) {
+// carryRange follows unchanged lines through a zero-context diff. Hunks
+// above the range shift it. An edit within the range either removes a
+// cited line or inserts a gap, so the range cannot be carried as one.
+func carryRange(diff []byte, path string, start, end int64) (string, int64, bool) {
 	for _, file := range diffFiles(diff) {
 		if file.oldPath != path {
 			continue
@@ -246,18 +259,21 @@ func carryLine(diff []byte, path string, line int64) (string, int64, bool) {
 		shift := int64(0)
 		for _, hunk := range file.hunks {
 			oldStart, oldCount, newCount := hunk[0], hunk[1], hunk[3]
-			above := line < oldStart || (oldCount == 0 && line <= oldStart)
-			if above {
+			if oldCount == 0 {
+				// Insertion-only hunks name the preceding old-side line.
+				oldStart++
+			}
+			if end < oldStart {
 				break
 			}
-			if line < oldStart+oldCount {
+			if start < oldStart+oldCount {
 				return "", 0, false
 			}
 			shift += newCount - oldCount
 		}
-		return file.newPath, line + shift, true
+		return file.newPath, start + shift, true
 	}
-	return path, line, true
+	return path, start, true
 }
 
 // diffFile is one file of a diff: its path on each side, empty where the
@@ -321,29 +337,27 @@ func pathInDiff(path string, newSide, oldSide map[string][][2]int64) bool {
 	return changedHead || changedBase
 }
 
-func mergeBaseDiff(ctx context.Context, workspace, target, head string) ([]byte, error) {
+func mergeBaseDiff(ctx context.Context, workspace, target, head string) ([]byte, string, error) {
 	if workspace == "" {
-		return nil, fmt.Errorf("anchoring unavailable: MINOS_WORKSPACE is not set")
+		return nil, "", fmt.Errorf("anchoring unavailable: MINOS_WORKSPACE is not set")
 	}
-	mergeBase, err := reviewGitOutput(ctx, workspace, "merge-base", target, head)
+	mergeBase, err := reviewGitOutput(ctx, workspace, "merge-base", "--", target, head)
 	if err != nil {
-		return nil, fmt.Errorf("anchoring unavailable: determine merge base: %w", err)
+		return nil, "", fmt.Errorf("anchoring unavailable: determine merge base: %w", err)
 	}
-	diff, err := reviewGitOutput(
-		ctx,
-		workspace,
-		"diff",
-		"--no-ext-diff",
-		"--no-color",
-		"--unified=3",
-		"-M",
-		strings.TrimSpace(string(mergeBase)),
-		head,
-	)
+	base := strings.TrimSpace(string(mergeBase))
+	diff, err := reviewDiff(ctx, workspace, base, head, 3)
 	if err != nil {
-		return nil, fmt.Errorf("anchoring unavailable: read pull-request diff: %w", err)
+		return nil, "", fmt.Errorf("anchoring unavailable: read pull-request diff: %w", err)
 	}
-	return diff, nil
+	return diff, base, nil
+}
+
+func reviewDiff(ctx context.Context, workspace, from, to string, contextLines int) ([]byte, error) {
+	return reviewGitOutput(ctx, workspace, "diff",
+		"--no-ext-diff", "--no-textconv", "--no-color", "--src-prefix=a/", "--dst-prefix=b/", "--no-relative",
+		"--diff-algorithm=myers", "--indent-heuristic", "--inter-hunk-context=0",
+		fmt.Sprintf("--unified=%d", contextLines), "-M", "-l1000", from, to, "--")
 }
 
 func reviewGitOutput(ctx context.Context, workspace string, args ...string) ([]byte, error) {
@@ -423,6 +437,10 @@ func appendInterval(intervals map[string][][2]int64, path, rawStart, rawCount st
 }
 
 func diffSidePath(label, prefix string) string {
+	if prefix != "" {
+		// Git terminates an unquoted patch path containing spaces with a tab.
+		label = strings.TrimSuffix(label, "\t")
+	}
 	if label == "/dev/null" {
 		return ""
 	}
@@ -437,8 +455,12 @@ func diffSidePath(label, prefix string) string {
 }
 
 func lineInIntervals(line int64, intervals [][2]int64) bool {
+	return rangeInIntervals(line, 0, intervals)
+}
+
+func rangeInIntervals(start, extraLines int64, intervals [][2]int64) bool {
 	for _, interval := range intervals {
-		if line >= interval[0] && line <= interval[1] {
+		if start >= interval[0] && start <= interval[1] && extraLines <= interval[1]-start {
 			return true
 		}
 	}
