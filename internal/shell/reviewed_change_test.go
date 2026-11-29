@@ -338,29 +338,34 @@ func TestReadFileChangePairsEachPatchWithItsPath(t *testing.T) {
 func TestCarryOverMovesTheAuthorsHunksThroughTheTargetsChange(t *testing.T) {
 	const header = "diff --git a/f b/f\n--- a/f\n+++ b/f\n"
 	for _, test := range []struct {
-		name, base, author, target, want string
+		name, base, author, target, head string
 		ok                               bool
 	}{
 		{name: "adjacent replacement", base: "1\nT\n3\n4\n",
-			author: header + "@@ -3 +3 @@\n-3\n+A\n", target: "@@ -2 +2 @@\n-2\n+T\n", want: "1\nT\nA\n4\n", ok: true},
+			author: header + "@@ -3 +3 @@\n-3\n+A\n", target: "@@ -2 +2 @@\n-2\n+T\n", head: "1\nT\nA\n4\n", ok: true},
 		{name: "insertion below target lines added above", base: "T\nT\n1\n2\n",
-			author: header + "@@ -2,0 +3 @@\n+A\n", target: "@@ -0,0 +1,2 @@\n+T\n+T\n", want: "T\nT\n1\n2\nA\n", ok: true},
+			author: header + "@@ -2,0 +3 @@\n+A\n", target: "@@ -0,0 +1,2 @@\n+T\n+T\n", head: "T\nT\n1\n2\nA\n", ok: true},
 		{name: "removal below target lines removed above", base: "3\n4\n",
-			author: header + "@@ -4 +3,0 @@\n-4\n", target: "@@ -1,2 +0,0 @@\n-1\n-2\n", want: "3\n", ok: true},
+			author: header + "@@ -4 +3,0 @@\n-4\n", target: "@@ -1,2 +0,0 @@\n-1\n-2\n", head: "3\n", ok: true},
 		{name: "last line without newline", base: "T\n2",
-			author: header + "@@ -2 +2 @@\n-2\n\\ No newline at end of file\n+A\n\\ No newline at end of file\n", target: "@@ -1 +1 @@\n-1\n+T\n", want: "T\nA", ok: true},
+			author: header + "@@ -2 +2 @@\n-2\n\\ No newline at end of file\n+A\n\\ No newline at end of file\n", target: "@@ -1 +1 @@\n-1\n+T\n", head: "T\nA", ok: true},
 		{name: "same line changed by both", base: "1\nT\n",
 			author: header + "@@ -2 +2 @@\n-2\n+A\n", target: "@@ -2 +2 @@\n-2\n+T\n"},
 		{name: "insertion inside a target change", base: "1\nT\nT\n",
 			author: header + "@@ -2,0 +3 @@\n+A\n", target: "@@ -2,2 +2,2 @@\n-2\n-3\n+T\n+T\n"},
-		{name: "both insert at one place", base: "1\nT\n",
-			author: header + "@@ -1,0 +2 @@\n+A\n", target: "@@ -1,0 +2 @@\n+T\n"},
+		{name: "both insert at one place, target first", base: "1\nT\n",
+			author: header + "@@ -1,0 +2 @@\n+A\n", target: "@@ -1,0 +2 @@\n+T\n", head: "1\nT\nA\n", ok: true},
+		{name: "both insert at one place, author first", base: "1\nT\n",
+			author: header + "@@ -1,0 +2 @@\n+A\n", target: "@@ -1,0 +2 @@\n+T\n", head: "1\nA\nT\n", ok: true},
+		{name: "target inserts where the author replaces", base: "T\n1\n",
+			author: header + "@@ -1 +1 @@\n-1\n+A\n", target: "@@ -0,0 +1 @@\n+T\n", head: "A\nT\n", ok: true},
+		{name: "head differs from the replay", base: "1\nT\n3\n4\n",
+			author: header + "@@ -3 +3 @@\n-3\n+A\n", target: "@@ -2 +2 @@\n-2\n+T\n", head: "1\nT\nB\n4\n"},
 		{name: "binary", base: "x", author: header + "Binary files a/f and b/f differ\n"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			got, ok := carryOver(test.base, test.author, test.target)
-			if ok != test.ok || got != test.want {
-				t.Fatalf("carryOver = %q, %v; want %q, %v", got, ok, test.want, test.ok)
+			if got := carryOver(test.base, test.head, test.author, test.target); got != test.ok {
+				t.Fatalf("carryOver onto %q = %v; want %v", test.head, got, test.ok)
 			}
 		})
 	}

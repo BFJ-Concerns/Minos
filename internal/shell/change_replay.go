@@ -29,6 +29,11 @@ func carriedOver(ctx context.Context, workspace, earlier, patch, current string)
 	if !sameMode {
 		return false
 	}
+	if before.oldBlob == after.oldBlob && before.newBlob == after.newBlob {
+		// The target left the content alone, so the content change is the
+		// same whatever kind of file it is.
+		return true
+	}
 	git := func(args ...string) (string, error) {
 		out, err := exec.CommandContext(ctx, "git", append([]string{"-C", workspace}, args...)...).Output()
 		return string(out), err
@@ -45,8 +50,7 @@ func carriedOver(ctx context.Context, workspace, earlier, patch, current string)
 	if err != nil {
 		return false
 	}
-	carried, ok := carryOver(base, patch, targetPatch)
-	return ok && carried == head
+	return carryOver(base, head, patch, targetPatch)
 }
 
 // rawFingerprint is one `git diff --raw` record's metadata.
@@ -125,51 +129,67 @@ func parseHunks(patch string) ([]hunk, bool) {
 	return hunks, true
 }
 
-// carryOver applies the author's hunks, written against the old merge base,
-// to base, the new merge base, which the target's hunks made from the old
-// one. Each author hunk moves by what the target added or removed above it,
-// and the replay is refused where an author hunk and a target hunk touch
-// the same lines or insert at the same place, or where the lines the
+// carryOver reports whether head is the author's hunks, written against
+// the old merge base, applied to base, the new merge base, which the
+// target's hunks made from the old one. Each author hunk moves by what the
+// target added or removed above it. Lines the target inserted at the very
+// place an author hunk starts may end up on either side of the author's
+// added lines, and head says which. The replay is refused where an author
+// hunk and a target hunk touch the same lines, or where the lines the
 // author's hunk removes are not in base where it lands.
-func carryOver(base, authorPatch, targetPatch string) (string, bool) {
+func carryOver(base, head, authorPatch, targetPatch string) bool {
 	author, ok := parseHunks(authorPatch)
 	if !ok {
-		return "", false
+		return false
 	}
 	target, ok := parseHunks(targetPatch)
 	if !ok {
-		return "", false
+		return false
 	}
 	lines := splitLines(base)
-	result := []string{}
+	built := 0
+	matches := func(pieces ...[]string) bool {
+		text := strings.Join(slices.Concat(pieces...), "")
+		if !strings.HasPrefix(head[built:], text) {
+			return false
+		}
+		built += len(text)
+		return true
+	}
 	next := 0
 	for _, a := range author {
-		shift := 0
+		shift, inserted := 0, 0
 		for _, t := range target {
 			if overlaps(a, t) {
-				return "", false
+				return false
 			}
 			if t.end <= a.start {
 				shift += len(t.added) - (t.end - t.start)
 			}
+			if t.start == t.end && t.start == a.start {
+				inserted = len(t.added)
+			}
 		}
 		start := a.start + shift
 		end := start + len(a.removed)
-		if start < next || end > len(lines) || !slices.Equal(lines[start:end], a.removed) {
-			return "", false
+		if start-inserted < next || end > len(lines) || !slices.Equal(lines[start:end], a.removed) {
+			return false
 		}
-		result = append(append(result, lines[next:start]...), a.added...)
+		if !matches(lines[next:start], a.added) &&
+			(inserted == 0 || !matches(lines[next:start-inserted], a.added, lines[start-inserted:start])) {
+			return false
+		}
 		next = end
 	}
-	return strings.Join(append(result, lines[next:]...), ""), true
+	return matches(lines[next:]) && built == len(head)
 }
 
 // overlaps reports whether two hunks against the same file touch the same
-// lines, or one inserts where the other changes or inserts.
+// lines, or one inserts inside lines the other changes.
 func overlaps(a, b hunk) bool {
 	switch {
 	case a.start == a.end && b.start == b.end:
-		return a.start == b.start
+		return false
 	case a.start == a.end:
 		return b.start < a.start && a.start < b.end
 	case b.start == b.end:
