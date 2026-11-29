@@ -120,6 +120,32 @@ test("an answer is held to the decision validation for every group shown, and fo
   );
 });
 
+// A label is what joins findings of the two groups, so an answer that
+// splits one is refused while the stage can still be asked again, not
+// left for the publication composer to refuse with the run's review spent.
+test("an answer whose defect label gates, classes or counts as raised differently across the groups is refused", () => {
+  const both = input({ findings: { main: [finding()], brief: [finding({ severity: "Low", atOrAboveThreshold: false, line: 40, source: "Parsing brief" })] } });
+  const answer = (mainDisposition, briefDisposition) => ({
+    main: { verdict: mainDisposition.gating ? "request-changes" : "clean", basis: "The parser accepts trailing input.", findings: [disposition({ defect: "trailing-input", ...mainDisposition })] },
+    brief: { verdict: briefDisposition.gating ? "request-changes" : "clean", basis: "The same defect.", findings: [disposition({ defect: "trailing-input", ...briefDisposition })] },
+  });
+
+  assert.equal(stage.answerProblem(answer({ gating: true }, { gating: true, undergrade: "One defect with the main finding." }), both), null);
+  assert.match(
+    stage.answerProblem(answer({ gating: true }, { gating: false }), both),
+    /^findings labelled one defect gate differently across the decisions: trailing-input$/,
+  );
+  assert.match(
+    stage.answerProblem(answer({ gating: false, class: "speculative-hardening" }, { gating: false }), both),
+    /^findings labelled one defect are classed differently across the decisions: trailing-input$/,
+  );
+  const sameSite = input({ findings: { main: [finding()], brief: [finding({ severity: "Low", atOrAboveThreshold: false, source: "Parsing brief" })] } });
+  assert.match(
+    stage.answerProblem(answer({ gating: false, class: "already-raised" }, { gating: true, undergrade: "Raised again." }), sameSite),
+    /^findings labelled trailing-input at src\/parse\.go:12 are already raised in one decision and new in the other$/,
+  );
+});
+
 const verdict = {
   status: "complete",
   confirmedFindings: [{
