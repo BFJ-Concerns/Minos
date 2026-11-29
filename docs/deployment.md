@@ -22,13 +22,13 @@ subscription or gateway credential for the Claude engine, and a Codex
 (ChatGPT) account or a model provider Codex can reach, such as a gateway,
 for the Codex engine. A host with only one engine
 provisioned runs every role on it, and so checks no finding with a family
-other than the one that proposed it. The default pairs the families
-because a verifier from the proposer's own family tends to favour that
-family's findings, as published studies of model judges find
+other than the one that proposed it. The default pairs the families so
+that no finding is judged only by the family that proposed it, a choice
+made in view of published studies of model judges that report judges
+favouring models like themselves
 ([arXiv:2502.04313](https://arxiv.org/abs/2502.04313),
 [arXiv:2508.21164](https://arxiv.org/abs/2508.21164)). A single-engine host
-gives that check up, so its verifier's lean towards its own family's
-findings goes uncorrected. Reviews never build or test the
+gives that pairing up. Reviews never build or test the
 reviewed repository, so no repository toolchains are needed.
 
 Minos adds no sandbox of its own: a run holds the engine and forge
@@ -620,9 +620,7 @@ file list from the forge only when a path filter is needed, and on either
 forge compares its length with the forge's own count of the pull request's
 files. A list that is unavailable or does not match that count leaves the
 pull request unstarted, and the sweep names it in the deferral list.
-This holds on either forge; GitHub, for one,
-[returns at most 3,000 files](https://docs.github.com/en/rest/pulls/pulls#list-pull-requests-files)
-for a pull request.
+This holds on either forge.
 
 Webhook deliveries and the periodic sweep both use current forge facts.
 A pull request excluded by the rules gets no new run or forge write.
@@ -704,8 +702,9 @@ and the watcher starts a fresh pass once the active sweep exits.
 A successful run exits after recording a clean or changes-requested
 outcome, or handing off to a continuation. Any other run exits non-zero
 and waits for the timer: 75 where the driver ended it incomplete or
-superseded, or exited cleanly without recording an ending; 1 where it
-failed during setup; and the failing step's own status otherwise. The exit status does
+superseded, or exited cleanly without recording an ending or a salvage
+record, and otherwise the status of the step that failed, workspace
+setup included. The exit status does
 not say whether the head is eligible again; the forge does, as below. An operator's
 `systemctl --user stop` of a run unit also requests a sweep.
 
@@ -792,10 +791,12 @@ no longer advertises the admitted target SHA (typically because the base
 branch moved), workspace setup re-pins to the target's current tip from its
 own snapshot, and the run reviews against that commit. The forge write
 guards bind the head alone, so a re-pinned target refuses no write; the
-record appended to each review body names the re-pinned target. Only
-when the current tip is the refused SHA, or is refused too,
-does setup fail; the failure cause carries the refusal, and the next sweep
-pass re-derives from current forge state.
+record appended to each review body names the re-pinned target. Setup
+fails where the target cannot be fetched for any other reason, where the
+current tip is the refused SHA, or where the current tip is refused too.
+A refusal is named in the failure cause; any other fetch failure leaves
+the generic setup cause, with Git's output in the run's `setup.stderr`.
+Either way the next sweep pass re-derives from current forge state.
 Workspace setup resolves clone URLs and credentials through the forge-neutral
 `minos forge repository-metadata OWNER REPO` and
 `minos forge clone-credential OWNER REPO` operations. Git reads the
