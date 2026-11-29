@@ -319,6 +319,18 @@ test("unverified material files nowhere the destination already holds an entry f
     [JSON.stringify([unsettled.path, unsettled.line]), JSON.stringify([observation.path, observation.line])].sort());
 });
 
+test("a merged entry holds every place it stands at against later unverified material", () => {
+  const attribution = "Filed by Minos from o/r#1, 2026-09-12";
+  const merged = { ...advisory, alsoAt: ["pkg/server.go:12", "internal/a:b.go:7"] };
+  const filed = markedFilingEntry(merged, attribution, reviewedRepository);
+  assert.equal(filed.match(/<!-- minos:[A-Za-z0-9_-]+ -->/g).length, 1, "the entry still carries one marker");
+  const held = appendFilingEntries("", [merged], attribution, reviewedRepository).text;
+  assert.deepEqual([...heldPlaces(held, reviewedRepository)].sort(),
+    [JSON.stringify(["internal/a:b.go", 7]), JSON.stringify([advisory.path, advisory.line]), JSON.stringify(["pkg/server.go", 12])].sort());
+  assert.equal(appendFilingEntries(held, [observation], attribution, reviewedRepository).written, 0);
+  assert.equal(heldPlaces(held, "other/project").size, 0);
+});
+
 test("safeguard requests sit in a file under their own heading, after the defects and before any later section", () => {
   const attribution = "Filed by Minos from o/r#1, 2026-09-12";
   const marked = (entry) => markedFilingEntry(entry, attribution, reviewedRepository);

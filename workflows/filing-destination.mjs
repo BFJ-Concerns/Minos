@@ -39,22 +39,46 @@ export function filingMarker(entry, reviewedRepository) {
   return `<!-- minos:${Buffer.from(JSON.stringify(identity)).toString("base64url")} -->`;
 }
 
+// A merged finding stands at more places than its marker names; the
+// entry records the others beside its marker, in a comment of their own
+// that no marker reader takes for a second marker.
+function placesComment(entry, reviewedRepository) {
+  if (!Array.isArray(entry.alsoAt) || entry.alsoAt.length === 0) return "";
+  const places = entry.alsoAt.map((at) => {
+    const separator = at.lastIndexOf(":");
+    return [at.slice(0, separator), Number(at.slice(separator + 1))];
+  });
+  return ` <!-- minos-places:${Buffer.from(JSON.stringify([reviewedRepository, places])).toString("base64url")} -->`;
+}
+
+function decoded(encoded) {
+  try {
+    return JSON.parse(Buffer.from(encoded, "base64url").toString("utf8"));
+  } catch {
+    return null;
+  }
+}
+
 // The places, as [path, line] keys, that the entries already at a
 // destination stand at for one reviewed repository, read back from their
-// markers. A configuration diagnostic stands at no place.
+// markers and the places comments beside them. A configuration diagnostic
+// stands at no place.
 export function heldPlaces(text, reviewedRepository) {
   const places = new Set();
+  const add = (path, line) => {
+    if (typeof path === "string" && Number.isInteger(line)) places.add(JSON.stringify([path, line]));
+  };
   for (const [, encoded] of String(text).matchAll(/<!-- minos:([A-Za-z0-9_-]+) -->/g)) {
-    let identity;
-    try {
-      identity = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8"));
-    } catch {
-      continue;
-    }
+    const identity = decoded(encoded);
     if (!Array.isArray(identity) || identity.length !== 5 || identity[1] !== reviewedRepository) continue;
     const [kind, , path, line] = identity;
-    if (typeof kind !== "string" || kind.endsWith("-misconfiguration") || typeof path !== "string" || !Number.isInteger(line)) continue;
-    places.add(JSON.stringify([path, line]));
+    if (typeof kind !== "string" || kind.endsWith("-misconfiguration")) continue;
+    add(path, line);
+  }
+  for (const [, encoded] of String(text).matchAll(/<!-- minos-places:([A-Za-z0-9_-]+) -->/g)) {
+    const record = decoded(encoded);
+    if (!Array.isArray(record) || record[0] !== reviewedRepository || !Array.isArray(record[1])) continue;
+    for (const place of record[1]) if (Array.isArray(place)) add(place[0], place[1]);
   }
   return places;
 }
@@ -73,9 +97,9 @@ export function withoutHeldUnverified(entries, text, reviewedRepository) {
 
 // One entry as every destination kind writes it: the issue-log text the
 // project's triage reads, followed by the marker that keeps it from filing
-// twice.
+// twice and, for a merged finding, the places comment.
 export function markedFilingEntry(entry, attribution, reviewedRepository) {
-  return `${issueLogEntry(entry, attribution)} ${filingMarker(entry, reviewedRepository)}`;
+  return `${issueLogEntry(entry, attribution)} ${filingMarker(entry, reviewedRepository)}${placesComment(entry, reviewedRepository)}`;
 }
 
 // The heading safeguard requests sit under, apart from the defects, wherever
