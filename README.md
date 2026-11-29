@@ -34,10 +34,13 @@ author, and the forge's own CI remains the build evidence.
    commits, so a rebase, squash or reworded history that leaves the files
    as they were may be skipped, unless the repository's push-inspection
    outcomes leave out the skip or a review command asks for a review.
-   Rewritten history that also changes files cannot be reviewed as an
-   increment: it is reviewed in full, or skipped where a skip is open
-   to it. A head whose change engages one of the
-   repository's [review briefs](#review-briefs) is always reviewed, unless
+   Where the head Minos last finished on is no longer an ancestor of the
+   new head, as after a rebase or a rewrite of that head's own commits,
+   the change cannot be reviewed as an increment: it is reviewed in full,
+   or skipped where a skip is open to it. Rewriting only commits made
+   after that head leaves it an ancestor, so an increment stays open. A
+   head whose change engages one of the repository's
+   [review briefs](#review-briefs) is always reviewed, unless
    nothing changed since the head Minos last finished on.
 4. An exploration pass plans the review and dispatches the specialists the
    change gives work to: logic, failure handling, security, tests, and fit
@@ -51,6 +54,9 @@ author, and the forge's own CI remains the build evidence.
    gives no usable answer, the head gets the specialist review. If the
    supervisor stops the choosing stage, the run ends incomplete. The
    run's report gives the choice and its reason when a review is chosen.
+   This choice is the run driver's: under the resident lead described
+   below, a repository set to `automatic` gets the specialist review on
+   every head.
    Either way, findings that one fix would resolve are merged, and a
    verifier checks each of the rest against the code and finds it confirmed,
    refuted or unsettled. Only a confirmed finding is treated as a defect; an
@@ -61,11 +67,18 @@ author, and the forge's own CI remains the build evidence.
    threshold, and publishes the result. A finding Minos has already posted
    on the pull request is not posted again while the code it cites is
    unchanged. An earlier blocking finding still counts on a later head
-   until the author resolves or rejects its thread, or the defect is gone
-   from the code. A finding that could not be anchored to a line sits in
-   the review body with no thread; the pull request's author rejects it in
-   a comment, written after that review, that names it by its title or its
-   path and line. A
+   until its thread is resolved, the pull request's author rejects it, or
+   the defect is gone from the code. The author rejects a finding by
+   replying in its thread that it is wrong, does not apply, is intended or
+   will not be changed. A finding that could not be anchored to a line
+   sits in the review body with no thread; the author rejects it in a
+   comment, written after that review, that names it by its title or its
+   path and line. The operator's Finding responses page counts a thread
+   reply as a rejection only where the author wrote it and its first line,
+   up to any colon, is `Rejected` or `I reject this finding`, in any
+   capitalisation and with or without a closing `.` or `!`; a reason may
+   follow the colon, as in `Rejected: the limit is checked by the caller`.
+   A reply that opens that way reads as a rejection in both places. A
    request for a safeguard against a failure the project
    gives no sign of having is recorded with the run and reported nowhere,
    unless the repository sets `review.file-safeguard-requests`: then it is
@@ -88,9 +101,11 @@ out what differs between the two.
 With both engines available, specialists propose findings on Codex
 (`gpt-6.2-astra`) and the verifier checks them on Claude (`claude-opus-5-5`),
 both at medium effort, so every finding is checked by the family that did
-not propose it. Minos pairs the families this way because a verifier from
-the proposer's own family tends to favour that family's findings. The
-planning roles run on Codex (`gpt-6.1-sol`).
+not propose it. Minos pairs the families because a verifier from the
+proposer's own family tends to favour that family's findings, as
+published studies of model judges find; the
+[deployment guide](docs/deployment.md) cites them. The planning roles
+run on Codex (`gpt-6.1-sol`).
 `[routing]` in `service.toml` moves any role, or any one specialist
 concern, to another engine, model or effort, and a repository's own
 `[routing]` replaces any role or concern it sets; a box with only one
@@ -167,14 +182,15 @@ Anyone the forge shows with write access to the repository (on Forgejo,
 where the service account administers the repository) can steer Minos
 from the pull request's conversation. The comment's first non-empty line
 is the service's login as a mention, followed by the command and nothing
-else
-(on GitHub the App's slug, without `[bot]`, is enough):
+else; `<login>` below stands for that login, such as `@minos-bot review`
+for an account named `minos-bot`. On GitHub the App's slug, without
+`[bot]`, is enough:
 
 | Comment | Effect |
 |---------|--------|
-| `@minos review` | Reviews the current head again, even one Minos has already finished on, and never answers with no review |
-| `@minos full review` | Reviews the whole pull request rather than the increment since the last review |
-| `@minos skip` | Starts no review until a later review command; one already running carries on |
+| `@<login> review` | Reviews the current head again, even one Minos has already finished on, and never answers with no review |
+| `@<login> full review` | Reviews the whole pull request rather than the increment since the last review |
+| `@<login> skip` | Starts no review until a later review command; one already running carries on |
 
 Minos reacts with `eyes` on each command it has read, and the newest takes
 effect on the next pass: at once where a webhook delivers the comment, by
@@ -314,7 +330,7 @@ Per-repository settings take their defaults from `[repositories]` in
 | `admission` | Ready pull requests from the same repository | Filters by labels, author, base branch, draft state, title, touched paths and fork source. [Admission settings](docs/deployment.md#pull-request-admission) |
 | `review.threshold` | `High` | Severity threshold the verdict classification weighs: `Critical`, `High`, `Medium` or `Low` |
 | `review.depth` | `standard` | How widely exploration plans and how far each reviewer reads around the change: `light`, `standard` or `thorough`; it never bounds the findings a review returns |
-| `review.mode` | `specialist` | Which review a head gets: `specialist`, planned by exploration with a specialist for each concern; `quick`, made by general reviewers with no concerns; or `automatic`, where an agent reads each head's change and chooses between the two by its risk. Both reviews merge and verify every finding alike |
+| `review.mode` | `specialist` | Which review a head gets: `specialist`, planned by exploration with a specialist for each concern; `quick`, made by general reviewers with no concerns; or `automatic`, where an agent reads each head's change and chooses between the two by its risk (a resident lead gives every head the specialist review). Both reviews merge and verify every finding alike |
 | `review.commit-status` | `false` | Whether Minos writes an informational commit status with each head's outcome |
 | `review.request-changes-rounds` | `3` | The distinct head with a request for changes from which a review also suggests reconsidering the approach |
 | `review.file-safeguard-requests` | `false` | Whether a confirmed request for a safeguard against a failure nobody has observed goes to the filing destination, marked as a safeguard request; it never gates either way |
@@ -389,19 +405,6 @@ Node.js (26.12 or later recommended), jq and [just](https://github.com/casey/jus
 ```sh
 just verify
 ```
-
-## Repository layout
-
-| Path | Contents |
-|------|----------|
-| [`cmd/minos`](cmd/minos) | The service binary |
-| [`internal/`](internal) | Webhook receiver, sweep, run lifecycle, forge bridge and the web page |
-| [`workflows/`](workflows) | The run driver and its judgement stages, the Ensemble review workflows, the prompts their agents receive and the publication templates |
-| [`runtime/`](runtime) | The vendored Ensemble runtime |
-| [`scripts/`](scripts) | Forge adaptations, per-run scripts and installers |
-| [`lifecycle/`](lifecycle) | The resident lead's run prompt |
-| [`deploy/`](deploy) | Example configuration and systemd units |
-| [`docs/`](docs) | The deployment guide |
 
 ## Licence
 
