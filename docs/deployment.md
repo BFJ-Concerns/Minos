@@ -167,6 +167,18 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    destination lives on the archive host, bound into the key's forced
    command below, so the box never names it.
 
+   The shipped configuration archives runs and pushes crash digests to a
+   failure-ledger repository. A deployment without an archive host turns
+   archiving off in three places: remove `MINOS_ARCHIVE_RUN` and
+   `MINOS_ARCHIVE_CONFIG` from `run-body.env`, delete
+   `/etc/minos/archive.env` (`run-body` falls back to `archive-run`
+   whenever `archive.env` in the configuration root is readable), and
+   remove `archive-command` from `[runs]` in `service.toml`. Left on with
+   no host, every run's directory is kept for an archive retry. A
+   deployment without a ledger repository removes `failures-repo` and
+   `failures-credential-file` from `[runs]`; the sweep then appends crash
+   digests to `runs.failure-log`.
+
    Per-repository knobs — admission rules, review threshold, review depth,
    whether a head gets the specialist or the quick review or has the
    choice made for it, whether
@@ -608,9 +620,11 @@ only where recording the failure and withdrawing the marker succeeded. A
 run stopped after that write keeps a `clean` or `changes-requested`
 verdict and exits as a successful run. A run whose ending was never
 written exits as unfinished. Its head is eligible
-again unless the forge already holds a finished summary for it: the
-summary is written before the ending, and admission reads the summary
-first.
+again unless the forge already shows it finished by the completion marker
+described below: a finished summary, a terminal Minos review of the head,
+or, with commit statuses on, a clean or attention status. Publication
+posts the review and the last step writes the summary before the ending
+is written, so a run stopped between them leaves its head finished.
 
 Both run modes keep the pull request's summary comment current. A clean
 or changes-requested summary records the result for the head it names.
@@ -852,12 +866,18 @@ equals sign.
 - The service's loader validates the edited file before saving it. The
   setting stays open with the reason if the loader refuses the change.
   A fault the loader finds in another file does not block the change, so
-  a file the loader refuses can be repaired on its own page. The settings
-  index shows where the loader stopped if the current configuration fails
-  to load. A file that is not valid TOML has to be mended by hand: while
-  `service.toml` is not, no settings page shows anything, and a
-  repository file that is not, or that lacks `forge`, `owner` or `repo`,
-  has no settings page and is listed on the index as unavailable.
+  a file the loader refuses for a value its page shows can be repaired on
+  that page. The settings index shows where the loader stopped if the
+  current configuration fails to load. Some faults have to be mended by
+  hand:
+  - a key the loader does not know, which no page lists, so the page
+    cannot remove it and every change to that file is refused while it
+    stands;
+  - a `service.toml` that is not valid TOML: until it is mended, no
+    settings page shows anything;
+  - a repository file that is not valid TOML, or that lacks `forge`,
+    `owner` or `repo`, which has no settings page and is listed on the
+    index as unavailable.
 - A change takes effect from the next run, since the sweep, each webhook
   and each run read the files afresh. The page says where a setting is read
   only when the receiver starts, or sizes the runs slice and needs
