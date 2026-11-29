@@ -122,6 +122,16 @@ test("no template and no toggle keeps the state or the outstanding findings from
   }
 });
 
+test("outstanding findings distinguish a removed line from its replacement", () => {
+  const place = { path: "lexer.go", line: 5, head: raisedOn };
+  const facts = { state: CHANGES_REQUESTED, head, target, outstanding: [place, { ...place, removed: true }] };
+  for (const { text, problems } of [composeSummary(facts, { settings: shipped }), plainSummary(facts)]) {
+    assert.deepEqual(problems, []);
+    assert.ok(text.includes("- `lexer.go:5`, raised at `ccccccc`"), text);
+    assert.ok(text.includes("- `lexer.go:5` (removed), raised at `ccccccc`"), text);
+  }
+});
+
 test("a summary template must place its state and outstanding findings outside HTML comments", (t) => {
   const facts = { state: CHANGES_REQUESTED, head, target, outstanding: [{ path: "lexer.go", line: 5, head: raisedOn }] };
   for (const [reason, template] of [

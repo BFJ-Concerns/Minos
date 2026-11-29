@@ -20,7 +20,7 @@
 // here. `minos forge summary` writes it as the comment's first line, from
 // the state and head the command is given (run-steps/forge-writes.mjs).
 
-import { codeSpan, plural, short } from "./finding-presentation.mjs";
+import { codeSpan, placeMarkdown, plural, short } from "./finding-presentation.mjs";
 import { SUMMARY_COMMENT, composeText, outputSettings } from "./publication-layout.mjs";
 import { CHANGES_REQUESTED, CLEAN, INCOMPLETE } from "./run-endings.mjs";
 import { renderWalkthrough } from "./walkthrough.mjs";
@@ -119,8 +119,8 @@ function outstanding({ outstanding = [], listed }) {
   const more = outstanding.length - shown.length;
   return [
     `**${plural(outstanding.length, "earlier blocking finding")} still outstanding:**`, "",
-    ...shown.map(({ path, line, head, title }) =>
-      `- ${title ? codeSpan(title) + " at " : ""}${codeSpan(`${path}:${line}`)}, raised at \`${short(head)}\``),
+    ...shown.map((finding) =>
+      `- ${finding.title ? codeSpan(finding.title) + " at " : ""}${placeMarkdown(finding)}, raised at \`${short(finding.head)}\``),
     ...(more > 0 ? [`- and ${more} more, each still open where it was raised on this pull request`] : []),
   ].join("\n");
 }

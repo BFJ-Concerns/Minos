@@ -361,12 +361,12 @@ test("a merged entry holds every site it names however its text runs", () => {
   const merged = {
     ...advisory,
     path: "a.go", line: 10,
-    title: "Offset (unchecked), also\nat the reader",
+    title: "Offset **unchecked** (`a.go:10`), also\nat the reader",
     explanation: "The offset is unchecked.\nEmpty input reads past the end; see `a.go:10`, also at the caller.",
-    alsoAt: ["b.go:20", "dir with space/e.go:3", "x:y.go:7"],
+    alsoAt: ["b.go:20", "dir with space/e.go:3", "x:y.go:7 (removed)"],
     alsoRaisedBy: ["brief-unit-1"],
   };
-  const sites = [JSON.stringify(["a.go", 10]), JSON.stringify(["b.go", 20]), JSON.stringify(["dir with space/e.go", 3]), JSON.stringify(["x:y.go", 7])].sort();
+  const sites = [JSON.stringify(["a.go", 10]), JSON.stringify(["b.go", 20]), JSON.stringify(["dir with space/e.go", 3]), JSON.stringify(["x:y.go", 7, "removed"])].sort();
   const second = { ...observation, path: "b.go", line: 20 };
   // A file destination, after an earlier entry and under the safeguard heading.
   const file = appendFilingEntries("# Issues\n\n- A hand-kept note.\n", [{ ...advisory, title: "Earlier" }, merged, { ...merged, kind: "safeguard-request", path: "s.go", line: 1 }], attribution, reviewedRepository).text;

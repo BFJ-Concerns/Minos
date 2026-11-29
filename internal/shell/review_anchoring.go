@@ -385,7 +385,8 @@ func mergeBaseDiff(ctx context.Context, workspace, target, head string) ([]byte,
 }
 
 func reviewDiff(ctx context.Context, workspace, from, to string, contextLines int) ([]byte, error) {
-	return reviewGitOutput(ctx, workspace, "diff",
+	// The hunk reader counts blank context lines by their space prefix.
+	return reviewGitOutput(ctx, workspace, "-c", "diff.suppressBlankEmpty=false", "diff",
 		"--no-ext-diff", "--no-textconv", "--no-color", "--src-prefix=a/", "--dst-prefix=b/", "--no-relative",
 		"--diff-algorithm=myers", "--indent-heuristic", "--inter-hunk-context=0",
 		fmt.Sprintf("--unified=%d", contextLines), "-M", "-l1000", from, to, "--")

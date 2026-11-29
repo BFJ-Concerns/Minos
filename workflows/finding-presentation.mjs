@@ -14,7 +14,7 @@
 // are laid out is the repository's to choose by template
 // (publication-layout.mjs); what they say is this module's.
 
-import { PLACE_LIST_PATTERN, placeListMarkdown, readPlaceList } from "./finding-places.mjs";
+import { PLACE_LIST_PATTERN, REMOVED_MARK, placeListMarkdown, readPlaceList } from "./finding-places.mjs";
 import { FINDING_COMMENT, MAXIMUM_COMMENT_CHARACTERS, REVIEW_BODY, composeText, outputSettings } from "./publication-layout.mjs";
 
 // A prose location is trustworthy only when it names this finding's anchor.
@@ -237,13 +237,15 @@ function sentence(text) {
 // as place texts (finding-places.mjs). An entry naming none gives an empty
 // list.
 export function readEntrySites(entry, place) {
-  entry = String(entry);
-  const opening = `(\`${place}\``;
-  const at = entry.indexOf(opening);
-  if (at === -1) return [];
-  const list = entry.slice(at + opening.length)
-    .match(new RegExp(`^(?:, a line the change removed, numbered as at [^,)]+)?, also at (${PLACE_LIST_PATTERN})`))?.[1];
-  return list ? readPlaceList(list) : [];
+  // The place follows the bold title. A citation inside the title can
+  // look like that opening too, so require the attached site list.
+  const opening = `** (\`${place}\``;
+  const sites = new RegExp(`^(?:, a line the change removed, numbered as at [^,)]+)?, also at (${PLACE_LIST_PATTERN})(?=; also raised by |\\) — )`);
+  for (const suffix of String(entry).split(opening).slice(1)) {
+    const list = suffix.match(sites)?.[1];
+    if (list) return readPlaceList(list);
+  }
+  return [];
 }
 
 // A removed entry names the commit in which its line is numbered. A
@@ -311,4 +313,8 @@ export function codeSpan(text) {
   const fence = "`".repeat(longest + 1);
   const pad = longest > 0 || (value.startsWith(" ") && value.endsWith(" ") && value.trim() !== "");
   return !pad ? `${fence}${value}${fence}` : `${fence} ${value} ${fence}`;
+}
+
+export function placeMarkdown({ path, line, removed }) {
+  return `${codeSpan(`${path}:${line}`)}${removed === true ? REMOVED_MARK : ""}`;
 }
