@@ -30,9 +30,10 @@ author, and the forge's own CI remains the build evidence.
    usually reviewed only for what the author changed since the head Minos
    last finished on, or not at all when that is nothing. It is reviewed
    in full when that change cannot be isolated, or reworks so much of the
-   pull request that reading it alone would mislead. The comparison is of the pull request's files, not its
-   commits, so a rebase, squash or reworded history that leaves the files
-   as they were may be skipped, unless the repository's push-inspection
+   pull request that reading it alone would mislead. The comparison is of the author's changes to the pull
+   request's files, not its commits, so a rebase, squash, reworded history
+   or merge of the target that leaves those changes as they were may be
+   skipped, even where the target changed the same files, unless the repository's push-inspection
    outcomes leave out the skip or a review command asks for a review.
    Where a rebase or rewrite leaves the head Minos last finished on out of
    the new head's history, the change is reviewed in full or skipped

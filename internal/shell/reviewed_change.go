@@ -19,18 +19,29 @@ import (
 )
 
 // reviewedChange is what the service keeps of the last head a run finished
-// on for one pull request: the outcome, and a fingerprint of each file's
-// part of the pull request's own diff. A later head is compared by those
-// fingerprints, never by commit identity, so a rebase, squash or reworded
-// history that leaves the files as they were is recognised as the change
-// already judged. The record is a cache beside the runs: losing it costs a
-// full review and nothing else.
+// on for one pull request: the outcome, a fingerprint of each file's part
+// of the pull request's own diff, and that part as a patch. A later head is
+// compared by those, never by commit identity, so a rebase, squash or
+// reworded history that leaves the author's changes as they were is
+// recognised as the change already judged, even where the target changed
+// the same files (changedPaths). The record is a cache beside the runs:
+// losing it costs a full review and nothing else.
 type reviewedChange struct {
-	Head        string            `json:"head"`
-	Target      string            `json:"target"`
-	Outcome     string            `json:"outcome"`
-	Files       map[string]string `json:"files"`
+	Head    string            `json:"head"`
+	Target  string            `json:"target"`
+	Outcome string            `json:"outcome"`
+	Files   map[string]string `json:"files"`
+	// Patches are bytes so that JSON keeps them exactly, as base64: a
+	// string would have invalid UTF-8 in a patch replaced.
+	Patches     map[string][]byte `json:"patches,omitempty"`
 	FromSummary bool              `json:"from_summary,omitempty"`
+}
+
+// fileChange is one head's part of the pull request's own diff: each
+// path's fingerprint and, where it was read, its patch.
+type fileChange struct {
+	files   map[string]string
+	patches map[string][]byte
 }
 
 // earlierHead is the answer to `minos forge earlier`. ChangedPaths lists the
@@ -195,22 +206,83 @@ func changeFingerprints(ctx context.Context, workspace, target, head string) (ma
 	if err != nil {
 		return nil, fmt.Errorf("read the change at %s: %w", head, err)
 	}
-	files := map[string]string{}
-	fields := bytes.Split(bytes.TrimSuffix(out, []byte{0}), []byte{0})
-	for index := 0; index+1 < len(fields); index += 2 {
-		files[string(fields[index+1])] = string(fields[index])
-	}
+	files, _ := splitRawDiff(out)
 	return files, nil
 }
 
-func changedPaths(earlier, current map[string]string) []string {
+// readFileChange reads head's part of the pull request's own diff with the
+// zero-context patch of each path, which carryOver replays.
+func readFileChange(ctx context.Context, workspace, target, head string) (fileChange, error) {
+	out, err := exec.CommandContext(ctx, "git", "-C", workspace, "diff", "--raw", "--patch", "--unified=0", "--inter-hunk-context=0", "-z", "--no-renames", "--no-abbrev", "--full-index", "--no-ext-diff", "--no-textconv", "--no-color", target+"..."+head).Output()
+	if err != nil {
+		return fileChange{}, fmt.Errorf("read the change at %s: %w", head, err)
+	}
+	files, order := splitRawDiff(out)
+	change := fileChange{files: files, patches: map[string][]byte{}}
+	chunks := splitPatches(string(out[rawDiffLength(out):]))
+	if len(chunks) != len(order) {
+		// The patch does not line up with the paths it was read with, so
+		// none is kept and every path is compared by fingerprint.
+		return fileChange{files: files}, nil
+	}
+	for index, path := range order {
+		change.patches[path] = []byte(chunks[index])
+	}
+	return change, nil
+}
+
+// splitRawDiff reads `git diff --raw -z` records, in the order git gave
+// them, up to the empty record that separates them from any patch.
+func splitRawDiff(out []byte) (map[string]string, []string) {
+	files := map[string]string{}
+	order := []string{}
+	raw := out[:rawDiffLength(out)]
+	fields := bytes.Split(bytes.TrimSuffix(raw, []byte{0}), []byte{0})
+	for index := 0; index+1 < len(fields); index += 2 {
+		files[string(fields[index+1])] = string(fields[index])
+		order = append(order, string(fields[index+1]))
+	}
+	return files, order
+}
+
+// rawDiffLength is the length of the raw records at the start of `git diff
+// --raw -z` output, with the empty record after them where a patch follows.
+func rawDiffLength(out []byte) int {
+	if index := bytes.Index(out, []byte("\x00\x00diff --git ")); index >= 0 {
+		return index + 2
+	}
+	return len(out)
+}
+
+// splitPatches divides a patch into its per-file parts. A content line of
+// a hunk starts with a space, a plus or a minus, so only a file header
+// starts a line with "diff --git ".
+func splitPatches(text string) []string {
+	chunks := []string{}
+	for text != "" {
+		next := strings.Index(text[1:], "\ndiff --git ")
+		if next < 0 {
+			return append(chunks, text)
+		}
+		chunks = append(chunks, text[:next+2])
+		text = text[next+2:]
+	}
+	return chunks
+}
+
+// changedPaths lists the paths whose part of the pull request's own diff
+// differs between an earlier head and the current one. A path whose
+// fingerprint differs is still unchanged where the target moved under the
+// author's change and the author carried that change over as it was
+// (carriedOver).
+func changedPaths(ctx context.Context, workspace string, earlier fileChange, current map[string]string) []string {
 	paths := []string{}
 	for path, fingerprint := range current {
-		if earlier[path] != fingerprint {
+		if earlier.files[path] != fingerprint && !carriedOver(ctx, workspace, earlier.files[path], string(earlier.patches[path]), fingerprint) {
 			paths = append(paths, path)
 		}
 	}
-	for path := range earlier {
+	for path := range earlier.files {
 		if _, present := current[path]; !present {
 			paths = append(paths, path)
 		}
@@ -239,11 +311,11 @@ func recordReviewedChange(ctx context.Context, guard forge.Guard, outcome string
 	}
 	path := reviewedChangePath(cfg, os.Getenv("MINOS_FORGE"), guard)
 	err = func() error {
-		files, err := changeFingerprints(ctx, workspace, guard.TargetSHA, guard.HeadSHA)
+		change, err := readFileChange(ctx, workspace, guard.TargetSHA, guard.HeadSHA)
 		if err != nil {
 			return err
 		}
-		record, err := json.Marshal(reviewedChange{Head: guard.HeadSHA, Target: guard.TargetSHA, Outcome: outcome, Files: files, FromSummary: fromSummary})
+		record, err := json.Marshal(reviewedChange{Head: guard.HeadSHA, Target: guard.TargetSHA, Outcome: outcome, Files: change.files, Patches: change.patches, FromSummary: fromSummary})
 		if err != nil {
 			return err
 		}
@@ -297,7 +369,7 @@ func findEarlierHead(ctx context.Context, adapter *forge.Adapter, guard forge.Gu
 	}
 	commitStatus := runCommitStatus()
 	fromCache := func() earlierHead {
-		return earlierHead{Head: cached.Head, Outcome: cached.Outcome, Ancestor: ancestor(cached.Head), ChangedPaths: changedPaths(cached.Files, current)}
+		return earlierHead{Head: cached.Head, Outcome: cached.Outcome, Ancestor: ancestor(cached.Head), ChangedPaths: changedPaths(ctx, workspace, fileChange{files: cached.Files, patches: cached.Patches}, current)}
 	}
 	if cached.Head != "" && (cached.FromSummary || commitStatus) {
 		return fromCache(), nil
@@ -315,8 +387,8 @@ func findEarlierHead(ctx context.Context, adapter *forge.Adapter, guard forge.Gu
 			earlier := earlierHead{Head: head, Outcome: completion.Name(), Ancestor: ancestor(head)}
 			// The head may be gone from the clone, rewritten away; its
 			// changed paths are then null, as for any pair not compared.
-			if files, err := changeFingerprints(ctx, workspace, guard.TargetSHA, head); err == nil {
-				earlier.ChangedPaths = changedPaths(files, current)
+			if change, err := readFileChange(ctx, workspace, guard.TargetSHA, head); err == nil {
+				earlier.ChangedPaths = changedPaths(ctx, workspace, change, current)
 			}
 			return earlier, nil
 		}
@@ -355,8 +427,8 @@ func findEarlierHead(ctx context.Context, adapter *forge.Adapter, guard forge.Gu
 			return fromCache(), nil
 		}
 		found := earlierHead{Head: sha, Outcome: outcome, Ancestor: true}
-		if files, err := changeFingerprints(ctx, workspace, guard.TargetSHA, sha); err == nil {
-			found.ChangedPaths = changedPaths(files, current)
+		if change, err := readFileChange(ctx, workspace, guard.TargetSHA, sha); err == nil {
+			found.ChangedPaths = changedPaths(ctx, workspace, change, current)
 		}
 		return found, nil
 	}
