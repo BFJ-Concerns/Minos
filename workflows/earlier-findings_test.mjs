@@ -99,7 +99,9 @@ test("the prompt carries the head and the findings, and the answer can name only
 
 test("an answer must settle every finding once, each with a reason", () => {
   const input = { head, findings: findingsToRead({ snapshot: snapshotWith([minosReview]), threads, comments: [] }) };
-  const entry = (key, outcome = STANDS, reason = "The parser still stops early at src/parse.go:9.") => ({ key, outcome, reason });
+  const places = { "thread-1": ["src/parse.go:9"], "review-7-1": ["docs/a.md:3"] };
+  const entry = (key, outcome = STANDS, reason = "The parser still stops early at src/parse.go:9.") =>
+    ({ key, outcome, standsAt: outcome === STANDS ? places[key] : [], reason });
 
   assert.equal(stage.answerProblem({ findings: [entry("thread-1"), entry("review-7-1")] }, input), null);
   assert.match(stage.answerProblem({ findings: [entry("thread-1")] }, input), /no answer for review-7-1/);
@@ -111,7 +113,7 @@ test("an answer must settle every finding once, each with a reason", () => {
 
 test("a same-head finding can stand or be rejected by the author, but cannot have changed", () => {
   const input = { head, findings: findingsToRead({ snapshot: snapshotWith([]), threads: [sameHeadThread], comments: [] }) };
-  const answer = (outcome) => ({ findings: [{ key: "thread-1", outcome, reason: "There has been no change since the review." }] });
+  const answer = (outcome) => ({ findings: [{ key: "thread-1", outcome, standsAt: outcome === STANDS ? ["src/parse.go:50"] : [], reason: "There has been no change since the review." }] });
   assert.equal(stage.answerProblem(answer(STANDS), input), null);
   assert.equal(stage.answerProblem(answer(AUTHOR_REJECTED), input), null);
   assert.match(stage.answerProblem(answer(DEFECT_GONE), input), /was raised on this head/);
@@ -132,6 +134,8 @@ function fixtureRun({ reviews = [minosReview], forgeThreads = threads, answer } 
       },
       judge: async (judged, given) => {
         asked.push({ judged, given });
+        assert.equal(judged.inputProblem(given), null);
+        assert.equal(judged.answerProblem(answer, given), null);
         return answer;
       },
     },
@@ -141,8 +145,8 @@ function fixtureRun({ reviews = [minosReview], forgeThreads = threads, answer } 
 test("the step keeps the original finding title and the stage's reason for keeping it", async () => {
   const { run, asked, read } = fixtureRun({
     answer: { findings: [
-      { key: "thread-1", outcome: AUTHOR_REJECTED, reason: "The author replied that the format allows it." },
-      { key: "review-7-1", outcome: STANDS, reason: "docs/a.md:3 still makes the claim." },
+      { key: "thread-1", outcome: AUTHOR_REJECTED, standsAt: [], reason: "The author replied that the format allows it." },
+      { key: "review-7-1", outcome: STANDS, standsAt: ["docs/a.md:3"], reason: "docs/a.md:3 still makes the claim." },
     ] },
   });
 
@@ -169,7 +173,7 @@ test("an earlier finding's title is read from its opening line whatever the temp
   const { run } = fixtureRun({
     reviews: [],
     forgeThreads: [{ path: "docs/a.md", line: 3, resolved: false, comments: [{ body: restyled, commit_id: earlierHead }] }],
-    answer: { findings: [{ key: "thread-1", outcome: STANDS, reason: "It stands." }] },
+    answer: { findings: [{ key: "thread-1", outcome: STANDS, standsAt: ["docs/a.md:3"], reason: "It stands." }] },
   });
   const settled = await settleEarlierFindings(run, {});
   assert.equal(settled.outstanding[0].title, "Stale claim");
@@ -180,7 +184,7 @@ test("an outstanding finding carries the other sites its comment names", async (
   const { run } = fixtureRun({
     reviews: [],
     forgeThreads: [{ path: "a.go", line: 10, resolved: false, comments: [{ body: merged, commit_id: earlierHead }] }],
-    answer: { findings: [{ key: "thread-1", outcome: STANDS, reason: "It stands." }] },
+    answer: { findings: [{ key: "thread-1", outcome: STANDS, standsAt: ["a.go:10", "b.go:20"], reason: "It stands." }] },
   });
   const settled = await settleEarlierFindings(run, {});
   assert.deepEqual(settled.outstanding.map(({ path, line, alsoAt }) => [path, line, alsoAt]), [["a.go", 10, ["b.go:20"]]]);
@@ -192,11 +196,64 @@ test("an outstanding finding held in a review body carries the other sites its e
   const { run } = fixtureRun({
     reviews: [{ ...minosReview, body }],
     forgeThreads: [],
-    answer: { findings: [{ key: "review-7-1", outcome: STANDS, reason: "It stands." }] },
+    answer: { findings: [{ key: "review-7-1", outcome: STANDS, standsAt: ["docs/a.md:3", "b.go:20", "c.go:5"], reason: "It stands." }] },
   });
   const settled = await settleEarlierFindings(run, {});
   assert.deepEqual(settled.outstanding.map(({ where, path, line, alsoAt }) => [where, path, line, alsoAt]),
     [["review-body", "docs/a.md", 3, ["b.go:20", "c.go:5"]]]);
+});
+
+test("a standing finding whose lines moved is placed where the stage reads its defect now", async () => {
+  const { run } = fixtureRun({
+    reviews: [],
+    forgeThreads: [threads[0]],
+    answer: { findings: [{ key: "thread-1", outcome: STANDS, standsAt: ["src/parse/scan.go:14"], reason: "The check moved to src/parse/scan.go:14 and still stops early." }] },
+  });
+  const settled = await settleEarlierFindings(run, {});
+  assert.deepEqual(settled.outstanding.map(({ path, line, alsoAt }) => [path, line, alsoAt]), [["src/parse/scan.go", 14, undefined]]);
+});
+
+test("a merged finding with one site mended stands only where the stage places it, each place once", async () => {
+  const merged = "**Blocking · High: Leak**\n\n> The handle stays open.\n\n_Also at: `b.go:20`, `c.go:5`._";
+  const { run, asked } = fixtureRun({
+    reviews: [],
+    forgeThreads: [{ path: "a.go", line: 10, resolved: false, comments: [{ body: merged, commit_id: earlierHead }] }],
+    answer: { findings: [{ key: "thread-1", outcome: STANDS, standsAt: ["a.go:12", "c.go:5", "a.go:12"], reason: "b.go:20 now closes the handle; a.go:12 and c.go:5 do not." }] },
+  });
+  const settled = await settleEarlierFindings(run, {});
+  assert.deepEqual(asked[0].given.findings[0].alsoAt, ["b.go:20", "c.go:5"]);
+  assert.deepEqual(settled.outstanding.map(({ path, line, alsoAt }) => [path, line, alsoAt]), [["a.go", 12, ["c.go:5"]]]);
+});
+
+test("a standing finding raised on this head stays where it was published", async () => {
+  const { run } = fixtureRun({
+    reviews: [],
+    forgeThreads: [sameHeadThread],
+    answer: { findings: [{ key: "thread-1", outcome: STANDS, standsAt: ["src/parse.go:51"], reason: "It was raised on this head and the author has not answered." }] },
+  });
+  const settled = await settleEarlierFindings(run, {});
+  assert.deepEqual(settled.outstanding.map(({ path, line, alsoAt }) => [path, line, alsoAt]), [["src/parse.go", 50, undefined]]);
+});
+
+test("an answer names a standing finding's present places as path:line, and a settled finding's none", () => {
+  const input = { head, findings: findingsToRead({ snapshot: snapshotWith([]), threads: [threads[0]], comments: [] }) };
+  const answer = (outcome, standsAt) => ({ findings: [{ key: "thread-1", outcome, ...(standsAt === undefined ? {} : { standsAt }), reason: "Read at this head." }] });
+  assert.equal(stage.answerProblem(answer(STANDS, ["src/a:b.go:9"]), input), null);
+  assert.match(stage.answerProblem(answer(STANDS, []), input), /names no place/);
+  assert.match(stage.answerProblem(answer(DEFECT_GONE, ["src/parse.go:9"]), input), /settled but names places/);
+  assert.match(stage.answerProblem(answer(AUTHOR_REJECTED), input), /no standsAt list/);
+  for (const bad of ["src/parse.go", ":9", "src/parse.go:0", "src/parse.go:9a", 9])
+    assert.match(stage.answerProblem(answer(STANDS, [bad]), input), /not a path:line/, String(bad));
+  const { schema } = judgementArgs(stage, input, { env });
+  assert.ok(schema.properties.findings.items.required.includes("standsAt"));
+  assert.deepEqual(schema.properties.findings.items.properties.standsAt, { type: "array", items: { type: "string" } });
+});
+
+test("a finding shown to the stage gives its other sites as a non-empty list of path:line", () => {
+  const [shown] = findingsToRead({ snapshot: snapshotWith([]), threads: [threads[0]], comments: [] });
+  assert.equal(stage.inputProblem({ head, findings: [{ ...shown, alsoAt: ["b.go:20"] }] }), null);
+  for (const alsoAt of [[], ["b.go"], "b.go:20"])
+    assert.match(stage.inputProblem({ head, findings: [{ ...shown, alsoAt }] }), /other sites/, JSON.stringify(alsoAt));
 });
 
 test("with nothing left to read the step asks no stage and reads no comments", async () => {
@@ -212,7 +269,7 @@ test("a review-body finding raised on this head still has the author's comments 
     reviews: [{ ...minosReview, commit_id: head,
       body: foldedBody.replace(/\n#### `src\/b\.go`[\s\S]*?(?=\nReviewed by:)/, "") }],
     forgeThreads: [],
-    answer: { findings: [{ key: "review-7-1", outcome: AUTHOR_REJECTED, reason: "The author named the Stale claim finding and rejected it." }] },
+    answer: { findings: [{ key: "review-7-1", outcome: AUTHOR_REJECTED, standsAt: [], reason: "The author named the Stale claim finding and rejected it." }] },
   });
 
   assert.deepEqual(await settleEarlierFindings(run, {}), { outstanding: [] });
@@ -225,7 +282,7 @@ test("a defect read as gone lifts its block", async () => {
   const { run } = fixtureRun({
     reviews: [],
     forgeThreads: [threads[0]],
-    answer: { findings: [{ key: "thread-1", outcome: DEFECT_GONE, reason: "src/parse.go:9 now rejects trailing input." }] },
+    answer: { findings: [{ key: "thread-1", outcome: DEFECT_GONE, standsAt: [], reason: "src/parse.go:9 now rejects trailing input." }] },
   });
 
   assert.deepEqual(await settleEarlierFindings(run, {}), { outstanding: [] });
