@@ -185,18 +185,23 @@ func statusResults(snapshot forge.Snapshot, head string, statuses []forge.Status
 }
 
 // headJudged reports whether a run judged the current head, so that an
-// increment over it would be empty. The summary record speaks first where
-// it names the head: it was judged where the record's state is finished
-// or its last finished head is this one, and not where admission stopped
-// it unjudged, whatever attention status the stop wrote beside the
-// record. Without such a record, any terminal Minos result on the head
-// judged it.
+// increment over it would be empty: a terminal Minos result names the
+// head. A head admission stopped is the exception, since the stop is no
+// judgement: neither its summary record nor the attention status it
+// writes beside the record counts, and the head was judged only where the
+// record's last finished head is this one or a Minos review judged it.
 func headJudged(snapshot forge.Snapshot, results []terminalResult) bool {
-	if record, found := snapshot.SummaryRecord(); found && record.Head == snapshot.HeadSHA {
-		finishedHead, _, finished := record.LastFinished()
-		return finished && finishedHead == snapshot.HeadSHA
+	onHead := func(result terminalResult) bool { return result.Head == snapshot.HeadSHA }
+	if !headStopped(snapshot) {
+		return slices.ContainsFunc(results, onHead)
 	}
-	return slices.ContainsFunc(results, func(result terminalResult) bool { return result.Head == snapshot.HeadSHA })
+	record, _ := snapshot.SummaryRecord()
+	if finishedHead, _, finished := record.LastFinished(); finished && finishedHead == snapshot.HeadSHA {
+		return true
+	}
+	return slices.ContainsFunc(results, func(result terminalResult) bool {
+		return onHead(result) && strings.HasPrefix(result.Token, "review:")
+	})
 }
 
 // commandsInForce works out the commands' effect from current forge state

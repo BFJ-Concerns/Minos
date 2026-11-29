@@ -279,9 +279,10 @@ commit-status = false
 	}
 }
 
-// A head is judged where its summary record says so, or names it as the
-// last head a run finished on; a stop on the record judges nothing,
-// whatever status it wrote beside it.
+// A head is judged where a terminal Minos result names it, a status newer
+// than an unfinished summary included; a stop on the record judges
+// nothing, whatever status it wrote beside it, unless the record's last
+// finished head or a Minos review names the head.
 func TestHeadJudgedReadsTheSummaryRecordFirst(t *testing.T) {
 	head, earlier, target := strings.Repeat("a", 40), strings.Repeat("b", 40), strings.Repeat("c", 40)
 	stoppedStatus := []terminalResult{{Token: "status:1", Head: head}}
@@ -291,10 +292,13 @@ func TestHeadJudgedReadsTheSummaryRecordFirst(t *testing.T) {
 		results []terminalResult
 		want    bool
 	}{
-		{"finished", product.SummaryRecord{Head: head, State: product.SummaryClean}, nil, true},
+		{"finished", product.SummaryRecord{Head: head, State: product.SummaryClean}, []terminalResult{{Token: "summary:" + head, Head: head}}, true},
 		{"stopped unjudged", product.SummaryRecord{Head: head, State: product.SummaryStopped, FinishedHead: earlier, FinishedState: product.SummaryClean}, stoppedStatus, false},
 		{"stopped after a judgement", product.SummaryRecord{Head: head, State: product.SummaryStopped, FinishedHead: head, FinishedState: product.SummaryChangesRequested}, stoppedStatus, true},
 		{"record of another head", product.SummaryRecord{Head: earlier, State: product.SummaryClean}, stoppedStatus, true},
+		{"status after an unfinished record", product.SummaryRecord{Head: head, State: product.SummaryReviewing}, stoppedStatus, true},
+		{"unfinished with nothing on the head", product.SummaryRecord{Head: head, State: product.SummaryIncomplete}, nil, false},
+		{"stopped after a review", product.SummaryRecord{Head: head, State: product.SummaryStopped}, []terminalResult{{Token: "review:4", Head: head}}, true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			test.record.Target = target
