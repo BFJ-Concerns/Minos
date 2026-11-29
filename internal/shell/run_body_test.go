@@ -34,7 +34,7 @@ func TestRunBodyCarriesNoSkillProvisioningStage(t *testing.T) {
 	}
 }
 
-func TestRunBodyLaunchesAndStopsIsolatedResidentClaude(t *testing.T) {
+func TestRunBodyGivesTheDriverAnIsolatedEngineEnvironment(t *testing.T) {
 	fixture := newRunBodyFixture(t)
 	fixture.run(t, nil)
 
@@ -50,14 +50,13 @@ func TestRunBodyLaunchesAndStopsIsolatedResidentClaude(t *testing.T) {
 	if info.Mode().Perm() != 0o700 {
 		t.Fatalf("CLAUDE_CONFIG_DIR mode = %o, want 700", info.Mode().Perm())
 	}
-	// The lead needs no skills and the workers run with theirs stripped, so
-	// the run body installs none into either home.
+	// Review workers launch with their skill surfaces stripped.
 	for _, skills := range []string{filepath.Join(configDir, "skills"), filepath.Join(codexConfigDir, "skills")} {
 		if _, err := os.Stat(skills); !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("run body created %s (err=%v); no skills belong in a run-private home", skills, err)
 		}
 	}
-	assertClaudeStateTrustsOnlyRunDirectory(t, filepath.Join(configDir, ".claude.json"), fixture.runDir)
+	assertClaudeWorkerWorkspaceTrust(t, configDir, filepath.Join(fixture.runDir, "workspace"))
 	assertRegularFile(t, filepath.Join(configDir, ".credentials.json"))
 	assertRegularFile(t, filepath.Join(codexConfigDir, "auth.json"))
 	if info, err := os.Stat(projectsDir); err != nil || !info.IsDir() {
@@ -86,12 +85,6 @@ func TestRunBodyLaunchesAndStopsIsolatedResidentClaude(t *testing.T) {
 		t.Fatalf("TMPDIR survived run-body exit: %v", err)
 	}
 	assertContainsFile(t, fixture.record+".setup", "setup invoked")
-	assertContainsFile(t, fixture.record+".argv", "--bg")
-	assertContainsFile(t, fixture.record+".argv", "--model")
-	assertContainsFile(t, fixture.record+".argv", "claude-opus-5-5")
-	assertContainsFile(t, fixture.record+".argv", "Follow the Minos lifecycle exactly.")
-	assertContainsFile(t, fixture.record+".calls", "agents")
-	assertContainsFile(t, fixture.record+".calls", "stop abcdef12")
 
 	for _, value := range []string{
 		"HOME=" + homeDir,
@@ -107,7 +100,6 @@ func TestRunBodyLaunchesAndStopsIsolatedResidentClaude(t *testing.T) {
 		"MINOS_OWNER=owner",
 		"MINOS_REPO_NAME=repository",
 		"MINOS_PR=17",
-		"MINOS_LIFECYCLE_INSTRUCTION=" + fixture.instructionPath,
 		"MINOS_REVIEW_WORKFLOW=/opt/minos/workflows/adjudicated-review",
 		"MINOS_BIN=/usr/local/bin/minos",
 		"MINOS_HEAD_SHA=head-sha",
@@ -119,9 +111,7 @@ func TestRunBodyLaunchesAndStopsIsolatedResidentClaude(t *testing.T) {
 	} {
 		assertContainsFile(t, fixture.record+".env", value)
 	}
-	assertContainsFile(t, fixture.record+".auth", "claude-auth-present")
-	assertContainsFile(t, fixture.record+".auth", "codex-auth-present")
-	assertContainsFile(t, fixture.record+".projects", projectsDir)
+
 	assertFileOmitsEnvironmentNames(t, fixture.record+".env", []string{
 		"ANTHROPIC_AUTH_TOKEN",
 		"ANTHROPIC_BASE_URL",
@@ -145,11 +135,30 @@ func TestRunBodyLaunchesAndStopsIsolatedResidentClaude(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(stdin) != 0 {
-		t.Fatalf("Claude stdin = %q, want empty because instruction is the background prompt", stdin)
+		t.Fatalf("driver stdin = %q, want empty", stdin)
 	}
 	assertFileEmpty(t, fixture.failureLog)
 
-	fixture.assertProcessesStopped(t)
+}
+
+func assertClaudeWorkerWorkspaceTrust(t *testing.T, configDir, workspace string) {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(configDir, ".claude.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var state struct {
+		HasCompletedOnboarding        bool
+		BypassPermissionsModeAccepted bool
+		Projects                      map[string]struct{ HasTrustDialogAccepted bool }
+	}
+	if err := json.Unmarshal(data, &state); err != nil {
+		t.Fatal(err)
+	}
+	if !state.HasCompletedOnboarding || !state.BypassPermissionsModeAccepted ||
+		len(state.Projects) != 1 || !state.Projects[resolvedPath(workspace)].HasTrustDialogAccepted {
+		t.Fatalf("Claude state for %q = %+v, want consent and trust for only the worker workspace", workspace, state)
+	}
 }
 
 func TestRunBodyExportsSocketSafeTempDirectoryForLongRunName(t *testing.T) {
@@ -157,7 +166,7 @@ func TestRunBodyExportsSocketSafeTempDirectoryForLongRunName(t *testing.T) {
 		"minos-run-Example-Corp-Gizmo-pr85-123456789",
 		"socket-safe-temp-record",
 	)
-	fixture.run(t, map[string]string{"MINOS_TEST_COMPLETION_MARKER": "clean"})
+	fixture.run(t, nil)
 
 	tempDir := environmentValue(t, fixture.record+".worker-env", "TMPDIR")
 	relativeTempDir, err := filepath.Rel(fixture.root, tempDir)
@@ -175,14 +184,11 @@ func TestRunBodyExportsSocketSafeTempDirectoryForLongRunName(t *testing.T) {
 	}
 }
 
-// The lead chooses among the push-inspection outcomes the repository
-// allows (lifecycle step 2), so the list the service exported must reach
-// the lead's own environment unchanged.
-func TestRunBodyCarriesThePushInspectionOutcomesToTheLead(t *testing.T) {
+func TestRunBodyCarriesThePushInspectionOutcomesToTheDriver(t *testing.T) {
 	fixture := newRunBodyFixture(t)
 	fixture.run(t, map[string]string{"MINOS_PUSH_INSPECTION_OUTCOMES": `["increment","full"]`})
 	if got := environmentValue(t, fixture.record+".worker-env", "MINOS_PUSH_INSPECTION_OUTCOMES"); got != `["increment","full"]` {
-		t.Fatalf("lead's MINOS_PUSH_INSPECTION_OUTCOMES = %q, want the exported list", got)
+		t.Fatalf("driver's MINOS_PUSH_INSPECTION_OUTCOMES = %q, want the exported list", got)
 	}
 }
 
@@ -190,7 +196,6 @@ func TestRunBodyExportsTheProvisionedEnginesFromTheSeedsItNames(t *testing.T) {
 	both := newRunBodyFixture(t)
 	both.run(t, nil)
 	assertContainsFile(t, both.record+".worker-env", "MINOS_PROVISIONED_ENGINES=claude codex")
-	assertContainsFile(t, both.record+".worker-env", "MINOS_LEAD_ENGINE=claude")
 
 	// A deployment that seeds no Codex auth is a single-engine deployment:
 	// the run proceeds with Claude alone and says so to the workflows.
@@ -229,10 +234,9 @@ func TestRunBodyUsesConfiguredGatewayCredentials(t *testing.T) {
 		"CLAUDE_CODE_MAX_CONTEXT_TOKENS":             "196000",
 		"CLAUDE_CODE_AUTO_COMPACT_WINDOW":            "180000",
 	})
-	fixture.assertProcessesStopped(t)
 }
 
-func TestRunBodyRejectsInvalidGatewayConfigurationBeforeLaunchingClaude(t *testing.T) {
+func TestRunBodyRejectsInvalidGatewayConfigurationBeforeLaunchingTheDriver(t *testing.T) {
 	tests := []struct {
 		name             string
 		createCredential bool
@@ -283,8 +287,8 @@ func TestRunBodyRejectsInvalidGatewayConfigurationBeforeLaunchingClaude(t *testi
 			if !strings.Contains(string(output), test.wantError) {
 				t.Fatalf("run-body error does not contain %q\n%s", test.wantError, output)
 			}
-			if _, err := os.Stat(fixture.record + ".argv"); !os.IsNotExist(err) {
-				t.Fatalf("Claude launch record exists after gateway configuration failure: %v", err)
+			if _, err := os.Stat(fixture.record + ".env"); !os.IsNotExist(err) {
+				t.Fatalf("driver launch record exists after gateway configuration failure: %v", err)
 			}
 			assertFailureLine(t, fixture.failureLog, "stage=configuration", "cause=", test.wantError)
 		})
@@ -323,20 +327,20 @@ func TestRunBodyReportsPrelaunchFailures(t *testing.T) {
 		{
 			name: "missing required variable",
 			configure: func(t *testing.T, fixture runBodyFixture) map[string]string {
-				fixture.appendConfig(t, map[string]string{"MINOS_CLAUDE_CONFIG_SEED": ""})
+				fixture.appendConfig(t, map[string]string{"MINOS_CLAUDE_CONFIG_SEED": "", "MINOS_CODEX_CONFIG_SEED": ""})
 				return nil
 			},
 			wantStage: "configuration",
-			wantCause: "MINOS_CLAUDE_CONFIG_SEED is required: the lead runs on claude",
+			wantCause: "the scripted driver requires at least one provisioned engine",
 		},
 		{
-			name: "lead engine this build cannot run",
+			name: "missing driver",
 			configure: func(t *testing.T, fixture runBodyFixture) map[string]string {
-				fixture.appendConfig(t, map[string]string{"MINOS_LEAD_ENGINE": "unsupported"})
+				fixture.appendConfig(t, map[string]string{"MINOS_RUN_DRIVER": filepath.Join(fixture.root, "missing-driver.mjs")})
 				return nil
 			},
 			wantStage: "configuration",
-			wantCause: "MINOS_LEAD_ENGINE must be claude or codex; the unsupported lead is not available in this build",
+			wantCause: "scripted driver",
 		},
 		{
 			name: "Claude seed copy",
@@ -385,33 +389,6 @@ func TestRunBodyReportsPrelaunchFailures(t *testing.T) {
 			wantStage: "workspace-setup",
 			wantCause: "workspace setup failed",
 		},
-		{
-			name: "lifecycle instruction read",
-			configure: func(t *testing.T, fixture runBodyFixture) map[string]string {
-				fixture.appendConfig(t, map[string]string{
-					"MINOS_LIFECYCLE_INSTRUCTION": filepath.Join(fixture.root, "missing-lifecycle.md"),
-				})
-				return nil
-			},
-			wantStage: "lifecycle-instruction",
-			wantCause: "could not read lifecycle instruction",
-		},
-		{
-			name: "Claude launch",
-			configure: func(_ *testing.T, _ runBodyFixture) map[string]string {
-				return map[string]string{"MINOS_TEST_CLAUDE_LAUNCH_FAIL": "1"}
-			},
-			wantStage: "lead-launch",
-			wantCause: "claude lead launch failed",
-		},
-		{
-			name: "missing Claude session ID",
-			configure: func(_ *testing.T, _ runBodyFixture) map[string]string {
-				return map[string]string{"MINOS_TEST_NO_SESSION_ID": "1"}
-			},
-			wantStage: "lead-launch",
-			wantCause: "Claude did not report a background session ID",
-		},
 	}
 
 	for _, test := range tests {
@@ -436,11 +413,8 @@ func TestRunBodyRecordsRealSetupTargetRefusal(t *testing.T) {
 	for _, want := range []string{"stage=workspace-setup", "head=" + head, "cause=target fetch refused: the forge would not serve target sha " + target, "likely because the base branch moved", "the next sweep re-derives"} {
 		assertContainsFile(t, fixture.failureLog, want)
 	}
-	if _, err := os.Stat(fixture.record + ".argv"); !os.IsNotExist(err) {
-		t.Fatalf("lead launch exists or stat failed after setup refusal: %v", err)
-	}
-	if _, err := os.Stat(fixture.record + ".terminal"); !os.IsNotExist(err) {
-		t.Fatalf("terminal lead record exists or stat failed after setup refusal: %v", err)
+	if _, err := os.Stat(fixture.record + ".env"); !os.IsNotExist(err) {
+		t.Fatalf("driver launch record exists or stat failed after setup refusal: %v", err)
 	}
 }
 
@@ -457,10 +431,8 @@ func TestRunBodyRecordsProtocolV2TargetRefusal(t *testing.T) {
 	for _, want := range []string{"stage=workspace-setup", "head=" + head, "cause=target fetch refused: the forge would not serve target sha " + target, "likely because the base branch moved", "the next sweep re-derives"} {
 		assertContainsFile(t, fixture.failureLog, want)
 	}
-	for _, suffix := range []string{".argv", ".terminal"} {
-		if _, err := os.Stat(fixture.record + suffix); !os.IsNotExist(err) {
-			t.Fatalf("lead record %s exists or stat failed after protocol v2 refusal: %v", suffix, err)
-		}
+	if _, err := os.Stat(fixture.record + ".env"); !os.IsNotExist(err) {
+		t.Fatalf("driver launch record exists or stat failed after protocol v2 refusal: %v", err)
 	}
 }
 
@@ -565,80 +537,6 @@ func TestRunBodyFailsLoudlyWhenFailureLogIsUnwritable(t *testing.T) {
 	}
 }
 
-func TestRunBodyKeepsWaitingLeadsAlive(t *testing.T) {
-	for _, state := range []string{"done", "blocked"} {
-		t.Run(state, func(t *testing.T) {
-			fixture := newRunBodyFixture(t)
-			if err := os.WriteFile(
-				fixture.failureLog,
-				[]byte("timestamp=fixture stage=review cause=recorded-before-terminal-work\n"),
-				0o644,
-			); err != nil {
-				t.Fatal(err)
-			}
-			fixture.run(t, map[string]string{
-				"MINOS_TEST_PENDING_STATE":   state,
-				"MINOS_TEST_WAIT_POLLS":      "3",
-				"MINOS_LEAD_SILENCE_TIMEOUT": "5",
-				"MINOS_LEAD_POLL_SECONDS":    "0",
-			})
-			assertContainsFile(t, fixture.record+".terminal", `"status":null`)
-			assertContainsFile(t, fixture.record+".waiting-states", state)
-			assertContainsFile(t, fixture.record+".survived", "3")
-			assertContainsFile(t, fixture.failureLog, "recorded-before-terminal-work")
-			assertContainsFile(t, fixture.record+".calls", "stop abcdef12")
-			fixture.assertProcessesStopped(t)
-		})
-	}
-}
-
-func TestRunBodyRecordsBlockedLeadBeforeFirstRunActivity(t *testing.T) {
-	fixture := newRunBodyFixture(t)
-	output, err := fixture.execute(map[string]string{
-		"MINOS_TEST_NO_WORKER_PROBE": "1",
-		"MINOS_TEST_TERMINAL_STATE":  "blocked",
-	})
-	if err == nil {
-		t.Fatalf("run-body succeeded for a lead blocked before first activity\n%s", output)
-	}
-
-	assertFailureLine(
-		t,
-		fixture.failureLog,
-		"stage=lead-supervision",
-		"cause=claude lead entered blocked state before producing run activity",
-	)
-	assertContainsFile(t, fixture.record+".calls", "stop abcdef12")
-	fixture.assertProcessesStopped(t)
-}
-
-func TestRunBodyStopsLeadAfterCompletionMarker(t *testing.T) {
-	for _, outcome := range []string{"clean", "non-clean", "continuation"} {
-		t.Run(outcome, func(t *testing.T) {
-			fixture := newRunBodyFixture(t)
-			fixture.run(t, map[string]string{
-				"MINOS_TEST_TERMINAL_STATE":    "done",
-				"MINOS_TEST_COMPLETION_MARKER": outcome,
-				"MINOS_LEAD_SILENCE_TIMEOUT":   "1",
-				"MINOS_LEAD_POLL_SECONDS":      "0",
-			})
-
-			assertContainsFile(t, filepath.Join(fixture.runDir, "lead-complete"), outcome)
-			assertContainsFile(t, fixture.record+".terminal", `"state":"done"`)
-			attemptsData, err := os.ReadFile(fixture.record + ".attempts")
-			if err != nil {
-				t.Fatal(err)
-			}
-			if attempts := strings.TrimSpace(string(attemptsData)); attempts != "1" {
-				t.Fatalf("Claude agent queries = %s, want exactly 1", attempts)
-			}
-			assertContainsFile(t, fixture.record+".calls", "stop abcdef12")
-			assertFileEmpty(t, fixture.failureLog)
-			fixture.assertProcessesStopped(t)
-		})
-	}
-}
-
 // The unit's exit status says whether the head is spent: only a clean or
 // attention outcome (or a continuation) may succeed and so trigger the
 // sweep pass; an incomplete outcome or a stop without a recorded status
@@ -703,8 +601,8 @@ esac
 	assertContainsFile(t, filepath.Join(fixture.runDir, "forge-calls"), "marker head-sha target-sha clean add")
 	assertContainsFile(t, filepath.Join(fixture.runDir, "forge-calls"), "marker head-sha target-sha in-flight remove")
 	assertFileEmpty(t, fixture.failureLog)
-	if _, err := os.Stat(fixture.record + ".argv"); !os.IsNotExist(err) {
-		t.Fatalf("resident lead was launched: %v", err)
+	if _, err := os.Stat(fixture.record + ".env"); !os.IsNotExist(err) {
+		t.Fatalf("unexpected driver launch record: %v", err)
 	}
 }
 
@@ -752,23 +650,10 @@ func TestRunBodyStopsWhenAScriptedJudgementStageIsMissing(t *testing.T) {
 	for _, missing := range stages {
 		t.Run(missing, func(t *testing.T) {
 			fixture := newRunBodyFixture(t)
-			driver := filepath.Join(fixture.root, "run-driver.mjs")
-			if err := os.WriteFile(driver, []byte("throw new Error('driver started');\n"), 0o644); err != nil {
-				t.Fatal(err)
-			}
 			judgements := filepath.Join(fixture.root, "judgements")
-			if err := os.Mkdir(judgements, 0o755); err != nil {
+			if err := os.Remove(filepath.Join(judgements, missing)); err != nil {
 				t.Fatal(err)
 			}
-			for _, present := range stages {
-				if present == missing {
-					continue
-				}
-				if err := os.WriteFile(filepath.Join(judgements, present), nil, 0o644); err != nil {
-					t.Fatal(err)
-				}
-			}
-			fixture.appendConfig(t, map[string]string{"MINOS_RUN_DRIVER": driver})
 			output, err := fixture.execute(nil)
 			var exitErr *exec.ExitError
 			if !errors.As(err, &exitErr) || exitErr.ExitCode() != 1 {
@@ -779,37 +664,54 @@ func TestRunBodyStopsWhenAScriptedJudgementStageIsMissing(t *testing.T) {
 				t.Fatalf("missing diagnostic %q:\n%s", cause, output)
 			}
 			assertContainsFile(t, fixture.failureLog, "stage=configuration cause="+cause)
-			if _, err := os.Stat(fixture.record + ".argv"); !os.IsNotExist(err) {
-				t.Fatalf("resident lead was launched: %v", err)
+			if _, err := os.Stat(fixture.record + ".env"); !os.IsNotExist(err) {
+				t.Fatalf("unexpected driver launch record: %v", err)
 			}
 		})
 	}
 }
 
-func TestRunBodyWaitsForTheScriptedDriverWithoutLaunchingTheLead(t *testing.T) {
-	fixture := scriptedDriverFixture(t, `
-import { existsSync, writeFileSync } from "node:fs";
+func TestRunBodyUsesTheInstalledDriverWhenThePathIsEmptyOrUnset(t *testing.T) {
+	for _, state := range []string{"empty", "unset"} {
+		t.Run(state, func(t *testing.T) {
+			fixture := newRunBodyFixture(t)
+			installedBody := filepath.Join(fixture.root, "run-body", "run-body")
+			if err := os.Mkdir(filepath.Dir(installedBody), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			for _, name := range []string{"run-body", "cgroup-memory.sh", "engine-home.sh", "memory-telemetry"} {
+				copyFixtureFile(t, filepath.Join("..", "..", "scripts", "run-body", name), filepath.Join(fixture.root, "run-body", name), 0o755)
+			}
+			workflows := filepath.Join(fixture.root, "workflows")
+			installTestDriver(t, workflows, `
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-const { MINOS_RUN_DIR, MINOS_LEAD_MODEL, MINOS_ORIENTATION, MINOS_PROVISIONED_ENGINES } = process.env;
-if (MINOS_LEAD_MODEL || !existsSync(MINOS_ORIENTATION) || MINOS_PROVISIONED_ENGINES !== "claude codex") {
-  throw new Error("driver did not receive the scripted runtime environment");
-}
-writeFileSync(join(MINOS_RUN_DIR, "lead-complete"), "non-clean\n");
+writeFileSync(join(process.env.MINOS_RUN_DIR, "lead-complete"), "incomplete\n");
 process.exitCode = 75;
 `)
-	fixture.appendConfig(t, map[string]string{
-		"MINOS_LEAD_ENGINE":           "unused",
-		"MINOS_LIFECYCLE_INSTRUCTION": "/no-resident-lead-prompt",
-	})
-	output, err := fixture.execute(nil)
-	var exitErr *exec.ExitError
-	if !errors.As(err, &exitErr) || exitErr.ExitCode() != 75 {
-		t.Fatalf("scripted run exit = %v, want 75\n%s", err, output)
-	}
-	assertContainsFile(t, filepath.Join(fixture.runDir, "lead-complete"), "non-clean")
-	assertFileEmpty(t, fixture.failureLog)
-	if _, err := os.Stat(fixture.record + ".argv"); !os.IsNotExist(err) {
-		t.Fatalf("resident lead was launched: %v", err)
+			assignment := "unset MINOS_RUN_DRIVER"
+			if state == "empty" {
+				assignment = "MINOS_RUN_DRIVER="
+			}
+			config := filepath.Join(fixture.configRoot, "run-body.env")
+			content, err := os.ReadFile(config)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(config, append(content, []byte(assignment+"\n")...), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			cmd := fixture.command(t.Context(), nil)
+			cmd.Path = installedBody
+			cmd.Args[0] = installedBody
+			output, err := cmd.CombinedOutput()
+			var exitErr *exec.ExitError
+			if !errors.As(err, &exitErr) || exitErr.ExitCode() != 75 {
+				t.Fatalf("installed driver exit = %v, want 75\n%s", err, output)
+			}
+			assertContainsFile(t, filepath.Join(fixture.runDir, "lead-complete"), "incomplete")
+			assertFileEmpty(t, fixture.failureLog)
+		})
 	}
 }
 
@@ -818,12 +720,15 @@ process.exitCode = 75;
 func scriptedDriverFixture(t *testing.T, body string) runBodyFixture {
 	t.Helper()
 	fixture := newRunBodyFixture(t)
-	driver := filepath.Join(fixture.root, "run-driver.mjs")
-	if err := os.WriteFile(driver, []byte(body), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	judgements := filepath.Join(fixture.root, "judgements")
-	if err := os.Mkdir(judgements, 0o755); err != nil {
+	driver := installTestDriver(t, fixture.root, body)
+	fixture.appendConfig(t, map[string]string{"MINOS_RUN_DRIVER": driver})
+	return fixture
+}
+
+func installTestDriver(t *testing.T, workflows, body string) string {
+	t.Helper()
+	judgements := filepath.Join(workflows, "judgements")
+	if err := os.MkdirAll(judgements, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range scriptedJudgementModules(t) {
@@ -831,8 +736,11 @@ func scriptedDriverFixture(t *testing.T, body string) runBodyFixture {
 			t.Fatal(err)
 		}
 	}
-	fixture.appendConfig(t, map[string]string{"MINOS_RUN_DRIVER": driver})
-	return fixture
+	driver := filepath.Join(workflows, "run-driver.mjs")
+	if err := os.WriteFile(driver, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return driver
 }
 
 // silentStageDriver starts a stage that never writes, in a session of its
@@ -853,13 +761,13 @@ func TestRunBodyStopsAScriptedDriversSilentStageAndLetsTheDriverClose(t *testing
 	fixture := scriptedDriverFixture(t, silentStageDriver+`
 stage.once("close", () => {
   writeFileSync(join(runDir, "closing-ran"), "yes\n");
-  writeFileSync(join(runDir, "lead-complete"), "non-clean\n");
+  writeFileSync(join(runDir, "lead-complete"), "incomplete\n");
   process.exitCode = 75;
 });
 `)
 	pidFile := filepath.Join(fixture.runDir, "driver-pids")
 	t.Cleanup(func() { killRecordedProcesses(pidFile) })
-	output, err := fixture.execute(map[string]string{"MINOS_LEAD_SILENCE_TIMEOUT": "1"})
+	output, err := fixture.execute(map[string]string{"MINOS_RUN_SILENCE_TIMEOUT": "1"})
 	var exitErr *exec.ExitError
 	if !errors.As(err, &exitErr) || exitErr.ExitCode() != 75 {
 		t.Fatalf("scripted run exit = %v, want 75 from the driver's own ending\n%s", err, output)
@@ -922,7 +830,7 @@ setInterval(() => {}, 1000);
 		_ = other.Wait()
 	})
 
-	output, err := fixture.execute(map[string]string{"MINOS_LEAD_SILENCE_TIMEOUT": "1", "MINOS_ARCHIVE_RUN": archive})
+	output, err := fixture.execute(map[string]string{"MINOS_RUN_SILENCE_TIMEOUT": "1", "MINOS_ARCHIVE_RUN": archive})
 	var exitErr *exec.ExitError
 	if !errors.As(err, &exitErr) || exitErr.ExitCode() != 1 {
 		t.Fatalf("scripted run exit = %v, want 1\n%s", err, output)
@@ -985,6 +893,7 @@ func TestRunBodyPreservesJudgedOutcomeAfterDriverIsKilled(t *testing.T) {
 		{"clean", 0},
 		{"changes-requested", 0},
 		{"incomplete", 137},
+		{"non-clean", 137},
 		{"", 137},
 	} {
 		t.Run(fmt.Sprintf("marker=%q", tc.marker), func(t *testing.T) {
@@ -995,16 +904,14 @@ const marker = process.env.MINOS_TEST_COMPLETION_MARKER;
 if (marker) writeFileSync(join(process.env.MINOS_RUN_DIR, "lead-complete"), marker + "\n");
 process.kill(process.pid, "SIGKILL");
 `)
-			if err := os.Remove(filepath.Join(fixture.runDir, appliedStatusFile)); err != nil {
-				t.Fatal(err)
-			}
 			output, err := fixture.execute(map[string]string{"MINOS_TEST_COMPLETION_MARKER": tc.marker})
 			var exitErr *exec.ExitError
 			if tc.exit == 0 && err != nil || tc.exit != 0 && (!errors.As(err, &exitErr) || exitErr.ExitCode() != tc.exit) {
 				t.Fatalf("scripted run exit = %v, want %d\n%s", err, tc.exit, output)
 			}
-			if tc.marker == "" {
+			if tc.marker == "" || tc.marker == "non-clean" {
 				assertFailureLine(t, fixture.failureLog, "stage=run-driver", "exit 137")
+				assertContainsFile(t, filepath.Join(fixture.runDir, "cgroup-death-evidence"), "[memory.events]")
 			} else {
 				assertFileEmpty(t, fixture.failureLog)
 			}
@@ -1025,15 +932,12 @@ setInterval(() => {}, 1000);
 `)
 			pidFile := filepath.Join(fixture.runDir, "driver-pids")
 			t.Cleanup(func() { killRecordedProcesses(pidFile) })
-			if err := os.Remove(filepath.Join(fixture.runDir, appliedStatusFile)); err != nil {
-				t.Fatal(err)
-			}
 			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 			defer cancel()
 			cmd := fixture.command(ctx, map[string]string{
 				"MINOS_TEST_COMPLETION_MARKER": verdict,
-				"MINOS_LEAD_SILENCE_TIMEOUT":   "1",
-				"MINOS_LEAD_POLL_SECONDS":      "0.05",
+				"MINOS_RUN_SILENCE_TIMEOUT":    "1",
+				"MINOS_RUN_POLL_SECONDS":       "0.05",
 			})
 			cmd.WaitDelay = time.Second
 			output, err := cmd.CombinedOutput()
@@ -1066,7 +970,7 @@ stage.once("close", (code) => {
 	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
 	defer cancel()
 	output, err := fixture.executeContext(ctx, map[string]string{
-		"MINOS_LEAD_SILENCE_TIMEOUT": "2", "MINOS_LEAD_POLL_SECONDS": "0.1",
+		"MINOS_RUN_SILENCE_TIMEOUT": "2", "MINOS_RUN_POLL_SECONDS": "0.1",
 	})
 	if err != nil {
 		t.Fatalf("active scripted run: %v\n%s", err, output)
@@ -1104,7 +1008,7 @@ const runDir = process.env.MINOS_RUN_DIR;
 writeFileSync(join(runDir, "driver-target"), process.env.MINOS_TARGET_SHA + "\n");
 writeFileSync(join(runDir, "lead-complete"), "clean\n");
 `)
-	writeScript(t, fixture.setupStub, "#!/usr/bin/env sh\nset -eu\nprintf '%s\\n' "+repinned+" >\"$MINOS_RUN_DIR/target-sha\"\n")
+	writeScript(t, fixture.setupStub, "#!/usr/bin/env sh\nset -eu\nmkdir -p \"$MINOS_WORKSPACE\"\nprintf '%s\\n' "+repinned+" >\"$MINOS_RUN_DIR/target-sha\"\n")
 	output, err := fixture.execute(nil)
 	if err != nil {
 		t.Fatalf("scripted run: %v\n%s", err, output)
@@ -1137,110 +1041,47 @@ func assertProcessesGone(t *testing.T, pids []int) {
 	}
 }
 
-func TestRunBodyExitStatusSaysWhetherTheHeadIsSpent(t *testing.T) {
-	for _, tc := range []struct {
-		marker, applied string
-		exit            int
-	}{
-		{"clean", "", 0},
-		{"non-clean", "attention", 0},
-		{"non-clean", "clean", 0},
-		{"continuation", "", 0},
-		{"non-clean", "incomplete", 75},
-		{"non-clean", "", 75},
-		{"non-clean", "working", 75},
-	} {
-		t.Run(tc.marker+"/"+tc.applied, func(t *testing.T) {
-			fixture := newRunBodyFixture(t)
-			record := filepath.Join(fixture.runDir, appliedStatusFile)
-			if tc.applied == "" {
-				if err := os.Remove(record); err != nil {
-					t.Fatal(err)
-				}
-			} else if err := os.WriteFile(record, []byte(tc.applied+"\n"), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			output, err := fixture.execute(map[string]string{
-				"MINOS_TEST_TERMINAL_STATE":    "done",
-				"MINOS_TEST_COMPLETION_MARKER": tc.marker,
-				"MINOS_LEAD_SILENCE_TIMEOUT":   "1",
-				"MINOS_LEAD_POLL_SECONDS":      "0",
-			})
-			exit := 0
-			if exitErr, ok := err.(*exec.ExitError); ok {
-				exit = exitErr.ExitCode()
-			} else if err != nil {
-				t.Fatalf("run-body: %v\n%s", err, output)
-			}
-			if exit != tc.exit {
-				t.Fatalf("run-body exit = %d, want %d\n%s", exit, tc.exit, output)
-			}
-			if tc.exit == 75 && !strings.Contains(string(output), "stays eligible") {
-				t.Fatalf("a non-spent head exits without saying so:\n%s", output)
-			}
-			assertFileEmpty(t, fixture.failureLog)
-			fixture.assertProcessesStopped(t)
-		})
-	}
-}
-
-func TestRunBodySignalsSustainedMemoryPressureAtLeadReadSurface(t *testing.T) {
+func TestRunBodySignalsSustainedMemoryPressureToTheDriver(t *testing.T) {
 	fixture := newRunBodyFixture(t)
 	cgroup := writeTestCgroup(t, fixture.root, 900_000_000, 1_000_000_000, 0, 900_000_000, 0)
 	fixture.run(t, map[string]string{
-		"MINOS_CGROUP_DIR":          cgroup,
-		"MINOS_TEST_PENDING_STATE":  "done",
-		"MINOS_TEST_WAIT_POLLS":     "2",
-		"MINOS_TEST_TERMINAL_STATE": "failed",
+		"MINOS_CGROUP_DIR": cgroup,
 	})
 	assertContainsFile(t, filepath.Join(fixture.runDir, "memory-pressure"), "memory approaching the run ceiling")
 	assertContainsFile(t, filepath.Join(fixture.runDir, "memory-pressure"), "anonymous memory plus swap")
 	assertContainsFile(t, filepath.Join(fixture.runDir, "memory-pressure"), "finish this stage and hand off")
-	fixture.assertProcessesStopped(t)
 }
 
 func TestRunBodyDoesNotSignalReclaimablePageCache(t *testing.T) {
 	fixture := newRunBodyFixture(t)
 	cgroup := writeTestCgroup(t, fixture.root, 1_072_668_082, 1_073_741_824, 1_060_000_000, 12_000_000, 0)
 	fixture.run(t, map[string]string{
-		"MINOS_CGROUP_DIR":          cgroup,
-		"MINOS_TEST_PENDING_STATE":  "done",
-		"MINOS_TEST_WAIT_POLLS":     "2",
-		"MINOS_TEST_TERMINAL_STATE": "failed",
+		"MINOS_CGROUP_DIR": cgroup,
 	})
 	if _, err := os.Stat(filepath.Join(fixture.runDir, "memory-pressure")); !os.IsNotExist(err) {
 		t.Fatalf("reclaimable page cache produced a pressure signal or stat failed: %v", err)
 	}
-	fixture.assertProcessesStopped(t)
 }
 
 func TestRunBodyDoesNotSignalGrossUsageAtCeilingWithLowAnonymousMemory(t *testing.T) {
 	fixture := newRunBodyFixture(t)
 	cgroup := writeTestCgroup(t, fixture.root, 1_000_000_000, 1_000_000_000, 80_000_000, 85_000_000, 0)
 	fixture.run(t, map[string]string{
-		"MINOS_CGROUP_DIR":          cgroup,
-		"MINOS_TEST_PENDING_STATE":  "done",
-		"MINOS_TEST_WAIT_POLLS":     "2",
-		"MINOS_TEST_TERMINAL_STATE": "failed",
+		"MINOS_CGROUP_DIR": cgroup,
 	})
 	if _, err := os.Stat(filepath.Join(fixture.runDir, "memory-pressure")); !os.IsNotExist(err) {
 		t.Fatalf("gross usage with low anonymous memory produced a pressure signal or stat failed: %v", err)
 	}
-	fixture.assertProcessesStopped(t)
 }
 
 func TestRunBodySignalsWhenAnonymousMemoryPlusSwapCrossesThreshold(t *testing.T) {
 	fixture := newRunBodyFixture(t)
 	cgroup := writeTestCgroup(t, fixture.root, 900_000_000, 1_000_000_000, 100_000_000, 700_000_000, 160_000_000)
 	fixture.run(t, map[string]string{
-		"MINOS_CGROUP_DIR":          cgroup,
-		"MINOS_TEST_PENDING_STATE":  "done",
-		"MINOS_TEST_WAIT_POLLS":     "2",
-		"MINOS_TEST_TERMINAL_STATE": "failed",
+		"MINOS_CGROUP_DIR": cgroup,
 	})
 	assertContainsFile(t, filepath.Join(fixture.runDir, "memory-pressure"), "anonymous memory plus swap")
 	assertContainsFile(t, filepath.Join(fixture.runDir, "memory-pressure"), "finish this stage and hand off")
-	fixture.assertProcessesStopped(t)
 }
 
 func TestRunBodyDisablesMemoryPressureWatchForInvalidUnreclaimableCounters(t *testing.T) {
@@ -1273,10 +1114,7 @@ func TestRunBodyDisablesMemoryPressureWatchForInvalidUnreclaimableCounters(t *te
 			cgroup := writeTestCgroup(t, fixture.root, 900_000_000, 1_000_000_000, 0, 900_000_000, 0)
 			invalidate(t, cgroup)
 			output, err := fixture.execute(map[string]string{
-				"MINOS_CGROUP_DIR":          cgroup,
-				"MINOS_TEST_PENDING_STATE":  "done",
-				"MINOS_TEST_WAIT_POLLS":     "2",
-				"MINOS_TEST_TERMINAL_STATE": "failed",
+				"MINOS_CGROUP_DIR": cgroup,
 			})
 			if err != nil {
 				t.Fatalf("run-body failed after disabling the pressure watch: %v\n%s", err, output)
@@ -1287,151 +1125,24 @@ func TestRunBodyDisablesMemoryPressureWatchForInvalidUnreclaimableCounters(t *te
 			if _, err := os.Stat(filepath.Join(fixture.runDir, "memory-pressure")); !os.IsNotExist(err) {
 				t.Fatalf("invalid unreclaimable counter produced a pressure signal or stat failed: %v", err)
 			}
-			fixture.assertProcessesStopped(t)
 		})
 	}
-}
-
-func TestRunBodyPressureSignalDoesNotCountAsLeadActivity(t *testing.T) {
-	fixture := newRunBodyFixture(t)
-	cgroup := writeTestCgroup(t, fixture.root, 900_000_000, 1_000_000_000, 0, 900_000_000, 0)
-	output, err := fixture.execute(map[string]string{
-		"MINOS_CGROUP_DIR":           cgroup,
-		"MINOS_TEST_NO_WORKER_PROBE": "1",
-		"MINOS_TEST_PENDING_STATE":   "done",
-		"MINOS_TEST_WAIT_POLLS":      "1",
-		"MINOS_TEST_TERMINAL_STATE":  "blocked",
-	})
-	if err == nil {
-		t.Fatalf("run-body accepted a blocked lead after its own pressure write\n%s", output)
-	}
-	assertContainsFile(t, filepath.Join(fixture.runDir, "memory-pressure"), "finish this stage and hand off")
-	// The supervisor's running peak lands beside the signal, and neither of
-	// its own residue files may reset the lead-silence detector — this run
-	// wrote both, and the backstop still fired above.
-	assertContainsFile(t, filepath.Join(fixture.runDir, "memory-peak"), "900000000")
-	assertFailureLine(t, fixture.failureLog, "stage=lead-supervision", "blocked state before producing run activity")
-	fixture.assertProcessesStopped(t)
-}
-
-func TestRunBodyIgnoresUnrecognisedCompletionMarker(t *testing.T) {
-	fixture := newRunBodyFixture(t)
-	fixture.run(t, map[string]string{
-		"MINOS_TEST_COMPLETION_MARKER": "unclean",
-		"MINOS_TEST_PENDING_STATE":     "done",
-		"MINOS_TEST_WAIT_POLLS":        "3",
-		"MINOS_LEAD_SILENCE_TIMEOUT":   "5",
-		"MINOS_LEAD_POLL_SECONDS":      "0",
-	})
-
-	assertContainsFile(t, filepath.Join(fixture.runDir, "lead-complete"), "unclean")
-	assertContainsFile(t, fixture.record+".survived", "3")
-	assertContainsFile(t, fixture.record+".terminal", `"state":"failed"`)
-	assertContainsFile(t, fixture.record+".calls", "stop abcdef12")
-	fixture.assertProcessesStopped(t)
-}
-
-func TestRunBodyStopsFailedAndStoppedLeads(t *testing.T) {
-	for _, state := range []string{"failed", "stopped"} {
-		t.Run(state, func(t *testing.T) {
-			fixture := newRunBodyFixture(t)
-			cgroup := writeTestCgroup(t, fixture.root, 850_000_000, 1_000_000_000, 0, 850_000_000, 0)
-			if err := os.WriteFile(filepath.Join(cgroup, "memory.events"), []byte("low 0\nhigh 3\nmax 17\noom 2\noom_kill 1\n"), 0o644); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(filepath.Join(cgroup, "memory.peak"), []byte("987654321\n"), 0o644); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(filepath.Join(cgroup, "memory.pressure"), []byte("some avg10=0.01 avg60=0.02 avg300=0.03 total=456\nfull avg10=0.00 avg60=0.01 avg300=0.02 total=123\n"), 0o644); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.Remove(filepath.Join(fixture.runDir, appliedStatusFile)); err != nil {
-				t.Fatal(err)
-			}
-			output, err := fixture.execute(map[string]string{
-				"MINOS_CGROUP_DIR":          cgroup,
-				"MINOS_TEST_TERMINAL_STATE": state,
-			})
-			// A lead that died before its marker, with no clean or attention
-			// status applied, leaves the head eligible, so the unit must not
-			// succeed and trigger a pass that re-claims it.
-			if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 75 {
-				t.Fatalf("run-body exit = %v after a %s lead, want 75 (head not spent)\n%s", err, state, output)
-			}
-			assertContainsFile(t, fixture.record+".terminal", `"state":"`+state+`"`)
-			assertContainsFile(t, filepath.Join(fixture.runDir, "cgroup-death-evidence"), "[memory.events]")
-			assertContainsFile(t, filepath.Join(fixture.runDir, "cgroup-death-evidence"), "oom_kill 1")
-			assertContainsFile(t, filepath.Join(fixture.runDir, "cgroup-death-evidence"), "[memory.peak]\n987654321")
-			assertContainsFile(t, filepath.Join(fixture.runDir, "cgroup-death-evidence"), "[memory.pressure]")
-			assertContainsFile(t, filepath.Join(fixture.runDir, "cgroup-death-evidence"), "some avg10=0.01")
-			assertFailureLine(t, fixture.failureLog, "stage=lead-supervision", "lead ended without a verdict (last state: "+state+", driver exit: 75)")
-			assertContainsFile(t, fixture.record+".calls", "stop abcdef12")
-			fixture.assertProcessesStopped(t)
-		})
-	}
-}
-
-func TestRunBodyCapturesDeathEvidenceBeforeCleanupAndRecordsUnavailableCounters(t *testing.T) {
-	fixture := newRunBodyFixture(t)
-	cgroup := writeTestCgroup(t, fixture.root, 850_000_000, 1_000_000_000, 0, 850_000_000, 0)
-	if err := os.WriteFile(filepath.Join(cgroup, "memory.events"), []byte("oom_kill 1\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Remove(filepath.Join(cgroup, "memory.pressure")); err != nil {
-		t.Fatal(err)
-	}
-	output, err := fixture.execute(map[string]string{
-		"MINOS_CGROUP_DIR":          cgroup,
-		"MINOS_TEST_TERMINAL_STATE": "failed",
-		"MINOS_TEST_CGROUP_ON_STOP": filepath.Join(cgroup, "memory.events"),
-	})
-	if err != nil {
-		t.Fatalf("run-body failed after recording terminal lead evidence: %v\n%s", err, output)
-	}
-	evidence := filepath.Join(fixture.runDir, "cgroup-death-evidence")
-	assertContainsFile(t, evidence, "oom_kill 1")
-	assertContainsFile(t, evidence, "[memory.pressure]\nunavailable")
-	assertContainsFile(t, filepath.Join(cgroup, "memory.events"), "oom_kill 0")
-	fixture.assertProcessesStopped(t)
-}
-
-func TestRunBodyStopsSilentLeadAtConfiguredTimeout(t *testing.T) {
-	fixture := newRunBodyFixture(t)
-	output, err := fixture.execute(map[string]string{
-		"MINOS_TEST_TERMINAL_STATE":  "done",
-		"MINOS_LEAD_SILENCE_TIMEOUT": "0",
-		"MINOS_LEAD_POLL_SECONDS":    "0",
-	})
-	if err == nil {
-		t.Fatalf("run-body succeeded after the silence backstop stopped the lead\n%s", output)
-	}
-
-	assertContainsFile(t, fixture.record+".terminal", `"state":"done"`)
-	assertContainsFile(t, fixture.record+".attempts", "1")
-	assertContainsFile(t, fixture.record+".calls", "stop abcdef12")
-	assertFailureLine(
-		t,
-		fixture.failureLog,
-		"stage=lead-supervision",
-		"cause=claude lead produced no run activity for 0 seconds (last state: unknown)",
-	)
-	fixture.assertProcessesStopped(t)
 }
 
 func TestRunBodyRejectsInvalidSilenceTimeout(t *testing.T) {
 	fixture := newRunBodyFixture(t)
-	output, err := fixture.execute(map[string]string{"MINOS_LEAD_SILENCE_TIMEOUT": "one-hour"})
+	output, err := fixture.execute(map[string]string{"MINOS_RUN_SILENCE_TIMEOUT": "one-hour"})
 	if err == nil {
 		t.Fatalf("run-body accepted an invalid silence timeout\n%s", output)
 	}
-	if !strings.Contains(string(output), "MINOS_LEAD_SILENCE_TIMEOUT must be whole seconds") {
+	if !strings.Contains(string(output), "MINOS_RUN_SILENCE_TIMEOUT must be whole seconds") {
 		t.Fatalf("run-body did not report the invalid silence timeout\n%s", output)
 	}
 	assertFailureLine(
 		t,
 		fixture.failureLog,
 		"stage=configuration",
-		"cause=MINOS_LEAD_SILENCE_TIMEOUT must be whole seconds",
+		"cause=MINOS_RUN_SILENCE_TIMEOUT must be whole seconds",
 	)
 }
 
@@ -1441,86 +1152,16 @@ func TestRunBodyRejectsOutOfRangeSilenceTimeout(t *testing.T) {
 	for _, value := range []string{"99999999999999999999", "604801"} {
 		t.Run(value, func(t *testing.T) {
 			fixture := newRunBodyFixture(t)
-			output, err := fixture.execute(map[string]string{"MINOS_LEAD_SILENCE_TIMEOUT": value})
+			output, err := fixture.execute(map[string]string{"MINOS_RUN_SILENCE_TIMEOUT": value})
 			if err == nil {
 				t.Fatalf("run-body accepted an out-of-range silence timeout\n%s", output)
 			}
-			if !strings.Contains(string(output), "MINOS_LEAD_SILENCE_TIMEOUT") {
+			if !strings.Contains(string(output), "MINOS_RUN_SILENCE_TIMEOUT") {
 				t.Fatalf("run-body did not report the out-of-range silence timeout\n%s", output)
 			}
 			assertFailureLine(t, fixture.failureLog, "stage=configuration")
 		})
 	}
-}
-
-func TestRunBodyKeepsWorkingLeadAliveWithoutStateTransition(t *testing.T) {
-	fixture := newRunBodyFixture(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	// The two-second silence margin allows work writes to remain observable
-	// under parallel build load without triggering the backstop prematurely.
-	output, err := fixture.executeContext(ctx, map[string]string{
-		"MINOS_TEST_TERMINAL_STATE":   "done",
-		"MINOS_TEST_POLL_WORK_WRITES": "12",
-		"MINOS_LEAD_SILENCE_TIMEOUT":  "2",
-		"MINOS_LEAD_POLL_SECONDS":     "0.25",
-	})
-	if ctx.Err() == context.DeadlineExceeded {
-		t.Fatalf("run-body did not finish within 10s\n%s", output)
-	}
-	if err == nil {
-		t.Fatalf("run-body succeeded after the silence backstop stopped the lead\n%s", output)
-	}
-
-	workData, err := os.ReadFile(filepath.Join(fixture.runDir, "workspace", "lead-work.log"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if writes := strings.Count(string(workData), "\n"); writes != 12 {
-		t.Fatalf("lead work writes = %d, want all 12 poll-observed activity events", writes)
-	}
-	assertContainsFile(t, fixture.record+".terminal", `"state":"done"`)
-	assertContainsFile(t, fixture.record+".calls", "stop abcdef12")
-	assertFailureLine(t, fixture.failureLog, "stage=lead-supervision")
-	fixture.assertProcessesStopped(t)
-}
-
-func TestRunBodyDoesNotTreatSupervisorPollingAsLeadActivity(t *testing.T) {
-	fixture := newRunBodyFixture(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
-	defer cancel()
-	output, err := fixture.executeContext(ctx, map[string]string{
-		"MINOS_TEST_TERMINAL_STATE":   "done",
-		"MINOS_TEST_POLL_HOME_WRITES": "1",
-		"MINOS_LEAD_SILENCE_TIMEOUT":  "1",
-		"MINOS_LEAD_POLL_SECONDS":     "0.25",
-	})
-	if ctx.Err() == context.DeadlineExceeded {
-		t.Fatalf("run-body did not finish within 4s\n%s", output)
-	}
-	if err == nil {
-		t.Fatalf("run-body succeeded after the silence backstop stopped the lead\n%s", output)
-	}
-
-	assertContainsFile(t, filepath.Join(fixture.runDir, "home", ".claude", "daemon.status.json"), "poll")
-	assertContainsFile(t, fixture.record+".calls", "stop abcdef12")
-	assertFailureLine(t, fixture.failureLog, "stage=lead-supervision")
-	fixture.assertProcessesStopped(t)
-}
-
-func TestRunBodyRetriesTransientAgentQuery(t *testing.T) {
-	fixture := newRunBodyFixture(t)
-	fixture.run(t, map[string]string{"MINOS_TEST_FAIL_AGENTS_ONCE": "1"})
-
-	calls, err := os.ReadFile(fixture.record + ".calls")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(calls) != "agents failed\nagents\nstop abcdef12\n" {
-		t.Fatalf("Claude calls = %q, want one failed query followed by recovery and stop", calls)
-	}
-	assertContainsFile(t, fixture.record+".attempts", "2")
-	fixture.assertProcessesStopped(t)
 }
 
 func TestVendoredEnsembleBundleRunsWithoutRepositoryDependencies(t *testing.T) {
@@ -1614,7 +1255,6 @@ func TestInstallReviewRuntimeVerifiesLauncherAndInstallsSiblingArtefacts(t *test
 		"review-brief-inputs.mjs",
 		"review-briefs.js",
 		"review-inputs.mjs",
-		"review-scope-inputs.mjs",
 		"review.js",
 		"run-record-adjudicator.mjs",
 		"verdict-classification.mjs",
@@ -1634,6 +1274,8 @@ func TestInstallReviewRuntimeVerifiesLauncherAndInstallsSiblingArtefacts(t *test
 	}
 
 	destination := filepath.Join(t.TempDir(), "opt", "minos")
+	retired := filepath.Join(destination, "workflows", "review-scope-inputs.mjs")
+	writeTestFile(t, retired, "left by a previous install\n")
 	cmd := exec.Command(filepath.Join(sourceRoot, "scripts", "install-review-runtime"), destination)
 	if output, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("install review runtime: %v\n%s", err, output)
@@ -1653,7 +1295,6 @@ func TestInstallReviewRuntimeVerifiesLauncherAndInstallsSiblingArtefacts(t *test
 		filepath.Join(destination, "workflows", "review-brief-inputs.mjs"),
 		filepath.Join(destination, "workflows", "review-briefs.js"),
 		filepath.Join(destination, "workflows", "review-inputs.mjs"),
-		filepath.Join(destination, "workflows", "review-scope-inputs.mjs"),
 		filepath.Join(destination, "workflows", "review.js"),
 		filepath.Join(destination, "workflows", "run-record-adjudicator.mjs"),
 		filepath.Join(destination, "workflows", "verdict-classification.mjs"),
@@ -1662,6 +1303,9 @@ func TestInstallReviewRuntimeVerifiesLauncherAndInstallsSiblingArtefacts(t *test
 	}
 	if _, err := os.Stat(filepath.Join(destination, "workflows", "setup_test.mjs")); !os.IsNotExist(err) {
 		t.Fatalf("workflow test was installed or stat failed unexpectedly: %v", err)
+	}
+	if _, err := os.Stat(retired); !os.IsNotExist(err) {
+		t.Fatalf("retired brief engagement command survived installation: %v", err)
 	}
 	info, err := os.Stat(filepath.Join(destination, "workflows", "adjudicated-review"))
 	if err != nil {
@@ -1735,8 +1379,8 @@ func TestRunBodyArchiveFailureIsNonFatalAndReportedOnce(t *testing.T) {
 		"MINOS_ARCHIVE_CONFIG": archiveConfig,
 	})
 	out, err := fixture.execute(map[string]string{
-		"MINOS_TEST_COMPLETION_MARKER": "clean",
-		"PATH":                         bin + ":" + os.Getenv("PATH"),
+
+		"PATH": bin + ":" + os.Getenv("PATH"),
 	})
 	if err != nil {
 		t.Fatalf("run-body failed because archiving failed: %v\n%s", err, out)
@@ -1758,7 +1402,7 @@ func TestRunBodyClearsPendingMarkerAfterSuccessfulArchive(t *testing.T) {
 	archive := filepath.Join(fixture.root, "archive-stub")
 	writeScript(t, archive, "#!/bin/sh\nset -eu\ntest -s \"$1/.archive-pending\"\ntouch \"$1/archive-called\"\n")
 	fixture.appendConfig(t, map[string]string{"MINOS_ARCHIVE_RUN": archive})
-	fixture.run(t, map[string]string{"MINOS_TEST_COMPLETION_MARKER": "clean"})
+	fixture.run(t, nil)
 
 	assertRegularFile(t, filepath.Join(fixture.runDir, "archive-called"))
 	if _, err := os.Stat(filepath.Join(fixture.runDir, archivePendingFile)); !os.IsNotExist(err) {
@@ -1775,7 +1419,7 @@ func TestRunBodyExits74WhenArchiveMarkerCannotBeWritten(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	out, err := fixture.execute(map[string]string{"MINOS_TEST_COMPLETION_MARKER": "clean"})
+	out, err := fixture.execute(nil)
 	var exitErr *exec.ExitError
 	if !errors.As(err, &exitErr) || exitErr.ExitCode() != 74 {
 		t.Fatalf("run-body error = %v, want exit 74\n%s", err, out)
@@ -1786,45 +1430,14 @@ func TestRunBodyExits74WhenArchiveMarkerCannotBeWritten(t *testing.T) {
 }
 
 type runBodyFixture struct {
-	trace             bool
 	root              string
 	configRoot        string
 	runDir            string
 	record            string
 	failureLog        string
-	instructionPath   string
-	claudeStub        string
 	setupStub         string
 	ambientHome       string
 	ambientHomeBefore map[string]string
-}
-
-// assertClaudeStateTrustsOnlyRunDirectory checks the run-private Claude state:
-// onboarding and bypass-permissions accepted, and the run directory — where
-// the lead runs — the only trusted workspace, keyed by its resolved path.
-func assertClaudeStateTrustsOnlyRunDirectory(t *testing.T, path, runDir string) {
-	t.Helper()
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var state struct {
-		HasCompletedOnboarding        bool `json:"hasCompletedOnboarding"`
-		BypassPermissionsModeAccepted bool `json:"bypassPermissionsModeAccepted"`
-		Projects                      map[string]struct {
-			HasTrustDialogAccepted bool `json:"hasTrustDialogAccepted"`
-		} `json:"projects"`
-	}
-	if err := json.Unmarshal(data, &state); err != nil {
-		t.Fatalf("parse %s: %v", path, err)
-	}
-	if !state.HasCompletedOnboarding || !state.BypassPermissionsModeAccepted {
-		t.Fatalf("Claude state %s = %s, want onboarding and bypass-permissions accepted", path, data)
-	}
-	project, found := state.Projects[resolvedPath(runDir)]
-	if len(state.Projects) != 1 || !found || !project.HasTrustDialogAccepted {
-		t.Fatalf("Claude trusted workspaces = %+v, want only the run directory %q", state.Projects, resolvedPath(runDir))
-	}
 }
 
 func newRunBodyFixture(t *testing.T) runBodyFixture {
@@ -1847,11 +1460,9 @@ func newRunBodyFixtureAtRoot(t *testing.T, root string) runBodyFixture {
 	fixture := runBodyFixture{
 		root: root, configRoot: filepath.Join(root, "config"),
 		runDir: filepath.Join(root, "runs", "run"), record: filepath.Join(root, "claude-record"),
-		failureLog:      filepath.Join(root, "failures.log"),
-		instructionPath: filepath.Join(root, "lifecycle.md"),
-		claudeStub:      filepath.Join(root, "claude"),
-		setupStub:       filepath.Join(root, "setup-workspace"),
-		ambientHome:     filepath.Join(root, "ambient-home"),
+		failureLog:  filepath.Join(root, "failures.log"),
+		setupStub:   filepath.Join(root, "setup-workspace"),
+		ambientHome: filepath.Join(root, "ambient-home"),
 	}
 	for _, path := range []string{
 		filepath.Join(fixture.ambientHome, ".claude", "operator-state"),
@@ -1865,16 +1476,6 @@ func newRunBodyFixtureAtRoot(t *testing.T, root string) runBodyFixture {
 		}
 	}
 	fixture.ambientHomeBefore = snapshotDirectory(t, fixture.ambientHome)
-	// The stub lead ends by reporting a terminal state and writes no marker
-	// unless a test asks for one; a recorded attention status makes that a
-	// spent head, so tests about other behaviour keep a zero exit. The
-	// head-spent tests remove or replace this file.
-	if err := os.MkdirAll(fixture.runDir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(fixture.runDir, appliedStatusFile), []byte("attention\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
 	claudeSeed := filepath.Join(root, "claude-seed")
 	codexSeed := filepath.Join(root, "codex-seed")
 	if err := os.MkdirAll(claudeSeed, 0o700); err != nil {
@@ -1889,9 +1490,6 @@ func newRunBodyFixtureAtRoot(t *testing.T, root string) runBodyFixture {
 	if err := os.WriteFile(filepath.Join(codexSeed, "auth.json"), []byte("fixture Codex ChatGPT state\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(fixture.instructionPath, []byte("Follow the Minos lifecycle exactly.\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
 	workerProbeSource := filepath.Join(fixture.root, "minos-worker-probe")
 	writeScript(t, workerProbeSource, `#!/usr/bin/env sh
 set -eu
@@ -1903,90 +1501,16 @@ printf 'mode=%s\n' "$(stat -c '%a' "$TMPDIR")" >"$record.worker-temp"
 printf 'worker wrote temp\n' >"$TMPDIR/worker-temp"
 cat "$TMPDIR/worker-temp" >>"$record.worker-temp"
 `)
-	writeScript(t, fixture.claudeStub, `#!/usr/bin/env sh
-set -eu
-record="${MINOS_TEST_RECORD:?}"
-case "$1" in
-  --bg)
-    if [ "${MINOS_TEST_CLAUDE_LAUNCH_FAIL:-}" = "1" ]; then
-      printf 'launch failed\n' >&2
-      exit 23
-    fi
-    if [ "${MINOS_TEST_NO_SESSION_ID:-}" = "1" ]; then
-      printf 'Claude accepted the launch without returning an id\n'
-      exit 0
-    fi
-    : >"$record.argv"
-    for argument in "$@"; do
-      printf '%s\n' "$argument" >>"$record.argv"
-    done
-    env | sort >"$record.env"
-    test -f "$CLAUDE_CONFIG_DIR/.credentials.json"
-    case " $MINOS_PROVISIONED_ENGINES " in *" codex "*) test -f "$CODEX_HOME/auth.json" ;; esac
-    printf '%s\n%s\n' 'claude-auth-present' 'codex-auth-present' >"$record.auth"
-    printf '%s\n' "$HOME/.claude/projects" >"$record.projects"
-    cat >"$record.stdin"
-    sleep 300 </dev/null >/dev/null 2>&1 &
-    lead_pid=$!
-    printf '%s\n' "$lead_pid" >"$record.pids"
-    if [ "${MINOS_TEST_NO_WORKER_PROBE:-}" != "1" ]; then
-      (
-        "$HOME/.local/bin/minos-worker-probe"
-        exec sleep 300
-      ) </dev/null >/dev/null 2>&1 &
-      task_pid=$!
-      printf '%s\n' "$task_pid" >>"$record.pids"
-    fi
-    if [ -n "${MINOS_TEST_COMPLETION_MARKER:-}" ]; then
-      printf '%s\n' "$MINOS_TEST_COMPLETION_MARKER" >"$MINOS_RUN_DIR/lead-complete"
-    fi
-    printf 'Agent backgrounded: abcdef12\n'
-    ;;
-  agents)
-    attempts=0
-    if [ -f "$record.attempts" ]; then
-      IFS= read -r attempts <"$record.attempts"
-    fi
-    attempts=$((attempts + 1))
-    printf '%s\n' "$attempts" >"$record.attempts"
-    if [ "${MINOS_TEST_FAIL_AGENTS_ONCE:-}" = "1" ] && [ "$attempts" -eq 1 ]; then
-      printf 'agents failed\n' >>"$record.calls"
-      exit 1
-    fi
-    printf 'agents\n' >>"$record.calls"
-    if [ "$attempts" -le "${MINOS_TEST_POLL_WORK_WRITES:-0}" ]; then
-      printf 'work %s\n' "$attempts" >>"$MINOS_WORKSPACE/lead-work.log"
-    fi
-    if [ "${MINOS_TEST_POLL_HOME_WRITES:-}" = "1" ]; then
-      printf 'poll %s\n' "$attempts" >"$CLAUDE_CONFIG_DIR/daemon.status.json"
-    fi
-    while IFS= read -r pid; do
-      kill -0 "$pid"
-    done <"$record.pids"
-    printf '%s\n' "$attempts" >>"$record.survived"
-    terminal_state="${MINOS_TEST_TERMINAL_STATE:-failed}"
-    wait_polls="${MINOS_TEST_WAIT_POLLS:-0}"
-    if [ "$attempts" -le "$wait_polls" ]; then
-      terminal_state="${MINOS_TEST_PENDING_STATE:?}"
-      printf '%s\n' "$terminal_state" >>"$record.waiting-states"
-    fi
-    printf '[{"id":"abcdef12","sessionId":"session-one","status":null,"state":"%s"}]\n' "$terminal_state" |
-      tee "$record.terminal"
-    ;;
-  stop)
-    printf 'stop %s\n' "$2" >>"$record.calls"
-    if [ -n "${MINOS_TEST_CGROUP_ON_STOP:-}" ]; then
-      printf 'low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\n' >"$MINOS_TEST_CGROUP_ON_STOP"
-    fi
-    while IFS= read -r pid; do
-      kill "$pid" 2>/dev/null || true
-    done <"$record.pids"
-    ;;
-  *)
-    printf 'unexpected command: %s\n' "$*" >&2
-    exit 1
-    ;;
-esac
+	driver := installTestDriver(t, root, `
+import { execFileSync } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+const { HOME, MINOS_TEST_RECORD, MINOS_RUN_DIR } = process.env;
+writeFileSync(MINOS_TEST_RECORD + ".env", Object.entries({ ...process.env, PWD: process.cwd() }).map(([key, value]) => key + "=" + value).join("\n"));
+writeFileSync(MINOS_TEST_RECORD + ".stdin", readFileSync(0));
+execFileSync(join(HOME, ".local", "bin", "minos-worker-probe"));
+await new Promise(resolve => setTimeout(resolve, 250));
+writeFileSync(join(MINOS_RUN_DIR, "lead-complete"), "clean\n");
 `)
 	writeScript(t, fixture.setupStub, `#!/usr/bin/env sh
 set -eu
@@ -1996,17 +1520,14 @@ install -m 700 "$MINOS_TEST_WORKER_PROBE_SOURCE" "$HOME/.local/bin/minos-worker-
 printf '%s\n' '{"guidance":[],"misconfigurations":[]}' >"$MINOS_ORIENTATION"
 printf 'setup invoked\n' >"${MINOS_TEST_RECORD}.setup"
 `)
-	t.Cleanup(func() { killRecordedProcesses(fixture.record + ".pids") })
 
 	if err := os.MkdirAll(fixture.configRoot, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	runBodyEnv := map[string]string{
-		"MINOS_CLAUDE":                   fixture.claudeStub,
-		"MINOS_LEAD_MODEL":               "claude-opus-5-5",
+		"MINOS_RUN_DRIVER":               driver,
 		"MINOS_CLAUDE_CONFIG_SEED":       claudeSeed,
 		"MINOS_CODEX_CONFIG_SEED":        codexSeed,
-		"MINOS_LIFECYCLE_INSTRUCTION":    fixture.instructionPath,
 		"MINOS_REVIEW_WORKFLOW":          "/opt/minos/workflows/adjudicated-review",
 		"MINOS_SETUP_WORKSPACE":          fixture.setupStub,
 		"MINOS_BIN":                      "/usr/local/bin/minos",
@@ -2055,19 +1576,6 @@ func (f runBodyFixture) run(t *testing.T, extraEnv map[string]string) {
 	}
 }
 
-func (f runBodyFixture) runWithin(t *testing.T, timeout time.Duration, extraEnv map[string]string) {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
-	defer cancel()
-	out, err := f.executeContext(ctx, extraEnv)
-	if ctx.Err() == context.DeadlineExceeded {
-		t.Fatalf("run-body did not finish within %s\n%s", timeout, out)
-	}
-	if err != nil {
-		t.Fatalf("run-body failed: %v\n%s", err, out)
-	}
-}
-
 func (f runBodyFixture) execute(extraEnv map[string]string) ([]byte, error) {
 	return f.executeContext(context.Background(), extraEnv)
 }
@@ -2095,11 +1603,11 @@ func (f runBodyFixture) command(ctx context.Context, extraEnv map[string]string)
 		"MINOS_CREDENTIAL_FILE":            "/etc/minos/forge.token",
 		"MINOS_RUN_BODY":                   "/opt/minos/run-body/run-body",
 		"MINOS_TEST_RECORD":                f.record,
-		"MINOS_LEAD_POLL_SECONDS":          "0",
+		"MINOS_RUN_POLL_SECONDS":           "0",
 		"HOME":                             f.ambientHome,
 		"CLAUDE_CONFIG_DIR":                filepath.Join(f.ambientHome, ".claude"),
 		"CODEX_HOME":                       filepath.Join(f.ambientHome, ".codex"),
-		"ANTHROPIC_AUTH_TOKEN":             "obsolete-proxy-token-must-not-reach-lead",
+		"ANTHROPIC_AUTH_TOKEN":             "obsolete-proxy-token",
 		"ANTHROPIC_BASE_URL":               "http://obsolete-proxy.invalid",
 		"ANTHROPIC_DEFAULT_HAIKU_MODEL":    "obsolete-haiku-alias",
 		"CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY": "1",
@@ -2112,9 +1620,6 @@ func (f runBodyFixture) command(ctx context.Context, extraEnv map[string]string)
 	}
 	script := filepath.Join("..", "..", "scripts", "run-body", "run-body")
 	cmd := exec.CommandContext(ctx, script)
-	if f.trace {
-		cmd = exec.CommandContext(ctx, "sh", "-x", script)
-	}
 	cmd.Env = environmentWithOverrides(runEnv)
 	return cmd
 }
@@ -2277,18 +1782,6 @@ func snapshotDirectory(t *testing.T, root string) map[string]string {
 	return snapshot
 }
 
-func (f runBodyFixture) assertProcessesStopped(t *testing.T) {
-	t.Helper()
-	pids := recordedPIDs(t, f.record+".pids")
-	deadline := time.Now().Add(2 * time.Second)
-	for processesExist(pids) && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
-	}
-	if processesExist(pids) {
-		t.Fatalf("resident process tree still exists after stop: %v", pids)
-	}
-}
-
 func recordedPIDs(t *testing.T, path string) []int {
 	t.Helper()
 	data, err := os.ReadFile(path)
@@ -2351,137 +1844,6 @@ func killRecordedProcesses(path string) {
 
 // The stub supplies CLI behaviour; assertions read the real run body's
 // arguments, captured output, state mapping and process cleanup.
-func newCodexRunBodyFixture(t *testing.T) runBodyFixture {
-	t.Helper()
-	fixture := newRunBodyFixture(t)
-	codexStub := filepath.Join(fixture.root, "codex")
-	writeScript(t, codexStub, `#!/usr/bin/env sh
-set -eu
-record="${MINOS_TEST_RECORD:?}"
-printf '%s\n' "$@" >"$record.argv"
-env | sort >"$record.worker-env"
-printf '%s\n' "$$" >"$record.pids"
-printf '%s\n' '{"type":"thread.started","thread_id":"stub-thread"}'
-printf 'Codex diagnostic\n' >&2
-if [ "${MINOS_TEST_CODEX_HANG:-}" = 1 ]; then
-  exec sleep 300
-fi
-if [ -n "${MINOS_TEST_COMPLETION_MARKER:-}" ]; then
-  printf '%s\n' "$MINOS_TEST_COMPLETION_MARKER" >"$MINOS_RUN_DIR/lead-complete"
-fi
-exit "${MINOS_TEST_CODEX_EXIT:-0}"
-`)
-	fixture.appendConfig(t, map[string]string{
-		"MINOS_LEAD_ENGINE": "codex", "MINOS_CODEX": codexStub,
-		"MINOS_LEAD_MODEL": "", "MINOS_CLAUDE": "", "MINOS_CLAUDE_CONFIG_SEED": "",
-	})
-	return fixture
-}
-
-func TestRunBodyCodexLaunch(t *testing.T) {
-	for _, model := range []string{"", "configured-codex-model"} {
-		name := model
-		if name == "" {
-			name = "default"
-		}
-		t.Run(name, func(t *testing.T) {
-			fixture := newCodexRunBodyFixture(t)
-			if model != "" {
-				fixture.appendConfig(t, map[string]string{"MINOS_LEAD_MODEL": model})
-			}
-			fixture.runWithin(t, 10*time.Second, map[string]string{"MINOS_TEST_COMPLETION_MARKER": "clean"})
-			wantModel := model
-			if wantModel == "" {
-				wantModel = "gpt-6.1-sol"
-			}
-			argv, err := os.ReadFile(fixture.record + ".argv")
-			if err != nil {
-				t.Fatal(err)
-			}
-			instruction, err := os.ReadFile(fixture.instructionPath)
-			if err != nil {
-				t.Fatal(err)
-			}
-			want := []string{"exec", "--model", wantModel, "--dangerously-bypass-approvals-and-sandbox", "--cd", fixture.runDir, "--json", strings.TrimRight(string(instruction), "\n")}
-			if got := strings.Split(strings.TrimSuffix(string(argv), "\n"), "\n"); !reflect.DeepEqual(got, want) {
-				t.Fatalf("Codex argv = %q, want %q", got, want)
-			}
-			assertContainsFile(t, fixture.record+".worker-env", "CODEX_HOME="+filepath.Join(fixture.runDir, "home", ".codex"))
-			assertContainsFile(t, fixture.record+".worker-env", "MINOS_PROVISIONED_ENGINES=codex\n")
-			assertContainsFile(t, filepath.Join(fixture.runDir, "codex-lead.jsonl"), `{"type":"thread.started","thread_id":"stub-thread"}`)
-			assertContainsFile(t, filepath.Join(fixture.runDir, "codex-lead.stderr"), "Codex diagnostic")
-			assertRegularFile(t, filepath.Join(fixture.runDir, "home", ".codex", "auth.json"))
-			if _, err := os.Stat(filepath.Join(fixture.runDir, "home", ".claude", ".credentials.json")); !os.IsNotExist(err) {
-				t.Fatalf("Claude seed unexpectedly copied: %v", err)
-			}
-			fixture.assertProcessesStopped(t)
-		})
-	}
-}
-
-func TestRunBodyCodexTerminalState(t *testing.T) {
-	for _, test := range []struct{ code, state string }{{"0", "stopped"}, {"23", "failed"}} {
-		t.Run(test.state, func(t *testing.T) {
-			fixture := newCodexRunBodyFixture(t)
-			fixture.trace = true
-			if err := os.Remove(filepath.Join(fixture.runDir, appliedStatusFile)); err != nil {
-				t.Fatal(err)
-			}
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			defer cancel()
-			output, err := fixture.executeContext(ctx, map[string]string{"MINOS_TEST_CODEX_EXIT": test.code})
-			if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 75 {
-				t.Fatalf("run-body exit = %v after terminal Codex, want 75\n%s", err, output)
-			}
-			// Shell tracing observes the supervisor's actual state assignment, not
-			// a state invented by the CLI fixture. Terminal state alone retains the
-			// existing supervisor exit contract; it is not lifecycle completion.
-			if !strings.Contains(string(output), "agent_state="+test.state) {
-				t.Fatalf("supervisor did not observe %s\n%s", test.state, output)
-			}
-			assertContainsFile(t, filepath.Join(fixture.runDir, "codex-lead.exit"), test.code+"\n")
-			assertRegularFile(t, filepath.Join(fixture.runDir, "cgroup-death-evidence"))
-			if _, err := os.Stat(filepath.Join(fixture.runDir, "lead-complete")); !os.IsNotExist(err) {
-				t.Fatalf("terminal CLI exit manufactured completion: %v", err)
-			}
-			assertFailureLine(t, fixture.failureLog, "stage=lead-supervision", "lead ended without a verdict (last state: "+test.state+", driver exit: 75)")
-			fixture.assertProcessesStopped(t)
-		})
-	}
-}
-
-func TestRunBodyCodexSilence(t *testing.T) {
-	fixture := newCodexRunBodyFixture(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	output, err := fixture.executeContext(ctx, map[string]string{"MINOS_TEST_CODEX_HANG": "1", "MINOS_LEAD_SILENCE_TIMEOUT": "1", "MINOS_LEAD_POLL_SECONDS": "0.05"})
-	if ctx.Err() != nil {
-		t.Fatalf("supervisor failed to stop silent Codex: %v\n%s", ctx.Err(), output)
-	}
-	if err == nil {
-		t.Fatalf("silent Codex run succeeded\n%s", output)
-	}
-	assertFailureLine(t, fixture.failureLog, "stage=lead-supervision", "last state: running")
-	fixture.assertProcessesStopped(t)
-}
-
-func TestRunBodyCodexRequiresExecutableAndSeed(t *testing.T) {
-	for _, test := range []struct{ variable, cause string }{{"MINOS_CODEX", "MINOS_CODEX is required"}, {"MINOS_CODEX_CONFIG_SEED", "MINOS_CODEX_CONFIG_SEED is required: the lead runs on codex"}} {
-		t.Run(test.variable, func(t *testing.T) {
-			fixture := newCodexRunBodyFixture(t)
-			fixture.appendConfig(t, map[string]string{test.variable: ""})
-			output, err := fixture.execute(nil)
-			if err == nil {
-				t.Fatalf("run-body accepted missing %s\n%s", test.variable, output)
-			}
-			assertFailureLine(t, fixture.failureLog, "stage=configuration", test.cause)
-			if _, err := os.Stat(fixture.record + ".argv"); !os.IsNotExist(err) {
-				t.Fatalf("Codex launched despite missing configuration: %v", err)
-			}
-		})
-	}
-}
-
 func TestRunBodyHonoursConfiguredPressureThreshold(t *testing.T) {
 	for _, test := range []struct {
 		name, threshold string
@@ -2497,9 +1859,6 @@ func TestRunBodyHonoursConfiguredPressureThreshold(t *testing.T) {
 			fixture.run(t, map[string]string{
 				"MINOS_PRESSURE_THRESHOLD_PERCENT": test.threshold,
 				"MINOS_CGROUP_DIR":                 cgroup,
-				"MINOS_TEST_PENDING_STATE":         "done",
-				"MINOS_TEST_WAIT_POLLS":            "2",
-				"MINOS_TEST_TERMINAL_STATE":        "failed",
 			})
 			signal := filepath.Join(fixture.runDir, "memory-pressure")
 			if test.signal {
@@ -2507,7 +1866,6 @@ func TestRunBodyHonoursConfiguredPressureThreshold(t *testing.T) {
 			} else if _, err := os.Stat(signal); !os.IsNotExist(err) {
 				t.Fatalf("footprint below configured threshold produced a pressure signal: %v", err)
 			}
-			fixture.assertProcessesStopped(t)
 		})
 	}
 }
@@ -2541,14 +1899,13 @@ func TestRunBodySetupDeathWritesNoStatus(t *testing.T) {
 			wantExit := 19
 			wantCause := "workspace setup failed"
 			if test.postlaunch {
-				extra["MINOS_TEST_TERMINAL_STATE"] = "blocked"
-				extra["MINOS_TEST_NO_WORKER_PROBE"] = "1"
-				wantExit = 1
-				wantCause = "blocked state before producing run activity"
+				driver := installTestDriver(t, fixture.root, "process.exitCode = 19;")
+				fixture.appendConfig(t, map[string]string{"MINOS_RUN_DRIVER": driver})
+				wantCause = "scripted driver exited before completing the run"
 			} else if test.stage == "configuration" {
-				fixture.appendConfig(t, map[string]string{"MINOS_CLAUDE_CONFIG_SEED": ""})
+				fixture.appendConfig(t, map[string]string{"MINOS_CLAUDE_CONFIG_SEED": "", "MINOS_CODEX_CONFIG_SEED": ""})
 				wantExit = 1
-				wantCause = "MINOS_CLAUDE_CONFIG_SEED is required"
+				wantCause = "the scripted driver requires at least one provisioned engine"
 			} else {
 				setup := filepath.Join(fixture.root, "failing-setup")
 				writeScript(t, setup, "#!/usr/bin/env sh\nexit 19\n")

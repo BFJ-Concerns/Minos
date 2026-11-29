@@ -100,13 +100,16 @@ provision_engine_home() {
   failure_stage="runtime-home"
   failure_cause="could not secure copied Claude and Codex configuration"
   chmod -R go-rwx "$CLAUDE_CONFIG_DIR" "$CODEX_HOME"
-  # Claude refuses to start a background session in a workspace its state
-  # file has not trusted, and the run-private state starts empty. The lead
-  # runs from the run directory, so that directory, under the path Claude
-  # resolves it to, is the one workspace the run trusts.
+}
+
+# Claude's background workers require consent and trust for the directory
+# they launch from. Seed the resolved clone path in the private home
+# after the clone is ready and before any worker starts.
+seed_claude_worker_trust() {
+  [ -n "${MINOS_CLAUDE_CONFIG_SEED:-}" ] || return 0
   failure_stage="claude-seed"
-  failure_cause="could not resolve the run directory for Claude workspace trust"
-  trusted_workspace="$(cd "$MINOS_RUN_DIR" && pwd -P)"
+  failure_cause="could not resolve the worker workspace for Claude trust"
+  trusted_workspace="$(CDPATH= cd -- "$1" && pwd -P)"
   failure_cause="could not write Claude onboarding and workspace acceptance"
   jq -cn --arg workspace "$trusted_workspace" '{
     hasCompletedOnboarding: true,

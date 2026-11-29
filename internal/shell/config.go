@@ -318,7 +318,7 @@ type RepositoryKnobs struct {
 		Threshold            string `toml:"threshold"`
 		CommitStatus         bool   `toml:"commit-status"`
 		RequestChangesRounds *int   `toml:"request-changes-rounds"`
-		// FileSafeguardRequests sends the confirmed findings the lead classes
+		// FileSafeguardRequests sends the confirmed findings the verdict stage classes
 		// as requests for a safeguard against a failure nobody has observed
 		// to the filing destination, each marked as such. Off, they are
 		// published and filed nowhere.

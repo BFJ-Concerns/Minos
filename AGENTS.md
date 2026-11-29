@@ -1,11 +1,9 @@
 # Minos
 
 Minos is a pull-request review service. An authenticated webhook or the
-periodic sweep starts a run. The shipped `run-body.env` sets
-`MINOS_RUN_DRIVER`, so `run-body` starts the scripted driver, and stops
-with a recorded failure when one of the driver's judgement modules is
-missing. When the setting is absent, `run-body` starts a resident lead on
-Claude Code by default or on Codex (`MINOS_LEAD_ENGINE`).
+periodic sweep starts a run. The `run-body` supervisor starts the scripted
+driver and records a configuration failure if the driver or a required
+judgement module is missing.
 
 ## Layout
 
@@ -29,7 +27,7 @@ Claude Code by default or on Codex (`MINOS_LEAD_ENGINE`).
   receive; its `README.md` maps each file to its stage and slots.
 - `workflows/run-driver.mjs` and `workflows/run-steps/` — the scripted run
   driver and its steps, one module each. The driver carries the run from
-  claim to close, asking one-shot stages for judgements. A driven run
+  claim to close, asking one-shot stages for judgements. A run
   ends `clean`, `changes-requested`, `incomplete`, `superseded` or
   `continuation` (`workflows/run-endings.mjs`) and writes the ending to
   the run directory's `lead-complete` by the completion rule below.
@@ -53,7 +51,6 @@ Claude Code by default or on Codex (`MINOS_LEAD_ENGINE`).
   (`forgejo`, `github`).
 - `scripts/` — provisioning, the runtime installer and the on-box per-run
   driver (`run-body/`).
-- `lifecycle/lifecycle.md` — the lead's own run prompt.
 - `deploy/` — the shipped systemd units and configuration.
 
 ## Run completion
@@ -71,12 +68,11 @@ and `withdraw` closing duties and before `writeWalkthrough`:
 
 `on_exit` in `scripts/run-body/run-body` reads it and decides the run's
 exit status and its entry in the failure log `MINOS_FAILURE_LOG` names
-(`docs/deployment.md`). In the usual case a driven
+(`docs/deployment.md`). In the usual case a
 run that wrote `clean` or `changes-requested` exits 0, even where the
 driver exited non-zero, and one that wrote no ending and recorded no
 failure of its own is logged at `run-driver`; `on_exit` decides every
-other case, archiving included. A resident lead writes `clean`,
-`non-clean` or `continuation` to the same file.
+other case, archiving included.
 
 ## Product boundary
 
@@ -85,7 +81,7 @@ other case, archiving included. A resident lead writes `clean`,
   target, never writes to the pull-request branch, and dispatches no agent
   to modify the reviewed code. Fixing and landing belong to the author,
   and the forge's own CI is the build evidence.
-- Both run modes invoke the Ensemble review workflows through the
+- The driver invokes the Ensemble review workflows through the
   installed launcher and adjudication wrapper (`workflows/review.js`, then
   `workflows/review-briefs.js` for the reviewed repository's `.review/`
   briefs). In the main review an exploration leg plans the review and
@@ -97,8 +93,7 @@ other case, archiving included. A resident lead writes `clean`,
   scripted driver asks the `review-mode` judgement stage which of the two
   a head gets, except where a carried verdict already settles it. A stage
   that gives no usable answer leads to the specialist review. If the
-  supervisor stops the stage, the run ends incomplete. The resident lead
-  uses the specialist review in automatic mode.
+  supervisor stops the stage, the run ends incomplete.
   In the brief stage a planner selects the briefs the change gives work to and
   divides them into units, each proposed on by its own leg.
   Both then merge, where one leg groups the findings one fix would
@@ -126,9 +121,7 @@ other case, archiving included. A resident lead writes `clean`,
 - Push inspection reads the change to choose whether to skip review,
   review the increment since the head Minos last finished on, or review
   the whole pull request. The scripted driver calls the push-inspection
-  judgement stage and the resident lead follows step 2 of
-  `lifecycle/lifecycle.md`. Both choose among the outcomes
-  the repository's `push-inspection.outcomes` setting allows
+  judgement stage, which chooses among the outcomes the repository's `push-inspection.outcomes` setting allows
   (`MINOS_PUSH_INSPECTION_OUTCOMES`; all three by default, `full` always
   among them). The driver's stage is also shown the blocking findings
   Minos raised on earlier heads of the pull request, resolved threads
@@ -142,7 +135,7 @@ other case, archiving included. A resident lead writes `clean`,
   sees is found and verified by the review it sends the head to. That earlier head is known by the
   content of the pull request's files, not by its commits (`minos forge
   earlier`), from a record kept under the runs directory when a finished
-  summary comment or a clean or attention status is written. The record
+  summary comment is written. The record
   is a cache: without it, `minos forge earlier` takes the last finished
   head the summary comment's record names, and where the record names
   none looks among the newest 20 of the pull request's commits, never the
@@ -153,9 +146,7 @@ other case, archiving included. A resident lead writes `clean`,
   `no-review` and `full` (`availableOutcomes` in
   `workflows/run-steps/inspect-push.mjs`); `no-review` is closed where
   a `.review/` brief engages the author's change, unless nothing changed
-  since the earlier head. The resident lead and
-  the scripted driver use the same
-  brief engagement rules to constrain push inspection.
+  since the earlier head.
 - The pull request's review carries only what blocks it. A confirmed
   finding that neither blocks nor takes a class is advisory and goes to
   the configured filing destination — by default `pull-request-comment`,
@@ -168,7 +159,7 @@ other case, archiving included. A resident lead writes `clean`,
   place, unsettled ahead of observation, and none at any place a
   confirmed finding of the round names, at the present-head place of an
   earlier blocking finding that still stands (the `earlier-findings`
-  stage's `standsAt`, or the lead's `outstanding-findings.json`; a finding
+  stage's `standsAt`; a finding
   raised on this head keeps its published place), or at a place an entry
   already at the destination holds (`workflows/unverified-entries.mjs`,
   `compose-review-publication.mjs --outstanding`, `heldPlaces` in
@@ -181,22 +172,19 @@ other case, archiving included. A resident lead writes `clean`,
   round, is held back (`compose-review-publication.mjs --held-back`).
   Where the destination cannot be read or the stage gives no usable
   answer, none of the round's unverified material is filed and the
-  report says why; the verdict is untouched. The resident lead asks no
-  stage and holds back by place alone.
+  report says why. The verdict is unaffected.
   A finding in one of the three never-gating classes stays in the run
   record alone: a gap the pull-request description declares as known or out of scope
   (`declared-out-of-scope`),
   a request for a safeguard against something the project is not shown to
   face (`speculative-hardening`), and a restatement of a finding the
-  author already has (`already-raised`) (`lifecycle/lifecycle.md`, step 5;
-  `workflows/compose-review-publication.mjs`). The one exception is a
+  author already has (`already-raised`) (`workflows/compose-review-publication.mjs`). The one exception is a
   repository that sets `review.file-safeguard-requests`, off by default:
   its `speculative-hardening` findings go to the filing destination as
   safeguard requests, each marked as no defect.
 - Classification determines the verdict. The scripted driver calls the
-  verdict-classification judgement stage and the resident lead follows
-  step 5 of `lifecycle/lifecycle.md`. The configured severity threshold
-  informs the judgement. Both modes use the digest and fail-closed
+  verdict-classification judgement stage. The configured severity threshold
+  informs the judgement. The stage uses the digest and fail-closed
   decision validation in `workflows/verdict-classification.mjs`.
 - The forge carries the durable result through the current head's review,
   reactions and `Minos` status. The status is a best-effort write,
@@ -208,10 +196,10 @@ other case, archiving included. A resident lead writes `clean`,
   (`internal/shell/describe.go`) and starts a `minos-describe-` unit,
   which is no run and takes no run place; a run is handed a copy of the
   kept record, shown beside the guidance and never as the project's
-  intent to the legs that plan, propose and verify and, under the
-  scripted driver, to the judgement and walkthrough stages. The merge
+  intent to the legs that plan, propose and verify and to the judgement
+  and walkthrough stages. The merge
   leg and the `earlier-findings` and `filing-repeats` stages are shown
-  none, and a resident lead reads no description.
+  none.
 - A repository with `walkthrough.enabled` on gets a walkthrough of the
   pull request in the summary comment of each head the scripted driver
   reviewed and finished (`workflows/walkthrough.mjs`, the
@@ -219,8 +207,7 @@ other case, archiving included. A resident lead writes `clean`,
   `walkthrough.diagrams` on too. The duty runs after `withdraw`; a fault
   in either stage is an anomaly in the report and never changes how the
   run ended. The service keeps the last one per pull request beside its
-  other records and names it in `MINOS_WALKTHROUGH_RECORD`; the resident
-  lead writes none.
+  other records and names it in `MINOS_WALKTHROUGH_RECORD`.
 - Each pull request has one summary comment: a conversation comment the
   service creates at the first claim and edits in place ever after
   (`minos forge summary`, each adaptation's `guarded-write-summary`). Its
@@ -228,9 +215,8 @@ other case, archiving included. A resident lead writes `clean`,
   names a head and its state — inspecting, reviewing, clean, changes
   requested, incomplete or stopped — and carries the last head a run finished on
   while a later one is in hand. Only admission writes `stopped`. The
-  command writes the record; a driven run names a state and composes the
-  text below it, and a resident lead's `minos forge status` writes keep
-  it in step with a fixed line for each state.
+  driver names the state and composes the text. The command writes the
+  record and the text.
 - Webhooks and the sweep both reconcile current forge state. The
   completion marker is head-bound — the summary record saying clean,
   changes requested or stopped of the current head; where the record

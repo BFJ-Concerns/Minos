@@ -44,7 +44,7 @@ fi
 case "$marker" in
   clean|changes-requested|incomplete|superseded|continuation) outcome="$marker" ;;
   non-clean)
-    # Older drivers and the resident lead write a coarse completion marker.
+    # Read coarse completion markers from runs started by earlier releases.
     status="$(head -c 64 "$run_dir/forge-status" 2>/dev/null || true)"
     case "$status" in
       attention|incomplete) outcome="$status" ;;

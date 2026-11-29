@@ -70,17 +70,11 @@ run-body = "/opt/minos/run-body/run-body"
 			t.Setenv("MINOS_REPO_NAME", guard.Repository.Name)
 			t.Setenv("MINOS_PR", fmt.Sprint(guard.PullRequest))
 			t.Setenv("MINOS_COMMIT_STATUS", "false")
-			t.Setenv("MINOS_RESIDENT_LEAD", "true")
-			run := t.TempDir()
-			t.Setenv("MINOS_RUN_DIR", run)
-
+			summary := filepath.Join(t.TempDir(), "summary.md")
+			writeTestFile(t, summary, "No blocking findings.\n")
 			var stdout bytes.Buffer
-			if err := ForgeCommand(t.Context(), []string{"status", guard.HeadSHA, guard.TargetSHA, "clean"}, &stdout); err != nil {
-				t.Fatalf("close resident review: %v, %s", err, &stdout)
-			}
-			assertContainsFile(t, filepath.Join(run, appliedSummaryFile), "clean")
-			if _, err := os.Stat(filepath.Join(run, appliedStatusFile)); !os.IsNotExist(err) {
-				t.Fatalf("status recorded with commit statuses off: %v", err)
+			if err := ForgeCommand(t.Context(), []string{"summary", guard.HeadSHA, guard.TargetSHA, "clean", summary}, &stdout); err != nil {
+				t.Fatalf("close review: %v, %s", err, &stdout)
 			}
 
 			original := commandCombinedOutput
@@ -126,7 +120,7 @@ func TestDisabledStatusLeavesAnOldStatusOnlyHeadEligible(t *testing.T) {
 func TestForgeEarlierWithStatusesOffUsesReviewOrSummary(t *testing.T) {
 	f := newEarlierHeadFixture(t)
 	first := f.commit("feature.txt", "one\n", "feature")
-	f.finish(first, "clean")
+	f.status(first, "clean")
 	second := f.commit("feature.txt", "two\n", "extend the feature")
 	t.Setenv("MINOS_COMMIT_STATUS", "false")
 

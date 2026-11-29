@@ -13,7 +13,6 @@ import { adjudicateEnvelope } from "./archive-fixture.mjs";
 import { findingsFromVerifierPrompt, verdictFor } from "./verifier-prompt-fixture.mjs";
 
 const inputScriptPath = fileURLToPath(new URL("./review-inputs.mjs", import.meta.url));
-const lifecycle = await readFile(fileURLToPath(new URL("../lifecycle/lifecycle.md", import.meta.url)), "utf8");
 const script = loadWorkflow("review.js");
 
 function runScript(args, respond) {
@@ -907,83 +906,6 @@ test("an exploration null still emits its required leg for archive adjudication"
   assert.equal(result.reviewers[0].status, "no-result");
 });
 
-test("the lifecycle writes every marker by role in its configured form", () => {
-  assert.match(lifecycle, /`"\$MINOS_BIN" forge marker HEAD TARGET clean add`/);
-  assert.match(lifecycle, /`"\$MINOS_BIN" forge marker HEAD TARGET attention add`/);
-  assert.match(lifecycle, /`"\$MINOS_BIN" forge marker FRESH_HEAD FRESH_TARGET in-flight remove`/);
-  assert.match(lifecycle, /`"\$MINOS_BIN" forge marker HEAD TARGET in-flight remove`/);
-  assert.doesNotMatch(lifecycle, /forge reaction/);
-});
-
-test("the lifecycle prescribes the review-only workflow discipline", () => {
-  assert.match(lifecycle, /Every workflow stage is launched by one script, never by a command you\s+compose: `"\$\{MINOS_SETUP_WORKSPACE%\/\*\}\/dispatch-stage" NAME WORKFLOW`/);
-  assert.match(lifecycle, /the timing wrapper outermost[\s\S]*the completion-flag wrapper next[\s\S]*the result-publication wrapper innermost/);
-  assert.match(lifecycle, /\*\*A Claude Code session\.\*\* Launch each stage through Bash with\s+`run_in_background` — do not append shell `&`/);
-  assert.match(lifecycle, /\*\*A Codex session\.\*\*[\s\S]*run the launch command in the\s+foreground and wait for it to exit[\s\S]*keep waiting on that same process[\s\S]*Never launch the\s+stage a second time[\s\S]*Do not end\s+your turn while a stage is running/);
-  assert.match(lifecycle, /The flag watcher is the primary wake on completion\.[\s\S]*dispatch-stage" await NAME/);
-  assert.match(lifecycle, /The recurring `CronCreate` timer is hang detection only, never the\s+expected wake\.[\s\S]*cancel the timer with `CronDelete`/);
-  assert.match(lifecycle, /Do not call `ScheduleWakeup` in this lifecycle\.[\s\S]*`CronCreate` timer above is the working fallback/);
-  assert.match(lifecycle, /memory-pressure[\s\S]*Check for it only at the\s+named boundaries below[\s\S]*do not interrupt a workflow or leave a forge write half-finished/);
-  assert.match(lifecycle, /append one line to `\$MINOS_FAILURE_LOG`[\s\S]*every failed\*\* non-clean exit[\s\S]*lead-complete/);
-  assert.match(lifecycle, /Whenever you stop after a clean, converged pass[\s\S]*`printf 'clean\\n' > "\$MINOS_RUN_DIR\/lead-complete"`/);
-  assert.match(lifecycle, /Minos authors no commits on the pull-request branch, so every head movement is the\s+author's[\s\S]*stop without publishing a review or\s+setting a status/);
-  assert.match(lifecycle, /Classification is your judgement,\s+informed by the threshold rather than mechanically bound to it[\s\S]*Any gating\s+finding makes the verdict `request-changes`; none makes it `clean`/);
-  assert.match(lifecycle, /`outOfScopeObservations`[\s\S]*unverified observations, not findings[\s\S]*`unsettledFindings`[\s\S]*Neither kind is a confirmed finding\. They never enter a\s+review, a classification digest, or a run outcome; the composer in step\s+6 sets them aside for the filing destination, marked as unverified/);
-  assert.match(lifecycle, /compose-review-publication\.mjs[\s\S]*publication-plan\.json[\s\S]*Post the reviews in that order, one scripted review per entry/);
-  assert.match(lifecycle, /compose-review-publication\.mjs" \\\s+--outstanding "\$MINOS_RUN_DIR\/outstanding-findings\.json" \\\s+"\$MINOS_RUN_DIR\/publication" "\$MINOS_ORIENTATION" "\$MINOS_REVIEW_THRESHOLD"/);
-  assert.match(lifecycle, /A request-changes plan contains one review with the blocking findings\s+from both review stages and nothing else[\s\S]*A clean plan has no posts/);
-  assert.match(lifecycle, /A finding that neither gates nor takes a class is advisory\. It goes to\s+the repository's configured filing destination on either outcome and\s+is never part of the review, which carries only what blocks the pull\s+request\. Where that destination is a comment on the pull request, the\s+comment is filing/);
-  assert.match(lifecycle, /A finding that fits a class takes it at any severity[\s\S]*?A classed finding is never\s+part of the review step 6 posts, and with one exception it is filed\s+nowhere either[\s\S]*?`\$MINOS_FILE_SAFEGUARD_REQUESTS` is `true`: there the composer in step\s+6 sets each `speculative-hardening` finding aside for the filing\s+destination as a safeguard request[\s\S]*?A classed finding stays in the run record/);
-  assert.match(lifecycle, /file-triage\.mjs" \\\s+"\$MINOS_RUN_DIR\/publication\/triage-entries\.json" \\\s+"\$MINOS_ORIENTATION" \\\s+>/);
-  assert.match(lifecycle, /`unfiled` means delivery\s+failed or the destination kind is unavailable[\s\S]*Filing failure never generates a pull-request comment,\s+never falls back to another surface, and changes no verdict/);
-});
-
-test("the lifecycle sizes the review to what the author changed since the head Minos last finished on", () => {
-  assert.match(lifecycle, /then decide how much review this head needs, before any workflow runs/);
-  assert.match(lifecycle, /"\$MINOS_BIN" forge earlier "\$MINOS_HEAD_SHA" "\$MINOS_TARGET_SHA"[\s\S]*`changed_paths`[\s\S]*The comparison is of file content, not of\s+commits/);
-  assert.match(lifecycle, /`\$MINOS_PUSH_INSPECTION_OUTCOMES`[\s\S]*An outcome the list\s+does not name is closed to this run[\s\S]*Choose one that the list names:\s+- \*\*No review\.\*\*/);
-  assert.match(lifecycle, /\*\*No review\.\*\*[\s\S]*an empty `changed_paths`/);
-  assert.match(lifecycle, /\*\*No review\.\*\*[\s\S]*unavailable\s+when a `\.review\/` brief engages the range[\s\S]*review-scope-inputs\.mjs" BASE "\$MINOS_HEAD_SHA"`[\s\S]*`briefsEngage`/);
-  assert.match(lifecycle, /\*\*Increment\.\*\*[\s\S]*earlier head is an ancestor[\s\S]*`EARLIER\.\.\.HEAD` alone/);
-  assert.match(lifecycle, /\*\*Full\.\*\* Everything else/);
-  assert.match(lifecycle, /Every `minos forge` command keeps the\s+run's real head and target, whatever was reviewed/);
-  assert.match(lifecycle, /review-inputs\.mjs" \\\s+REVIEW_BASE "\$MINOS_HEAD_SHA"/);
-  assert.match(lifecycle, /review-brief-inputs\.mjs" \\\s+REVIEW_BASE "\$MINOS_HEAD_SHA"/);
-  assert.doesNotMatch(lifecycle, /review-scope\.js/);
-  assert.match(lifecycle, /a blocking\s+finding from an earlier Minos review still counts until it is settled/);
-});
-
-test("the lifecycle keeps an answered finding from being raised again", () => {
-  assert.match(lifecycle, /`"\$MINOS_BIN" forge threads` prints every inline\s+thread Minos opened on this pull request/);
-  assert.match(lifecycle, /Ask the forge on every run,\s+whatever step 2's `earlier` printed/);
-  assert.match(lifecycle, /"\$MINOS_BIN" forge snapshot` prints every review with its `body`:\s+Minos's are the ones whose `user` is the snapshot's\s+`authenticated_user`/);
-  assert.match(lifecycle, /\(`already-raised`\)[\s\S]*restates an earlier finding, in a thread or in a review\s+body alike, and the code it cites has not changed[\s\S]*a finding at or above\s+the threshold never takes it on that ground/);
-  assert.match(lifecycle, /\(`speculative-hardening`\)[\s\S]*The setting decides where such a finding goes and nothing\s+about its class/);
-  assert.match(lifecycle, /One is settled when the pull request's author answered it, or when you\s+read the code it cites at this head and the defect it describes is no\s+longer there/);
-  assert.match(lifecycle, /A finding in a review\s+body has no thread to resolve or reply in, so the author answers it in\s+a comment on the pull request that rejects it[\s\S]*?`"\$MINOS_BIN" forge comments` prints the pull request's comments/);
-  assert.match(lifecycle, /"gating": false, "class": "already-raised"/);
-});
-
-test("the lifecycle prescribes the verdict-classification seam", () => {
-  assert.match(lifecycle, /verdict-classification\.mjs" \\\s+--digest VERDICT_FILE "\$MINOS_REVIEW_THRESHOLD" \\\s+> "\$MINOS_RUN_DIR\/verdict-digest\.json"/);
-  assert.match(lifecycle, /`verdict-digest-brief\.json` for the brief verdict/);
-  assert.match(lifecycle, /digest lists every confirmed finding with its severity, confidence\s+values, and threshold position, and a `thresholdIndication` — what the\s+configured threshold alone would say/);
-  assert.match(lifecycle, /informed by the threshold rather than mechanically bound to it: the\s+threshold gives each finding its default, and you depart from a\s+default only on a basis this step names\./);
-  assert.match(lifecycle, /only three classes may be judged out\.\s+Two object to the kind of finding:\s+a gap the pull-request description explicitly declares as known or out\s+of scope, where the project guidance does not contradict the\s+declaration \(`declared-out-of-scope`\), and a request for a new\s+safeguard[\s\S]*?where the change's own logic does\s+nothing wrong \(`speculative-hardening`\)/);
-  assert.match(lifecycle, /The one upward exception\s+is judging a below-threshold finding's severity an undergrade that\s+genuinely belongs at or above the threshold, named as such/);
-  assert.match(lifecycle, /`\$MINOS_RUN_DIR\/verdict-decision\.json` \(`verdict-decision-brief\.json`\s+for the brief verdict\)[\s\S]*?"kind": "minos-verdict-decision-v1"[\s\S]*?"basis":[\s\S]*?"gating": false, "class": "declared-out-of-scope"[\s\S]*?"gating": true, "undergrade":/);
-  assert.match(lifecycle, /Validate each decision before any forge write[\s\S]*?verdict-classification\.mjs" \\\s+--validate VERDICT_FILE DECISION_FILE "\$MINOS_REVIEW_THRESHOLD"/);
-  assert.match(lifecycle, /fails validation — a missing basis, an unnamed\s+declassification, an unnamed undergrade, a finding with no\s+disposition, a `class` on a gating finding, a blank `defect` label,\s+one whose findings, those already raised aside, gate or are classed\s+differently, or a label's findings at one site that are already\s+raised in one disposition and new in another — is corrected and\s+re-validated rather than worked around; nothing has touched the forge\s+yet/);
-  assert.match(lifecycle, /A gating disposition carries no `class` at all/);
-  assert.match(lifecycle, /Only a shared label makes two findings one defect, in one decision or\s+across the two\. The composer compares no paths, lines or titles: it\s+publishes, files or sets aside each unlabelled finding as its own\s+disposition says/);
-  assert.match(lifecycle, /Those findings aside,\s+it refuses, with nothing written, a label whose findings gate\s+differently across the two decisions, and a non-gating defect the two\s+decisions class differently/);
-  assert.match(lifecycle, /Give every one of those findings\s+the one `defect` label\. Class the finding at the earlier site\s+`already-raised`\.[\s\S]*?The findings at the new sites take their own call/);
-  assert.match(lifecycle, /a\s+label's findings at one line take one answer on it, whatever their\s+titles: all take `already-raised` or none does/);
-  assert.match(lifecycle, /A site's one answer on `already-raised` holds across the two decisions\s+as well, for a label's findings at one line where the decisions each\s+hold one/);
-  assert.match(lifecycle, /The run's overall verdict is\s+`request-changes` when either validated decision is; `clean` only when\s+every validated decision is clean/);
-  assert.match(lifecycle, /take the same `defect`\s+label on their dispositions[\s\S]*?they gate\s+alike — so a below-threshold restatement of a gating defect gates too,\s+and carries an `undergrade`[\s\S]*?publishes a labelled defect once, at its highest-severity\s+site[\s\S]*?Distinct defects at one line\s+take no label/);
-});
-
 test("worker dispatch options strip capabilities and identify fan-out settlements", async (t) => {
   const respond = responder();
   const { result, calls } = await runScript(ARGS, respond);
@@ -1077,28 +999,6 @@ test("a specialist is shown the other planned units of its own concern, and an o
   assert.equal(first.split(focus(plan[0])).length - 1, 1, "and its own only as its planned focus");
   assert.equal(second.split(focus(plan[0])).length - 1, 1, "the second logic unit sees the first's share");
   assert.ok(!only.includes(plan[0].concern) && !only.includes(plan[1].concern), "an only unit is shown no other unit");
-});
-
-test("the lifecycle finds its workflow's status snapshot by the names the workflows declare", async () => {
-  assert.match(lifecycle, /`\$MINOS_RUN_DIR\/ensemble\.<run-id>\.local\.json`/);
-  assert.doesNotMatch(lifecycle, /`\$MINOS_RUN_DIR\/ensemble\.local\.json`/);
-  for (const [file, stage] of [["./review.js", "the main review"], ["./quick-review.js", "the main review"], ["./review-briefs.js", "the brief stage"]]) {
-    const source = await readFile(fileURLToPath(new URL(file, import.meta.url)), "utf8");
-    const name = source.match(/^\s*name: "([^"]+)"/m)?.[1];
-    assert.ok(name, `${file} declares a workflow name`);
-    assert.match(lifecycle, new RegExp(`\`${name}\` for ${stage}`));
-  }
-  assert.match(lifecycle, /the later\s+`startedAt` is the attempt you are waiting on/);
-});
-
-test("the lifecycle approves a clean outcome through the guarded command and settles comments by time and author", () => {
-  assert.match(lifecycle, /A clean plan has no posts: write no review,/);
-  assert.doesNotMatch(lifecycle, /publish no approval review/);
-  assert.match(lifecycle, /run\s+`"\$MINOS_BIN" forge approve HEAD TARGET` first, on every clean\s+outcome, a run that reviewed nothing included/);
-  assert.match(lifecycle, /An\s+approval the forge will not take, for any reason but a moved head,[\s\S]*?forge status HEAD TARGET incomplete`/);
-  assert.match(lifecycle, /The\s+command already tries again an approval whose write came back\s+uncertain or retryable, so a last answer that is not `applied` is an\s+approval the forge will not take/);
-  assert.match(lifecycle, /refuses as well a label's findings at\s+one line that are already raised in one decision and new in the\s+other, even where the other gates them/);
-  assert.match(lifecycle, /only when its `user` is the\s+snapshot's `author` and its `created_at` is later than the\s+`submitted_at` the snapshot gives for the Minos review whose body\s+holds the finding/);
 });
 
 test("findings one fix would resolve are merged and verified once, with the group's other write-ups beside the primary", async (t) => {

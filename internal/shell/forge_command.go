@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -16,7 +15,7 @@ import (
 	"github.com/BFJ-Concerns/Minos/internal/product"
 )
 
-// ForgeCommand gives the lead a small command surface for reading and updating
+// ForgeCommand gives the run a small command surface for reading and updating
 // the pull request it was started for.
 func ForgeCommand(ctx context.Context, args []string, stdout io.Writer) error {
 	if len(args) == 0 {
@@ -181,7 +180,7 @@ func ForgeCommand(ctx context.Context, args []string, stdout io.Writer) error {
 			return err
 		}
 		if completion, finished := state.Completion(); finished {
-			recordReviewedChange(ctx, guard, completion.Name(), true)
+			recordReviewedChange(ctx, guard, completion.Name())
 		}
 		return nil
 	case "earlier":
@@ -370,87 +369,17 @@ func runForge() (*forge.Adapter, string, error) {
 	return adapter, cfg.Forges[forgeName].Adaptation, nil
 }
 
-// recordRunPublication lets run-body distinguish a finished head from a
-// resident lead that stopped before recording its verdict on the forge.
-func recordRunPublication(file, state string) {
-	runDir := os.Getenv("MINOS_RUN_DIR")
-	if runDir == "" {
-		return
-	}
-	path := filepath.Join(runDir, file)
-	staging := path + ".next"
-	if err := os.WriteFile(staging, []byte(state+"\n"), 0o600); err == nil {
-		err = os.Rename(staging, path)
-		if err == nil {
-			return
-		}
-		_ = os.Remove(staging)
-		fmt.Fprintf(os.Stderr, "minos: the applied %s outcome could not be recorded at %s: %v; the run will exit as if its head were not spent\n", state, path, err)
-		return
-	} else {
-		fmt.Fprintf(os.Stderr, "minos: the applied %s outcome could not be recorded at %s: %v; the run will exit as if its head were not spent\n", state, path, err)
-	}
-}
-
-// appliedStatusFile is the run-directory file run-body reads at exit.
-const appliedStatusFile = "forge-status"
-const appliedSummaryFile = "forge-summary"
-
 func runCommitStatus() bool { return os.Getenv("MINOS_COMMIT_STATUS") == "true" }
 
 func publishRunStatus(ctx context.Context, stdout io.Writer, adapter *forge.Adapter, guard forge.Guard, state product.State) error {
 	name := state.Name()
-	resident := os.Getenv("MINOS_RESIDENT_LEAD") == "true"
-	var summaryApplied bool
-	if resident {
-		// The resident lead reports its outcome through this command. Keep
-		// the summary in step with that outcome even when statuses are off.
-		var summary product.SummaryState
-		var text string
-		switch name {
-		case "working":
-			summary, text = product.SummaryReviewing, "Review in progress."
-		case "clean":
-			summary, text = product.SummaryClean, "No blocking finding remains at this head."
-		case "attention":
-			summary, text = product.SummaryChangesRequested, "Blocking findings remain on this pull request."
-		case "incomplete":
-			summary, text = product.SummaryIncomplete, "The review of this head is incomplete."
-		}
-		if summary != "" {
-			result, err := writeSummary(ctx, adapter, guard, summary, text)
-			if err != nil {
-				return err
-			}
-			if result.Outcome != forge.WriteApplied {
-				return emitForgeResult(stdout, "summary", result)
-			}
-			summaryApplied = true
-			recordRunPublication(appliedSummaryFile, name)
-			if summary.Finished() {
-				recordReviewedChange(ctx, guard, name, true)
-			}
-		}
-	}
 	switch {
 	case !runCommitStatus():
 		return json.NewEncoder(stdout).Encode(map[string]string{"outcome": "not-needed", "reason": "commit status is disabled"})
 	case name == "working" || name == "continuation":
 		return json.NewEncoder(stdout).Encode(map[string]string{"outcome": "not-needed", "reason": "commit statuses report outcomes"})
 	}
-	result := adapter.SetProductStatus(ctx, guard, state)
-	if summaryApplied && result.Outcome != forge.WriteApplied && result.Reason != "head moved" {
-		fmt.Fprintf(os.Stderr, "forge status %s: %s\n", result.Outcome, result.Reason)
-		return json.NewEncoder(stdout).Encode(map[string]string{"outcome": "not-needed", "reason": "the summary records the outcome"})
-	}
-	if err := emitForgeResult(stdout, "status", result); err != nil {
-		return err
-	}
-	recordRunPublication(appliedStatusFile, name)
-	if !resident && os.Getenv("MINOS_RUN_DRIVER") == "" && (name == "clean" || name == "attention") {
-		recordReviewedChange(ctx, guard, name, false)
-	}
-	return nil
+	return emitForgeResult(stdout, "status", adapter.SetProductStatus(ctx, guard, state))
 }
 
 func namedProductState(name string) (product.State, bool) {
@@ -462,10 +391,7 @@ func namedProductState(name string) (product.State, bool) {
 	return product.State{}, false
 }
 
-// postReview signs and records a review body and posts it under the guard.
-// The lead signs the review it authors; each comment already carries its
-// proposing and verifying models from the publication composer, so the
-// lead's identity goes on the body alone.
+// postReview records the reviewed head and target and posts the review under the guard.
 func postReview(ctx context.Context, adapter *forge.Adapter, guard forge.Guard, verdict forge.ReviewVerdict, text string, comments []forge.ReviewComment) (forge.WriteResult, error) {
 	record, err := product.FormatRecord(map[string]string{"head": guard.HeadSHA, product.RecordTargetKey: guard.TargetSHA})
 	if err != nil {
@@ -473,9 +399,6 @@ func postReview(ctx context.Context, adapter *forge.Adapter, guard forge.Guard, 
 	}
 	if verdict == forge.ReviewRequestChanges {
 		text += requestChangesRoundAdvice(ctx, adapter, guard)
-	}
-	if leadModel := os.Getenv("MINOS_LEAD_MODEL"); leadModel != "" {
-		text += "\n\nReviewed by: `" + leadModel + "`."
 	}
 	return adapter.PostReview(ctx, guard, verdict, text+"\n\n"+record, comments), nil
 }

@@ -19,7 +19,6 @@ import { briefRecords } from "./brief-dispositions.mjs";
 import { shippedBriefPrompts, shippedContracts } from "./shipped-prompts-fixture.mjs";
 
 const inputScriptPath = fileURLToPath(new URL("./review-brief-inputs.mjs", import.meta.url));
-const scopeInputScriptPath = fileURLToPath(new URL("./review-scope-inputs.mjs", import.meta.url));
 const script = loadWorkflow("review-briefs.js");
 
 function brief(path, content, overrides = {}) {
@@ -919,7 +918,7 @@ test("the enumerator reads a tracked-file listing larger than the default child-
   assert.deepEqual(enumerated.briefs, []);
 });
 
-test("a file moved out of a brief's directory engages the brief for the resident lead and the brief builder alike", (t) => {
+test("a file moved out of a brief's directory engages the brief", (t) => {
   const fixture = mkdtempSync(join(tmpdir(), "minos-brief-rename-"));
   t.after(() => rmSync(fixture, { recursive: true, force: true }));
   const root = join(fixture, "workspace");
@@ -948,9 +947,7 @@ test("a file moved out of a brief's directory engages the brief for the resident
   const env = { ...process.env, MINOS_ORIENTATION: orientationPath, MINOS_WORKSPACE: root, MINOS_PROVISIONED_ENGINES: "claude codex", MINOS_ROUTING: "" };
   const built = (script) => JSON.parse(execFileSync(process.execPath, [script, target, head], { encoding: "utf8", env }));
 
-  const scope = built(scopeInputScriptPath);
   const briefInput = built(inputScriptPath);
-  assert.deepEqual(scope, { briefsEngage: true });
   assert.deepEqual(briefInput.changedPaths, ["elsewhere/moved.go", "pkg/moved.go"]);
   assert.equal(briefInput.briefs.length, 1);
   assert.equal(briefInput.briefs[0].disposition.triggered, true);

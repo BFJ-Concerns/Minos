@@ -166,7 +166,7 @@ api_with_status() {
   request_with_status "$api_status_method" "$api_status_path" "$github_authorisation" "$@"
 }
 
-# A payload whose size the forge or the lead decides reaches jq and curl on
+# A payload whose size the forge or the caller decides reaches jq and curl on
 # standard input, never as an argument: Linux caps one exec argument at
 # 128 KiB (MAX_ARG_STRLEN), and a single page of pull requests with long
 # bodies passes that. Shell functions and the printf builtin exec nothing,

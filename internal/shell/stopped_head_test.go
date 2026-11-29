@@ -228,7 +228,7 @@ func TestStopsFailedStatusHoldsBackOnlyWhatItsHandoffDoes(t *testing.T) {
 func TestForgeEarlierTakesNoBaselineFromAnotherPullRequestsStatus(t *testing.T) {
 	f := newEarlierHeadFixture(t)
 	first := f.commit("feature.txt", "one\n", "feature")
-	f.finish(first, "clean")
+	f.status(first, "clean")
 	f.state.mu.Lock()
 	for _, status := range f.state.statusesByCommit[first] {
 		if address, ok := status["target_url"].(string); ok && strings.HasSuffix(address, "/pulls/1") {

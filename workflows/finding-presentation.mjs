@@ -113,9 +113,8 @@ const FINDING_PARTS = {
 // every published finding names.
 const FINDING_REQUIRED = ["explanation", "attribution"];
 
-// A finding comment for the review. The disposition is the lead's
-// validated classification for this finding; an absent disposition renders
-// as advisory, since only a recorded gating call may block. `settings` are
+// A finding comment uses the validated disposition from verdict
+// classification. An absent disposition renders as advisory. `settings` are
 // the run's output settings (publication-layout.mjs), and each
 // presentation problem met is pushed onto `problems`. A finding about
 // removed code cites its line at the merge base of the reviewed range's
