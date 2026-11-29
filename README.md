@@ -85,8 +85,7 @@ out what differs between the two.
 With both engines available, specialists propose findings on Codex
 (`gpt-6.2-astra`) and the verifier checks them on Claude (`claude-opus-5-5`),
 both at medium effort, so every finding is checked by the family that did
-not propose it: a verifier from the proposer's own family measurably favours
-that family's findings. The planning roles run on Codex (`gpt-6.1-sol`).
+not propose it. The planning roles run on Codex (`gpt-6.1-sol`).
 `[routing]` in `service.toml` moves any role, or any one specialist
 concern, to another engine, model or effort, and a repository's own
 `[routing]` replaces any role or concern it sets; a box with only one
@@ -100,7 +99,9 @@ On a scripted installation, Minos posts one summary comment when it first
 claims the pull request and edits it in place for subsequent updates and
 heads. The comment names the head and target, and shows whether Minos is
 inspecting, reviewing, finished clean, requesting changes, incomplete or
-stopped. For an incomplete run it tells you which part of the run stopped.
+stopped. For an incomplete run it says which part of the run stopped,
+where the run names one, and otherwise that the review stopped before
+recording a result.
 A stopped head is one whose continued review made no progress; the
 comment says so and gives the review command that asks for another try.
 
@@ -159,8 +160,9 @@ default comment-review destination they are not posted anywhere.
 
 Anyone the forge shows with write access to the repository (on Forgejo,
 where the service account administers the repository) can steer Minos
-from the pull request's conversation. The comment's first line is the
-service's login as a mention, followed by the command and nothing else
+from the pull request's conversation. The comment's first non-empty line
+is the service's login as a mention, followed by the command and nothing
+else
 (on GitHub the App's slug, without `[bot]`, is enough):
 
 | Comment | Effect |
@@ -216,8 +218,9 @@ VM — rather than on a machine whose other data and access you would not
 want a pull request's author to reach. This is a recommendation, not a
 requirement: Minos runs anywhere the requirements above hold.
 
-Every model provider the deployment provisions receives the source of the
-enrolled repositories. The review agents, the judgement stages and, where it
+Every model provider that a run's routing sends work to receives the
+source of the enrolled repositories; with the default routing and both
+engines provisioned, that is both. The review agents, the judgement stages and, where it
 runs, the resident lead read the pull request's diff and the repository's
 files through their engine, so Anthropic (for Claude Code), OpenAI (for
 Codex) or the gateway in between sees that source.
@@ -240,14 +243,18 @@ If the release has no binary asset or you use a different architecture,
 [build from source](#building-from-source) and install the resulting binary
 with `sudo install -m 0755 ./minos /usr/local/bin/minos`.
 
-Use the source files for the same tag to install the runtime and configuration.
+Use the source files for the same tag to install the runtime and
+configuration. The commands below are an outline: the
+[deployment guide's install steps](docs/deployment.md#install-and-configure)
+copy the forge adaptations, per-run scripts and the resident lead's prompt
+under `/opt/minos` first, and fill in the configuration, before any of them
+works.
 
 [releases]: https://github.com/BFJ-Concerns/Minos/releases
 
 ```sh
-# Install the forge adaptations, per-run scripts and the resident lead's
-# prompt under /opt/minos (see the guide for the exact layout), then the
-# review runtime.
+# Outline only. After copying the scripts under /opt/minos as the guide
+# describes, install the review runtime.
 # The installer stops if a required tool is missing or Node is too old
 # for the review runtime.
 scripts/install-review-runtime /opt/minos
