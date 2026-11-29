@@ -128,14 +128,23 @@ func TestForgeEarlierWithStatusesOffUsesReviewOrSummary(t *testing.T) {
 	t.Setenv("MINOS_COMMIT_STATUS", "false")
 
 	if got := f.earlier(second); got.Outcome != "none" {
-		t.Fatalf("old status or its cache supplied a baseline: %#v", got)
+		t.Fatalf("old status supplied a baseline: %#v", got)
 	}
+	t.Setenv("MINOS_COMMIT_STATUS", "true")
 
 	// Historic status-backed records had no summary provenance marker.
-	cfg, _, facts := f.state.service(t)
-	guard := forge.Guard{Repository: forge.Repository{Owner: facts.Owner, Name: facts.Repo}, PullRequest: 1}
-	cache := fmt.Sprintf(`{"head":%q,"target":%q,"outcome":"clean","files":{}}`, first, f.target())
-	writeTestFile(t, reviewedChangePath(cfg, facts.Forge, guard), cache)
+	cfg, err := LoadServiceConfig(os.Getenv("MINOS_CONFIG"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	guard := forge.Guard{Repository: forge.Repository{Owner: os.Getenv("MINOS_OWNER"), Name: os.Getenv("MINOS_REPO_NAME")}, PullRequest: 1}
+	cache := fmt.Sprintf(`{"head":%q,"target":%q,"outcome":"attention","files":{}}`, first, f.target())
+	writeTestFile(t, reviewedChangePath(cfg, os.Getenv("MINOS_FORGE"), guard), cache)
+	if got := f.earlier(second); got.Head != first || got.Outcome != "attention" {
+		t.Fatalf("enabled commit status did not read the cache: %#v", got)
+	}
+	t.Setenv("MINOS_COMMIT_STATUS", "false")
+
 	if got := f.earlier(second); got.Outcome != "none" {
 		t.Fatalf("historic status-backed cache supplied a baseline: %#v", got)
 	}
