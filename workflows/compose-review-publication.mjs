@@ -333,8 +333,9 @@ if (verdict === "request-changes") {
 
 // File the first observation at each path and line. Reviewers can describe
 // the same problem in different words, so titles do not identify repeats.
-// A confirmed finding at that site takes precedence over any observation.
-const confirmedSites = new Set(confirmed.map(site));
+// A confirmed finding at that site takes precedence over any observation,
+// and a merged finding stands at every place it names.
+const confirmedSites = new Set(confirmed.flatMap(sitesOf));
 const occupiedSites = new Set(confirmedSites);
 const observations = groups
   .flatMap((group) => group.verdict.outOfScopeObservations || [])

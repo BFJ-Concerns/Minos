@@ -51,6 +51,12 @@ function verdict(confirmedFindings, overrides = {}) {
 
 const OBSERVATION = { title: "Unverified leak", path: "internal/legacy.go", line: 9, explanation: "Not verified.", verified: false };
 
+// An observation as the review stages record it: an id and the observing
+// leg's label of its own, so repeats at one place differ in both.
+function observed(label, index, overrides = {}) {
+  return { id: `${label}:observation:${index}`, source: label, ...OBSERVATION, ...overrides, observingLabel: label };
+}
+
 function decision(verdictName, findings) {
   return {
     kind: "minos-verdict-decision-v1",
@@ -199,17 +205,17 @@ test("one unverified observation per site is filed across both groups, excluding
   const { result, plan, readJson } = compose(t, {
     main: verdict([finding("a", { severity: "Medium" })], {
       outOfScopeObservations: [
-        OBSERVATION,
-        { ...OBSERVATION, title: "Another description of the leak", explanation: "A resource remains open." },
-        { ...OBSERVATION, title: "Restates the finding", path: "internal/review.go", line: 42 },
+        observed("specialist-correctness", 1),
+        observed("specialist-security", 1, { title: "Another description of the leak", explanation: "A resource remains open." }),
+        observed("specialist-security", 2, { title: "Restates the finding", path: "internal/review.go", line: 42 }),
       ],
     }),
     mainDecision: decision("clean", [{ key: "a", gating: false }]),
     brief: verdict([finding("b", { severity: "Low", line: 90 })], {
       outOfScopeObservations: [
-        { ...OBSERVATION, title: "The handle is never closed", explanation: "The handle stays open." },
-        { ...OBSERVATION, title: "Brief observation", line: 12 },
-        { ...OBSERVATION, title: "Another file", path: "internal/other.go" },
+        observed("brief-unit-1", 1, { title: "The handle is never closed", explanation: "The handle stays open." }),
+        observed("brief-unit-1", 2, { title: "Brief observation", line: 12 }),
+        observed("brief-unit-2", 1, { title: "Another file", path: "internal/other.go" }),
       ],
       misconfigurations: [{ kind: "missing-scope", title: "Missing directory", brief: ".review/a.md", reason: "absent" }],
     }),
@@ -226,6 +232,28 @@ test("one unverified observation per site is filed across both groups, excluding
     { kind: "out-of-scope-observation", title: "Brief observation", path: "internal/legacy.go", line: 12, explanation: "Not verified." },
     { kind: "out-of-scope-observation", title: "Another file", path: "internal/other.go", line: 9, explanation: "Not verified." },
   ]);
+});
+
+test("no unverified material is filed at any place a merged confirmed finding stands at", (t) => {
+  const { result, plan, readJson } = compose(t, {
+    main: verdict([finding("a", { severity: "Medium" })], {
+      outOfScopeObservations: [observed("specialist-correctness", 1, { title: "Seen at the restatement", path: "internal/review.go", line: 90 })],
+      unsettledFindings: [{ ...finding("u", { line: 90, title: "Open question at the restatement" }), verdict: "unsettled" }],
+    }),
+    mainDecision: decision("clean", [{ key: "a", gating: false, defect: "unclosed-handle" }]),
+    brief: verdict([finding("b", { severity: "Low", line: 90 })], {
+      outOfScopeObservations: [observed("brief-unit-1", 1, { title: "Seen elsewhere", path: "internal/other.go", line: 5 })],
+    }),
+    briefDecision: decision("clean", [{ key: "b", gating: false, defect: "unclosed-handle" }]),
+  });
+  assert.equal(result.status, 0, result.stderr);
+  const entries = readJson(plan.triage.entries);
+  assert.deepEqual(entries.map((entry) => [entry.kind, entry.path, entry.line, entry.alsoAt]), [
+    ["advisory-finding", "internal/review.go", 42, ["internal/review.go:90"]],
+    ["out-of-scope-observation", "internal/other.go", 5, undefined],
+  ]);
+  assert.equal(plan.triage.unsettled, 0);
+  assert.equal(plan.triage.observations, 1);
 });
 
 test("a finding classed as speculative hardening reaches no review and no filing", (t) => {
