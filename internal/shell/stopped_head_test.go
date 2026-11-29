@@ -153,6 +153,76 @@ func TestInterruptedStopIsCarriedThroughAndAnsweredByAReviewCommand(t *testing.T
 	}
 }
 
+// A stop whose attention status cannot be written still removes the
+// in-flight marker and says so in the failure log; later passes try the
+// status again, and a review command starts its run while the write keeps
+// failing. A handoff the stop could not consume holds that run back, since
+// it would hand the run the stalled progress to be stopped on again.
+func TestStopsFailedStatusHoldsBackOnlyWhatItsHandoffDoes(t *testing.T) {
+	journey := newCommandJourney(t)
+	journey.cfg.Runs.FailureLog = filepath.Join(t.TempDir(), "failures.log")
+	journey.repo.Markers.InFlight = &forge.Marker{Reaction: "eyes"}
+	journey.state.refuseStatuses = true
+	guard := journey.state.guard()
+	githubApplied(t, journey.adapter.AddMarker(t.Context(), guard, *journey.repo.Markers.InFlight))
+	failures := func() int {
+		t.Helper()
+		content, err := os.ReadFile(journey.cfg.Runs.FailureLog)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Count(string(content), "stage=stop-status")
+	}
+
+	journey.stallHere(t)
+	if result := journey.reconcile(t); result.Decision != SpawnAttention {
+		t.Fatalf("stop with the status refused = %#v", result)
+	}
+	journey.state.mu.Lock()
+	reactions := len(journey.state.reactions)
+	journey.state.mu.Unlock()
+	if reactions != 0 {
+		t.Fatalf("the stop left %d reactions, want the in-flight marker removed", reactions)
+	}
+	if got := failures(); got != 1 {
+		t.Fatalf("the failure log says the status failed %d times, want 1", got)
+	}
+	if result := journey.reconcile(t); result.DeferralReason != StoppedHeadReason || len(journey.launches) != 0 {
+		t.Fatalf("reconciliation of the stopped head = %#v", result)
+	}
+	if writes, got := journey.statusWrites(), failures(); writes != 2 || got != 2 {
+		t.Fatalf("the next pass tried the status %d times and logged %d failures, want 2 of each", writes, got)
+	}
+	journey.comment("maintainer", "@minos-review review")
+	if result := journey.reconcile(t); result.Decision != SpawnStarted || len(journey.launches) != 1 {
+		t.Fatalf("commanded reconciliation with the status refused = %#v after %d launches", result, len(journey.launches))
+	}
+
+	// Stopped again, the next stop is interrupted before its handoff goes,
+	// and the handoff cannot be removed.
+	result, err := writeSummary(t.Context(), journey.adapter, guard, product.SummaryStopped, stoppedSummaryText)
+	if err != nil {
+		t.Fatal(err)
+	}
+	githubApplied(t, result)
+	journey.stallHere(t)
+	handoffs := filepath.Dir(handoffPath(journey.cfg.Runs.Dir, UnitName(journey.facts)))
+	if err := os.Chmod(handoffs, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(handoffs, 0o700) })
+	journey.comment("maintainer", "@minos-review review")
+	if _, err := reconcilePullRequest(t.Context(), journey.cfg, journey.repo, journey.facts); err == nil || len(journey.launches) != 1 {
+		t.Fatalf("a review command beside an unconsumed handoff gave error %v after %d launches, want it held", err, len(journey.launches))
+	}
+	if err := os.Chmod(handoffs, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if result := journey.reconcile(t); result.Decision != SpawnStarted || len(journey.launches) != 2 {
+		t.Fatalf("commanded reconciliation once the handoff could go = %#v after %d launches", result, len(journey.launches))
+	}
+}
+
 // The walk for an earlier head takes no baseline from a clean status a
 // shared commit carries for another pull request.
 func TestForgeEarlierTakesNoBaselineFromAnotherPullRequestsStatus(t *testing.T) {

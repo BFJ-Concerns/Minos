@@ -117,6 +117,8 @@ type githubFixtureState struct {
 	writes             []githubFixtureWrite
 	unreadablePath     string
 	refuseMutation     bool
+	// refuseStatuses refuses every commit-status write, recording it.
+	refuseStatuses bool
 	// summaryWrites is how the fixture answers a conversation comment's
 	// post or edit (summaryWriteMode).
 	summaryWrites summaryWriteMode
@@ -1080,6 +1082,10 @@ func (s *githubFixtureState) handleOperations(w http.ResponseWriter, r *http.Req
 		}
 		switch {
 		case r.Method == http.MethodPost && path == "/repos/acme/widgets/statuses/"+s.pullRequest["head"].(map[string]any)["sha"].(string):
+			if s.refuseStatuses {
+				http.Error(w, `{"message":"status unavailable"}`, 503)
+				return true
+			}
 			state, _ := payload["state"].(string)
 			if !slices.Contains([]string{"pending", "success", "failure", "error"}, state) {
 				http.Error(w, "invalid state", 422)

@@ -371,7 +371,7 @@ func stopStalledContinuation(ctx context.Context, cfg ServiceConfig, repo RepoCo
 	cause := fmt.Sprintf("successor made no progress beyond stage %q and published no new head or review", handoff.Progress.Stage)
 	failureLine := fmt.Sprintf("timestamp=%s pull_request=%s/%s#%s head=%s stage=continuation-progress cause=%s\n",
 		time.Now().UTC().Format(time.RFC3339), facts.Owner, facts.Repo, facts.PR, facts.HeadSHA, cause)
-	appendStalledContinuationFailure(cfg.Runs.FailureLog, failureLine)
+	appendFailureLine(cfg.Runs.FailureLog, failureLine)
 
 	adapter, err := newBehaviouralForge(cfg, facts.Forge)
 	if err != nil {
@@ -414,9 +414,13 @@ func stopStalledContinuation(ctx context.Context, cfg ServiceConfig, repo RepoCo
 // one left behind would keep the workspace reserved and hand a later
 // review command's run the stalled progress to be stopped on once more.
 // The status, where the repository writes one, and the in-flight marker
-// follow; a write that fails there is repaired by a later pass. handoff
-// is nil where there is none for this head, and statusWritten says the
-// head already carries the stop's attention status.
+// follow, and a later pass repairs a write that fails there. The status is
+// informational, so a failed write of it goes to the failure log and holds
+// back neither the marker's removal nor what the pass does next, a run a
+// review command asks for included; a handoff that could not be consumed,
+// or a marker that could not be removed, is returned. handoff is nil where
+// there is none for this head, and statusWritten says the head already
+// carries the stop's attention status.
 func carryStopThrough(ctx context.Context, cfg ServiceConfig, repo RepoConfig, adapter *forge.Adapter, guard forge.Guard, unit, handoffFile string, handoff *runHandoff, statusWritten bool) error {
 	if handoff != nil {
 		if runDir, contained := containedRunDirectory(cfg, unit, handoff.RunDir); contained {
@@ -430,7 +434,10 @@ func carryStopThrough(ctx context.Context, cfg ServiceConfig, repo RepoConfig, a
 	}
 	if repo.Review.CommitStatus && !statusWritten {
 		if result := adapter.SetProductStatus(ctx, guard, product.Attention()); result.Outcome != forge.WriteApplied {
-			return fmt.Errorf("set stalled continuation attention: %s: %s", result.Outcome, result.Reason)
+			cause := fmt.Sprintf("attention status of the stopped head not written: %s: %s", result.Outcome, result.Reason)
+			log.Printf("%s/%s#%d: %s", guard.Repository.Owner, guard.Repository.Name, guard.PullRequest, cause)
+			appendFailureLine(cfg.Runs.FailureLog, fmt.Sprintf("timestamp=%s pull_request=%s/%s#%d head=%s stage=stop-status cause=%s\n",
+				time.Now().UTC().Format(time.RFC3339), guard.Repository.Owner, guard.Repository.Name, guard.PullRequest, guard.HeadSHA, cause))
 		}
 	}
 	if inFlight := repo.Markers.InFlight; inFlight != nil {
@@ -480,7 +487,7 @@ func finishStoppedHead(ctx context.Context, cfg ServiceConfig, repo RepoConfig, 
 	return carryStopThrough(ctx, cfg, repo, adapter, guard, unit, handoffFile, handoff, statusWritten)
 }
 
-func appendStalledContinuationFailure(path, line string) {
+func appendFailureLine(path, line string) {
 	if path == "" {
 		return
 	}
