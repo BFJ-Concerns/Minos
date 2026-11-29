@@ -283,7 +283,7 @@ commit-status = false
 // than an unfinished summary included; a stop on the record judges
 // nothing, whatever status it wrote beside it, unless the record's last
 // finished head or a Minos review names the head.
-func TestHeadJudgedReadsTheSummaryRecordFirst(t *testing.T) {
+func TestHeadJudgedSetsAStopApart(t *testing.T) {
 	head, earlier, target := strings.Repeat("a", 40), strings.Repeat("b", 40), strings.Repeat("c", 40)
 	stoppedStatus := []terminalResult{{Token: "status:1", Head: head}}
 	for _, test := range []struct {
