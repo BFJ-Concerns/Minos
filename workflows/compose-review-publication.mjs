@@ -27,13 +27,20 @@
 // still never to the review.
 //
 // Usage:
-//   compose-review-publication.mjs [--outstanding OUTSTANDING] OUTPUT_DIR ORIENTATION THRESHOLD MAIN_VERDICT MAIN_DECISION [BRIEF_VERDICT BRIEF_DECISION]
+//   compose-review-publication.mjs [--outstanding OUTSTANDING] [--held-back HELD_BACK] OUTPUT_DIR ORIENTATION THRESHOLD MAIN_VERDICT MAIN_DECISION [BRIEF_VERDICT BRIEF_DECISION]
 //
 // OUTSTANDING is a JSON list of the blocking findings earlier rounds
 // confirmed that still stand, each naming its path and line and, in
 // `alsoAt`, any other sites as `path:line`: unverified
 // material is kept from their places as from this round's confirmed
 // findings', so nothing Minos confirmed is filed as unchecked.
+//
+// HELD_BACK is a JSON list of the round's unverified entries that are not
+// to be filed, each named by its path and line: those judged to repeat a
+// problem already on file or told earlier in the round, or all of them
+// where that could not be judged (run-steps/settle-filing-repeats.mjs).
+// The plan counts them and they leave the run on no surface. A place that
+// names none of the round's unverified entries stops the composer.
 //
 // Writes OUTPUT_DIR/publication-plan.json — an ordered list of posts, each
 // naming its body file, comments file and the verdict argument for
@@ -54,14 +61,21 @@ import { outputSettings } from "./publication-layout.mjs";
 import { placeKey, placesOf, unverifiedEntries } from "./unverified-entries.mjs";
 import { SEVERITY, alreadyRaised, declaredOutOfScope, findingKey, normalisedTitle, speculativeHardening, validateVerdictDecision, verdictDigest } from "./verdict-classification.mjs";
 
+// Each option is given at most once, ahead of the positional arguments.
+const OPTIONS = ["--outstanding", "--held-back"];
 const argv = process.argv.slice(2);
-const outstandingPath = argv[0] === "--outstanding" ? argv.splice(0, 2)[1] : undefined;
-if ((argv.length !== 5 && argv.length !== 7) || argv.includes("--outstanding")) {
+const options = {};
+while (OPTIONS.includes(argv[0]) && !Object.hasOwn(options, argv[0])) {
+  const [name, path] = argv.splice(0, 2);
+  options[name] = path;
+}
+if ((argv.length !== 5 && argv.length !== 7) || argv.some((argument) => OPTIONS.includes(argument))) {
   process.stderr.write(
-    "usage: node workflows/compose-review-publication.mjs [--outstanding OUTSTANDING] OUTPUT_DIR ORIENTATION THRESHOLD MAIN_VERDICT MAIN_DECISION [BRIEF_VERDICT BRIEF_DECISION]\n",
+    "usage: node workflows/compose-review-publication.mjs [--outstanding OUTSTANDING] [--held-back HELD_BACK] OUTPUT_DIR ORIENTATION THRESHOLD MAIN_VERDICT MAIN_DECISION [BRIEF_VERDICT BRIEF_DECISION]\n",
   );
   process.exit(2);
 }
+const { "--outstanding": outstandingPath, "--held-back": heldBackPath } = options;
 const [outputDir, orientationPath, threshold, mainVerdictPath, mainDecisionPath, briefVerdictPath, briefDecisionPath] = argv;
 
 // The setting the prompts read too, so a run's reviewers and its filing
@@ -143,6 +157,18 @@ function readOutstanding(path) {
   return outstanding;
 }
 const outstanding = readOutstanding(outstandingPath);
+
+// The places of the unverified entries that are not to be filed.
+function readHeldBack(path) {
+  if (path === undefined) return [];
+  const heldBack = readJson(path, "held-back entries");
+  if (!Array.isArray(heldBack) || heldBack.some((entry) => typeof entry?.path !== "string" || !Number.isInteger(entry.line))) {
+    process.stderr.write(`held-back entries must be a list naming each one's path and line: ${path}\n`);
+    process.exit(1);
+  }
+  return heldBack;
+}
+const heldBack = readHeldBack(heldBackPath);
 
 const main = loadGroup("main", mainVerdictPath, mainDecisionPath);
 const brief = briefVerdictPath ? loadGroup("brief", briefVerdictPath, briefDecisionPath) : null;
@@ -332,6 +358,18 @@ try {
   layout.problems.push(`The output settings could not be read, so the shipped layout was used: ${error.message}`);
 }
 
+// The round's unverified material, one entry for a place and none where
+// anything confirmed stands (unverified-entries.mjs), less the entries
+// held back. A place holds one such entry, so a place names it; one that
+// names none was not read from this round's selection, and filing on it
+// would let through the entry it was meant to hold.
+const selected = unverifiedEntries(groups.map((group) => group.verdict), outstanding);
+const heldPlaces = new Set(heldBack.map(placeKey));
+const selectedPlaces = new Set(selected.map(placeKey));
+const unknown = heldBack.find((entry) => !selectedPlaces.has(placeKey(entry)));
+if (unknown) refuse(`a held-back entry names no unverified entry of this round: ${unknown.path}:${unknown.line}`);
+const unverified = selected.filter((entry) => !heldPlaces.has(placeKey(entry)));
+
 const reviewed = main.verdict.reviewed;
 mkdirSync(outputDir, { recursive: true });
 const posts = [];
@@ -347,9 +385,6 @@ if (verdict === "request-changes") {
   posts.push({ review: "main", verdict, body, comments });
 }
 
-// The round's unverified material, one entry for a place and none where
-// anything confirmed stands (unverified-entries.mjs).
-const unverified = unverifiedEntries(groups.map((group) => group.verdict), outstanding);
 const triageEntries = [
   ...advisory.map((finding) => ({ ...finding, kind: "advisory-finding" })),
   ...safeguardRequests.map((finding) => ({ ...finding, kind: "safeguard-request" })),
@@ -379,6 +414,7 @@ const planDocument = {
   alreadyRaised: confirmed.filter((finding) => alreadyRaised(dispositionOf(finding))).length,
   speculativeHardening: confirmed.filter((finding) => speculativeHardening(dispositionOf(finding))).length,
   declaredOutOfScope: confirmed.filter((finding) => declaredOutOfScope(dispositionOf(finding))).length,
+  heldBackUnverified: selected.length - unverified.length,
   triage: {
     entries: triagePath,
     advisory: triageEntries.filter((entry) => entry.kind === "advisory-finding").length,

@@ -66,7 +66,7 @@ function decision(verdictName, findings) {
   };
 }
 
-function compose(t, { main, mainDecision, brief, briefDecision, outstanding, threshold = "High", environment = {}, orientation = { repository: "/run/minos/review-17/workspace", source: { owner: "owner", repo: "repo" }, misconfigurations: [] } }) {
+function compose(t, { main, mainDecision, brief, briefDecision, outstanding, heldBack, threshold = "High", environment = {}, orientation = { repository: "/run/minos/review-17/workspace", source: { owner: "owner", repo: "repo" }, misconfigurations: [] } }) {
   const scratch = mkdtempSync(join(tmpdir(), "compose-review-publication-"));
   t.after(() => rmSync(scratch, { recursive: true, force: true }));
   const write = (name, value) => {
@@ -74,7 +74,8 @@ function compose(t, { main, mainDecision, brief, briefDecision, outstanding, thr
     writeFileSync(path, JSON.stringify(value));
     return path;
   };
-  const args = [cliPath, ...(outstanding === undefined ? [] : ["--outstanding", write("outstanding.json", outstanding)]), join(scratch, "out"), write("orientation.json", orientation), threshold, write("main.json", main), write("main-decision.json", mainDecision)];
+  const args = [cliPath, ...(outstanding === undefined ? [] : ["--outstanding", write("outstanding.json", outstanding)]),
+    ...(heldBack === undefined ? [] : ["--held-back", write("held-back.json", heldBack)]), join(scratch, "out"), write("orientation.json", orientation), threshold, write("main.json", main), write("main-decision.json", mainDecision)];
   if (brief) args.push(write("brief.json", brief), write("brief-decision.json", briefDecision));
   const env = { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(MINOS_|ENSEMBLE_)/.test(name))), ...environment };
   const result = spawnSync(process.execPath, args, { encoding: "utf8", env });
@@ -333,6 +334,49 @@ test("a round files one unverified entry at a place, an unsettled finding ahead 
   ]);
   assert.equal(plan.triage.unsettled, 2);
   assert.equal(plan.triage.observations, 0);
+});
+
+test("an unverified entry held back is not filed and is counted, whichever kind it is", (t) => {
+  const question = (id, line) => ({ ...finding(id, { path: "internal/legacy.go", line, title: `Open at ${line}` }), verdict: "unsettled" });
+  const round = {
+    main: verdict([finding("a", { severity: "Medium" })], {
+      unsettledFindings: [question("u", 8), question("v", 20)],
+      outOfScopeObservations: [observed("specialist-correctness", 1), observed("specialist-correctness", 2, { title: "Elsewhere", line: 30 })],
+    }),
+    mainDecision: decision("clean", [{ key: "a", gating: false }]),
+  };
+  const filedPlaces = ({ plan, readJson }) => readJson(plan.triage.entries).map(({ kind, line }) => [kind, line]);
+
+  const all = compose(t, round);
+  assert.equal(all.result.status, 0, all.result.stderr);
+  assert.deepEqual(filedPlaces(all), [["advisory-finding", 42], ["unsettled-finding", 8], ["unsettled-finding", 20], ["out-of-scope-observation", 9], ["out-of-scope-observation", 30]]);
+  assert.equal(all.plan.heldBackUnverified, 0);
+
+  const held = compose(t, { ...round, heldBack: [{ path: "internal/legacy.go", line: 8 }, { path: "internal/legacy.go", line: 9 }] });
+  assert.equal(held.result.status, 0, held.result.stderr);
+  assert.deepEqual(filedPlaces(held), [["advisory-finding", 42], ["unsettled-finding", 20], ["out-of-scope-observation", 30]]);
+  assert.equal(held.plan.heldBackUnverified, 2);
+  assert.equal(held.plan.triage.unsettled, 1);
+  assert.equal(held.plan.triage.observations, 1);
+});
+
+test("a held-back entry that names none of the round's unverified entries stops the composer with nothing written", (t) => {
+  const round = {
+    main: verdict([finding("a", { severity: "Medium" })], { outOfScopeObservations: [observed("specialist-correctness", 1)] }),
+    mainDecision: decision("clean", [{ key: "a", gating: false }]),
+  };
+  for (const [heldBack, problem] of [
+    [[{ path: "internal/legacy.go", line: 10 }], /a held-back entry names no unverified entry of this round: internal\/legacy.go:10/],
+    // A confirmed finding's place holds no unverified entry to hold back.
+    [[{ path: "internal/review.go", line: 42 }], /a held-back entry names no unverified entry of this round: internal\/review.go:42/],
+    [[{ path: "internal/legacy.go" }], /held-back entries must be a list naming each one's path and line/],
+    [{ path: "internal/legacy.go", line: 9 }, /held-back entries must be a list naming each one's path and line/],
+  ]) {
+    const { result, scratch } = compose(t, { ...round, heldBack });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, problem);
+    assert.equal(existsSync(join(scratch, "out")), false);
+  }
 });
 
 test("an outstanding list that names no place stops the composer", (t) => {
@@ -1046,9 +1090,44 @@ test("invalid and incomplete verdicts produce no publication", (t) => {
 });
 
 test("argument errors exit 2 with usage", () => {
-  const result = spawnSync(process.execPath, [cliPath, "only-one"], { encoding: "utf8" });
-  assert.equal(result.status, 2);
-  assert.match(result.stderr, /^usage: node workflows\/compose-review-publication/);
+  const positional = ["out", "orientation.json", "High", "main.json", "main-decision.json"];
+  for (const args of [
+    ["only-one"],
+    // An option is given once, ahead of the positional arguments.
+    ["--held-back", "a.json", "--held-back", "b.json", ...positional],
+    ["--outstanding", "a.json", "--held-back", "b.json", "--outstanding", "c.json", ...positional],
+    [...positional, "--held-back", "a.json"],
+  ]) {
+    const result = spawnSync(process.execPath, [cliPath, ...args], { encoding: "utf8" });
+    assert.equal(result.status, 2, args.join(" "));
+    assert.match(result.stderr, /^usage: node workflows\/compose-review-publication/);
+  }
+});
+
+test("the two options are read in either order", (t) => {
+  const scratch = mkdtempSync(join(tmpdir(), "compose-review-publication-"));
+  t.after(() => rmSync(scratch, { recursive: true, force: true }));
+  const write = (name, value) => {
+    const path = join(scratch, name);
+    writeFileSync(path, JSON.stringify(value));
+    return path;
+  };
+  const outstanding = ["--outstanding", write("outstanding.json", [{ path: "internal/legacy.go", line: 30 }])];
+  const heldBack = ["--held-back", write("held-back.json", [{ path: "internal/legacy.go", line: 9 }])];
+  const positional = [
+    write("orientation.json", { source: { owner: "owner", repo: "repo" }, misconfigurations: [] }), "High",
+    write("main.json", verdict([], { outOfScopeObservations: [
+      observed("specialist-correctness", 1), observed("specialist-correctness", 2, { line: 30 }), observed("specialist-correctness", 3, { line: 31 }),
+    ] })),
+    write("main-decision.json", decision("clean", [])),
+  ];
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(MINOS_|ENSEMBLE_)/.test(name)));
+  for (const [index, options] of [[...outstanding, ...heldBack], [...heldBack, ...outstanding]].entries()) {
+    const out = join(scratch, `out-${index}`);
+    const result = spawnSync(process.execPath, [cliPath, ...options, out, ...positional], { encoding: "utf8", env });
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(JSON.parse(readFileSync(join(out, "triage-entries.json"), "utf8")).map(({ line }) => line), [31]);
+  }
 });
 
 // Read the producer's actual payload file, not an expected value rendered
