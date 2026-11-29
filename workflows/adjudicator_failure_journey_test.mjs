@@ -180,6 +180,12 @@ function writeArchive(recordDir) {
       label: "specialist",
       status: scenario === "failed-leg" ? "failed" : "complete",
       resolved_model: "gpt-6.1-sol",
+      ...(scenario === "failed-leg" ? {
+        attempts: [
+          { status: "failed", failure: { message: "earlier attempt failed" } },
+          { status: "failed", failure: { message: "model_providers.gateway: provider name must not be empty" } },
+        ],
+      } : {}),
     }),
   );
   writeFileSync(
@@ -454,7 +460,7 @@ test("the executable verdict accepts an omitted optional observation array", (t)
 for (const failure of [
   {
     scenario: "failed-leg",
-    condition: /agent specialist has status failed; expected complete/,
+    condition: /agent specialist has status failed; expected complete: model_providers\.gateway: provider name must not be empty/,
   },
   {
     scenario: "missing-verdict",
