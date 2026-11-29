@@ -568,22 +568,27 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    the review on the summary comment, which shows inspecting or reviewing
    while it is in hand, while **Live runs** on the
    [web page](#the-web-page) shows the stage a live run has reached
-   ([reading run liveness](#reading-run-liveness)). The review is over
-   when the comment shows clean, changes requested, incomplete or
-   stopped. A run that hands off to a continuation leaves the comment at
+   ([reading run liveness](#reading-run-liveness)). The review of the
+   head is over when the comment shows clean, changes requested or
+   stopped. Incomplete ends only that attempt: the head stays eligible,
+   and a later sweep pass can claim it again and set the comment back to
+   inspecting. An incomplete comment names the part of the run that
+   stopped where it has wording for that part, and otherwise says the
+   review stopped before recording a result; the run's line in
+   `MINOS_FAILURE_LOG` names the failed step and its cause either way.
+   A run that hands off to a continuation leaves the comment at
    inspecting or reviewing, whichever it had reached, and exits; its exit
    requests a sweep pass, which starts a fresh run unit to carry the
-   review on, so for a moment no `minos-run-*` unit is listed while the
-   review is still in hand. Where the comment stays at inspecting or
-   reviewing and sweep passes start no run for the pull request, the
-   **Queue** gives the reason it waits, and `MINOS_FAILURE_LOG` is the
-   first place to look for a run that ended without recording a result. A clean result need not
-   come with a review: a first head has no earlier one to compare with,
-   so push inspection may judge it needs no review, and the run then
-   ends clean with no review posted and no section table in the comment.
-   An incomplete comment names the part of the run that stopped where the
-   run names one, and the run's line in `MINOS_FAILURE_LOG` gives its
-   stage and cause.
+   review on unless admission finds the handoff made no progress and
+   stops the head instead, so for a moment no `minos-run-*` unit is
+   listed while the review is still in hand. Where the comment stays at
+   inspecting or reviewing and sweep passes start no run for the pull
+   request, the **Queue** gives the reason it waits, and
+   `MINOS_FAILURE_LOG` is the first place to look for a run that ended
+   without recording a result. A clean result need not come with a
+   review: a first head has no earlier one to compare with, so push
+   inspection may judge it needs no review, and the run then ends clean
+   with no review posted and no section table in the comment.
 6. Optionally, configure a forge webhook so a review starts as soon as a
    pull request changes rather than on the sweep's next pass; the sweep
    finds every pull request needing review without one. Point it at `/hooks/<forge key>` —
