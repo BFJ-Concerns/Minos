@@ -7,9 +7,10 @@ Minos runs on Linux under a functioning systemd user manager (systemd 250 or
 later), because each review runs as a transient user unit; in a container,
 use an image that runs systemd as its init. The host needs Claude Code or the
 Codex CLI (at least one), Node.js, Git, Bash, curl, jq, openssl, OpenSSH
-client utilities, ssh-keygen, tar, zstd, sha256sum and GNU find installed
-(openssl signs the GitHub App token), plus Go wherever the service binary is
-built. `scripts/expected-tool-versions` records recommended minimum version
+client utilities, ssh-keygen, tar, zstd, sha256sum, GNU find and `ps`
+(procps) installed (openssl signs the GitHub App token; `ps` lets a run's
+stop find its processes), plus Go wherever the service binary is built.
+`scripts/expected-tool-versions` records recommended minimum version
 ranges. Newer stable versions satisfy those ranges without a warning. The
 default routing uses both engines: `claude-opus-5-5` on Claude Code, and
 `gpt-6.2-astra` and `gpt-6.1-sol` on Codex. That takes a Claude Code
@@ -19,15 +20,16 @@ provisioned runs every role on it, and so checks no finding with a family
 other than the one that proposed it. Reviews never build or test the
 reviewed repository, so no repository toolchains are needed.
 
-Minos adds no sandbox of its own: the lead holds the engine and forge
-credentials and reads untrusted pull-request content with nothing between it
-and its host. Isolating the deployment — a dedicated container or VM — is
-recommended so that a misbehaving run can reach only what Minos itself
-needs; it is not required.
+Minos adds no sandbox of its own: a run holds the engine and forge
+credentials while its agents read untrusted pull-request content, with
+nothing between them and the host. Isolating the deployment — a dedicated
+container or VM — is recommended so that a misbehaving run can reach only
+what Minos itself needs; it is not required.
 
 Every model provider the deployment provisions receives the source of the
-enrolled repositories: the lead and the review agents read the diff and the
-repository's files through their engine, so Anthropic, OpenAI or a gateway
+enrolled repositories: the review agents, the judgement stages and, where it
+runs, the resident lead read the diff and the repository's files through
+their engine, so Anthropic, OpenAI or a gateway
 in between sees that source. The run archives carry it too. Each archive
 holds the run's Claude transcripts, Codex rollouts and Ensemble records, and
 those hold the source the agents read, so the archive host and its
@@ -83,8 +85,9 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    an archive artefact beside its final name under `DESTINATION`,
    committing it there once the box's own pipeline has succeeded, and
    listing the timing sidecars — from the box's address alone. Re-running it replaces
-   an earlier line for the same key. Install `lifecycle`
-   under `/opt/minos/lifecycle`. Copy `docs/` to `/opt/minos/docs` — the
+   an earlier line for the same key. Install `lifecycle`, the resident
+   lead's prompt, under `/opt/minos/lifecycle`. Copy `docs/` to
+   `/opt/minos/docs` — the
    installed systemd units carry `Documentation=file:/opt/minos/docs/deployment.md`,
    and the runtime installer does not install them. Install
    `deploy/environment.d/50-minos-path.conf` as
@@ -117,8 +120,11 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    `service.toml` and every repository file are read strictly: a key Minos
    does not know stops the load with `unknown TOML keys:` and the file and
    keys it found. The receiver reloads service and repository settings for
-   each webhook delivery. Restart the receiver for changes to its listener
-   settings.
+   each webhook delivery and each request to its status routes and web
+   page, but reads `[listener]` — `bind`, `status-token-file` and
+   `page-credential-file` — only when it starts: restart it after changing
+   any of them. The token and credential files' contents are read at each
+   use.
 
    The `.env` files (`run-body.env`, `archive.env`) are sourced as shell
    programs with `set -a` (automatic export), not parsed as generic dotenv
@@ -127,22 +133,23 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
 
    In `run-body.env`:
 
-   - set `MINOS_CLAUDE` to the absolute path of the installed Claude
-     executable — install Claude Code natively, not as an npm package.
-     The lead uses this
-     path directly; Ensemble workers resolve `claude` and `codex` by
+   - `MINOS_RUN_DRIVER` names the installed `workflows/run-driver.mjs`, so
+     runs take the scripted driver. The shipped file sets it; a
+     `run-body.env` kept from an older install needs the line added. Ensemble
+     workers and the driver's stages resolve `claude` and `codex` by
      command name through the inherited PATH (the `environment.d` file
-     from step 2), so both the absolute variable and PATH must be correct;
-   - on upgrade, set `MINOS_RUN_DRIVER` to the installed
-     `workflows/run-driver.mjs` to use the scripted driver with an existing
-     configuration file;
-   - to use the resident lead, set `MINOS_LEAD_ENGINE` to `claude` or `codex` (`claude` by default)
-     and `MINOS_LEAD_MODEL` to the model the lead runs on — `claude-opus-5-5`
-     by default for Claude, `gpt-6.1-sol` for Codex; a Codex lead needs
-     `MINOS_CODEX` set to the installed Codex executable;
+     from step 2), so PATH must reach every engine the deployment runs;
+   - to run the resident lead instead, set `MINOS_RUN_DRIVER=""`. Only then
+     are the lead's settings read: `MINOS_LEAD_ENGINE`, `claude` or `codex`
+     (`claude` by default); `MINOS_LEAD_MODEL`, the model the lead runs on
+     (`claude-opus-5-5` by default for Claude, `gpt-6.1-sol` for Codex);
+     `MINOS_LIFECYCLE_INSTRUCTION`; and the lead's executable, an absolute
+     path in `MINOS_CLAUDE` for a Claude lead — install Claude Code
+     natively, not as an npm package — or in `MINOS_CODEX` for a Codex lead;
    - set `MINOS_CLAUDE_CONFIG_SEED` to a directory containing known-good,
-     non-interactive Claude configuration — required when the lead engine is
-     `claude`;
+     non-interactive Claude configuration to provision the Claude engine.
+     The scripted driver needs at least one engine provisioned, and a
+     resident lead needs its own engine's seed;
    - set `MINOS_CODEX_CONFIG_SEED` to a directory containing known-good,
      non-interactive Codex ChatGPT authentication state, or leave it unset
      to run without the Codex engine: an engine is provisioned exactly
@@ -150,7 +157,7 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
      provisioned (`[routing]` in `service.toml` names any role the operator
      pins; unset roles pair the families when both are provisioned and
      run on the one engine otherwise); and
-   - check that `MINOS_LIFECYCLE_INSTRUCTION`, `MINOS_REVIEW_WORKFLOW`,
+   - check that `MINOS_REVIEW_WORKFLOW`, `MINOS_SETUP_WORKSPACE`,
    `MINOS_ARCHIVE_RUN` and the
    other installed paths match the deployment. Configure `archive.env` with
    the archive SSH host, identity and pinned known-hosts file; the
@@ -206,13 +213,13 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    label is missing. A repository's own `[markers]` table replaces the
    service-level one whole.
 
-   Commit statuses are off by default, including after an update.
-   To enable them, set `commit-status = true` under `[review]` in the
-   repository's file or set the service-wide value under
-   `[repositories.review]` in `service.toml`. A repository can override
-   the service-wide setting. Change any branch protection rule that
-   requires this status before updating, since it may stop receiving a
-   result. When the setting is off, the sweep ignores previous statuses.
+   Commit statuses are off unless enabled. To enable them, set
+   `commit-status = true` under `[review]` in the repository's file or set
+   the service-wide value under `[repositories.review]` in `service.toml`.
+   A repository can override the service-wide setting. A branch protection
+   rule that requires this status waits on a repository that writes none,
+   so remove the requirement. When the setting is off, admission and the
+   search for an earlier head ignore the statuses already on the forge.
 
    Every enabled commit status carries `service.status-context`
    (default `Minos`). A status's Details link lands on the review Minos
@@ -227,16 +234,20 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
 
    The status is review information, not a merge gate: do not make this
    context a required status check in branch protection. It can be missing
-   or stale on a head. A run that fails before the lead launches writes no
-   status, a status write Minos cannot read back is reported as uncertain
-   and may or may not have replaced the previous status. When a
-   continuation makes no progress, admission
-   stops it: the summary comment says the head is stopped, which holds it
-   until the head moves or a review command asks again, and admission
-   consumes the continuation handoff, writes an attention status when
-   statuses are enabled, removes the in-flight marker and records the
-   stall in `runs.failure-log`. A stop interrupted once its summary is
-   written is finished by a later pass.
+   or stale on a head. A run that fails during setup writes no status,
+   and a status write Minos cannot read back is reported as uncertain and
+   may or may not have replaced the previous status. When a continuation
+   makes no progress, admission stops it: it records the stall in
+   `runs.failure-log` (`stage=continuation-progress`), and the summary
+   comment says the head is stopped, which holds it until the head moves
+   or a review command asks again. Admission then consumes the
+   continuation handoff, writes an attention status when statuses are
+   enabled and removes the in-flight marker. A stop interrupted once its
+   summary is written is finished by a later pass. An attention status
+   that cannot be written is logged in `runs.failure-log`
+   (`stage=stop-status`) and tried again on a later pass while no run of
+   the pull request is live; it holds back neither the marker's removal
+   nor a run a review command asks for.
 
    `review.request-changes-rounds` sets when a review body starts suggesting
    that the author reconsider the approach. The default is three. A
@@ -320,8 +331,10 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    concern it sets replaces the service's whole: the fields it leaves out
    take the defaults above, not the service's values. Every role and
    concern the repository leaves out keeps the service's routing.
-   On an upgrade, remove any `[routing.engagement-gate]` tables. Push
-   inspection runs on the `judgement` role in scripted mode.
+   `[routing]` holds only the roles above and `concerns`: any other table
+   under it, such as an `engagement-gate` left from an older
+   configuration, stops the load. Push inspection runs on the `judgement`
+   role in scripted mode.
 
    Size every capacity decision — this cap, the slice envelope, the box
    itself — by **anonymous memory plus swap peak, never the journal's cgroup
@@ -342,13 +355,18 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    stage the driver is waiting on, leaving the driver to end the run
    incomplete through its closing duties; a driver still running one more
    timeout later is stopped whole. Stopping the driver, by this backstop
-   or when the run body exits, stops every process it started.
+   or when the run body exits, stops the driver, every process descended
+   from it and every process that carries the run's directory in its
+   environment (`MINOS_RUN_DIR`); once the driver has ended, any process
+   still carrying it is stopped before the archive. A process that left
+   the driver's tree and does not carry that variable is left to the run
+   unit's own end.
 
    Choose one Claude authentication mode in `run-body.env`:
 
    - For direct subscription authentication, leave
      `MINOS_ANTHROPIC_CREDENTIAL_FILE` unset. The Claude seed must contain the
-     subscription state. Before launching the lead, `run-body` removes ambient
+     subscription state. Before loading `run-body.env`, `run-body` removes ambient
      `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL`,
      `ANTHROPIC_DEFAULT_HAIKU_MODEL`,
      `CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY`,
@@ -363,20 +381,20 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
      credential file stops the run before Claude launches.
 
    Provision the seed directory of every engine the deployment runs when the
-   host is provisioned — the lead's engine at least. Each run copies
+   host is provisioned — a resident lead's engine at least. Each run copies
    their contents into its private `HOME`: Claude state goes to
    `$HOME/.claude` and Codex state to `$HOME/.codex`; no skills are
    installed into either home — the lead needs none, and review workers run
    with their skill surfaces stripped. After copying, `run-body` overwrites
    `$HOME/.claude/.claude.json` with an acceptance stub — onboarding and
    bypass-permissions accepted (`hasCompletedOnboarding` and
-   `bypassPermissionsModeAccepted`), and the run directory the lead runs
-   from trusted as the run's only workspace — so any seed content in that
+   `bypassPermissionsModeAccepted`), and the run directory trusted as the
+   run's only workspace — so any seed content in that
    file is not preserved; put seed configuration in other files within the
    seed directory. Each run also gets a private disk-backed `TMPDIR` beneath the
    storage root's `tmp/` directory, alongside `runs/`, so workers' large
    temporary files land on that disk rather than in `/tmp`, and are removed
-   with the run. The lead and Ensemble workers
+   with the run. The lead, where one runs, and Ensemble workers
    therefore inherit both
    engines' configured authentication without an interactive login. Gateway
    settings reach the Claude workers through the
@@ -386,8 +404,9 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    Each seed directory must contain only seed content readable by the run user.
 
    `MINOS_LIFECYCLE_INSTRUCTION` points to the vendored `lifecycle.md`: editable
-   markdown fed to the lead session as its standing instructions and launch
-   prompt. A review-panel-style walkthrough is the model, not a literal
+   markdown fed to a resident lead session as its standing instructions and
+   launch prompt; the scripted driver does not read it. A
+   review-panel-style walkthrough is the model, not a literal
    installed skill.
 
    Create the webhook secret and forge credential files separately. For a
@@ -470,11 +489,12 @@ as `internal/`, including nested files. Other entries use Go
 `path.Match` syntax. For example, `docs/*.md` matches Markdown files
 directly in `docs/`. A rename can match either its old or new path, and
 a deletion can match the deleted path. Minos reads the pull request's
-file list from the forge only when a path filter is needed. An incomplete
-or unavailable file list leaves the pull request unstarted, and the sweep
-names it in the deferral list. GitHub returns at most 3,000 files for a pull
-request. This limit affects admission only when Minos needs the list to
-evaluate a path filter.
+file list from the forge only when a path filter is needed, and on either
+forge compares its length with the forge's own count of the pull request's
+files. A list that is unavailable or does not match that count leaves the
+pull request unstarted, and the sweep names it in the deferral list.
+This holds on either forge; GitHub, for one, returns at most 3,000 files
+for a pull request.
 
 Webhook deliveries and the periodic sweep both use current forge facts.
 A pull request excluded by the rules gets no new run or forge write.
@@ -551,16 +571,43 @@ exits with status 75 and waits for the timer. An operator's
 `systemctl --user stop` of a run unit also requests a sweep.
 
 The shipped `run-body.env` selects the scripted driver. The script carries
-the run from claim to conclusion and launches one-shot judgement stages
-when a decision needs reading. An installation with either judgement
-module missing falls back to the resident lead.
+the run from claim to close and launches a one-shot judgement stage
+(`workflows/judgements/`) wherever a decision needs the change read: push
+inspection, the review mode under `automatic`, the verdict, whether each
+earlier blocking finding still stands, and the walkthrough and its
+diagrams. Before the driver starts, `run-body` checks that each of those
+stages' modules is installed beside it; a missing one stops the run, and
+`runs.failure-log` names the module's path (`stage=configuration`).
+
+A driven run ends one of five ways:
+
+| Ending | Meaning | The head |
+|--------|---------|----------|
+| `clean` | Judged, and nothing blocks it; the forge holds the result | Spent |
+| `changes-requested` | Judged, and a blocking finding stands, this run's or an earlier one's; the forge holds the result | Spent |
+| `incomplete` | A step failed, so the head was not judged | Eligible again |
+| `superseded` | The pull request's head moved during the run | The new head is eligible |
+| `continuation` | Memory pressure handed the run to a successor at a stage boundary | Carried on by the successor |
+
+The closing duties then run for every ending: recording in
+`runs.failure-log` an ending other than `clean` or `continuation`, with
+its cause; withdrawing the in-flight marker, and for an incomplete run
+writing the incomplete summary and status; writing the walkthrough; and
+writing the run report. A failed duty is reported and the rest still run.
+The driver writes the ending to the run directory's `lead-complete` file
+before the walkthrough: a judged head's ending always, any other ending
+only where recording the failure and withdrawing the marker succeeded. A
+run stopped after that write keeps a `clean` or `changes-requested`
+verdict and exits as a successful run. A run whose ending was never
+written leaves its head eligible.
 
 Both run modes keep the pull request's summary comment current. A clean
 or changes-requested summary records the result for the head it names.
 The reaction or label and any enabled commit status provide additional
 signals. The scripted driver's incomplete summary names the part of the
-run that stopped. The run
-report holds the detailed diagnostics for the operator.
+run that stopped; the resident lead's summary carries a short fixed line
+for each state. The run report holds the detailed diagnostics for the
+operator.
 
 To use the resident lead, set `MINOS_RUN_DRIVER=""` in `run-body.env`. The
 lead runs on the configured engine and model. After useful run activity
@@ -582,12 +629,15 @@ instruction, leaves the forge status untouched. The run body
 attempts to append the failure to `runs.failure-log`; when the log path is
 unset or unwritable, stderr carries the evidence instead. The run exits after
 recording the failure. A run whose lead ends with a failing exit and no
-terminal marker is appended to the same log as a `lead-supervision` failure.
+terminal marker is appended to the same log as a `lead-supervision` failure,
+and a driven run whose driver exits with neither an ending written nor a
+failure of its own logged as a `run-driver` failure.
 When the forge
 no longer advertises the admitted target SHA (typically because the base
 branch moved), workspace setup re-pins to the target's current tip from its
-own snapshot, and the run reviews against and guards its writes with that
-commit. Only when the current tip is the refused SHA, or is refused too,
+own snapshot, and the run reviews against that commit. The forge write
+guards bind the head alone, so a re-pinned target changes no write. Only
+when the current tip is the refused SHA, or is refused too,
 does setup fail; the failure cause carries the refusal, and the next sweep
 pass re-derives from current forge state.
 Workspace setup resolves clone URLs and credentials through the forge-neutral
@@ -596,7 +646,7 @@ Workspace setup resolves clone URLs and credentials through the forge-neutral
 repository's authorisation header from an owner-only temporary configuration
 file. Uninstalled public GitHub forks can be cloned anonymously.
 
-After the lead has finished its forge writes, `run-body` streams its report,
+After the run has finished its forge writes, `run-body` streams its report,
 Claude transcripts, Codex rollout JSONLs and Ensemble run records as a zstd tar
 archive to the configured destination. Before building the tarball it runs
 `collect-timings`, which assembles the structured per-run timing record —
@@ -643,7 +693,16 @@ configuration file.
 
 The receiver handles new events immediately. The sweep periodically starts
 eligible open pull requests whose current head carries no completion marker.
-Once the admission rules pass, reconciliation strips stale Minos clean or
+The completion marker is read from the forge, the summary comment first: a
+summary record that names the current head clean, changes requested or
+stopped completes it, and one that names it inspecting, reviewing or
+incomplete keeps it unfinished. Where the record names another head, or
+there is none, or the evidence came after the record's last edit, a
+terminal Minos review of the head completes it, or else the latest Minos
+status written on it for this pull request when that status is clean or
+attention and commit statuses are enabled. Any head movement spends the
+marker, since each names the head it covers. Once the admission rules
+pass, reconciliation strips stale Minos clean or
 attention markers left on a head the author has replaced. Reviews and
 statuses identify the head they cover. Reactions and labels apply to the
 whole pull request. A label marker must already exist on the repository
@@ -656,22 +715,26 @@ pull request changed and how, in `.reviewed/` under `runs.dir`, one file
 per pull request. A later run compares the new head with that record to
 decide how much to review again. The record is a cache. Without it, Minos
 takes the last finished head the summary comment's record names, and
-compares against it where the commit is still in the clone. On a pull
-request with no earlier result in the summary comment, Minos looks among
-the newest 20 commits of its current history, other than the head. It
-takes the newest such commit with a terminal Minos review or, when
-statuses are enabled, a clean Minos status. When none of those commits qualifies, because the earlier head was
-rewritten away or lies further back, the next head is reviewed in full. The
+compares against it where the commit is still in the clone. Where the
+summary comment's record names no earlier finished head, Minos looks among
+the newest 20 commits of the pull request's current history, other than
+the head. It takes the newest such commit with a terminal Minos review
+(approving or requesting changes) or, when statuses are enabled, a clean
+Minos status. When none of those commits qualifies, because the earlier
+head was rewritten away or lies further back, push inspection has no
+earlier head to compare with and chooses between no review and a full
+review. The
 sweep deletes the `.reviewed/` and `.commands/` records of a pull request
 that has closed, merged or gone from the forge, and the records of a
 repository that no longer has a file under `repos/`.
 
 ## Reading run liveness
 
-The obvious liveness signals invert during a correct yield, so a correctly
-behaving lead can look dead. While the lead
-waits on a background workflow it has ended its turn: the run tree's scratch
-mtimes go stale, no lead processes are doing visible work, and the journal
+The obvious liveness signals invert while a run waits on a review
+workflow, so a correctly behaving run can look dead. During review the run
+tree may change only between phases, many minutes apart; a resident lead
+waiting on a background workflow has also ended its turn. The run tree's
+scratch mtimes go stale, no process is doing visible work, and the journal
 prints nothing — exactly the picture a dead run would show. Do not judge
 liveness from scratch mtime, process activity, or journal silence.
 
@@ -686,6 +749,11 @@ ls -d /var/lib/minos/runs/minos-run-forgejo-owner-repo-pr1-*   # runs.dir as shi
 
 A unit that is neither `activating` nor `active` is not a live run,
 whatever its files say; Minos itself counts both states as live.
+
+Under the **scripted driver**, the run is live while its unit is active:
+`run-body` waits on the driver's `node` process and ends the run when it
+exits. A stage the silence backstop stopped leaves a `stage-stopped` file
+in the run directory naming the silence.
 
 For a **Claude lead**, the run body asks Claude Code itself: it runs
 `claude agents --json --all` with the run's private home and reads the
@@ -708,8 +776,8 @@ with status 0 is stopped (success), and any other exit is failed. There is no
 job-file state to inspect.
 
 The run supervisor's own silence backstop (`MINOS_LEAD_SILENCE_TIMEOUT`)
-already bounds a genuinely wedged lead on either engine — do not kill a
-waiting run ahead of it on the strength of quiet files.
+already bounds a genuinely wedged driver stage or lead on either engine —
+do not kill a waiting run ahead of it on the strength of quiet files.
 
 ## The web page
 
@@ -771,8 +839,12 @@ equals sign.
   configuration directory and `repos/` and reports a refusal if it lacks access.
 - The service's loader validates the edited file before saving it. The
   setting stays open with the reason if the loader refuses the change.
-  You can repair each file independently. The settings index shows where
-  the loader stopped if the current configuration fails to load.
+  A fault the loader finds in another file does not block the change, so
+  each file can be repaired on its own page. The settings index shows
+  where the loader stopped if the current configuration fails to load.
+  Every settings page reads `service.toml` first, though: while that file
+  is not valid TOML, neither page shows anything, and it has to be mended
+  by hand.
 - A change takes effect from the next run, since the sweep, each webhook
   and each run read the files afresh. The page says where a setting is read
   only when the receiver starts, or sizes the runs slice and needs
@@ -848,7 +920,8 @@ into the runs directory with a `completed_at` timestamp. The document records:
 - **`suppressed`** — pull requests eligible for a run but blocked by the
   concurrency cap or their own active unit, with the blocking unit and detail.
 - **`terminal`** — pull requests whose current head already carries a terminal
-  outcome (`clean` or `attention`).
+  outcome (`clean` or `attention`; a head admission stopped reads as
+  `attention`).
 - **`readied`** — pull requests a run was started or continued for this pass.
 - **`partial`** — true when one or more repositories could not be listed;
   `skipped_repositories` maps each `forge/owner/repo` to its reason.
@@ -985,19 +1058,24 @@ the review workflows' input from being built, so the run cannot review. A
 configured source in a
 secondary repository is cloned read-only beside the workspace; the clone's
 push URL is disabled. A configured source that is missing or empty is recorded
-as a misconfiguration and reported to the lead, never silently skipped; when
+as a misconfiguration and reported with the run's configuration
+diagnostics, never silently skipped; when
 every configured source fails, setup stops the run.
 
 ### Repository descriptions
 
-With `description.enabled = true`, under `[repositories.description]` in
-`service.toml` or `[description]` in a repository's own file, Minos keeps
-a description of the repository: an account of its layout, its
-components and how they connect, written by a model from the default
-branch. Every review of the repository shows it to the review legs, push
-inspection and verdict classification beside the guidance sources, as a
-map of the code made from another commit and never as the project's
-intent. It is off until enabled.
+With `enabled = true` under `[repositories.description]` in
+`service.toml`, or under `[description]` in a repository's own file
+(`description.enabled`), Minos keeps a description of the repository: an
+account of its layout, its components and how they connect, written by a
+model from the default branch. It is off until enabled. A run shows it
+beside the guidance sources, as a map of the code made from another
+commit and never as the project's intent, to the legs that plan, propose
+and verify in the specialist, quick and repository-brief reviews. Under
+the scripted driver, push inspection, the review-mode choice, verdict
+classification and the walkthrough stages are shown it as well; a
+resident lead makes those judgements without it. The leg that merges
+findings and the earlier-findings stage are shown none.
 
 Each sweep pass reads the commit each enabled repository's default branch
 stands at (the adaptation's `default-branch-tip` operation) and, when the
@@ -1016,16 +1094,18 @@ again for an hour; a default branch that has moved is described at once.
 
 The description is kept as one record per repository under
 `<runs.dir>/.descriptions/`, with the commit it was made from. A run copies
-it into its own directory at setup, so every leg of one run is shown the
-same description. The record is a cache: removing it costs one new
+it into its own directory at setup, so every leg of one run that is shown
+a description is shown the same one. The record is a cache: removing it
+costs one new
 description. The sweep removes the record of a repository whose
 description is switched off or that is no longer enrolled, and a run of
 such a repository is shown none.
 
 ### Walkthroughs
 
-With `walkthrough.enabled = true`, under `[repositories.walkthrough]` in
-`service.toml` or `[walkthrough]` in a repository's own file, each head
+With `enabled = true` under `[repositories.walkthrough]` in `service.toml`,
+or under `[walkthrough]` in a repository's own file
+(`walkthrough.enabled`), each head
 the scripted driver reviews and finishes clean or with changes requested
 gets a walkthrough in its summary comment: an overview of the whole pull
 request, grouped by what changed with the files each group touched, that
@@ -1061,8 +1141,9 @@ walkthrough until the next reviewed head.
 ### Output settings
 
 A repository's `[output]` settings, or `[repositories.output]` in
-`service.toml`, choose how what a run posts is laid out. Every key has a
-default, so a repository that sets none gets the shipped layout.
+`service.toml`, choose how what a run posts is laid out. A repository's
+own file overrides each key the service sets, and a key set at neither
+level takes its default: the shipped templates, with every part shown.
 
 `output.templates` names a directory, read from the configuration
 directory where it is relative. A `summary-comment.md`, `review-body.md` or
@@ -1070,14 +1151,11 @@ directory where it is relative. A `summary-comment.md`, `review-body.md` or
 template of the same name; a text with no file there keeps the shipped
 one. A template is Markdown with `{{name}}` slots, one per part of the text.
 [`workflows/publication-templates/README.md`](../workflows/publication-templates/README.md)
-lists each template's slots and the parts every layout must place: the
-summary comment's state and its earlier findings that still stand, the
-review body's count of blocking findings, and each finding's explanation and
-the models that proposed and verified it. A template that names an unknown
-slot, leaves out a required part, cannot be read or makes its text longer
-than the forge takes is not used: the run
-posts that text in the shipped layout and its report says why. A templates
-directory that does not exist is reported the same way.
+lists each template's slots, the parts every layout must place outside
+HTML comments, and the faults that set a template aside. A template set
+aside is not used: the run posts that text in the shipped layout and its
+report says why. A templates directory that does not exist is reported
+the same way.
 
 Each toggle hides one part of one text and is on unless set to `false`:
 
