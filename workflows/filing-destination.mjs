@@ -13,8 +13,9 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import { join } from "node:path";
 import { promisify } from "node:util";
 
-import { normalisedTitle } from "./verdict-classification.mjs";
 import { issueLogEntry, readEntrySites } from "./finding-presentation.mjs";
+import { UNVERIFIED_KINDS, placeKey } from "./unverified-entries.mjs";
+import { normalisedTitle } from "./verdict-classification.mjs";
 
 const PUSH_ATTEMPTS = 2;
 const execFileAsync = promisify(execFile);
@@ -24,9 +25,6 @@ export const FILING_KINDS = ["file", "issue", "pull-request-comment", "none"];
 // Every kind of entry a destination is given.
 const ENTRY_KINDS = ["advisory-finding", "safeguard-request", "out-of-scope-observation", "unsettled-finding",
   "review-brief-misconfiguration", "guidance-source-misconfiguration"];
-
-// Entry kinds nobody confirmed.
-const UNVERIFIED_KINDS = ["out-of-scope-observation", "unsettled-finding"];
 
 // One entry is filed once: a repeat run over a later head that raises the
 // same defect at the same site finds its marker already at the destination
@@ -63,7 +61,7 @@ export function heldPlaces(text, reviewedRepository) {
   text = String(text);
   const places = new Set();
   const add = (path, line) => {
-    if (typeof path === "string" && Number.isInteger(line)) places.add(JSON.stringify([path, line]));
+    if (typeof path === "string" && Number.isInteger(line)) places.add(placeKey({ path, line }));
   };
   let entryStart = 0;
   for (const match of text.matchAll(/<!-- minos:([A-Za-z0-9_-]+) -->/g)) {
@@ -91,7 +89,7 @@ export function heldPlaces(text, reviewedRepository) {
 export function withoutHeldUnverified(entries, text, reviewedRepository) {
   const held = heldPlaces(text, reviewedRepository);
   return entries.filter((entry) =>
-    !UNVERIFIED_KINDS.includes(entry.kind) || !held.has(JSON.stringify([entry.path, entry.line])));
+    !UNVERIFIED_KINDS.includes(entry.kind) || !held.has(placeKey(entry)));
 }
 
 // One entry as every destination kind writes it: the issue-log text the

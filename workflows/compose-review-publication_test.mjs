@@ -365,6 +365,25 @@ test("no unverified material is filed at any place a merged confirmed finding st
   assert.equal(plan.triage.observations, 1);
 });
 
+test("no unverified material is filed at a place named by a confirmed finding that merged into another", (t) => {
+  const { result, plan, readJson } = compose(t, {
+    main: verdict([finding("a", { severity: "Medium" })], {
+      outOfScopeObservations: [
+        observed("specialist-correctness", 1, { title: "Seen at the restatement's other site", path: "internal/other.go", line: 5 }),
+        observed("specialist-correctness", 2, { title: "Seen elsewhere", path: "internal/other.go", line: 6 }),
+      ],
+    }),
+    mainDecision: decision("clean", [{ key: "a", gating: false, defect: "unclosed-handle" }]),
+    brief: verdict([finding("b", { severity: "Low", line: 90, alsoAt: ["internal/other.go:5"] })]),
+    briefDecision: decision("clean", [{ key: "b", gating: false, defect: "unclosed-handle" }]),
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(readJson(plan.triage.entries).map((entry) => [entry.kind, entry.path, entry.line]), [
+    ["advisory-finding", "internal/review.go", 42],
+    ["out-of-scope-observation", "internal/other.go", 6],
+  ]);
+});
+
 test("a finding classed as speculative hardening reaches no review and no filing", (t) => {
   const confirmed = [finding("a"), finding("b", { severity: "Medium", line: 7 }), finding("c", { line: 9 })];
   const { result, plan, readJson } = compose(t, {

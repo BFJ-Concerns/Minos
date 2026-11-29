@@ -51,6 +51,7 @@ import { join } from "node:path";
 import { findingComment, reviewBody } from "./finding-presentation.mjs";
 import { promptSettingsFromEnvironment } from "./prompt-settings.mjs";
 import { outputSettings } from "./publication-layout.mjs";
+import { placeKey, placesOf, unverifiedEntries } from "./unverified-entries.mjs";
 import { SEVERITY, alreadyRaised, declaredOutOfScope, findingKey, normalisedTitle, speculativeHardening, validateVerdictDecision, verdictDigest } from "./verdict-classification.mjs";
 
 const argv = process.argv.slice(2);
@@ -146,12 +147,9 @@ const outstanding = readOutstanding(outstandingPath);
 const main = loadGroup("main", mainVerdictPath, mainDecisionPath);
 const brief = briefVerdictPath ? loadGroup("brief", briefVerdictPath, briefDecisionPath) : null;
 
-// Keys are JSON-encoded tuples: a path may contain any character, so a
-// delimiter-joined string could make two distinct sites read as one.
-function site(finding) {
-  return JSON.stringify([finding.path, finding.line]);
-}
-
+// A JSON-encoded tuple, as a place's key is: a path may contain any
+// character, so a delimiter-joined string could make two distinct sites
+// read as one.
 function siteAndTitle(finding) {
   return JSON.stringify([finding.path, finding.line, normalisedTitle(finding)]);
 }
@@ -315,15 +313,11 @@ const verdict = blocking.length > 0 ? "request-changes" : "clean";
 // duplicates were merged above. A merged defect is present at every site
 // it was raised at, so a finding anchored where one of its restatements
 // was names it too.
-const sitesOf = (finding) => [site(finding), ...(finding.alsoAt || []).map((at) => {
-  const separator = at.lastIndexOf(":");
-  return JSON.stringify([at.slice(0, separator), Number(at.slice(separator + 1))]);
-})];
 const bySite = new Map();
 for (const finding of blocking)
-  for (const key of sitesOf(finding)) bySite.set(key, [...(bySite.get(key) || []), finding]);
+  for (const key of placesOf(finding)) bySite.set(key, [...(bySite.get(key) || []), finding]);
 for (const finding of blocking) {
-  const neighbours = bySite.get(site(finding)).filter((other) => other !== finding);
+  const neighbours = bySite.get(placeKey(finding)).filter((other) => other !== finding);
   if (neighbours.length > 0) finding.crossReferences = neighbours.map((other) => other.title);
 }
 
@@ -353,32 +347,13 @@ if (verdict === "request-changes") {
   posts.push({ review: "main", verdict, body, comments });
 }
 
-// File one unverified entry at each path and line: an unsettled finding
-// or an observation, whichever comes first, unsettled findings ahead of
-// observations. Reviewers can describe the same problem in different words,
-// so titles do not identify repeats. A confirmed finding at that site takes
-// precedence over any unverified entry, and a merged finding stands at
-// every place it names. So does a blocking finding an earlier round
-// confirmed that still stands.
-const occupiedSites = new Set([...confirmed.flatMap(sitesOf), ...outstanding.flatMap(sitesOf)]);
-const firstAtItsSite = (entry) => {
-  const key = site(entry);
-  if (occupiedSites.has(key)) return false;
-  occupiedSites.add(key);
-  return true;
-};
-const unsettled = groups
-  .flatMap((group) => group.verdict.unsettledFindings || [])
-  .filter(firstAtItsSite);
-const observations = groups
-  .flatMap((group) => group.verdict.outOfScopeObservations || [])
-  .filter(firstAtItsSite);
+// The round's unverified material, one entry for a place and none where
+// anything confirmed stands (unverified-entries.mjs).
+const unverified = unverifiedEntries(groups.map((group) => group.verdict), outstanding);
 const triageEntries = [
   ...advisory.map((finding) => ({ ...finding, kind: "advisory-finding" })),
   ...safeguardRequests.map((finding) => ({ ...finding, kind: "safeguard-request" })),
-  ...unsettled.map(({ title, severity, path, line, explanation, outsideFact, wouldSettle }) =>
-    ({ kind: "unsettled-finding", title, severity, path, line, explanation, outsideFact, wouldSettle })),
-  ...observations.map(({ title, path, line, explanation }) => ({ kind: "out-of-scope-observation", title, path, line, explanation })),
+  ...unverified,
 ];
 for (const group of groups)
   for (const misconfiguration of group.verdict.misconfigurations || [])
