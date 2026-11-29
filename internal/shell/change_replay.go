@@ -12,16 +12,25 @@ import (
 // carriedOver reports whether the author's change to one file at an
 // earlier head, recorded as its fingerprint and zero-context patch, is the
 // change the current head makes to that file, though the target changed
-// the file in between. The file must be modified on both heads, the author
-// must make the same mode change (or none) on both, and the earlier patch,
-// carried onto the current merge base's version of the file through the
-// target's own change to it (carryOver), must give the current head's
-// version exactly. Anything that cannot be read or replayed reads as a
-// change, which costs a full review and never a missed one.
+// the file in between. A deletion of the same content is the same change
+// whatever mode the target gave the file. Otherwise the file must be
+// modified on both heads and the author must make the same mode change (or
+// none) on both. Its content change is then the same where it changes no
+// content on either head, where the target left the content alone, or
+// where the earlier patch, carried onto the current merge base's version
+// of the file through the target's own change to it (carryOver), gives the
+// current head's version exactly. Anything that cannot be read or replayed
+// reads as a change, which costs a full review and never a missed one.
 func carriedOver(ctx context.Context, workspace, earlier, patch, current string) bool {
 	before, beforeOK := parseRawFingerprint(earlier)
 	after, afterOK := parseRawFingerprint(current)
-	if patch == "" || !beforeOK || !afterOK || before.status != "M" || after.status != "M" {
+	if !beforeOK || !afterOK {
+		return false
+	}
+	if before.status == "D" && after.status == "D" {
+		return before.oldBlob == after.oldBlob
+	}
+	if before.status != "M" || after.status != "M" {
 		return false
 	}
 	sameMode := (before.oldMode == before.newMode && after.oldMode == after.newMode) ||
@@ -29,10 +38,17 @@ func carriedOver(ctx context.Context, workspace, earlier, patch, current string)
 	if !sameMode {
 		return false
 	}
+	if before.oldBlob == before.newBlob && after.oldBlob == after.newBlob {
+		// The author changes the mode alone, on both heads.
+		return true
+	}
 	if before.oldBlob == after.oldBlob && before.newBlob == after.newBlob {
 		// The target left the content alone, so the content change is the
 		// same whatever kind of file it is.
 		return true
+	}
+	if patch == "" {
+		return false
 	}
 	git := func(args ...string) (string, error) {
 		out, err := exec.CommandContext(ctx, "git", append([]string{"-C", workspace}, args...)...).Output()

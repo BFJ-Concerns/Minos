@@ -636,6 +636,83 @@ func TestForgeEarlierCarriesAChangeOverAnyTargetEditBesideIt(t *testing.T) {
 	}
 }
 
+// An author's change that is no content edit is carried over a target that
+// changed the file: a mode change over a target that edited the content,
+// a binary one included, and a deletion over a target that changed only
+// the file's mode. A line both the author and the target edited is one
+// the author wrote anew in resolving them, and reads as a change.
+func TestForgeEarlierCarriesAModeChangeOrDeletionOverTheTarget(t *testing.T) {
+	chmod := func(f *earlierHeadFixture, mode os.FileMode) {
+		t.Helper()
+		if err := os.Chmod(filepath.Join(f.workspace, "shared.txt"), mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	commitAll := func(f *earlierHeadFixture, message string) string {
+		t.Helper()
+		runGit(t, f.workspace, "commit", "--quiet", "-am", message)
+		return f.follow()
+	}
+	remove := func(f *earlierHeadFixture) string {
+		t.Helper()
+		runGit(t, f.workspace, "rm", "--quiet", "shared.txt")
+		runGit(t, f.workspace, "commit", "--quiet", "-m", "delete the shared file")
+		return f.follow()
+	}
+	for _, test := range []struct {
+		name        string
+		base        string
+		author      func(*earlierHeadFixture) string
+		target      func(*earlierHeadFixture)
+		wantChanged bool
+	}{
+		{name: "author mode change, binary target edit", base: "\x00old",
+			author: func(f *earlierHeadFixture) string { chmod(f, 0o755); return commitAll(f, "make it executable") },
+			target: func(f *earlierHeadFixture) { f.commit("shared.txt", "\x00new", "target edits the content") }},
+		{name: "author mode change, text target edit", base: "old\n",
+			author: func(f *earlierHeadFixture) string { chmod(f, 0o755); return commitAll(f, "make it executable") },
+			target: func(f *earlierHeadFixture) { f.commit("shared.txt", "new\n", "target edits the content") }},
+		{name: "author deletion, target mode change", base: "file\n",
+			author: remove,
+			target: func(f *earlierHeadFixture) { chmod(f, 0o755); commitAll(f, "target changes the mode") }},
+		{name: "one line edited by both", base: "a=old; b=old\n", wantChanged: true,
+			author: func(f *earlierHeadFixture) string {
+				return f.commit("shared.txt", "a=AUTHOR; b=old\n", "author's edit")
+			},
+			target: func(f *earlierHeadFixture) { f.commit("shared.txt", "a=old; b=TARGET\n", "target's edit") }},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			f := newEarlierHeadFixture(t)
+			runGit(t, f.workspace, "checkout", "--quiet", "main")
+			f.commit("shared.txt", test.base, "shared file")
+			runGit(t, f.workspace, "checkout", "--quiet", "topic")
+			runGit(t, f.workspace, "rebase", "--quiet", "main")
+			first := test.author(f)
+			f.finish(first, "clean")
+
+			runGit(t, f.workspace, "checkout", "--quiet", "main")
+			test.target(f)
+			runGit(t, f.workspace, "checkout", "--quiet", "-B", "topic", "main")
+			var carried string
+			if test.wantChanged {
+				carried = f.commit("shared.txt", "a=AUTHOR; b=TARGET\n", "author's edit, resolved onto the target")
+			} else {
+				carried = test.author(f)
+			}
+			got := f.earlier(carried)
+			if test.wantChanged {
+				if got.Head != first || !reflect.DeepEqual(got.ChangedPaths, []string{"shared.txt"}) {
+					t.Fatalf("a line both edited reads %#v", got)
+				}
+				return
+			}
+			if got.Head != first || got.ChangedPaths == nil || len(got.ChangedPaths) != 0 {
+				t.Fatalf("the author's change carried over reads %#v", got)
+			}
+		})
+	}
+}
+
 func TestForgeEarlierWithoutARecordAsksThePullRequestsOwnCommits(t *testing.T) {
 	f := newEarlierHeadFixture(t)
 	first := f.commit("feature.txt", "one\n", "feature")
