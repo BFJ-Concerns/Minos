@@ -219,7 +219,7 @@ function fixtureRun(t, { answer, filing = { kind: "file", path: "ISSUES.md" }, o
       forge: async (command, ...args) => {
         if (command === "repository-metadata" || command === "clone-credential")
           assert.deepEqual(args, ["owner", filing.repository ? "plans" : "repo"]);
-        if (command === "filed-issues") {
+        if (command === "open-issues") {
           assert.deepEqual(args, [filing.repository]);
           if (issues === undefined) throw new Error("issue tracker unavailable");
           return issues;
@@ -288,15 +288,19 @@ test("an external file destination is read on its repository's default branch", 
   assert.equal(await filedEntries(run, filing, snapshot), "- Use the public decoder.\n");
 });
 
-test("classification sees open issues from the configured tracker", async (t) => {
+test("classification sees human and Minos issues from the configured tracker", async (t) => {
   const filing = { kind: "issue", repository: "owner/plans" };
-  const issues = [{ title: "Use the shared parser", body: "At src/parse.go line 9, the parser duplicates the shared code." }];
+  const issues = [
+    { title: "Use the shared parser", body: "At src/parse.go line 9, the parser duplicates the shared code.", filed: false },
+    { title: "Prefer the shared decoder", body: "The decoder has its own open issue.", filed: true },
+  ];
   const answer = {
     main: { verdict: "clean", basis: "Already on file.", findings: [disposition({ key: "logic-1", gating: false, class: "already-raised" })] },
   };
   const { run, asked } = fixtureRun(t, { filing, issues, answer });
-  await classify(run, { review: verdict });
-  assert.match(asked[0].given.filedEntries, /Use the shared parser\n\nAt src\/parse.go line 9/);
+  const { decisions } = await classify(run, { review: verdict });
+  assert.equal(asked[0].given.filedEntries, issues.map(({ title, body }) => `${title}\n\n${body}`).join("\n\n"));
+  assert.deepEqual(decisions.main.findings, [{ key: "logic-1", gating: false, class: "already-raised" }]);
   const empty = { ...run, forge: async () => [] };
   assert.match(await filedEntries(empty, filing), /no open issues on owner\/plans/);
   const malformed = { ...run, forge: async () => null };

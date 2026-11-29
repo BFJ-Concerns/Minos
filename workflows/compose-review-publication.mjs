@@ -190,13 +190,19 @@ function nameSource(finding, source) {
   finding.alsoRaisedBy = [...(finding.alsoRaisedBy || []), source];
 }
 
+function mergeSites(finding, sites) {
+  const otherSites = new Set([...(finding.alsoAt || []), ...sites]);
+  otherSites.delete(`${finding.path}:${finding.line}`);
+  if (otherSites.size > 0) finding.alsoAt = [...otherSites];
+  else delete finding.alsoAt;
+}
+
 // Deduplication across the two groups. The same defect raised by both is
 // one finding: brief findings with the main group's site and title merge
 // into the main finding, which gates if any member's disposition gates,
-// carries the highest severity, names every brief that also raised it, and
-// keeps the members' one `defect` label so the labelled merge below still
-// sees it. The merge reads all of a main finding's twins together, so the
-// order the brief verdict lists them in changes nothing. A merged finding
+// carries the highest severity, names every site and contributing brief,
+// and keeps the members' one `defect` label. The merge reads all of a main
+// finding's twins together, regardless of their order. A merged finding
 // that gates carries no never-gating class, whichever disposition held
 // one; twins that all stay advisory keep the class they share. Twins that
 // carry two labels, are classed differently while advisory, or disagree on
@@ -246,6 +252,7 @@ if (brief) {
     for (const finding of briefTwins) {
       if (SEVERITY[finding.severity] > SEVERITY[twin.severity]) twin.severity = finding.severity;
     }
+    mergeSites(twin, briefTwins.flatMap((finding) => finding.alsoAt || []).sort());
     for (const source of briefTwins.map((finding) => finding.source).sort()) nameSource(twin, source);
     const merged = { ...twinDisposition, gating, ...(labels.length === 1 ? { defect: labels[0] } : {}) };
     if (gating) delete merged.class;
@@ -259,8 +266,8 @@ const groups = [main, brief].filter(Boolean);
 // label — in one decision or across the two — describe one defect, which
 // the composer publishes once at its highest-severity member (the main
 // group's, then the first path, the lowest line, the title and the key, on
-// ties, so the listing order never picks it), naming the
-// other members' sites and the groups that also raised it. Members gate
+// ties, so the listing order never picks it), naming every site its
+// members name and the groups that also raised it. Members gate
 // and are classed alike: the validator holds that within one decision, and
 // the composer refuses a label split across the two, so the canonical
 // member's own disposition is the defect's. The site-and-title merge above is the floor
@@ -308,10 +315,10 @@ for (const [label, members] of byDefect) {
     || normalisedTitle(a.finding).localeCompare(normalisedTitle(b.finding))
     || findingKey(a.finding).localeCompare(findingKey(b.finding)));
   const [{ finding: canonical }, ...restatements] = members;
+  mergeSites(canonical, restatements.flatMap(({ finding }) => [
+    `${finding.path}:${finding.line}`, ...(finding.alsoAt || []),
+  ]));
   for (const { group, finding } of restatements) {
-    const at = `${finding.path}:${finding.line}`;
-    if (at !== `${canonical.path}:${canonical.line}` && !(canonical.alsoAt || []).includes(at))
-      canonical.alsoAt = [...(canonical.alsoAt || []), at];
     for (const source of [finding.source, ...(finding.alsoRaisedBy || [])]) nameSource(canonical, source);
     group.findings = group.findings.filter((other) => other !== finding);
   }

@@ -281,16 +281,6 @@ export async function readDefaultBranchFile(run, repository, path) {
   }
 }
 
-// The open issues Minos filed on a repository, each with its title and its
-// body, as a run reads them before it files anything.
-export async function readFiledIssues(run, repository) {
-  const issues = await run.forge("filed-issues", repository);
-  if (!Array.isArray(issues) || issues.some((issue) =>
-    !issue || typeof issue.title !== "string" || typeof issue.body !== "string"))
-    throw new Error("forge did not return readable issues");
-  return issues;
-}
-
 // Every open issue on a repository, whoever wrote it, each with its title,
 // its body and `filed`, whether Minos filed it.
 export async function readOpenIssues(run, repository) {

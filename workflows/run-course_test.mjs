@@ -30,15 +30,15 @@ function decision(verdict, findings = []) {
   return { verdict, basis: "Fixture decision.", findings };
 }
 
-function findingDecision(blocking, advisory = false) {
+function findingDecision(blocking, advisory = false, classification = "") {
   const findings = blocking || advisory
-    ? [{ key: "block", gating: blocking, class: "", defect: "", undergrade: "" }]
+    ? [{ key: "block", gating: blocking, class: classification, defect: "", undergrade: "" }]
     : [];
   return decision(blocking ? "request-changes" : "clean", findings);
 }
 
 function fixture(t, {
-  skip = false, outstanding = false, blocking = false, briefBlocks = false, advisory = false,
+  skip = false, outstanding = false, blocking = false, briefBlocks = false, advisory = false, advisoryClass,
   refusedReview = false, refusedMarker = false, failedSettlement = false, incomplete = false,
   pressure = false, pressureOnPublish = false, moved = false, movedAtSnapshot, movedOnReview = false,
   carry = false, killedFirstReview = false, refusedSummary, refusedStatus, movedOnSummary, movedOnMarker,
@@ -118,7 +118,6 @@ printf '%s\\n' '{"outcome":"applied","written":1}'
           reviews: [{ id: 7, user: "minos", commit_id: run.head }, { id: 12, user: "author", commit_id: run.head }],
         };
       }
-      if (operation === "filed-issues") return filedIssues;
       if (operation === "open-issues") return openIssues;
       if (operation === "earlier") return {
         head: briefBase, ancestor: true, outcome: "clean", changed_paths: ["parser.go"],
@@ -185,7 +184,7 @@ printf '%s\\n' '{"outcome":"applied","written":1}'
             assert.deepEqual(args.input.findings.main.map(({ key }) => key), blocking || advisory ? ["block"] : []);
             assert.deepEqual(args.input.findings.brief.map(({ key }) => key), briefBlocks ? ["block"] : []);
             answer = {
-              main: findingDecision(blocking, advisory),
+              main: findingDecision(blocking, advisory, advisoryClass),
               brief: findingDecision(briefBlocks),
             };
             break;
@@ -544,6 +543,18 @@ test("a current advisory-only run files its finding", async (t) => {
   assert.deepEqual(await f.drive(), { outcome: "clean" });
   assert.equal(f.read("filing-attempts"), "attempted\n");
   assert.equal(f.json("triage-result.json").written, 1);
+});
+
+test("the course suppresses verified advice classed as a repeat of a human issue", async (t) => {
+  const issue = { title: "Empty record names are rejected", body: "The record format allows an empty name.", filed: false };
+  const f = fixture(t, { advisory: true, advisoryClass: "already-raised", openIssues: [issue] });
+
+  assert.deepEqual(await f.drive(), { outcome: "clean" });
+  assert.ok(f.calls.some(([operation, repository]) => operation === "open-issues" && repository === "owner/issues"));
+  assert.equal(f.json("verdict-classification-args.json").input.filedEntries, `${issue.title}\n\n${issue.body}`);
+  assert.equal(f.json("publication/publication-plan.json").alreadyRaised, 1);
+  assert.deepEqual(f.json("publication/triage-entries.json"), []);
+  assert.equal(existsSync(f.filingAttempts), false);
 });
 
 test("a moved head observed during classification, settlement or filing stops an advisory-only run", async (t) => {

@@ -14,7 +14,7 @@
 import { readFileSync } from "node:fs";
 
 import { earlierMinosFindings, reviewText } from "../earlier-minos-findings.mjs";
-import { filedReviewBodies, readDefaultBranchFile, readFiledIssues } from "../filing-destination.mjs";
+import { filedReviewBodies, readDefaultBranchFile, readOpenIssues } from "../filing-destination.mjs";
 import { decisionFrom, stage as verdictClassification } from "../judgements/verdict-classification.mjs";
 import { guidanceFromOrientation } from "../orientation-guidance.mjs";
 import { pullRequestFromOrientation } from "../pull-request-description.mjs";
@@ -62,9 +62,9 @@ export async function filedEntries(run, destination, snapshot) {
   }
   if (destination.kind === "issue") {
     try {
-      const issues = await readFiledIssues(run, destination.repository);
+      const issues = await readOpenIssues(run, destination.repository);
       return issues.map(({ title, body }) => `${title}\n\n${body.trim()}`).join("\n\n") ||
-        `Minos has filed no open issues on ${destination.repository}.`;
+        `There are no open issues on ${destination.repository}.`;
     } catch {
       return `The open issues on ${destination.repository} could not be read in this run.`;
     }

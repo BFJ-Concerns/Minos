@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { issueLogEntry } from "./finding-presentation.mjs";
+import { issueLogEntry, readFindingSites } from "./finding-presentation.mjs";
 
 // The composer is the one step between validated verdicts and what leaves
 // the run. These tests drive the real CLI over fixture verdicts and
@@ -422,9 +422,9 @@ test("no unverified material is filed at a place named by a confirmed finding th
     briefDecision: decision("clean", [{ key: "b", gating: false, defect: "unclosed-handle" }]),
   });
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(readJson(plan.triage.entries).map((entry) => [entry.kind, entry.path, entry.line]), [
-    ["advisory-finding", "internal/review.go", 42],
-    ["out-of-scope-observation", "internal/other.go", 6],
+  assert.deepEqual(readJson(plan.triage.entries).map(({ kind, path, line, alsoAt }) => [kind, path, line, alsoAt]), [
+    ["advisory-finding", "internal/review.go", 42, ["internal/review.go:90", "internal/other.go:5"]],
+    ["out-of-scope-observation", "internal/other.go", 6, undefined],
   ]);
 });
 
@@ -618,11 +618,19 @@ test("a blocking comment does not point at a finding that is filed and not poste
 
 test("findings the decisions label as one defect merge across groups and sites into the highest-severity member", (t) => {
   const { result, plan, readJson } = compose(t, {
-    main: verdict([finding("a", { severity: "Medium", title: "MinInt64 overflows Split", line: 83 })]),
+    main: verdict([finding("a", {
+      severity: "Medium", title: "MinInt64 overflows Split", line: 83, alsoAt: ["internal/other.go:10"],
+    })]),
     mainDecision: decision("request-changes", [{ key: "a", gating: true, defect: "minint-overflow", undergrade: "the overflow reaches money arithmetic" }]),
     brief: verdict([
-      finding("b", { severity: "Low", title: "Split rejects the minimum value", line: 75, source: "Conservation" }),
-      finding("c", { severity: "Low", title: "Remainder sign on MinInt64", line: 73, source: "Contracts" }),
+      finding("b", {
+        severity: "Low", title: "Split rejects the minimum value", line: 75, source: "Conservation",
+        alsoAt: ["internal/other.go:11", "internal/other.go:10", "internal/review.go:83"],
+      }),
+      finding("c", {
+        severity: "Low", title: "Remainder sign on MinInt64", line: 73, source: "Contracts",
+        alsoAt: ["internal/other.go:11", "internal/review.go:73"],
+      }),
     ]),
     briefDecision: decision("request-changes", [
       { key: "b", gating: true, defect: "minint-overflow", undergrade: "the overflow reaches money arithmetic" },
@@ -636,7 +644,9 @@ test("findings the decisions label as one defect merge across groups and sites i
   assert.equal(comments[0].line, 83);
   assert.match(comments[0].body, /Blocking · Medium: MinInt64 overflows Split/);
   assert.match(comments[0].body, /Also raised by: Contracts, Conservation\./);
-  assert.match(comments[0].body, /Also at: `internal\/review\.go:73`, `internal\/review\.go:75`\./);
+  assert.deepEqual(readFindingSites(comments[0].body).alsoAt, [
+    "internal/other.go:10", "internal/review.go:73", "internal/other.go:11", "internal/review.go:75",
+  ]);
   assert.doesNotMatch(comments[0].body, /See also on this line/);
 });
 
@@ -676,7 +686,7 @@ test("a labelled brief twin merged by site and title still pulls its labelled si
     main: verdict([finding("a", { title: "Lost update", line: 42 })]),
     mainDecision: decision("request-changes", [{ key: "a", gating: true }]),
     brief: verdict([
-      finding("b", { title: "lost update", line: 42, source: "Money safety" }),
+      finding("b", { title: "lost update", line: 42, source: "Money safety", alsoAt: ["internal/other.go:5"] }),
       finding("c", { title: "Update dropped under contention", line: 90, source: "Money safety" }),
     ]),
     briefDecision: decision("request-changes", [
@@ -689,7 +699,7 @@ test("a labelled brief twin merged by site and title still pulls its labelled si
   assert.equal(comments.length, 1);
   assert.equal(comments[0].line, 42);
   assert.match(comments[0].body, /Also raised by: Money safety\./);
-  assert.match(comments[0].body, /Also at: `internal\/review\.go:90`\./);
+  assert.deepEqual(readFindingSites(comments[0].body).alsoAt, ["internal/other.go:5", "internal/review.go:90"]);
 });
 
 for (const className of ["declared-out-of-scope", "speculative-hardening"])
