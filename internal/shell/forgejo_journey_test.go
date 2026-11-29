@@ -1893,13 +1893,16 @@ func TestForgeReviewAnchorsOutOfHunkFindingsTheAdaptationDeclares(t *testing.T) 
 }
 
 // A finding about code the change removed anchors on the deletion side: the
-// guarded review consumer carries the removed range as old-position lines.
+// guarded review consumer carries a removed line, the one place a proposal
+// can cite, as one old-position line, and a removed range as old-position
+// lines.
 func TestForgeReviewAnchorsDeletionSideFindings(t *testing.T) {
 	state := newForgejoFixtureState(t)
 	head, target := installDeletingWorkspace(t, state, "src/code.txt", 10, 22)
 	configureForgeCommandFixture(t, state)
 
 	runReviewAttempts(t, head, target, "Review findings.", []requestedReviewComment{
+		{Path: "src/code.txt", Line: 15, Body: "The removed line held the only bounds check.", Removed: true, ReviewTarget: target},
 		{Path: "src/code.txt", Line: 20, EndLine: 22, Body: "The removed guard was the only bounds check.", Removed: true, ReviewTarget: target},
 		{Path: "src/code.txt", Line: 20, EndLine: 23, Body: "The cited range includes one unchanged line.", Removed: true, ReviewTarget: target},
 	}, 2)
@@ -1908,10 +1911,15 @@ func TestForgeReviewAnchorsDeletionSideFindings(t *testing.T) {
 		t.Fatalf("review writes = %d, want one", writes)
 	}
 	posted := payload["comments"].([]any)
-	if len(posted) != 1 {
+	if len(posted) != 2 {
 		t.Fatalf("inline comments = %#v", posted)
 	}
-	comment := posted[0].(map[string]any)
+	single := posted[0].(map[string]any)
+	if single["old_position"] != float64(15) || single["new_position"] != float64(0) ||
+		(single["extra_lines_count"] != nil && single["extra_lines_count"] != float64(0)) {
+		t.Fatalf("deletion-side comment on one line = %#v", single)
+	}
+	comment := posted[1].(map[string]any)
 	if comment["old_position"] != float64(20) || comment["new_position"] != float64(0) ||
 		comment["extra_lines_count"] != float64(2) {
 		t.Fatalf("deletion-side comment = %#v", comment)

@@ -12,24 +12,10 @@ export const OUT_OF_SCOPE_OBSERVATION = "out-of-scope-observation";
 // Entry kinds nobody confirmed.
 export const UNVERIFIED_KINDS = [OUT_OF_SCOPE_OBSERVATION, UNSETTLED_FINDING];
 
-// A place is a path and line. Keys are JSON-encoded tuples: a path may
-// contain any character, so a delimiter-joined string could make two
-// distinct places read as one.
-export function placeKey({ path, line }) {
-  return JSON.stringify([path, line]);
-}
-
-// Every place a finding names: its own, and each it lists in `alsoAt` as
-// `path:line`.
-export function placesOf(finding) {
-  return [placeKey(finding), ...(finding.alsoAt || []).map((at) => {
-    const separator = at.lastIndexOf(":");
-    return placeKey({ path: at.slice(0, separator), line: Number(at.slice(separator + 1)) });
-  })];
-}
+import { placeKey, placesOf } from "./finding-places.mjs";
 
 // The unverified entries of a round in the order they are filed: one for
-// each path and line, the unsettled findings ahead of the observations
+// each place (finding-places.mjs), the unsettled findings ahead of the observations
 // and, within each, `verdicts` in the order given. Reviewers describe one
 // problem in different words, so a title never tells a second entry at a
 // place from the first. None stands at a place a confirmed finding of the

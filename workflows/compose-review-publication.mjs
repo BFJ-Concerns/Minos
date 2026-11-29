@@ -29,13 +29,15 @@
 //   compose-review-publication.mjs [--outstanding OUTSTANDING] [--held-back HELD_BACK] OUTPUT_DIR ORIENTATION THRESHOLD MAIN_VERDICT MAIN_DECISION [BRIEF_VERDICT BRIEF_DECISION]
 //
 // OUTSTANDING is a JSON list of the blocking findings earlier rounds
-// confirmed that still stand, each naming its path and line and, in
-// `alsoAt`, any other sites as `path:line`: unverified
+// confirmed that still stand, each naming its path and line, `removed`
+// where that line is a removed one, and, in `alsoAt`, any other sites as
+// place texts (finding-places.mjs): unverified
 // material is kept from their places as from this round's confirmed
 // findings', so nothing Minos confirmed is filed as unchecked.
 //
 // HELD_BACK is a JSON list of the round's unverified entries that are not
-// to be filed, each named by its path and line: those judged to repeat a
+// to be filed, each named by its path and line, and `removed` where that
+// line is a removed one: those judged to repeat a
 // problem already on file or told earlier in the round, or all of them
 // where that could not be judged (run-steps/settle-filing-repeats.mjs).
 // The plan counts them and they leave the run on no surface. A place that
@@ -59,7 +61,8 @@ import { withOccurrences } from "./filing-destination.mjs";
 import { findingComment, reviewBody } from "./finding-presentation.mjs";
 import { promptSettingsFromEnvironment } from "./prompt-settings.mjs";
 import { outputSettings } from "./publication-layout.mjs";
-import { placeKey, placesOf, unverifiedEntries } from "./unverified-entries.mjs";
+import { parsePlace, placeKey, placeText, placesOf } from "./finding-places.mjs";
+import { unverifiedEntries } from "./unverified-entries.mjs";
 import { SEVERITY, alreadyRaised, declaredOutOfScope, findingKey, labelsAcrossDecisionsProblem, normalisedTitle, speculativeHardening, validateVerdictDecision, verdictDigest } from "./verdict-classification.mjs";
 
 // Each option is given at most once, ahead of the positional arguments.
@@ -144,15 +147,19 @@ function readOrientation(path) {
 const orientation = readOrientation(orientationPath);
 const guidanceMisconfigurations = orientation.misconfigurations;
 
+// A place given as fields: a path, a line, and `removed`, true or absent.
+const isPlace = (place) => typeof place?.path === "string" && Number.isInteger(place.line) &&
+  (place.removed === undefined || typeof place.removed === "boolean");
+
 // The places of the blocking findings earlier rounds left open.
 function readOutstanding(path) {
   if (path === undefined) return [];
   const outstanding = readJson(path, "outstanding findings");
   if (!Array.isArray(outstanding) || outstanding.some((finding) =>
-    typeof finding?.path !== "string" || !Number.isInteger(finding.line) ||
+    !isPlace(finding) ||
     (finding.alsoAt !== undefined && (!Array.isArray(finding.alsoAt) ||
-      finding.alsoAt.some((at) => typeof at !== "string" || !/:\d+$/.test(at)))))) {
-    process.stderr.write(`outstanding findings must be a list naming each one's path and line, and any other sites as path:line: ${path}\n`);
+      finding.alsoAt.some((at) => parsePlace(at) === null))))) {
+    process.stderr.write(`outstanding findings must be a list naming each one's path and line, whether that line was removed, and any other sites as path:line or path:line (removed): ${path}\n`);
     process.exit(1);
   }
   return outstanding;
@@ -163,8 +170,8 @@ const outstanding = readOutstanding(outstandingPath);
 function readHeldBack(path) {
   if (path === undefined) return [];
   const heldBack = readJson(path, "held-back entries");
-  if (!Array.isArray(heldBack) || heldBack.some((entry) => typeof entry?.path !== "string" || !Number.isInteger(entry.line))) {
-    process.stderr.write(`held-back entries must be a list naming each one's path and line: ${path}\n`);
+  if (!Array.isArray(heldBack) || heldBack.some((entry) => !isPlace(entry))) {
+    process.stderr.write(`held-back entries must be a list naming each one's path and line, and whether that line was removed: ${path}\n`);
     process.exit(1);
   }
   return heldBack;
@@ -184,10 +191,17 @@ function nameSource(finding, source) {
   finding.alsoRaisedBy = [...(finding.alsoRaisedBy || []), source];
 }
 
+// Adds `sites`, as place texts, to a finding's other sites, each place
+// once and never its own: a removed line and a line of the head that share
+// a path and number are both kept.
 function mergeSites(finding, sites) {
-  const otherSites = new Set([...(finding.alsoAt || []), ...sites]);
-  otherSites.delete(`${finding.path}:${finding.line}`);
-  if (otherSites.size > 0) finding.alsoAt = [...otherSites];
+  const own = placeKey(finding);
+  const otherSites = new Map();
+  for (const at of [...(finding.alsoAt || []), ...sites]) {
+    const key = placeKey(parsePlace(at));
+    if (key !== own && !otherSites.has(key)) otherSites.set(key, at);
+  }
+  if (otherSites.size > 0) finding.alsoAt = [...otherSites.values()];
   else delete finding.alsoAt;
 }
 
@@ -234,9 +248,7 @@ for (const [label, members] of byDefect) {
     || normalisedTitle(a.finding).localeCompare(normalisedTitle(b.finding))
     || findingKey(a.finding).localeCompare(findingKey(b.finding)));
   const [{ finding: canonical }, ...restatements] = members;
-  mergeSites(canonical, restatements.flatMap(({ finding }) => [
-    `${finding.path}:${finding.line}`, ...(finding.alsoAt || []),
-  ]));
+  mergeSites(canonical, restatements.flatMap(({ finding }) => [placeText(finding), ...(finding.alsoAt || [])]));
   for (const { group, finding } of restatements) {
     for (const source of [finding.source, ...(finding.alsoRaisedBy || [])]) nameSource(canonical, source);
     group.findings = group.findings.filter((other) => other !== finding);
@@ -298,7 +310,7 @@ const selected = unverifiedEntries(groups.map((group) => group.verdict), outstan
 const heldPlaces = new Set(heldBack.map(placeKey));
 const selectedPlaces = new Set(selected.map(placeKey));
 const unknown = heldBack.find((entry) => !selectedPlaces.has(placeKey(entry)));
-if (unknown) refuse(`a held-back entry names no unverified entry of this round: ${unknown.path}:${unknown.line}`);
+if (unknown) refuse(`a held-back entry names no unverified entry of this round: ${placeText(unknown)}`);
 const unverified = selected.filter((entry) => !heldPlaces.has(placeKey(entry)));
 
 const reviewed = main.verdict.reviewed;

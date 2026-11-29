@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { issueLogEntry } from "./finding-presentation.mjs";
-import { placeKey } from "./unverified-entries.mjs";
+import { placeKey } from "./finding-places.mjs";
 
 import { SAFEGUARD_REQUESTS_HEADING, appendFilingEntries, deliverFilingEntries, filingMarker, heldPlaces, markedFilingEntry, validFilingDestination, withOccurrences } from "./filing-destination.mjs";
 
@@ -850,4 +850,34 @@ if (args.join(" ") === "forge snapshot") {
     assert.equal(f.state().calls.length, writes);
     assert.equal(f.state().reviews.length, 0);
   });
+});
+
+test("a removed line is its own place at the destination, apart from the head's line of its path and number", () => {
+  const attribution = "Filed by Minos from o/r#1, 2026-09-12";
+  const removedAdvice = { ...advisory, removed: true, numberedAt: "a1b2c3d4e5f6a7b8", alsoAt: ["b.go:20 (removed)", "c.go:3"] };
+  const headAdvice = { ...advisory };
+  assert.notEqual(filingMarker(removedAdvice, reviewedRepository), filingMarker(headAdvice, reviewedRepository));
+  assert.deepEqual(withOccurrences([headAdvice, removedAdvice]).map((entry) => entry.occurrence), [undefined, undefined],
+    "a removed line and the head's line are two sites, so neither is a second occurrence");
+  const laterOfRemoved = withOccurrences([removedAdvice, { ...removedAdvice, explanation: "Another." }])[1];
+  assert.equal(laterOfRemoved.occurrence, 2);
+
+  const filed = appendFilingEntries("", [removedAdvice, laterOfRemoved], attribution, reviewedRepository);
+  assert.equal(filed.written, 2);
+  assert.match(filed.text, /\(`internal\/store\.go:41`, a line the change removed, numbered as at a1b2c3d4e5f6, also at `b\.go:20` \(removed\), `c\.go:3`\)/);
+  assert.equal(appendFilingEntries(filed.text, [headAdvice], attribution, reviewedRepository).written, 1,
+    "the head's line files though a removed line of its path, number and title is on file");
+  assert.deepEqual([...heldPlaces(filed.text, reviewedRepository)].sort(), [
+    placeKey({ path: advisory.path, line: advisory.line, removed: true }),
+    placeKey({ path: "b.go", line: 20, removed: true }),
+    placeKey({ path: "c.go", line: 3 }),
+  ].sort());
+  const { written, text } = appendFilingEntries(filed.text, [
+    { ...observation, path: advisory.path, line: advisory.line },
+    { ...observation, title: "At the removed site", path: "b.go", line: 20 },
+    { ...unsettled, path: "b.go", line: 20, removed: true, reviewTarget: "a1b2c3d4e5f6a7b8" },
+    { ...unsettled, title: "At the head site", path: "c.go", line: 3, removed: true, reviewTarget: "a1b2c3d4e5f6a7b8" },
+  ], attribution, reviewedRepository);
+  assert.equal(written, 3);
+  assert.doesNotMatch(text, /Stream lookup treats a 404 as empty/);
 });

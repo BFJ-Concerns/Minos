@@ -1,7 +1,6 @@
 package shell
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -149,17 +148,17 @@ func anchorReviewComments(
 	if len(requested) == 0 {
 		return nil, "", ""
 	}
-	requested = numberRemovedLines(ctx, workspace, head, requested)
+	requested, problems := numberRemovedLines(ctx, workspace, head, requested)
 	diff, pullBase, err := mergeBaseDiff(ctx, workspace, target, head)
 	if err != nil {
-		return nil, foldedReviewComments(requested), err.Error()
+		return nil, foldedReviewComments(requested), strings.Join(append(problems, err.Error()), "; ")
 	}
 	newSide, oldSide := sideIntervals(diff)
 	var removedSide map[string][][2]int64
 	if slices.ContainsFunc(requested, func(comment requestedReviewComment) bool { return comment.Removed }) {
 		removedDiff, err := reviewDiff(ctx, workspace, pullBase, head, 0)
 		if err != nil {
-			diagnostic = fmt.Sprintf("anchoring unavailable for removed lines: %v", err)
+			problems = append(problems, fmt.Sprintf("anchoring unavailable for removed lines: %v", err))
 		} else {
 			removedSide = removedIntervals(removedDiff)
 		}
@@ -172,7 +171,10 @@ func anchorReviewComments(
 			ExtraLinesCount: comment.extraLines(),
 		}
 		if comment.Removed {
-			path, line, placed := removedPlace(ctx, workspace, pullBase, comment)
+			path, line, placed, err := removedPlace(ctx, workspace, pullBase, comment)
+			if err != nil {
+				problems = append(problems, fmt.Sprintf("folded the finding at removed %s:%d: %v", comment.Path, comment.Line, err))
+			}
 			if !placed || !rangeInIntervals(line, comment.extraLines(), removedSide[path]) {
 				folded = append(folded, comment)
 				continue
@@ -192,24 +194,28 @@ func anchorReviewComments(
 		}
 		inline = append(inline, anchored)
 	}
-	return inline, foldedReviewComments(folded), diagnostic
+	return inline, foldedReviewComments(folded), strings.Join(problems, "; ")
 }
 
 // removedPlace carries the whole cited range from the review's merge base
 // to the pull request's. Every cited line must have a counterpart there,
-// and those counterparts must be consecutive to form one inline range.
-func removedPlace(ctx context.Context, workspace, pullBase string, comment requestedReviewComment) (string, int64, bool) {
+// and those counterparts must be consecutive to form one inline range. A
+// line with no numbering commit is not placed, and the reason is
+// numberRemovedLines' to give; Git's failure to diff the two bases is
+// returned.
+func removedPlace(ctx context.Context, workspace, pullBase string, comment requestedReviewComment) (string, int64, bool, error) {
 	if comment.numberedAt == "" {
-		return "", 0, false
+		return "", 0, false, nil
 	}
 	if comment.numberedAt == pullBase {
-		return comment.Path, comment.Line, true
+		return comment.Path, comment.Line, true, nil
 	}
 	diff, err := reviewDiff(ctx, workspace, comment.numberedAt, pullBase, 0)
 	if err != nil {
-		return "", 0, false
+		return "", 0, false, fmt.Errorf("carry its line from %s to the pull request's merge base: %w", shortCommit(comment.numberedAt), err)
 	}
-	return carryRange(diff, comment.Path, comment.Line, comment.Line+comment.extraLines())
+	path, line, placed := carryRange(diff, comment.Path, comment.Line, comment.Line+comment.extraLines())
+	return path, line, placed, nil
 }
 
 // removedIntervals uses the old side of a zero-context diff, where every
@@ -231,18 +237,26 @@ func removedIntervals(diff []byte) map[string][][2]int64 {
 
 // numberRemovedLines returns the comments with each removed one's
 // numberedAt resolved: the merge base of its review's target and the head,
-// the commit its line is numbered in.
-func numberRemovedLines(ctx context.Context, workspace, head string, requested []requestedReviewComment) []requestedReviewComment {
+// the commit its line is numbered in. Where Git cannot resolve it, the
+// comment keeps no numberedAt and folds, and Git's reason is among the
+// problems returned. Without a workspace nothing is resolved, which the
+// anchoring's own diagnostic reports.
+func numberRemovedLines(ctx context.Context, workspace, head string, requested []requestedReviewComment) ([]requestedReviewComment, []string) {
 	numbered := make([]requestedReviewComment, len(requested))
+	var problems []string
 	for index, comment := range requested {
 		if comment.Removed && workspace != "" {
-			if base, err := reviewGitOutput(ctx, workspace, "merge-base", "--", comment.ReviewTarget, head); err == nil {
+			base, err := reviewGitOutput(ctx, workspace, "merge-base", "--", comment.ReviewTarget, head)
+			if err != nil {
+				problems = append(problems, fmt.Sprintf("folded the finding at removed %s:%d: number its line at the merge base of %s and the head: %v",
+					comment.Path, comment.Line, shortCommit(comment.ReviewTarget), err))
+			} else {
 				comment.numberedAt = strings.TrimSpace(string(base))
 			}
 		}
 		numbered[index] = comment
 	}
-	return numbered
+	return numbered, problems
 }
 
 // carryRange follows unchanged lines through a zero-context diff. Hunks
@@ -284,8 +298,9 @@ type diffFile struct {
 	hunks            [][4]int64
 }
 
-// diffFiles reads a diff file by file. It skips each hunk's content by the
-// hunk's own counts, so no content line is read as a header.
+// diffFiles reads a diff file by file, with or without context lines. It
+// skips each hunk's content by the hunk's own counts, so no content line is
+// read as a header.
 func diffFiles(diff []byte) []diffFile {
 	var files []diffFile
 	lines := strings.Split(string(diff), "\n")
@@ -316,10 +331,26 @@ func diffFiles(diff []byte) []diffFile {
 				}
 			}
 			files[len(files)-1].hunks = append(files[len(files)-1].hunks, hunk)
-			for remaining := hunk[1] + hunk[3]; remaining > 0 && index+1 < len(lines); {
+			// A removed line counts on the old side, an added one on the
+			// new, and a context line on both; a "\\ No newline" note on
+			// neither. Every content line opens with one of those four
+			// characters, so a line that does not ends a hunk its counts
+			// overstate.
+			for oldLeft, newLeft := hunk[1], hunk[3]; (oldLeft > 0 || newLeft > 0) && index+1 < len(lines); {
+				content := lines[index+1]
+				if content == "" || !strings.ContainsRune(" +-\\", rune(content[0])) {
+					break
+				}
 				index++
-				if !strings.HasPrefix(lines[index], "\\") {
-					remaining--
+				switch {
+				case strings.HasPrefix(content, "\\"):
+				case strings.HasPrefix(content, "-"):
+					oldLeft--
+				case strings.HasPrefix(content, "+"):
+					newLeft--
+				default:
+					oldLeft--
+					newLeft--
 				}
 			}
 		}
@@ -387,51 +418,23 @@ func newSideIntervals(diff []byte) map[string][][2]int64 {
 // change: the new-file lines the head still carries, keyed by the head path,
 // and the old-file lines the change rewrote or removed, keyed by the base
 // path. A finding about deleted code has no new-side line, so the old side is
-// the only anchor it can have.
+// the only anchor it can have. Each hunk is read by its own counts
+// (diffFiles), so changed content that looks like a file's header is never
+// taken for one.
 func sideIntervals(diff []byte) (newSide, oldSide map[string][][2]int64) {
 	newSide = make(map[string][][2]int64)
 	oldSide = make(map[string][][2]int64)
-	currentNewPath, currentOldPath := "", ""
-	lines := bytes.Split(diff, []byte{'\n'})
-	for index, rawLine := range lines {
-		line := string(rawLine)
-		if index > 0 &&
-			strings.HasPrefix(string(lines[index-1]), "--- ") &&
-			strings.HasPrefix(line, "+++ ") {
-			currentOldPath = diffSidePath(strings.TrimPrefix(string(lines[index-1]), "--- "), "a/")
-			currentNewPath = diffSidePath(strings.TrimPrefix(line, "+++ "), "b/")
-			continue
-		}
-		if currentNewPath == "" && currentOldPath == "" {
-			continue
-		}
-		match := hunkHeader.FindStringSubmatch(line)
-		if match == nil {
-			continue
-		}
-		if currentOldPath != "" {
-			appendInterval(oldSide, currentOldPath, match[1], match[2])
-		}
-		if currentNewPath != "" {
-			appendInterval(newSide, currentNewPath, match[3], match[4])
+	for _, file := range diffFiles(diff) {
+		for _, hunk := range file.hunks {
+			appendInterval(oldSide, file.oldPath, hunk[0], hunk[1])
+			appendInterval(newSide, file.newPath, hunk[2], hunk[3])
 		}
 	}
 	return newSide, oldSide
 }
 
-func appendInterval(intervals map[string][][2]int64, path, rawStart, rawCount string) {
-	start, err := strconv.ParseInt(rawStart, 10, 64)
-	if err != nil {
-		return
-	}
-	count := int64(1)
-	if rawCount != "" {
-		count, err = strconv.ParseInt(rawCount, 10, 64)
-		if err != nil {
-			return
-		}
-	}
-	if count > 0 {
+func appendInterval(intervals map[string][][2]int64, path string, start, count int64) {
+	if path != "" && count > 0 {
 		intervals[path] = append(intervals[path], [2]int64{start, start + count - 1})
 	}
 }
