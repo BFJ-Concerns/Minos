@@ -61,11 +61,16 @@ author, and the forge's own CI remains the build evidence.
    threshold, and publishes the result. A finding Minos has already posted
    on the pull request is not posted again while the code it cites is
    unchanged. An earlier blocking finding still counts on a later head
-   until the author resolves or rejects its thread, or the defect is gone
-   from the code. A finding that could not be anchored to a line sits in
-   the review body with no thread; the pull request's author rejects it in
-   a comment, written after that review, that names it by its title or its
-   path and line. A
+   until its thread is resolved, the pull request's author rejects it, or
+   the defect is gone from the code. The author rejects a finding by
+   replying in its thread that it is wrong, does not apply, is intended or
+   will not be changed. A finding that could not be anchored to a line
+   sits in the review body with no thread; the author rejects it in a
+   comment, written after that review, that names it by its title or its
+   path and line. The operator's Finding responses page counts a reply as
+   a rejection only where its first line is `Rejected` or
+   `I reject this finding`, optionally followed by a colon and the reason,
+   so a reply that opens that way reads as a rejection in both places. A
    request for a safeguard against a failure the project
    gives no sign of having is recorded with the run and reported nowhere,
    unless the repository sets `review.file-safeguard-requests`: then it is
@@ -167,14 +172,15 @@ Anyone the forge shows with write access to the repository (on Forgejo,
 where the service account administers the repository) can steer Minos
 from the pull request's conversation. The comment's first non-empty line
 is the service's login as a mention, followed by the command and nothing
-else
-(on GitHub the App's slug, without `[bot]`, is enough):
+else; `<login>` below stands for that login, such as `@minos-bot review`
+for an account named `minos-bot`. On GitHub the App's slug, without
+`[bot]`, is enough:
 
 | Comment | Effect |
 |---------|--------|
-| `@minos review` | Reviews the current head again, even one Minos has already finished on, and never answers with no review |
-| `@minos full review` | Reviews the whole pull request rather than the increment since the last review |
-| `@minos skip` | Starts no review until a later review command; one already running carries on |
+| `@<login> review` | Reviews the current head again, even one Minos has already finished on, and never answers with no review |
+| `@<login> full review` | Reviews the whole pull request rather than the increment since the last review |
+| `@<login> skip` | Starts no review until a later review command; one already running carries on |
 
 Minos reacts with `eyes` on each command it has read, and the newest takes
 effect on the next pass: at once where a webhook delivers the comment, by

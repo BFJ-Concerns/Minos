@@ -446,7 +446,20 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    (reactions, labels, dependency lookups, and issue filing). The account
    Minos uses for this forge — the forge table's `bot-login` where it is
    set, otherwise `service.bot-login` — must match the token's
-   authenticated identity; the claim adapter rejects a mismatch. The Forgejo instance must expose the
+   authenticated identity; the claim adapter rejects a mismatch.
+
+   A token's scopes only narrow what its account may do, so the service
+   account itself needs write access to each repository Minos reviews. On
+   a repository the account does not own, add it as a collaborator with
+   write permission, or give it write access through an organisation
+   team. On a private repository an account without access cannot clone
+   the pull request or read it. On any repository, the review the claim
+   requests from the service account, label markers and commit statuses
+   take write access. For collaborators other than a user-owned
+   repository's owner to steer Minos from comments, make the account an
+   administrator instead ([Comment commands](#comment-commands)).
+
+   The Forgejo instance must expose the
    issue-dependencies API (`/api/v1/repos/.../issues/.../dependencies`); a
    missing or disabled endpoint produces "dependency state unavailable" and
    defers review until the next sweep pass.
@@ -490,6 +503,24 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    GitHub App — using the matching secret. The path suffix after `/hooks/`
    must match the key used in `[forges.<key>]` in `service.toml`; a
    mismatch returns "unknown forge".
+
+   On Forgejo, create a Forgejo-type webhook with the JSON content type
+   and the secret, and trigger it on custom events. These are the events
+   the receiver acts on, by the identifiers Forgejo's webhook API uses for
+   them:
+
+   | Event | Delivers |
+   |-------|----------|
+   | `pull_request` | A pull request opened, reopened, edited (a `WIP:` title included) or closed |
+   | `pull_request_sync` | A push to the pull request's branch |
+   | `pull_request_label` | A change to the pull request's labels |
+   | `pull_request_review_approved`, `pull_request_review_rejected` | A review that approves or requests changes |
+   | `pull_request_comment` | A conversation comment on the pull request, which may carry a [comment command](#comment-commands) |
+
+   Each of these makes the receiver reconcile the pull request against
+   current forge state at once. The receiver answers any other delivery
+   `ignored`, a comment on a plain issue included, so a wider
+   subscription costs only the deliveries.
 
 ## Pull request admission
 
