@@ -27,6 +27,16 @@ test("a review body's folded entries are read with the path, line and text each 
   assert.deepEqual(foldedEntries("**Minos: clean.**"), []);
 });
 
+test("a folded entry about removed code is read as a finding of its own", () => {
+  const body = foldedBody.replace("\nReviewed by:",
+    "\n#### `src/c.go` removed lines 19-21, numbered as at 333333333333\n\n**Blocking · High: Guard deleted**\n\nReviewed by:");
+  assert.deepEqual(foldedEntries(body).map(({ path, line, finding }) => [path, line, finding]), [
+    ["docs/a.md", 3, "**Blocking · High: Stale claim**\n\nThe page says otherwise."],
+    ["src/b.go", 10, "**Advisory · Low: Long function**"],
+    ["src/c.go", 19, "**Blocking · High: Guard deleted**"],
+  ]);
+});
+
 function snapshotWith(reviews) {
   return { head_sha: head, authenticated_user: "minos", author: "alice", reviews };
 }
