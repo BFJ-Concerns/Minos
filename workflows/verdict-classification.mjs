@@ -3,7 +3,6 @@
 // decision to produce the review and filing payloads.
 
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 
 export const DIGEST_KIND = "minos-verdict-digest-v1";
 export const DECISION_KIND = "minos-verdict-decision-v1";
@@ -281,5 +280,5 @@ function runVerdictClassificationCli(argv) {
   process.exitCode = 2;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1])
+if (import.meta.main)
   runVerdictClassificationCli(process.argv.slice(2));

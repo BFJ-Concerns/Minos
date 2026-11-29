@@ -18,7 +18,6 @@
 
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { judgementArgs, loadStage } from "./judgement-stage.mjs";
 import { descriptionFromRecord } from "./repository-description.mjs";
@@ -47,7 +46,7 @@ export async function writeDescriptionArgs(env = process.env) {
   writeFileSync(join(env.MINOS_RUN_DIR, `${STAGE}-input.json`), `${JSON.stringify(input)}\n`);
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   try {
     await writeDescriptionArgs();
   } catch (error) {

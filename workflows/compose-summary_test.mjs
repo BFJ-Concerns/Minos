@@ -1,8 +1,8 @@
 import "./isolate-from-live-run.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { symlinkSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -78,4 +78,15 @@ test("the entry answers on standard output, and refuses with a reason, exit 1 an
   assert.equal(unread.status, 1);
   assert.equal(unread.stdout, "");
   assert.match(unread.stderr, /^compose-summary: /);
+});
+
+test("the service can invoke the composer through a linked installation directory", (t) => {
+  const linkedDir = join(operationRoot(t, "minos-compose-summary-"), "workflows");
+  symlinkSync(dirname(entry), linkedDir);
+  const request = { state: INCOMPLETE, head, target };
+  const result = spawnSync(process.execPath, [join(linkedDir, basename(entry))], {
+    input: JSON.stringify(request), encoding: "utf8", env: { PATH: process.env.PATH },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), requestedSummary(request, {}));
 });

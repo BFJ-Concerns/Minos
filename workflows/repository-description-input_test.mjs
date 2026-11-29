@@ -1,7 +1,9 @@
 import "./isolate-from-live-run.mjs";
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import test from "node:test";
 
 import { descriptionInput, writeDescriptionArgs } from "./repository-description-input.mjs";
@@ -47,4 +49,24 @@ test("the unit refuses to build an input without its commit", async (t) => {
     writeDescriptionArgs({ MINOS_DESCRIPTION_RECORD: join(runDir, "kept.json"), MINOS_RUN_DIR: runDir, MINOS_PROVISIONED_ENGINES: "claude" }),
     /MINOS_DESCRIPTION_COMMIT is required/,
   );
+});
+
+test("the description command writes its input when invoked through a link", (t) => {
+  const runDir = operationRoot(t, "minos-describe-");
+  const command = join(runDir, "linked-command.mjs");
+  symlinkSync(fileURLToPath(new URL("./repository-description-input.mjs", import.meta.url)), command);
+  const result = spawnSync(process.execPath, [command], {
+    encoding: "utf8",
+    env: {
+      PATH: process.env.PATH,
+      MINOS_RUN_DIR: runDir,
+      MINOS_DESCRIPTION_COMMIT: commit,
+      MINOS_DESCRIPTION_RECORD: join(runDir, "absent.json"),
+      MINOS_PROVISIONED_ENGINES: "claude",
+    },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  const args = JSON.parse(readFileSync(join(runDir, "repository-description-args.json"), "utf8"));
+  assert.deepEqual(args.input, { commit, earlier: null });
+  assert.deepEqual(JSON.parse(readFileSync(join(runDir, "repository-description-input.json"), "utf8")), args.input);
 });
