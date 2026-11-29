@@ -179,7 +179,11 @@ default comment-review destination they are not posted anywhere. A round
 files at most one unverified entry, these defects and unsettled findings
 alike, for each path and line, and none at a line where a confirmed
 finding stands, where an earlier blocking finding still stands or where
-the destination already holds an entry
+the destination already holds an entry. A problem that is already on
+file is not filed again under another line or in other words: a
+judgement stage reads the round's unverified entries against what the
+destination holds and holds back each one that repeats an entry there, or
+an entry before it in the round
 ([filing deduplication](docs/deployment.md#filing-deduplication)).
 
 ### Commands in a comment
