@@ -767,11 +767,20 @@ write, matching the target rule above.)
    Write the ones that are not settled to
    `$MINOS_RUN_DIR/outstanding-findings.json`, a JSON list with one
    object for each, giving the `path` and `line` its thread or its
-   review-body heading gives:
+   review-body heading gives. A defect found at several places was
+   published once, and its `Also at:` line names the others. The defect
+   stands at each of them, so give every site that line names in
+   `alsoAt`, as `path:line`. A finding with no such line takes no
+   `alsoAt`:
 
    ```json
    [
-     { "path": "internal/lexer/scan.go", "line": 42 }
+     { "path": "internal/lexer/scan.go", "line": 42 },
+     {
+       "path": "internal/parser/expr.go",
+       "line": 118,
+       "alsoAt": ["internal/parser/stmt.go:64", "internal/parser/decl.go:27"]
+     }
    ]
    ```
 
