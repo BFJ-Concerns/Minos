@@ -21,7 +21,7 @@ function findingProblem(finding) {
   if (place) return place;
   if (finding.alsoAt !== undefined && (!Array.isArray(finding.alsoAt) || finding.alsoAt.length === 0 ||
     finding.alsoAt.some((at) => parsePlace(at) === null)))
-    return `finding ${finding.key} gives its other sites as a non-empty list of path:line`;
+    return `finding ${finding.key} gives its other sites as a non-empty list of place texts (path:line or path:line (removed))`;
   if (finding.where === THREAD) {
     if (finding.comments !== undefined) return `thread finding ${finding.key} carries replies, not comments`;
     if (!Array.isArray(finding.replies) || finding.replies.some((reply) =>
@@ -48,7 +48,8 @@ export const stage = {
   //              { key, path, line, removed, head, finding, where }, with
   //              what numbers a removed line (`placeFacts` in
   //              earlier-minos-findings.mjs), `alsoAt`
-  //              where it names other sites as `path:line` and, on a
+  //              where it names other sites as place texts
+  //              (finding-places.mjs) and, on a
   //              thread finding, its replies as { byAuthor, body } and, on
   //              a review-body finding, the author's pull-request comments
   //              made after that review, as strings
@@ -112,7 +113,7 @@ export const stage = {
       if (typeof entry.reason !== "string" || entry.reason.trim() === "") return `the reason for ${entry.key} is blank`;
       if (!Array.isArray(entry.standsAt)) return `finding ${entry.key} gives no standsAt list`;
       const bad = entry.standsAt.find((at) => parsePlace(at) === null);
-      if (bad !== undefined) return `finding ${entry.key} stands at ${JSON.stringify(bad)}, which is not a path:line`;
+      if (bad !== undefined) return `finding ${entry.key} stands at ${JSON.stringify(bad)}, which is neither path:line nor path:line (removed)`;
       if (entry.outcome === STANDS && entry.standsAt.length === 0) return `finding ${entry.key} stands but names no place it stands at`;
       if (entry.outcome !== STANDS && entry.standsAt.length > 0) return `finding ${entry.key} is settled but names places it stands at`;
     }
