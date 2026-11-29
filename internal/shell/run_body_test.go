@@ -1206,8 +1206,9 @@ while (!existsSync(MINOS_TEST_RECORD + ".sampled")) {
 writeFileSync(join(MINOS_RUN_DIR, "lead-complete"), "clean\n");
 `)
 	fixture.appendConfigScript(t, `
+samples=0
 sleep() {
-  samples=$(("${samples:-0}" + 1))
+  samples=$((samples + 1))
   if [ "$samples" -eq 1 ] && [ -e "$MINOS_RUN_DIR/memory-pressure" ]; then
     echo "run-body test: pressure latched after just one sample" >&2
     exit 1
