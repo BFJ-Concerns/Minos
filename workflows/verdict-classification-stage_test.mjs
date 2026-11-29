@@ -83,10 +83,16 @@ test("an input missing what the stage is told is refused, naming the part", () =
   assert.match(stage.inputProblem(input({ findings: { main: [finding(), finding()] } })), /names f1 twice/);
   assert.match(stage.inputProblem(input({ findings: { main: [finding({ removed: true })] } })), /removed code with no reviewTarget/);
   assert.equal(stage.inputProblem(input({ findings: { main: [finding({ removed: true, reviewTarget: "abc" })] } })), null);
+  assert.match(stage.inputProblem(input({ findings: { main: [finding({ removed: "yes" })] } })), /removed is not a boolean/);
   assert.match(stage.inputProblem(input({ findings: { main: [finding({ verification: undefined })] } })), /verification/);
   assert.match(stage.inputProblem(input({ earlierFindings: [{ path: "a" }] })), /earlier finding needs/);
   assert.match(stage.inputProblem(input({ filedEntries: "" })), /filedEntries/);
   assert.equal(stage.inputProblem(input()), null);
+});
+
+test("an input recorded before findings carried removed is still accepted, as about lines of the head", () => {
+  const { removed, ...recorded } = finding();
+  assert.equal(stage.inputProblem(input({ findings: { main: [recorded] } })), null);
 });
 
 test("an answer becomes a decision with its empty fields dropped", () => {

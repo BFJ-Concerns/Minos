@@ -22,7 +22,6 @@ const FINDING_FIELDS = {
   atOrAboveThreshold: "boolean",
   path: "string",
   line: "number",
-  removed: "boolean",
   title: "string",
   explanation: "string",
   verification: "string",
@@ -46,6 +45,10 @@ function findingsProblem(findings) {
       if (!finding || typeof finding !== "object") return `findings.${group} holds a finding that is not an object`;
       for (const [field, type] of Object.entries(FINDING_FIELDS))
         if (typeof finding[field] !== type) return `findings.${group} holds a finding whose ${field} is not a ${type}`;
+      // `removed` may be absent, as on an input recorded before findings
+      // carried it, and then the finding is about a line of the head.
+      if (finding.removed !== undefined && typeof finding.removed !== "boolean")
+        return `findings.${group} holds a finding whose removed is not a boolean`;
       if (finding.removed && (typeof finding.reviewTarget !== "string" || finding.reviewTarget === ""))
         return `findings.${group} holds a finding about removed code with no reviewTarget`;
       if (!Object.hasOwn(SEVERITY, finding.severity)) return `findings.${group} holds a finding of unknown severity ${finding.severity}`;
