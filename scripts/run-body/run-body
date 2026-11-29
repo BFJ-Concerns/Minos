@@ -295,6 +295,8 @@ if [ -f "$MINOS_RUN_DIR/target-sha" ]; then
   export MINOS_TARGET_SHA
 fi
 
+seed_claude_worker_trust "$MINOS_WORKSPACE"
+
 trap 'exit 129' 1
 trap 'exit 130' 2
 trap 'exit 143' 15

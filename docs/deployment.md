@@ -407,9 +407,10 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    run copies the seeds into its private `HOME`: Claude state goes to
    `$HOME/.claude` and Codex state to `$HOME/.codex`. Workers launch with
    their skill surfaces stripped. For a provisioned Claude engine,
-   `run-body` writes `$HOME/.claude/.claude.json` with the onboarding and
-   bypass-permissions consent that Ensemble's background workers need.
-   Store seed configuration in other files in the seed directory. Each
+   Minos writes `$HOME/.claude/.claude.json` with onboarding consent,
+   bypass-permissions consent and trust for the resolved repository clone.
+   Ensemble's Claude background workers launch from that clone. Store seed
+   configuration in other files in the seed directory. Each
    run gets a private disk-backed `TMPDIR` beneath the storage root's
    `tmp/` directory, alongside `runs/`. The run body removes it on exit.
    Workers inherit the configured authentication from the private homes.

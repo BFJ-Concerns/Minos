@@ -56,8 +56,7 @@ func TestRunBodyGivesTheDriverAnIsolatedEngineEnvironment(t *testing.T) {
 			t.Fatalf("run body created %s (err=%v); no skills belong in a run-private home", skills, err)
 		}
 	}
-	assertContainsFile(t, filepath.Join(configDir, ".claude.json"), `"bypassPermissionsModeAccepted":true`)
-	assertContainsFile(t, filepath.Join(configDir, ".claude.json"), `"hasCompletedOnboarding":true`)
+	assertClaudeWorkerWorkspaceTrust(t, configDir, filepath.Join(fixture.runDir, "workspace"))
 	assertRegularFile(t, filepath.Join(configDir, ".credentials.json"))
 	assertRegularFile(t, filepath.Join(codexConfigDir, "auth.json"))
 	if info, err := os.Stat(projectsDir); err != nil || !info.IsDir() {
@@ -140,6 +139,26 @@ func TestRunBodyGivesTheDriverAnIsolatedEngineEnvironment(t *testing.T) {
 	}
 	assertFileEmpty(t, fixture.failureLog)
 
+}
+
+func assertClaudeWorkerWorkspaceTrust(t *testing.T, configDir, workspace string) {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(configDir, ".claude.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var state struct {
+		HasCompletedOnboarding        bool
+		BypassPermissionsModeAccepted bool
+		Projects                      map[string]struct{ HasTrustDialogAccepted bool }
+	}
+	if err := json.Unmarshal(data, &state); err != nil {
+		t.Fatal(err)
+	}
+	if !state.HasCompletedOnboarding || !state.BypassPermissionsModeAccepted ||
+		len(state.Projects) != 1 || !state.Projects[resolvedPath(workspace)].HasTrustDialogAccepted {
+		t.Fatalf("Claude state for %q = %+v, want consent and trust for only the worker workspace", workspace, state)
+	}
 }
 
 func TestRunBodyExportsSocketSafeTempDirectoryForLongRunName(t *testing.T) {
@@ -989,7 +1008,7 @@ const runDir = process.env.MINOS_RUN_DIR;
 writeFileSync(join(runDir, "driver-target"), process.env.MINOS_TARGET_SHA + "\n");
 writeFileSync(join(runDir, "lead-complete"), "clean\n");
 `)
-	writeScript(t, fixture.setupStub, "#!/usr/bin/env sh\nset -eu\nprintf '%s\\n' "+repinned+" >\"$MINOS_RUN_DIR/target-sha\"\n")
+	writeScript(t, fixture.setupStub, "#!/usr/bin/env sh\nset -eu\nmkdir -p \"$MINOS_WORKSPACE\"\nprintf '%s\\n' "+repinned+" >\"$MINOS_RUN_DIR/target-sha\"\n")
 	output, err := fixture.execute(nil)
 	if err != nil {
 		t.Fatalf("scripted run: %v\n%s", err, output)

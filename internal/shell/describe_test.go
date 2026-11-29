@@ -437,6 +437,7 @@ echo '{"stage":"repository-description","answer":{"description":"A widget librar
 	if err != nil {
 		t.Fatal(err)
 	}
+	assertClaudeWorkerWorkspaceTrust(t, filepath.Join(runDir, "home", ".claude"), workspace)
 	raw, err := os.ReadFile(seen)
 	if err != nil {
 		t.Fatal(err)

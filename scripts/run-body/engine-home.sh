@@ -100,12 +100,22 @@ provision_engine_home() {
   failure_stage="runtime-home"
   failure_cause="could not secure copied Claude and Codex configuration"
   chmod -R go-rwx "$CLAUDE_CONFIG_DIR" "$CODEX_HOME"
-  if [ -n "${MINOS_CLAUDE_CONFIG_SEED:-}" ]; then
-    # Ensemble launches Claude workers in the background with bypass
-    # permissions, which requires consent in the private configuration.
-    failure_stage="claude-seed"
-    failure_cause="could not write Claude onboarding and bypass-permissions acceptance"
-    printf '%s\n' '{"hasCompletedOnboarding":true,"bypassPermissionsModeAccepted":true}' >"$CLAUDE_CONFIG_DIR/.claude.json"
-    chmod 600 "$CLAUDE_CONFIG_DIR/.claude.json"
-  fi
+}
+
+# Claude's background workers require consent and trust for the directory
+# they launch from. Seed the resolved clone path in the private home
+# after the clone is ready and before any worker starts.
+seed_claude_worker_trust() {
+  [ -n "${MINOS_CLAUDE_CONFIG_SEED:-}" ] || return 0
+  failure_stage="claude-seed"
+  failure_cause="could not resolve the worker workspace for Claude trust"
+  trusted_workspace="$(CDPATH= cd -- "$1" && pwd -P)"
+  failure_cause="could not write Claude onboarding and workspace acceptance"
+  jq -cn --arg workspace "$trusted_workspace" '{
+    hasCompletedOnboarding: true,
+    bypassPermissionsModeAccepted: true,
+    projects: {($workspace): {hasTrustDialogAccepted: true}}
+  }' >"$CLAUDE_CONFIG_DIR/.claude.json"
+  failure_cause="could not secure Claude onboarding and workspace acceptance"
+  chmod 600 "$CLAUDE_CONFIG_DIR/.claude.json"
 }

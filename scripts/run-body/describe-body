@@ -103,6 +103,7 @@ if [ "$checked_out" != "$MINOS_DESCRIPTION_COMMIT" ]; then
 fi
 # The clone is read, never written back: its push URL goes nowhere.
 git -C "$workspace" remote set-url --push origin "no-push://minos-description-clone"
+seed_claude_worker_trust "$workspace"
 
 failure_stage="repository-description"
 failure_cause="could not build the description stage's input"
