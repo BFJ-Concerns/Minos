@@ -73,10 +73,12 @@ author, and the forge's own CI remains the build evidence.
    will not be changed. A finding that could not be anchored to a line
    sits in the review body with no thread; the author rejects it in a
    comment, written after that review, that names it by its title or its
-   path and line. The operator's Finding responses page counts a reply as
-   a rejection only where its first line is `Rejected` or
-   `I reject this finding`, optionally followed by a colon and the reason,
-   so a reply that opens that way reads as a rejection in both places. A
+   path and line. The operator's Finding responses page counts a thread
+   reply as a rejection only where the author wrote it and its first line,
+   up to any colon, is `Rejected` or `I reject this finding`, in any
+   capitalisation and with or without a closing `.` or `!`; a reason may
+   follow the colon, as in `Rejected: the limit is checked by the caller`.
+   A reply that opens that way reads as a rejection in both places. A
    request for a safeguard against a failure the project
    gives no sign of having is recorded with the run and reported nowhere,
    unless the repository sets `review.file-safeguard-requests`: then it is
