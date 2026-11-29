@@ -15,18 +15,18 @@ its slot stands. Anything else in the file is posted as written. A part
 with nothing to say leaves no gap: a line holding only its slot goes with
 it.
 
-Some parts carry what the author is owed whatever the layout: what blocks
-the pull request and who found it. A template must place each of these
-required parts. A repository's template that names a slot no part has, that
-leaves out a required part, that cannot be read or whose text comes out
-longer than the forge takes is not used: the shipped template lays the text
-out and the run report says why.
+Every template must place its required parts outside HTML comments.
+These parts show what blocks the pull request, where findings occur and
+who found them. The shipped template takes over when a repository
+template omits a required part, places it only in an HTML comment,
+uses an unknown slot, cannot be read or produces text beyond the forge's
+limit. The run report records the reason.
 
 | File | Composed by | Slots | Required |
 |---|---|---|---|
 | `summary-comment.md` | `workflows/summary-comment.mjs` | `state`, `sections`, `outstanding`, `walkthrough` | `state`, `outstanding` |
 | `review-body.md` | `workflows/finding-presentation.mjs` (`reviewBody`) | `headline`, `reviewed`, `briefs`, `findings`, `scope` | `findings` |
-| `finding-comment.md` | `workflows/finding-presentation.mjs` (`findingComment`) | `explanation`, `also-raised`, `also-at`, `see-also`, `attribution` | `explanation`, `attribution` |
+| `finding-comment.md` | `workflows/finding-presentation.mjs` (`findingComment`) | `explanation`, `also-raised`, `also-at`, `see-also`, `attribution` | `explanation`, `attribution`, `also-at` when the finding has other sites |
 
 Each toggle among the output settings switches one part off; a required
 part has none:

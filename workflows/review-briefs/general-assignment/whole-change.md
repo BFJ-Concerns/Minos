@@ -8,6 +8,6 @@ When you divide it, return the division in `shares`, two or more of them, and le
 
 - `id`: a short unique slug.
 - `focus`: a sentence saying what that part of the change does. Its reviewer is handed the sentence, so make it specific to this change.
-- `paths`: the changed paths that reviewer answers for. Keep together the paths that have to be read together to be understood, and put every changed path in exactly one share.
+- `paths`: the changed files that reviewer answers for, by path. Keep together the files that have to be read together to be understood, and put every changed file in exactly one share. A file the diff shows as renamed is one file with two paths, read whole by one reviewer: either path names it, and where you list both, both go in the same share.
 
 Anything you had already found by then goes in `findings` all the same, and is checked like any other finding.

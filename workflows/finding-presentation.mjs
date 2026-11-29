@@ -77,6 +77,10 @@ export function readFindingOpening(text) {
   return { blocking: opening.startsWith(`**${BLOCKING_LABEL}`), ...(title ? { title } : {}) };
 }
 
+function hasOtherSites(finding) {
+  return Array.isArray(finding.alsoAt) && finding.alsoAt.length > 0;
+}
+
 // The parts of a finding comment below its opening line, as the
 // finding-comment template places them.
 const FINDING_PARTS = {
@@ -86,7 +90,7 @@ const FINDING_PARTS = {
     : "",
   // The other sites of a defect the decision merged here; literal sites,
   // never normalised to this comment's anchor.
-  "also-at": (finding) => Array.isArray(finding.alsoAt) && finding.alsoAt.length > 0
+  "also-at": (finding) => hasOtherSites(finding)
     ? `Also at: ${finding.alsoAt.map((site) => `\`${site}\``).join(", ")}.`
     : "",
   "see-also": (finding) => Array.isArray(finding.crossReferences) && finding.crossReferences.length > 0
@@ -108,8 +112,9 @@ export function findingComment(finding, disposition = null, { settings = outputS
   const gating = Boolean(disposition && disposition.gating === true);
   const label = gating ? BLOCKING_LABEL : ADVISORY_LABEL;
   const opening = findingOpening(label, finding.severity, normaliseProse(finding.title, finding));
+  const required = hasOtherSites(finding) ? [...FINDING_REQUIRED, "also-at"] : FINDING_REQUIRED;
   const composed = composeText(FINDING_COMMENT, FINDING_PARTS, finding, {
-    required: FINDING_REQUIRED, settings, maximum: MAXIMUM_COMMENT_CHARACTERS - opening.length - 2,
+    required, settings, maximum: MAXIMUM_COMMENT_CHARACTERS - opening.length - 2,
   });
   problems.push(...composed.problems);
   const comment = {
@@ -158,7 +163,7 @@ const REVIEW_PARTS = {
       `${findings.length === 1 ? "it" : "they"} must be resolved before this review approves.`;
   },
   scope: ({ reviewed }) =>
-    `This review stands for head \`${short(reviewed.head)}\` only: push a new commit and Minos reviews the new head afresh.`,
+    `This review applies to head \`${short(reviewed.head)}\`.`,
 };
 
 // The count of blocking findings and the files they sit in, which every

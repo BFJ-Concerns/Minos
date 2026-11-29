@@ -104,7 +104,7 @@ test("the review is laid out by the repository's templates, and a template that 
   const templates = mkdtempSync(join(tmpdir(), "minos-templates-"));
   t.after(() => rmSync(templates, { recursive: true, force: true }));
   writeFileSync(join(templates, "review-body.md"), "House review.\n\n{{findings}}\n");
-  writeFileSync(join(templates, "finding-comment.md"), "{{attribution}}\n");
+  writeFileSync(join(templates, "finding-comment.md"), "<!-- {{explanation}} -->\n\n{{attribution}}\n");
   const confirmed = [finding("a")];
   const { result, plan, read, readJson } = compose(t, {
     main: verdict(confirmed),
@@ -115,7 +115,7 @@ test("the review is laid out by the repository's templates, and a template that 
   assert.match(read(plan.posts[0].body), /^House review\.\n\n1 blocking finding/);
   const [comment] = readJson(plan.posts[0].comments);
   assert.match(comment.body, /^\*\*Blocking · High: Finding a\*\*\n\nExplanation for a\./);
-  assert.deepEqual(plan.problems, ["The finding comment was laid out by the shipped template: the repository's finding-comment template was not used: it does not place explanation, which every layout shows."]);
+  assert.deepEqual(plan.problems, ["The finding comment was laid out by the shipped template: the repository's finding-comment template was not used: it must place explanation outside HTML comments."]);
 });
 
 test("an unsettled finding is filed as an open question and never posted or classified", (t) => {
