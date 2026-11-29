@@ -210,7 +210,10 @@ const groups = [main, brief].filter(Boolean);
 // too: an already-raised member set aside beside a gating one at the same
 // line would post again what the author has.
 const labelProblem = labelsAcrossDecisionsProblem(groups.flatMap((group) =>
-  group.findings.map((finding) => ({ disposition: group.dispositionOf(finding), path: finding.path, line: finding.line }))));
+  group.findings.map((finding) => ({
+    disposition: group.dispositionOf(finding), path: finding.path, line: finding.line,
+    ...(finding.removed === true ? { removed: true, reviewTarget: group.verdict.reviewed?.target } : {}),
+  }))));
 if (labelProblem) refuse(labelProblem);
 const byDefect = new Map();
 for (const group of groups)

@@ -198,8 +198,8 @@ export const stage = {
     const members = groupsOf(input).flatMap((group) => {
       const findingOf = new Map(input.findings[group].map((finding) => [finding.key, finding]));
       return decisionFrom(answer[group]).findings.map((disposition) => {
-        const { path, line } = findingOf.get(disposition.key);
-        return { disposition, path, line };
+        const { path, line, removed, reviewTarget } = findingOf.get(disposition.key);
+        return { disposition, path, line, removed, reviewTarget };
       });
     });
     return labelsAcrossDecisionsProblem(members);

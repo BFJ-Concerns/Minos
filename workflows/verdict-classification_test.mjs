@@ -221,6 +221,27 @@ for (const order of ["raised first", "new first"]) {
   });
 }
 
+// A removed line is numbered in the file before the change, so it and a
+// line of the head that share a number are two sites, and a label's
+// findings at the two may answer apart on already raised.
+test("a removed line and a line of the head that share a number are two sites for already raised", () => {
+  const review = { ...verdict([finding(), finding({ id: "specialist-2:1", removed: true })]), reviewed: { target: "a".repeat(40) } };
+  const digest = verdictDigest({ review, threshold: "High" });
+  const [headLine, removedLine] = digest.findings;
+  assert.equal(headLine.removed, undefined);
+  assert.deepEqual([removedLine.removed, removedLine.reviewTarget], [true, "a".repeat(40)]);
+  assert.deepEqual(validateVerdictDecision(decision(digest, {
+    findings: [{ key: headLine.key, gating: true, defect: "retry-bound" }, { key: removedLine.key, gating: false, class: "already-raised", defect: "retry-bound" }],
+  }), digest), { ok: true });
+
+  const bothRemoved = verdictDigest({ review: { ...review, confirmedFindings: review.confirmedFindings.map((one) => ({ ...one, removed: true })) }, threshold: "High" });
+  const [first, second] = bothRemoved.findings;
+  const refused = validateVerdictDecision(decision(bothRemoved, {
+    findings: [{ key: first.key, gating: true, defect: "retry-bound" }, { key: second.key, gating: false, class: "already-raised", defect: "retry-bound" }],
+  }), bothRemoved);
+  assert.equal(refused.reason, "findings labelled retry-bound at removed internal/retry.go:42 are already raised in one disposition and new in another");
+});
+
 test("a defect label spelled like another finding's title is a separate identity", () => {
   const digest = completeDigest([
     finding({ id: "a", title: "Cache leak" }),

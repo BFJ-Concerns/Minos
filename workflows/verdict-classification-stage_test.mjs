@@ -155,6 +155,25 @@ test("an answer whose defect label gates, classes or counts as raised differentl
   );
 });
 
+test("an answer may call a removed line and the head's line of the same number apart on already raised across the groups", () => {
+  const target = "a".repeat(40);
+  const apart = input({ findings: {
+    main: [finding()],
+    brief: [finding({ severity: "Low", atOrAboveThreshold: false, removed: true, reviewTarget: target, source: "Parsing brief" })],
+  } });
+  const answer = {
+    main: { verdict: "request-changes", basis: "The parser accepts trailing input.", findings: [disposition({ defect: "trailing-input", gating: true })] },
+    brief: { verdict: "clean", basis: "Already raised at the removed line.", findings: [disposition({ defect: "trailing-input", gating: false, class: "already-raised" })] },
+  };
+  assert.equal(stage.answerProblem(answer, apart), null);
+  const together = input({ findings: {
+    main: [finding({ removed: true, reviewTarget: target })],
+    brief: [finding({ severity: "Low", atOrAboveThreshold: false, removed: true, reviewTarget: target, source: "Parsing brief" })],
+  } });
+  assert.match(stage.answerProblem(answer, together),
+    /^findings labelled trailing-input at removed src\/parse\.go:12 are already raised in one decision and new in the other$/);
+});
+
 const verdict = {
   status: "complete",
   confirmedFindings: [{

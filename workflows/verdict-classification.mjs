@@ -74,6 +74,13 @@ function invalidDigestInputReason(input) {
   return null;
 }
 
+// A finding about removed code cites a line of the file at the merge base
+// of its review's target and the head, so the digest carries the mark and
+// that target beside the line; a finding about the head carries neither.
+function removedFacts(finding, review) {
+  return finding.removed === true ? { removed: true, reviewTarget: String(review.reviewed?.target ?? "") } : {};
+}
+
 // The classification stage and the decision validator both use the digest's
 // facts about one completed review. `thresholdIndication` shows what the
 // threshold alone would decide. A finding at or above it gates unless
@@ -90,6 +97,7 @@ export function verdictDigest(input) {
     verifierConfidence: finding.verifierConfidence,
     path: finding.path,
     line: finding.line,
+    ...removedFacts(finding, input.review),
     title: finding.title,
     atOrAboveThreshold: atOrAboveThreshold(finding, threshold),
   }));
@@ -181,8 +189,8 @@ export function validateVerdictDecision(decision, digest) {
       return { ok: false, reason: `confirmed finding has no disposition: ${key}` };
   }
   const labelProblem = defectLabelsProblem(decision.findings.map((disposition) => {
-    const { path, line } = digestByKey.get(disposition.key);
-    return { disposition, path, line };
+    const { path, line, removed, reviewTarget } = digestByKey.get(disposition.key);
+    return { disposition, path, line, removed, reviewTarget };
   }));
   if (labelProblem) return { ok: false, reason: labelProblem };
   const anyGating = decision.findings.some((disposition) => disposition.gating === true);
@@ -193,7 +201,9 @@ export function validateVerdictDecision(decision, digest) {
   return { ok: true };
 }
 
-// The main and brief decisions share one label vocabulary.
+// The main and brief decisions share one label vocabulary. Each member is
+// { disposition, path, line }, with `removed` and `reviewTarget` on a
+// finding about removed code.
 export function labelsAcrossDecisionsProblem(members) {
   return defectLabelsProblem(members, true);
 }
@@ -223,17 +233,29 @@ function newMembersProblem(labelled, acrossDecisions) {
   return null;
 }
 
+// A site is a path and line, and for a finding about removed code the
+// line is the old file's, numbered at the merge base of its review's
+// target and the head: a removed line and a line of the head that share a
+// number are two sites.
+function siteOf({ path, line, removed, reviewTarget }) {
+  return removed === true
+    ? { id: [path, line, "removed", reviewTarget ?? ""], named: `removed ${path}:${line}` }
+    : { id: [path, line], named: `${path}:${line}` };
+}
+
 function alreadyRaisedAtSiteProblem(labelled, acrossDecisions) {
   const raisedConflict = acrossDecisions
     ? "in one decision and new in the other"
     : "in one disposition and new in another";
   const raisedAtSite = new Map();
-  for (const { disposition, path, line } of labelled) {
-    const id = JSON.stringify([path, line, disposition.defect]);
+  for (const member of labelled) {
+    const { disposition } = member;
+    const site = siteOf(member);
+    const id = JSON.stringify([...site.id, disposition.defect]);
     const raised = alreadyRaised(disposition);
     const seen = raisedAtSite.get(id);
     if (seen !== undefined && seen !== raised)
-      return `findings labelled ${disposition.defect} at ${path}:${line} are already raised ${raisedConflict}`;
+      return `findings labelled ${disposition.defect} at ${site.named} are already raised ${raisedConflict}`;
     raisedAtSite.set(id, raised);
   }
   return null;
