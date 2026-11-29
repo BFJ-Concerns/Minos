@@ -67,8 +67,6 @@ failure_cause="could not load ${MINOS_CONFIG%/}/run-body.env"
 . "${MINOS_CONFIG%/}/run-body.env"
 set +a
 load_gateway_credential
-# A description is written by no lead, whatever run-body.env says of one.
-unset MINOS_LEAD_ENGINE MINOS_LEAD_MODEL
 resolve_provisioned_engines
 if [ -z "$provisioned_engines" ]; then
   failure_cause="the description stage requires at least one provisioned engine"

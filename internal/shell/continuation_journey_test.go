@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/BFJ-Concerns/Minos/internal/forge"
@@ -438,7 +437,7 @@ func TestPreservedContinuationStartsAWorkingSuccessor(t *testing.T) {
 		"memory-baseline.json":            "{}",
 		"memory-final.json":               "{}",
 		"memory-peak":                     "123",
-		appliedStatusFile:                 "clean",
+		"forge-status":                    "clean",
 	}
 	for name, content := range staleArchive {
 		writeTestFile(t, filepath.Join(runDir, name), content)
@@ -485,29 +484,11 @@ func TestPreservedContinuationStartsAWorkingSuccessor(t *testing.T) {
 	}
 
 	fixture.runDir = runDir
-	// The successor's stub lead ends by reporting a terminal state; an
-	// applied attention status makes that a spent head so the run exits 0
-	// (the head-spent rule has its own tests in run_body_test.go).
-	if err := os.WriteFile(filepath.Join(runDir, appliedStatusFile), []byte("attention\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	environment["MINOS_TEST_PENDING_STATE"] = "done"
-	environment["MINOS_TEST_WAIT_POLLS"] = "2"
-	environment["MINOS_TEST_TERMINAL_STATE"] = "failed"
-	environment["MINOS_LEAD_POLL_SECONDS"] = "0"
+	environment["MINOS_RUN_POLL_SECONDS"] = "0"
 	fixture.run(t, environment)
-
-	attempts, err := os.ReadFile(fixture.record + ".attempts")
-	if err != nil {
-		t.Fatal(err)
+	assertContainsFile(t, fixture.record+".env", "MINOS_RESUME=true")
+	assertContainsFile(t, filepath.Join(runDir, "lead-complete"), "clean")
+	if _, err := os.Stat(filepath.Join(runDir, "memory-pressure")); !os.IsNotExist(err) {
+		t.Fatalf("successor inherited memory-pressure or stat failed: %v", err)
 	}
-	if got := strings.TrimSpace(string(attempts)); got != "3" {
-		t.Fatalf("successor supervision polls = %s, want 3; stale completion state stopped the successor", got)
-	}
-	for _, stale := range []string{"lead-complete", "memory-pressure"} {
-		if _, err := os.Stat(filepath.Join(runDir, stale)); !os.IsNotExist(err) {
-			t.Fatalf("successor inherited stale %s or stat failed: %v", stale, err)
-		}
-	}
-	fixture.assertProcessesStopped(t)
 }

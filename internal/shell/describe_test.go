@@ -407,7 +407,6 @@ echo '{"stage":"repository-description","answer":{"description":"A widget librar
 		"MINOS_CLAUDE_CONFIG_SEED=" + seed,
 		"MINOS_REVIEW_WORKFLOW=" + filepath.Join(workflows, "adjudicated-review"),
 		"MINOS_SETUP_WORKSPACE=" + setupWorkspace,
-		"MINOS_LEAD_ENGINE=codex",
 	}, "\n")+"\n")
 	runDir := filepath.Join(t.TempDir(), "runs", "minos-describe-local-owner-repository-x")
 	if err := os.MkdirAll(runDir, 0o700); err != nil {

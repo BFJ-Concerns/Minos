@@ -23,10 +23,8 @@
 // mode for every head, or is `automatic`, which leaves each head's mode to
 // the review-mode judgement stage (judgements/review-mode.mjs). Only the
 // run reads the setting, to settle the mode before it starts the review:
-// the scripted driver in its choose-review-mode step
-// (run-steps/choose-review-mode.mjs), the resident lead in step 3 of
-// lifecycle/lifecycle.md, which gives an `automatic` head the specialist
-// review. An input builder and a workflow belong to one mode each and are
+// the driver chooses it in run-steps/choose-review-mode.mjs. An input
+// builder and a workflow belong to one mode each and are
 // never told the setting.
 
 export const SPECIALIST = "specialist";

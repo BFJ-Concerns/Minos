@@ -13,7 +13,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/BFJ-Concerns/Minos/internal/forge"
 )
@@ -25,7 +24,7 @@ func fixtureStatusDetailsURL(apiBase string, facts Facts) string {
 	return fmt.Sprintf("%s/%s/%s/pulls/%s", webBase, facts.Owner, facts.Repo, facts.PR)
 }
 
-func TestRebuildEstateAdmissionBootstrapsGroundedLead(t *testing.T) {
+func TestRebuildEstateAdmissionBootstrapsGroundedDriver(t *testing.T) {
 	codeRepository, head := createGitRepository(t, "code.txt", "estate reviewed head\n")
 	secondaryRepository := createGitRepositoryAtHead(t, "README.md", "# Estate commission\n\nDistinctive grounding value: cinnabar-orbit-719.\n")
 	state := newForgejoFixtureState(t)
@@ -80,7 +79,7 @@ func TestRebuildEstateAdmissionBootstrapsGroundedLead(t *testing.T) {
 			if activeUnit == "" {
 				return nil, nil
 			}
-			return []byte(activeUnit + " loaded active running Minos lead\n"), nil
+			return []byte(activeUnit + " loaded active running Minos run\n"), nil
 		case "systemd-run":
 			unitAt := slices.Index(args, "--unit")
 			if unitAt < 0 || unitAt+1 >= len(args) {
@@ -126,7 +125,6 @@ func TestRebuildEstateAdmissionBootstrapsGroundedLead(t *testing.T) {
 	assertContainsFile(t, record+".acceptance", `"bypassPermissionsModeAccepted":true`)
 	assertContainsFile(t, record+".auth", "claude-auth-present")
 	assertContainsFile(t, record+".auth", "codex-auth-present")
-	assertContainsFile(t, record+".argv", "Read every guidance entry it lists")
 	runHome := filepath.Join(firstEnvironment["MINOS_RUN_DIR"], "home")
 	for _, value := range []string{
 		"HOME=" + runHome,
@@ -135,7 +133,6 @@ func TestRebuildEstateAdmissionBootstrapsGroundedLead(t *testing.T) {
 	} {
 		assertContainsFile(t, record+".env", value)
 	}
-	assertContainsFile(t, record+".argv", "claude-opus-5-5")
 
 	state.changePullRequest(func(pullRequest map[string]any) { pullRequest["number"] = float64(2) })
 	secondFacts := facts
@@ -157,120 +154,7 @@ func TestRebuildEstateAdmissionBootstrapsGroundedLead(t *testing.T) {
 	}
 }
 
-func TestRebuildEstateStopsNonCleanLead(t *testing.T) {
-	runBody, record, environment := startEstateRunBody(t)
-	environment["MINOS_TEST_NON_CLEAN_FINISH"] = "1"
-	environment["MINOS_LEAD_SILENCE_TIMEOUT"] = "1"
-	environment["MINOS_FAILURE_LOG"] = filepath.Join(environment["MINOS_RUN_DIR"], "failures.log")
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, runBody)
-	cmd.Env = environmentWithOverrides(environment)
-	output, err := cmd.CombinedOutput()
-	if ctx.Err() != nil {
-		t.Fatalf("non-clean run body reached the outer timeout: %v\n%s", ctx.Err(), output)
-	}
-	// An incomplete verdict leaves the head eligible, so the unit must not
-	// succeed: exit 75 keeps its OnSuccess= hook from re-claiming the head.
-	if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 75 {
-		t.Fatalf("non-clean run body exit = %v, want 75 (head not spent)\n%s", err, output)
-	}
-	if !strings.Contains(string(output), "stays eligible") {
-		t.Fatalf("a non-spent head exits without saying so:\n%s", output)
-	}
-
-	assertContainsFile(t, filepath.Join(environment["MINOS_RUN_DIR"], "lead-complete"), "non-clean")
-	assertContainsFile(t, environment["MINOS_FAILURE_LOG"], "stage=review cause=verdict-incomplete")
-	assertContainsFile(t, record+".terminal", `"state":"done"`)
-	assertContainsFile(t, record+".calls", "stop abcdef12")
-	attemptsData, err := os.ReadFile(record + ".attempts")
-	if err != nil {
-		t.Fatal(err)
-	}
-	attempts, err := strconv.Atoi(strings.TrimSpace(string(attemptsData)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if attempts != 1 {
-		t.Fatalf("agent terminal observations = %d, want one before stopping the non-clean lead", attempts)
-	}
-}
-
-func TestRebuildEstateSupervisesTerminalLeadWithoutCompletionMarker(t *testing.T) {
-	runBody, record, environment := startEstateRunBody(t)
-	environment["MINOS_TEST_UNMARKED_FINISH"] = "1"
-	environment["MINOS_LEAD_SILENCE_TIMEOUT"] = "2"
-	environment["MINOS_LEAD_POLL_SECONDS"] = "0.1"
-	environment["MINOS_FAILURE_LOG"] = filepath.Join(environment["MINOS_RUN_DIR"], "failures.log")
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, runBody)
-	cmd.Env = environmentWithOverrides(environment)
-	output, err := cmd.CombinedOutput()
-	if ctx.Err() != nil {
-		t.Fatalf("unmarked run body reached the outer timeout instead of its supervision timeout: %v\n%s", ctx.Err(), output)
-	}
-	if err == nil {
-		t.Fatalf("unmarked terminal lead succeeded without a completion marker\n%s", output)
-	}
-
-	if _, statErr := os.Stat(filepath.Join(environment["MINOS_RUN_DIR"], "lead-complete")); !os.IsNotExist(statErr) {
-		t.Fatalf("unmarked terminal lead wrote a completion marker or stat failed: %v", statErr)
-	}
-	assertContainsFile(t, environment["MINOS_FAILURE_LOG"], "stage=lead-supervision cause=claude lead produced no run activity for 2 seconds (last state: unknown)")
-	assertContainsFile(t, record+".terminal", `"state":"done"`)
-	assertContainsFile(t, record+".calls", "stop abcdef12")
-}
-
-func startEstateRunBody(t *testing.T) (string, string, map[string]string) {
-	t.Helper()
-	codeRepository, head := createGitRepository(t, "AGENTS.md", "NON_CLEAN_TERMINAL_SENTINEL_719\n")
-	secondaryRepository := createGitRepositoryAtHead(t, "README.md", "# Estate commission\n")
-	state := newForgejoFixtureState(t)
-	state.changePullRequest(func(pullRequest map[string]any) {
-		pullRequest["head"].(map[string]any)["sha"] = head
-		pullRequest["base"].(map[string]any)["sha"] = head
-	})
-	state.setRepositoryCloneURL(codeRepository)
-	state.setSecondaryCloneURL(secondaryRepository)
-
-	cfg, repo, facts := state.service(t)
-	runBody, err := filepath.Abs(filepath.Join("..", "..", "scripts", "run-body", "run-body"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	repo.Adaptation.RunBody = runBody
-	repo.GuidanceSources = []GuidanceSource{{Repository: "minos-e2e-owner/subject-plans", Path: "README.md"}}
-	record := writeEstateRunBodyConfig(t, cfg.Root)
-	writeServiceConfig(t, cfg)
-
-	original := commandCombinedOutput
-	t.Cleanup(func() { commandCombinedOutput = original })
-	var startArguments []string
-	commandCombinedOutput = func(_ context.Context, name string, arguments ...string) ([]byte, error) {
-		switch name {
-		case "systemctl":
-			return nil, nil
-		case "systemd-run":
-			startArguments = append([]string(nil), arguments...)
-			return nil, nil
-		default:
-			t.Fatalf("unexpected command %q", name)
-			return nil, nil
-		}
-	}
-
-	result, err := reconcilePullRequest(t.Context(), cfg, repo, facts)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if result.Decision != "started" || len(startArguments) == 0 {
-		t.Fatalf("admission = %q, systemd arguments = %v; want recorded start", result, startArguments)
-	}
-	return runBody, record, systemdEnvironment(t, startArguments)
-}
-
-func TestRebuildEstateBootstrapRefusesHeadMoveBeforeLeadLaunch(t *testing.T) {
+func TestRebuildEstateBootstrapRefusesHeadMoveBeforeDriverLaunch(t *testing.T) {
 	codeRepository, admittedHead := createGitRepository(t, "code.txt", "admitted head\n")
 	if err := os.WriteFile(filepath.Join(codeRepository, "code.txt"), []byte("moved head\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -330,8 +214,8 @@ func TestRebuildEstateBootstrapRefusesHeadMoveBeforeLeadLaunch(t *testing.T) {
 	if !strings.Contains(string(output), want) {
 		t.Fatalf("run body failure = %q, want %q", output, want)
 	}
-	if _, err := os.Stat(record + ".argv"); !os.IsNotExist(err) {
-		t.Fatalf("lead recorder was invoked after moved head: %v", err)
+	if _, err := os.Stat(record + ".env"); !os.IsNotExist(err) {
+		t.Fatalf("driver was invoked after moved head: %v", err)
 	}
 	if _, err := os.Stat(environment["MINOS_WORKSPACE"]); !os.IsNotExist(err) {
 		t.Fatalf("workspace exists after moved-head refusal: %v", err)
@@ -457,7 +341,7 @@ func (f *earlierHeadFixture) target() string {
 	return gitOutput(f.t, f.workspace, "rev-parse", "main")
 }
 
-func (f *earlierHeadFixture) finish(head, outcome string) {
+func (f *earlierHeadFixture) status(head, outcome string) {
 	f.t.Helper()
 	if err := ForgeCommand(f.t.Context(), []string{"status", head, f.target(), outcome}, &strings.Builder{}); err != nil {
 		f.t.Fatalf("status %s: %v", outcome, err)
@@ -483,7 +367,7 @@ func TestForgeEarlierRecognisesAReviewedChangeAcrossARebase(t *testing.T) {
 	if got := f.earlier(first); got.Head != "" || got.Outcome != "none" {
 		t.Fatalf("a first head has an earlier head: %#v", got)
 	}
-	f.finish(first, "clean")
+	f.summary(first, "clean")
 
 	// The target moves in a file the pull request does not touch, and the
 	// author rebases onto it with a reworded commit: new commits, same files.
@@ -508,7 +392,7 @@ func TestForgeEarlierRecognisesAReviewedChangeAcrossARebase(t *testing.T) {
 	if got.Head != first || !reflect.DeepEqual(got.ChangedPaths, []string{"feature.txt"}) {
 		t.Fatalf("a changed file reads %#v", got)
 	}
-	f.finish(second, "attention")
+	f.summary(second, "changes-requested")
 	third := f.commit("added.txt", "new\n", "add a file")
 	got = f.earlier(third)
 	if got.Head != second || got.Outcome != "attention" || !got.Ancestor || !reflect.DeepEqual(got.ChangedPaths, []string{"added.txt"}) {
@@ -517,7 +401,7 @@ func TestForgeEarlierRecognisesAReviewedChangeAcrossARebase(t *testing.T) {
 
 	// A file the author takes back out of the pull request is a change too,
 	// though the new head's diff no longer names it.
-	f.finish(third, "clean")
+	f.summary(third, "clean")
 	runGit(t, f.workspace, "rm", "--quiet", "added.txt")
 	runGit(t, f.workspace, "commit", "--quiet", "-m", "drop the added file")
 	fourth := f.follow()
@@ -530,7 +414,7 @@ func TestForgeEarlierRecognisesAReviewedChangeAcrossARebase(t *testing.T) {
 func TestForgeEarlierWithoutARecordAsksThePullRequestsOwnCommits(t *testing.T) {
 	f := newEarlierHeadFixture(t)
 	first := f.commit("feature.txt", "one\n", "feature")
-	f.finish(first, "attention")
+	f.status(first, "attention")
 	if err := os.RemoveAll(filepath.Join(f.runsDir, ".reviewed")); err != nil {
 		t.Fatal(err)
 	}
@@ -546,7 +430,7 @@ func TestForgeEarlierWithoutARecordAsksThePullRequestsOwnCommits(t *testing.T) {
 		t.Fatalf("a head Minos requested changes on reads %#v", got)
 	}
 
-	f.finish(second, "clean")
+	f.status(second, "clean")
 	if err := os.RemoveAll(filepath.Join(f.runsDir, ".reviewed")); err != nil {
 		t.Fatal(err)
 	}
@@ -570,7 +454,7 @@ func (f *earlierHeadFixture) summary(head, state string) {
 }
 
 // The scripted run marks a finished head with the summary comment, which
-// keeps the reviewed change as a status does; without that record the
+// keeps the reviewed change. Without that cache the
 // comment's own record names the last finished head, which it carries
 // while a later head is under way and after the earlier one is rewritten
 // away.
@@ -766,48 +650,19 @@ func TestRebuildEstateCleanReviewAddsCompletionReaction(t *testing.T) {
 func writeEstateRunBodyConfig(t *testing.T, configRoot string) string {
 	t.Helper()
 	root := t.TempDir()
-	record := filepath.Join(root, "lead-record")
-	claude := filepath.Join(root, "claude")
-	writeScript(t, claude, `#!/usr/bin/env sh
-set -eu
-record="${MINOS_TEST_RECORD:?}"
-case "$1" in
-  --bg)
-    : >"$record.argv"
-    for argument in "$@"; do printf '%s\n' "$argument" >>"$record.argv"; done
-    env | sort >"$record.env"
-    cp "$CLAUDE_CONFIG_DIR/.claude.json" "$record.acceptance"
-    test -f "$CLAUDE_CONFIG_DIR/.credentials.json"
-    test -f "$CODEX_HOME/auth.json"
-    printf '%s\n%s\n' 'claude-auth-present' 'codex-auth-present' >"$record.auth"
-    guidance="$(jq -r '.guidance[0].location' "$MINOS_ORIENTATION")"
-    cat "$guidance" >"$record.grounding"
-    if [ "${MINOS_TEST_NON_CLEAN_FINISH:-}" = "1" ]; then
-      printf 'timestamp=fixture pull_request=owner/repository#1 head=fixture stage=review cause=verdict-incomplete\n' \
-        >>"$MINOS_FAILURE_LOG"
-      printf 'non-clean\n' >"$MINOS_RUN_DIR/lead-complete"
-    elif [ "${MINOS_TEST_UNMARKED_FINISH:-}" = "1" ]; then
-      :
-    else
-      printf 'clean\n' >"$MINOS_RUN_DIR/lead-complete"
-    fi
-    printf 'Agent backgrounded: abcdef12\n'
-    ;;
-  agents)
-    attempts=0
-    [ ! -f "$record.attempts" ] || IFS= read -r attempts <"$record.attempts"
-    attempts=$((attempts + 1))
-    printf '%s\n' "$attempts" >"$record.attempts"
-    printf '%s\n' '[{"id":"abcdef12","state":"done"}]' | tee "$record.terminal"
-    ;;
-  stop)
-    printf 'stop %s\n' "$2" >>"$record.calls"
-    ;;
-  *)
-    printf 'unexpected command: %s\n' "$*" >&2
-    exit 1
-    ;;
-esac
+	record := filepath.Join(root, "driver-record")
+	driver := installTestDriver(t, root, `
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+const { CLAUDE_CONFIG_DIR, CODEX_HOME, MINOS_ORIENTATION, MINOS_RUN_DIR, MINOS_TEST_RECORD } = process.env;
+writeFileSync(MINOS_TEST_RECORD + ".env", Object.entries(process.env).map(([name, value]) => name + "=" + value).join("\n"));
+writeFileSync(MINOS_TEST_RECORD + ".acceptance", readFileSync(join(CLAUDE_CONFIG_DIR, ".claude.json")));
+readFileSync(join(CLAUDE_CONFIG_DIR, ".credentials.json"));
+readFileSync(join(CODEX_HOME, "auth.json"));
+writeFileSync(MINOS_TEST_RECORD + ".auth", "claude-auth-present\ncodex-auth-present\n");
+const orientation = JSON.parse(readFileSync(MINOS_ORIENTATION, "utf8"));
+writeFileSync(MINOS_TEST_RECORD + ".grounding", readFileSync(orientation.guidance[0].location));
+writeFileSync(join(MINOS_RUN_DIR, "lead-complete"), "clean\n");
 `)
 	claudeSeed := filepath.Join(root, "claude-seed")
 	codexSeed := filepath.Join(root, "codex-seed")
@@ -827,21 +682,15 @@ esac
 	if err != nil {
 		t.Fatal(err)
 	}
-	instruction, err := filepath.Abs(filepath.Join("..", "..", "lifecycle", "lifecycle.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
 	values := map[string]string{
-		"MINOS_CLAUDE":                claude,
-		"MINOS_LEAD_MODEL":            "claude-opus-5-5",
-		"MINOS_CLAUDE_CONFIG_SEED":    claudeSeed,
-		"MINOS_CODEX_CONFIG_SEED":     codexSeed,
-		"MINOS_LIFECYCLE_INSTRUCTION": instruction,
-		"MINOS_REVIEW_WORKFLOW":       "/opt/minos/workflows/adjudicated-review",
-		"MINOS_SETUP_WORKSPACE":       setup,
-		"MINOS_BIN":                   buildMinos(t),
-		"MINOS_LEAD_POLL_SECONDS":     "0",
-		"MINOS_TEST_RECORD":           record,
+		"MINOS_RUN_DRIVER":         driver,
+		"MINOS_CLAUDE_CONFIG_SEED": claudeSeed,
+		"MINOS_CODEX_CONFIG_SEED":  codexSeed,
+		"MINOS_REVIEW_WORKFLOW":    "/opt/minos/workflows/adjudicated-review",
+		"MINOS_SETUP_WORKSPACE":    setup,
+		"MINOS_BIN":                buildMinos(t),
+		"MINOS_RUN_POLL_SECONDS":   "0",
+		"MINOS_TEST_RECORD":        record,
 	}
 	var config strings.Builder
 	for name, value := range values {

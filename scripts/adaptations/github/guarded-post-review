@@ -87,7 +87,7 @@ fi
 # with 422 when one comment names a line outside the diff. The declared
 # capability (no out-of-hunk anchoring) keeps such a line from reaching
 # here; a validation refusal that arrives anyway is the forge's verdict on
-# this payload, not an uncertainty, and its message is what the lead needs
+# this payload, not an uncertainty, and its message is what the run needs
 # to see. Any other failure — an expired token, a rate limit, a transport
 # error — is settled by the read-back below like every other guarded write.
 if api_json_with_status POST "/repos/${owner}/${repo}/pulls/${pr}/reviews" "$payload"; then

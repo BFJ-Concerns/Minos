@@ -34,7 +34,7 @@ type SpawnResult struct {
 const runOwnerMarker = ".runwrap-owner"
 
 // staleReviewResultName preserves a complete predecessor verdict whose head no
-// longer matches the admitted one. The lead judges its reuse from the
+// longer matches the admitted one. The driver determines reuse from the
 // workspace's history; an exact carry always supersedes it.
 const staleReviewResultName = "stale-review-result.json"
 
@@ -344,7 +344,7 @@ func clearPredecessorAttempt(runDir string) error {
 	}
 	defer root.Close()
 	for _, stale := range []string{
-		"lead-complete", appliedStatusFile, appliedSummaryFile, "memory-pressure",
+		"lead-complete", "forge-status", "forge-summary", "memory-pressure",
 		"report.md", "failure.log", "failures.log", "judgements/push-inspection.json",
 		"memory-baseline.json", "memory-final.json", "memory-peak",
 		archivePendingFile, "timing-record.json",

@@ -688,10 +688,7 @@ func TestCgroupMemoryCollectorFeedsBothTheWatchAndTheSnapshot(t *testing.T) {
 	}
 
 	output, err := fixture.execute(map[string]string{
-		"MINOS_CGROUP_DIR":          cgroup,
-		"MINOS_TEST_PENDING_STATE":  "done",
-		"MINOS_TEST_WAIT_POLLS":     "2",
-		"MINOS_TEST_TERMINAL_STATE": "failed",
+		"MINOS_CGROUP_DIR": cgroup,
 	})
 	if err != nil {
 		t.Fatalf("run-body: %v\n%s", err, output)
@@ -705,7 +702,6 @@ func TestCgroupMemoryCollectorFeedsBothTheWatchAndTheSnapshot(t *testing.T) {
 		t.Fatalf("watch peak = %s, snapshot anon+swap = %s — the two call paths parsed the cgroup differently",
 			strings.TrimSpace(string(peak)), want)
 	}
-	fixture.assertProcessesStopped(t)
 }
 
 // The shared collector's tolerance reaches both callers: one cgroup missing
@@ -736,10 +732,7 @@ func TestCgroupMemoryCollectorToleratesAMissingCounterOnBothPaths(t *testing.T) 
 	}
 
 	output, err := fixture.execute(map[string]string{
-		"MINOS_CGROUP_DIR":          cgroup,
-		"MINOS_TEST_PENDING_STATE":  "done",
-		"MINOS_TEST_WAIT_POLLS":     "2",
-		"MINOS_TEST_TERMINAL_STATE": "failed",
+		"MINOS_CGROUP_DIR": cgroup,
 	})
 	if err != nil {
 		t.Fatalf("run-body: %v\n%s", err, output)
@@ -747,7 +740,6 @@ func TestCgroupMemoryCollectorToleratesAMissingCounterOnBothPaths(t *testing.T) 
 	if !strings.Contains(string(output), "memory-pressure watch disabled: cgroup memory counters are unavailable or malformed") {
 		t.Fatalf("run-body kept judging memory without an anon counter:\n%s", output)
 	}
-	fixture.assertProcessesStopped(t)
 }
 
 // Two faithful copies of a counter read agree on every cgroup until one of

@@ -6,14 +6,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
 // dispatch-stage is the one launcher for a lifecycle stage: it owns the
 // stage's file naming, the wrapper nesting, the Ensemble record and status
-// directories, and the diagnostics log, so the lead never composes them.
+// directories, and the diagnostics log, so each driver step inherits the same mechanics.
 // These tests drive the real script with a stand-in adjudication wrapper and
-// read the run directory the way the lead and the status projection do.
+// read the run directory the way the driver and the status projection do.
 
 type dispatchStageFixture struct {
 	runDir   string
@@ -85,7 +84,7 @@ func TestDispatchStageLaunchesTheWrappedWorkflowUnderTheLifecycleConvention(t *t
 		t.Fatalf("dispatch-stage: %v\n%s", err, output)
 	}
 	if len(output) != 0 {
-		t.Fatalf("dispatch-stage wrote to the lead's terminal: %q", output)
+		t.Fatalf("dispatch-stage wrote to the terminal: %q", output)
 	}
 	assertContainsFile(t, filepath.Join(fixture.runDir, "review-result.json"), `{"status":"complete"}`)
 	assertContainsFile(t, filepath.Join(fixture.runDir, "review-result.done"), "0")
@@ -171,32 +170,5 @@ func TestDispatchStageRefusesImprovisedNamesAndMissingInput(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(fixture.runDir, "review-brief-result.done")); !os.IsNotExist(err) {
 		t.Fatalf("a refused launch left a completion flag: %v", err)
-	}
-}
-
-func TestDispatchStageAwaitReturnsOnceTheCompletionFlagAppears(t *testing.T) {
-	fixture := newDispatchStageFixture(t, "printf '{}\\n'\n")
-	flag := filepath.Join(fixture.runDir, "review-result.done")
-
-	done := make(chan error, 1)
-	go func() {
-		_, err := fixture.run(t, "await", "review")
-		done <- err
-	}()
-	select {
-	case err := <-done:
-		t.Fatalf("await returned before the flag existed: %v", err)
-	case <-time.After(1500 * time.Millisecond):
-	}
-	if err := os.WriteFile(flag, []byte("0\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	select {
-	case err := <-done:
-		if err != nil {
-			t.Fatalf("await: %v", err)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("await did not return after the flag appeared")
 	}
 }

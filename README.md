@@ -53,9 +53,6 @@ author, and the forge's own CI remains the build evidence.
    gives no usable answer, the head gets the specialist review. If the
    supervisor stops the choosing stage, the run ends incomplete. The
    run's report gives the choice and its reason when a review is chosen.
-   This choice is the run driver's: under the resident lead described
-   below, a repository set to `automatic` gets the specialist review on
-   every head.
    Either way, findings that one fix would resolve are merged, and a
    verifier checks each of the rest against the code and finds it confirmed,
    refuted or unsettled. Only a confirmed finding is treated as a defect; an
@@ -90,12 +87,7 @@ can pick the pull request up on a later pass.
 A script, the run driver, carries each run from claim to close. Where the
 run's course turns on reading the change, it asks a one-shot judgement
 stage: push inspection, the choice of review under `automatic`, the
-verdict, and whether each earlier blocking finding still stands. Clearing
-`MINOS_RUN_DRIVER` in `run-body.env` hands runs to a resident AI lead on
-Claude Code or Codex instead, which follows
-[`lifecycle/lifecycle.md`](lifecycle/lifecycle.md). The
-[deployment guide](docs/deployment.md#how-runs-and-the-sweep-behave) sets
-out what differs between the two.
+verdict, and whether each earlier blocking finding still stands.
 
 With both engines available, specialists propose findings on Codex
 (`gpt-6.2-astra`) and the verifier checks them on Claude (`claude-opus-5-5`),
@@ -146,8 +138,8 @@ request for changes, the review also states the round number and suggests
 reconsidering the approach. Set `review.request-changes-rounds` to choose
 another threshold.
 
-Both run modes record the verdict in the summary comment and use reactions
-or labels as additional signals. The resident lead uses a short summary.
+Minos records the verdict in the summary comment and uses reactions or
+labels as additional signals.
 An optional commit status, under the context `Minos` by default, is off
 until enabled with `review.commit-status = true` in the repository's
 configuration or the service-wide review settings. The
@@ -165,8 +157,7 @@ status is informational. Keep it out of required branch protection checks.
 Each finding comment opens with **Blocking** and its severity, and closes
 with the models that proposed and verified it (for example, *Proposed by
 `gpt-6.2-astra`; verified by `claude-opus-5-5`.*). The review body names the
-briefs it applied; a review the resident lead wrote also names the lead's
-model. A repository's
+briefs it applied. A repository's
 [output settings](docs/deployment.md#output-settings) can restyle the
 summary comment, the review body and the finding comments, but never hide
 a blocking finding or the list of those still standing.
@@ -255,8 +246,7 @@ source of the enrolled repositories, and so does the provider of the
 `description` role wherever [repository descriptions](docs/deployment.md#repository-descriptions)
 are enabled, since that stage reads the default branch outside any run.
 With the default routing and both engines provisioned, that is both. The
-review agents, the judgement stages and, where it runs, the resident lead
-read the pull request's diff and the repository's files through their
+review agents and judgement stages read the pull request's diff and the repository's files through their
 engine, and the description stage the default branch's files, so Anthropic (for Claude Code), OpenAI (for
 Codex) or the gateway in between sees that source.
 With an archive host configured, each run's archive carries it too: the
@@ -281,7 +271,7 @@ with `sudo install -m 0755 ./minos /usr/local/bin/minos`.
 Use the source files for the same tag to install the runtime and
 configuration. The commands below are an outline: the
 [deployment guide's install steps](docs/deployment.md#install-and-configure)
-copy the forge adaptations, per-run scripts and the resident lead's prompt
+copy the forge adaptations and per-run scripts
 under `/opt/minos` first, and fill in the configuration, before any of them
 works.
 
@@ -319,7 +309,7 @@ root):
 |------|----------|
 | `service.toml` | Bot identity, forges, defaults for every repository, model routing and run limits |
 | `repos/*.toml` | One file per reviewed repository, with any per-repository overrides |
-| `run-body.env` | The run driver (or the resident lead's engine and model), engine credential seeds and installed paths |
+| `run-body.env` | Engine credential seeds and installed paths |
 | `archive.env` | SSH settings for archiving each run's transcripts |
 
 A repository file needs only the repository's identity and the run script:
@@ -341,7 +331,7 @@ Per-repository settings take their defaults from `[repositories]` in
 | `admission` | Ready pull requests from the same repository | Filters by labels, author, base branch, draft state, title, touched paths and fork source. [Admission settings](docs/deployment.md#pull-request-admission) |
 | `review.threshold` | `High` | Severity threshold the verdict classification weighs: `Critical`, `High`, `Medium` or `Low` |
 | `review.depth` | `standard` | How widely exploration plans and how far each reviewer reads around the change: `light`, `standard` or `thorough`; it never bounds the findings a review returns |
-| `review.mode` | `specialist` | Which review a head gets: `specialist`, planned by exploration with a specialist for each concern; `quick`, made by general reviewers with no concerns; or `automatic`, where an agent reads each head's change and chooses between the two by its risk (a resident lead gives every head the specialist review). Both reviews merge and verify every finding alike |
+| `review.mode` | `specialist` | Which review a head gets: `specialist`, planned by exploration with a specialist for each concern; `quick`, made by general reviewers with no concerns; or `automatic`, where an agent reads each head's change and chooses between the two by its risk. Both reviews merge and verify every finding alike |
 | `review.commit-status` | `false` | Whether Minos writes an informational commit status with each head's outcome |
 | `review.request-changes-rounds` | `3` | The distinct head with a request for changes from which a review also suggests reconsidering the approach |
 | `review.file-safeguard-requests` | `false` | Whether a confirmed request for a safeguard against a failure nobody has observed goes to the filing destination, marked as a safeguard request; it never gates either way |

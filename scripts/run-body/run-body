@@ -1,119 +1,25 @@
 #!/usr/bin/env sh
 set -eu
 
-# Sourced before anything changes directory: $0 is the only handle on the
-# script's own directory and the run moves out of it.
+script_dir="$(CDPATH= cd -- "$(dirname "$0")" && pwd)"
 # shellcheck source=scripts/run-body/cgroup-memory.sh
-. "$(CDPATH= cd -- "$(dirname "$0")" && pwd)/cgroup-memory.sh"
+. "$script_dir/cgroup-memory.sh"
 # shellcheck source=scripts/run-body/engine-home.sh
-. "$(CDPATH= cd -- "$(dirname "$0")" && pwd)/engine-home.sh"
+. "$script_dir/engine-home.sh"
 
 prelaunch=true
 supervisor_failure=false
 failure_stage="configuration"
 failure_cause="run-body exited before loading its configuration"
-session_id=""
 driver_pid=""
 run_tmpdir=""
-
-# The lead engine seam: launching, observing and stopping the lead are the
-# only engine-specific mechanics. Each engine supplies these three functions;
-# the supervision loop below reads only their contract. lead_state prints one
-# of running, blocked, failed, stopped or unknown — blocked meaning the
-# session is waiting on something outside the run (a Claude session between
-# turns, say), which is terminal only before the lead has produced any work.
-lead_launch_claude() {
-  launch_output="$("$MINOS_CLAUDE" \
-    --bg \
-    --name "$session_name" \
-    --dangerously-skip-permissions \
-    --model "$MINOS_LEAD_MODEL" \
-    "$instruction" 2>&1)"
-  failure_cause="could not write Claude lead launch output"
-  printf '%s\n' "$launch_output"
-  failure_cause="could not parse Claude background session ID"
-  session_id="$(printf '%s\n' "$launch_output" | sed -nE 's/.*[Bb]ackgrounded[^[:xdigit:]]*([[:xdigit:]]{6,}).*/\1/p' | head -n 1)"
-  if [ -z "$session_id" ]; then
-    failure_cause="Claude did not report a background session ID"
-    echo "run-body: Claude did not report a background session ID" >&2
-    exit 1
-  fi
-}
-
-# Claude's roster reports its own vocabulary (running, blocked, done,
-# failed, stopped, …); only the five contract words leave this function.
-lead_state_claude() {
-  lead_raw_state=""
-  if agents="$("$MINOS_CLAUDE" agents --json --all)"; then
-    lead_raw_state="$(printf '%s' "$agents" | jq -r --arg id "$session_id" '
-      (if type == "array" then . else .agents end)[] |
-      select(.id == $id) |
-      .state // empty
-    ' 2>/dev/null)" || lead_raw_state=""
-  fi
-  case "$lead_raw_state" in
-    running|blocked|failed|stopped) printf '%s\n' "$lead_raw_state" ;;
-    *) printf 'unknown\n' ;;
-  esac
-}
-
-lead_stop_claude() {
-  if [ -n "$session_id" ]; then
-    "$MINOS_CLAUDE" stop "$session_id" >/dev/null 2>&1 || true
-  fi
-}
-
-# Codex exec owns one turn. Its output goes straight to files, so a held
-# stdout pipe cannot stall supervision. The launch wrapper records the real
-# exit status because lead_state runs in a command-substitution subshell,
-# which cannot wait on the parent's child.
-lead_launch_codex() {
-  codex_exit_file="$MINOS_RUN_DIR/codex-lead.exit"
-  rm -f "$codex_exit_file" "$codex_exit_file.tmp"
-  (
-    codex_child=""
-    trap 'if [ -n "$codex_child" ]; then kill "$codex_child" 2>/dev/null || true; wait "$codex_child" 2>/dev/null || true; fi; exit 143' TERM INT
-    "$MINOS_CODEX" exec \
-      --model "$MINOS_LEAD_MODEL" \
-      --dangerously-bypass-approvals-and-sandbox \
-      --cd "$MINOS_RUN_DIR" \
-      --json \
-      "$instruction" >"$MINOS_RUN_DIR/codex-lead.jsonl" 2>"$MINOS_RUN_DIR/codex-lead.stderr" &
-    codex_child=$!
-    if wait "$codex_child"; then codex_status=0; else codex_status=$?; fi
-    printf '%s\n' "$codex_status" >"$codex_exit_file.tmp"
-    mv "$codex_exit_file.tmp" "$codex_exit_file"
-  ) </dev/null >/dev/null 2>&1 &
-  session_id=$!
-}
-
-lead_state_codex() {
-  if [ -f "$codex_exit_file" ]; then
-    codex_status="$(cat "$codex_exit_file")"
-    case "$codex_status" in
-      0) printf 'stopped\n' ;;
-      *) printf 'failed\n' ;;
-    esac
-  elif kill -0 "$session_id" 2>/dev/null; then
-    printf 'running\n'
-  else
-    printf 'failed\n'
-  fi
-}
-
-lead_stop_codex() {
-  if [ -n "$session_id" ]; then
-    kill "$session_id" 2>/dev/null || true
-    wait "$session_id" 2>/dev/null || true
-  fi
-}
 
 # run_processes ROOT prints ROOT, every process descended from it, and
 # every other process carrying this run's MINOS_RUN_DIR in its environment.
 # Descent finds a stage the driver dispatched, a forge write or a
 # publication helper whichever process group or session it put itself in;
 # the environment finds a worker whose launcher exited and left it
-# re-parented outside the tree, as a background session is. This
+# re-parented outside the tree. This
 # supervisor, its own helpers (descendants of it other than ROOT) and its
 # ancestors are never printed.
 run_processes() {
@@ -166,19 +72,12 @@ stop_process_tree() {
   kill -KILL $stopped_pids 2>/dev/null || true
 }
 
-lead_launch() { "lead_launch_$MINOS_LEAD_ENGINE"; }
-lead_state() { "lead_state_$MINOS_LEAD_ENGINE"; }
-# Runs from the exit trap too, so it must be safe before the engine is
-# resolved: nothing to stop until a lead was launched.
-stop_session() {
+stop_driver() {
   if [ -n "$driver_pid" ]; then
     stop_process_tree "$driver_pid"
     wait "$driver_pid" 2>/dev/null || true
     driver_pid=""
   fi
-  [ -n "${MINOS_LEAD_ENGINE:-}" ] || return 0
-  command -v "lead_stop_$MINOS_LEAD_ENGINE" >/dev/null 2>&1 || return 0
-  "lead_stop_$MINOS_LEAD_ENGINE"
 }
 
 remove_run_tmpdir() {
@@ -192,7 +91,7 @@ archive_run() {
   if [ -z "$archive_command" ] && [ -n "${MINOS_CONFIG:-}" ]; then
     archive_config="${MINOS_ARCHIVE_CONFIG:-${MINOS_CONFIG%/}/archive.env}"
     if [ -r "$archive_config" ]; then
-      archive_command="$(CDPATH= cd -- "$(dirname "$0")" && pwd)/archive-run"
+      archive_command="$script_dir/archive-run"
       MINOS_ARCHIVE_CONFIG="$archive_config"
       export MINOS_ARCHIVE_CONFIG
     fi
@@ -227,7 +126,7 @@ append_failure() {
 }
 
 capture_cgroup_death_evidence() {
-  # A terminal lead state is the last point at which this run's cgroup still
+  # Driver exit is the last point at which this run's cgroup still
   # describes the failure. Keep the raw kernel counters in the run directory
   # for the archive and postmortem; this is evidence, not another memory
   # judgement or lifecycle store.
@@ -247,17 +146,17 @@ capture_cgroup_death_evidence() {
 }
 
 completion_recorded() {
-  grep -Eqx 'clean|changes-requested|incomplete|superseded|continuation|non-clean' "$completion_marker" 2>/dev/null
+  grep -Eqx 'clean|changes-requested|incomplete|superseded|continuation' "$completion_marker" 2>/dev/null
 }
 
 on_exit() {
   status="$1"
   trap - 0
   set +e
-  stop_session
+  stop_driver
   # The scripted driver records a judged head before the walkthrough and
   # report. Its verdict survives a stop during those duties.
-  if [ "$status" -ne 0 ] && [ "$prelaunch" = false ] && [ -n "${MINOS_RUN_DRIVER:-}" ] &&
+  if [ "$status" -ne 0 ] && [ "$prelaunch" = false ] &&
      grep -Eqx 'clean|changes-requested' "$completion_marker" 2>/dev/null; then
     status=0
   fi
@@ -265,13 +164,8 @@ on_exit() {
     if [ "$prelaunch" = true ] || [ "$supervisor_failure" = true ]; then
       append_failure
     elif ! completion_recorded; then
-      if [ -n "${MINOS_RUN_DRIVER:-}" ]; then
-        failure_stage="run-driver"
-        failure_cause="scripted driver exited before completing the run (exit $status)"
-      else
-        failure_stage="lead-supervision"
-        failure_cause="$MINOS_LEAD_ENGINE lead ended without a verdict (last state: ${agent_state:-unknown}, driver exit: $status)"
-      fi
+      failure_stage="run-driver"
+      failure_cause="scripted driver exited before completing the run (exit $status)"
       append_failure
     fi
   fi
@@ -286,7 +180,7 @@ trap 'on_exit $?' 0
 # Exit 1 naming the variable when it is unset or empty. `${VAR:?}` would
 # leave the exit status to the shell: bash exits 1, dash exits 2.
 require_variable() {
-  failure_cause="${2:-$1 is required}"
+  failure_cause="$1 is required"
   eval "required_value=\${$1:-}"
   if [ -z "$required_value" ]; then
     echo "run-body: $failure_cause" >&2
@@ -305,63 +199,28 @@ failure_cause="could not load ${MINOS_CONFIG%/}/run-body.env"
 . "${MINOS_CONFIG%/}/run-body.env"
 set +a
 
-# The scripted driver imports the judgement modules for its course and
-# closing duties. Stop here with the module's path if one is missing.
-if [ -n "${MINOS_RUN_DRIVER:-}" ]; then
-  judgement_dir="$(dirname "$MINOS_RUN_DRIVER")/judgements"
-  for judgement_module in push-inspection.mjs review-mode.mjs verdict-classification.mjs earlier-findings.mjs \
-    filing-repeats.mjs walkthrough.mjs walkthrough-diagrams.mjs; do
-    if [ ! -r "$judgement_dir/$judgement_module" ]; then
-      failure_cause="scripted judgement stage $judgement_dir/$judgement_module is missing"
-      echo "run-body: $failure_cause" >&2
-      exit 1
-    fi
-  done
+# The installed driver sits beside the run-body directory. An explicit path
+# lets a deployment relocate its workflows.
+driver="${MINOS_RUN_DRIVER:-$script_dir/../workflows/run-driver.mjs}"
+if [ ! -f "$driver" ] || [ ! -r "$driver" ]; then
+  failure_cause="scripted driver $driver is missing or unreadable"
+  echo "run-body: $failure_cause" >&2
+  exit 1
 fi
+driver="$(CDPATH= cd -- "$(dirname "$driver")" && pwd)/$(basename "$driver")"
+judgement_dir="$(dirname "$driver")/judgements"
+for judgement_module in push-inspection.mjs review-mode.mjs verdict-classification.mjs earlier-findings.mjs \
+  filing-repeats.mjs walkthrough.mjs walkthrough-diagrams.mjs; do
+  if [ ! -r "$judgement_dir/$judgement_module" ]; then
+    failure_cause="scripted judgement stage $judgement_dir/$judgement_module is missing"
+    echo "run-body: $failure_cause" >&2
+    exit 1
+  fi
+done
 
 load_gateway_credential
-
-# The lead's engine. Each engine names its executable, its default
-# model and its configuration seed; an engine is provisioned exactly when
-# its seed is named. The lead's engine must be provisioned, the other may be
-# absent — a single-engine deployment — and the workflows route every role
-# by what is provisioned (MINOS_PROVISIONED_ENGINES).
-MINOS_LEAD_ENGINE="${MINOS_LEAD_ENGINE:-claude}"
-if [ -z "${MINOS_RUN_DRIVER:-}" ]; then
-  case "$MINOS_LEAD_ENGINE" in
-    claude)
-      require_variable MINOS_CLAUDE
-      lead_seed_variable="MINOS_CLAUDE_CONFIG_SEED"
-      lead_default_model="claude-opus-5-5"
-      ;;
-    codex)
-      require_variable MINOS_CODEX
-      lead_seed_variable="MINOS_CODEX_CONFIG_SEED"
-      lead_default_model="gpt-6.1-sol"
-      ;;
-    *)
-      failure_cause="MINOS_LEAD_ENGINE must be claude or codex; the $MINOS_LEAD_ENGINE lead is not available in this build"
-      echo "run-body: $failure_cause" >&2
-      exit 1
-      ;;
-  esac
-  export MINOS_LEAD_ENGINE
-else
-  unset MINOS_LEAD_MODEL
-fi
 resolve_provisioned_engines
-if [ -z "${MINOS_RUN_DRIVER:-}" ]; then
-  case " $provisioned_engines " in
-    *" $MINOS_LEAD_ENGINE "*) ;;
-    *)
-      failure_cause="$lead_seed_variable is required: the lead runs on $MINOS_LEAD_ENGINE"
-      echo "run-body: $failure_cause" >&2
-      exit 1
-      ;;
-  esac
-  require_variable MINOS_LIFECYCLE_INSTRUCTION
-  instruction_path="$MINOS_LIFECYCLE_INSTRUCTION"
-elif [ -z "$provisioned_engines" ]; then
+if [ -z "$provisioned_engines" ]; then
   failure_cause="the scripted driver requires at least one provisioned engine"
   echo "run-body: $failure_cause" >&2
   exit 1
@@ -508,18 +367,16 @@ sample_memory_pressure() {
 
 # Baseline memory snapshot for the timing record's stall and thrash deltas.
 # Presentation-class residue: its absence never blocks the run.
-"$(dirname "$0")/memory-telemetry" "$MINOS_RUN_DIR/memory-baseline.json" || true
+"$script_dir/memory-telemetry" "$MINOS_RUN_DIR/memory-baseline.json" || true
 
-# The silence backstop, for the lead and for each stage the scripted driver
-# dispatches. During review the run tree may write only at phase
-# transitions, measured roughly 19–21 minutes apart on 2026-07-27. Do not
-# tune this below about an hour or a healthy review can hit it.
-silence_timeout="${MINOS_LEAD_SILENCE_TIMEOUT:-3600}"
+# A review may write to the run tree only at phase transitions. The
+# silence backstop gives each stage an hour by default.
+silence_timeout="${MINOS_RUN_SILENCE_TIMEOUT:-3600}"
 failure_stage="configuration"
-failure_cause="MINOS_LEAD_SILENCE_TIMEOUT must be whole seconds"
+failure_cause="MINOS_RUN_SILENCE_TIMEOUT must be whole seconds"
 case "$silence_timeout" in
   *[!0-9]*|'')
-    echo "run-body: MINOS_LEAD_SILENCE_TIMEOUT must be whole seconds" >&2
+    echo "run-body: $failure_cause" >&2
     exit 1
     ;;
 esac
@@ -528,10 +385,12 @@ esac
 # than lengthening it. Cap it at a week, which is far beyond the systemd unit's
 # own 12-hour bound.
 if [ "$silence_timeout" -gt 604800 ] 2>/dev/null; then
-  echo "run-body: MINOS_LEAD_SILENCE_TIMEOUT must not exceed 604800 seconds" >&2
+  failure_cause="MINOS_RUN_SILENCE_TIMEOUT must not exceed 604800 seconds"
+  echo "run-body: $failure_cause" >&2
   exit 1
 elif ! [ "$silence_timeout" -ge 0 ] 2>/dev/null; then
-  echo "run-body: MINOS_LEAD_SILENCE_TIMEOUT is out of range" >&2
+  failure_cause="MINOS_RUN_SILENCE_TIMEOUT is out of range"
+  echo "run-body: $failure_cause" >&2
   exit 1
 fi
 
@@ -544,153 +403,56 @@ run_activity_signature() {
     head -n 1
 }
 
-if [ -n "${MINOS_RUN_DRIVER:-}" ]; then
-  failure_stage="run-driver"
-  failure_cause="could not launch $MINOS_RUN_DRIVER"
-  # A warm successor shares the run directory; an earlier attempt's stage
-  # stop says nothing about this one's stages.
-  rm -f -- "$MINOS_RUN_DIR/stage-stopped"
-  node "$MINOS_RUN_DRIVER" </dev/null &
-  driver_pid=$!
-  prelaunch=false
-  # A stage that changes nothing in the run tree for the silence timeout
-  # is stopped, the driver's process left running, so the dispatch fails
-  # and the driver ends the run incomplete through its own closing duties.
-  # A driver that has not ended one more timeout later is stopped whole.
-  last_activity_signature="$(run_activity_signature)"
-  last_activity_at="$(date +%s)"
-  stage_stopped_at=""
-  while kill -0 "$driver_pid" 2>/dev/null; do
-    sample_memory_pressure
-    now="$(date +%s)"
-    activity_signature="$(run_activity_signature)"
-    if [ "$activity_signature" != "$last_activity_signature" ]; then
-      last_activity_signature="$activity_signature"
-      last_activity_at="$now"
-    fi
-    if [ -n "$stage_stopped_at" ]; then
-      if [ $((now - stage_stopped_at)) -ge "$silence_timeout" ]; then
-        supervisor_failure=true
-        failure_cause="scripted driver did not end within ${silence_timeout} seconds of its silent stage being stopped"
-        exit 1
-      fi
-    elif [ $((now - last_activity_at)) -ge "$silence_timeout" ]; then
-      echo "run-body: no run activity for ${silence_timeout} seconds; stopping the driver's stage" >&2
-      printf 'no run activity for %s seconds\n' "$silence_timeout" >"$MINOS_RUN_DIR/stage-stopped" || true
-      stop_process_tree "$driver_pid" descendants
-      stage_stopped_at="$now"
-    fi
-    sleep "${MINOS_LEAD_POLL_SECONDS:-3}"
-  done
-  driver_status=0
-  wait "$driver_pid" || driver_status=$?
-  driver_pid=""
-  if ! completion_recorded; then
-    capture_cgroup_death_evidence || echo "run-body: could not capture scripted driver death evidence" >&2
-    # A launch or process failure must not immediately requeue an unjudged head.
-    if [ "$driver_status" -eq 0 ] && [ ! -f "$MINOS_RUN_DIR/.salvage-recorded" ]; then
-      driver_status=75
-    fi
-  fi
-  # The driver has ended, so what is left of the run is a stray: a worker
-  # re-parented when its launcher exited. Stop it before the archive reads
-  # and removes the run directory. "none" names no process, so only those
-  # carrying the run's environment are found.
-  stop_process_tree none
-  exit "$driver_status"
-fi
-
-export MINOS_RESIDENT_LEAD=true
-failure_stage="lifecycle-instruction"
-failure_cause="could not read lifecycle instruction $instruction_path"
-instruction="$(cat "$instruction_path")"
-session_name="minos-${MINOS_OWNER:-run}-${MINOS_REPO_NAME:-lead}-pr${MINOS_PR:-unknown}"
-
-failure_stage="lead-launch"
-failure_cause="$MINOS_LEAD_ENGINE lead launch failed"
-last_activity_signature="$(run_activity_signature)"
-MINOS_LEAD_MODEL="${MINOS_LEAD_MODEL:-$lead_default_model}"
-export MINOS_LEAD_MODEL
-lead_launch
+failure_stage="run-driver"
+failure_cause="could not launch $driver"
+# A warm successor shares the run directory; an earlier attempt's stage
+# stop says nothing about this one's stages.
+rm -f -- "$MINOS_RUN_DIR/stage-stopped"
+node "$driver" </dev/null &
+driver_pid=$!
 prelaunch=false
-lead_activity_seen=false
+# A stage that changes nothing in the run tree for the silence timeout
+# is stopped, the driver's process left running, so the dispatch fails
+# and the driver ends the run incomplete through its own closing duties.
+# A driver that has not ended one more timeout later is stopped whole.
+last_activity_signature="$(run_activity_signature)"
 last_activity_at="$(date +%s)"
-
-while :; do
-  agent_state="$(lead_state)"
-
-  # 1. The lead has declared that all terminal obligations are complete. The
-  #    result is scratch; the forge and failure log carry the durable outcome.
-  if [ -f "$completion_marker" ] &&
-    grep -Eqx 'clean|non-clean|continuation' "$completion_marker" 2>/dev/null; then
-    if grep -Eqx 'continuation' "$completion_marker" 2>/dev/null; then
-      echo "run-body: lead ended this run as a continuation"
-    fi
-    break
-  fi
-
+stage_stopped_at=""
+while kill -0 "$driver_pid" 2>/dev/null; do
   sample_memory_pressure
-
-  # 2. Work by the lead and its subprocesses changes the run tree outside the
-  #    isolated home. Exclude home because both this supervisor's roster poll
-  #    and Claude's daemon can update config, job state, caches and updater
-  #    downloads there without useful lead work.
+  now="$(date +%s)"
   activity_signature="$(run_activity_signature)"
   if [ "$activity_signature" != "$last_activity_signature" ]; then
     last_activity_signature="$activity_signature"
-    lead_activity_seen=true
-    last_activity_at="$(date +%s)"
+    last_activity_at="$now"
   fi
-
-  # A blocked state is a resumable wait once useful work has begun (Claude
-  # reports it between turns), so it is not terminal then. Before the lead
-  # changes the run tree, however, blocked means the first turn cannot make
-  # progress and no lifecycle code exists yet to record or recover the failure.
-  if [ "$agent_state" = "blocked" ] && [ "$lead_activity_seen" = false ]; then
-    supervisor_failure=true
-    failure_stage="lead-supervision"
-    failure_cause="$MINOS_LEAD_ENGINE lead entered blocked state before producing run activity"
-    exit 1
-  fi
-
-  # 3. The lead has reported an unrecoverable terminal state.
-  if [ "$agent_state" = "failed" ] || [ "$agent_state" = "stopped" ]; then
-    if ! capture_cgroup_death_evidence; then
+  if [ -n "$stage_stopped_at" ]; then
+    if [ $((now - stage_stopped_at)) -ge "$silence_timeout" ]; then
       supervisor_failure=true
-      failure_stage="cgroup-death-evidence"
-      failure_cause="could not write cgroup death evidence $MINOS_RUN_DIR/cgroup-death-evidence"
+      failure_cause="scripted driver did not end within ${silence_timeout} seconds of its silent stage being stopped"
       exit 1
     fi
-    break
+  elif [ $((now - last_activity_at)) -ge "$silence_timeout" ]; then
+    echo "run-body: no run activity for ${silence_timeout} seconds; stopping the driver's stage" >&2
+    printf 'no run activity for %s seconds\n' "$silence_timeout" >"$MINOS_RUN_DIR/stage-stopped" || true
+    stop_process_tree "$driver_pid" descendants
+    stage_stopped_at="$now"
   fi
-
-  now="$(date +%s)"
-  if [ $((now - last_activity_at)) -ge "$silence_timeout" ]; then
-    supervisor_failure=true
-    failure_stage="lead-supervision"
-    failure_cause="$MINOS_LEAD_ENGINE lead produced no run activity for ${silence_timeout} seconds (last state: ${agent_state:-unknown})"
-    exit 1
-  fi
-  sleep "${MINOS_LEAD_POLL_SECONDS:-3}"
+  sleep "${MINOS_RUN_POLL_SECONDS:-3}"
 done
-
-stop_session
-session_id=""
-
-# A confirmed terminal summary spends the head. An unfinished head waits
-# for the sweep timer (exit 75), while a finished head or a continuation
-# lets OnSuccess= refill the slot immediately. An existing terminal status
-# record can still answer for a resident run with no summary record.
-head_spent=false
-if grep -Eqx 'clean|continuation' "$completion_marker" 2>/dev/null; then
-  head_spent=true
-elif grep -Eqx 'clean|attention' "$MINOS_RUN_DIR/forge-summary" 2>/dev/null; then
-  head_spent=true
-elif [ ! -f "$MINOS_RUN_DIR/forge-summary" ] && grep -Eqx 'clean|attention' "$MINOS_RUN_DIR/forge-status" 2>/dev/null; then
-  head_spent=true
+driver_status=0
+wait "$driver_pid" || driver_status=$?
+driver_pid=""
+if ! completion_recorded; then
+  capture_cgroup_death_evidence || echo "run-body: could not capture scripted driver death evidence" >&2
+  # A launch or process failure must not immediately requeue an unjudged head.
+  if [ "$driver_status" -eq 0 ] && [ ! -f "$MINOS_RUN_DIR/.salvage-recorded" ]; then
+    driver_status=75
+  fi
 fi
-if [ "$head_spent" = false ]; then
-  last_status="$(cat "$MINOS_RUN_DIR/forge-status" 2>/dev/null || printf 'none')"
-  echo "run-body: head ${MINOS_HEAD_SHA:-unknown} stays eligible (last applied status: ${last_status}); exiting 75 so the unit's exit triggers no sweep pass"
-  exit 75
-fi
+# The driver has ended, so what is left of the run is a stray: a worker
+# re-parented when its launcher exited. Stop it before the archive reads
+# and removes the run directory. "none" names no process, so only those
+# carrying the run's environment are found.
+stop_process_tree none
+exit "$driver_status"
