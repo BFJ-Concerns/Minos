@@ -193,14 +193,22 @@ for (const gatingGroup of ["main", "brief"]) {
   });
 }
 
-test("observations from both groups are filed as unverified, except where a confirmed finding stands at the site", (t) => {
+test("one unverified observation per site is filed across both groups, excluding confirmed sites", (t) => {
   const { result, plan, readJson } = compose(t, {
     main: verdict([finding("a", { severity: "Medium" })], {
-      outOfScopeObservations: [OBSERVATION, { ...OBSERVATION, title: "Restates the finding", path: "internal/review.go", line: 42 }],
+      outOfScopeObservations: [
+        OBSERVATION,
+        { ...OBSERVATION, title: "Another description of the leak", explanation: "A resource remains open." },
+        { ...OBSERVATION, title: "Restates the finding", path: "internal/review.go", line: 42 },
+      ],
     }),
     mainDecision: decision("clean", [{ key: "a", gating: false }]),
     brief: verdict([finding("b", { severity: "Low", line: 90 })], {
-      outOfScopeObservations: [{ ...OBSERVATION, title: "Brief observation", line: 12, observingLabel: "specialist-2", id: "x:observation:1" }],
+      outOfScopeObservations: [
+        { ...OBSERVATION, title: "The handle is never closed", explanation: "The handle stays open." },
+        { ...OBSERVATION, title: "Brief observation", line: 12 },
+        { ...OBSERVATION, title: "Another file", path: "internal/other.go" },
+      ],
       misconfigurations: [{ kind: "missing-scope", title: "Missing directory", brief: ".review/a.md", reason: "absent" }],
     }),
     briefDecision: decision("clean", [{ key: "b", gating: false }]),
@@ -209,10 +217,12 @@ test("observations from both groups are filed as unverified, except where a conf
   assert.deepEqual(plan.posts, []);
   const entries = readJson(plan.triage.entries);
   assert.deepEqual(entries.map((entry) => entry.kind),
-    ["advisory-finding", "advisory-finding", "out-of-scope-observation", "out-of-scope-observation", "review-brief-misconfiguration"]);
+    ["advisory-finding", "advisory-finding", "out-of-scope-observation", "out-of-scope-observation", "out-of-scope-observation", "review-brief-misconfiguration"]);
+  assert.equal(plan.triage.observations, 3);
   assert.deepEqual(entries.filter((entry) => entry.kind === "out-of-scope-observation"), [
     { kind: "out-of-scope-observation", title: "Unverified leak", path: "internal/legacy.go", line: 9, explanation: "Not verified." },
     { kind: "out-of-scope-observation", title: "Brief observation", path: "internal/legacy.go", line: 12, explanation: "Not verified." },
+    { kind: "out-of-scope-observation", title: "Another file", path: "internal/other.go", line: 9, explanation: "Not verified." },
   ]);
 });
 

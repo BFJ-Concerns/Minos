@@ -331,12 +331,19 @@ if (verdict === "request-changes") {
   posts.push({ review: "main", verdict, body, comments });
 }
 
-// An observation is filed unless a confirmed finding of this run already
-// stands at its site: there the verified account is the one to keep.
+// File the first observation at each path and line. Reviewers can describe
+// the same problem in different words, so titles do not identify repeats.
+// A confirmed finding at that site takes precedence over any observation.
 const confirmedSites = new Set(confirmed.map(site));
+const occupiedSites = new Set(confirmedSites);
 const observations = groups
   .flatMap((group) => group.verdict.outOfScopeObservations || [])
-  .filter((observation) => !confirmedSites.has(site(observation)));
+  .filter((observation) => {
+    const key = site(observation);
+    if (occupiedSites.has(key)) return false;
+    occupiedSites.add(key);
+    return true;
+  });
 // An unsettled finding is filed as unverified material is, on the same
 // terms as an observation.
 const unsettled = groups
