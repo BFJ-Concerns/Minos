@@ -185,7 +185,7 @@ const judgementSamples = {
   ],
   "earlier-findings": [{
     input: { findings: [{ key: "thread-1" }] },
-    answer: { findings: [{ key: "thread-1", outcome: "stands", reason: "The parser still drops the record." }] },
+    answer: { findings: [{ key: "thread-1", outcome: "stands", standsAt: ["parser.go:12"], reason: "The parser still drops the record." }] },
   }],
   "review-mode": [{
     input: {},

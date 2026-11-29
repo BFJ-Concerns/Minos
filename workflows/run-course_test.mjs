@@ -41,7 +41,7 @@ function fixture(t, {
   refusedReview = false, refusedMarker = false, failedSettlement = false, incomplete = false,
   pressure = false, pressureOnPublish = false, moved = false, movedAtSnapshot, movedOnReview = false,
   carry = false, killedFirstReview = false, refusedSummary, refusedStatus, movedOnSummary, movedOnMarker,
-  reviewMode, modeAnswer, earlierOutcome = "stands", approval = "not-needed",
+  reviewMode, modeAnswer, earlierOutcome = "stands", standsAt = ["lexer.go:5"], approval = "not-needed",
   unrenderableSection = false, output, observations = [],
 } = {}) {
   const runDir = operationRoot(t, "minos-course-");
@@ -192,6 +192,7 @@ printf '%s\\n' '{"outcome":"applied","written":1}'
               [["lexer.go", head, []]]);
             if (failedSettlement) throw new Error("Earlier findings did not finish.");
             answer = { findings: [{ key: "thread-1", outcome: earlierOutcome,
+              standsAt: earlierOutcome === "stands" ? standsAt : [],
               reason: earlierOutcome === "stands" ? "Fixture defect still stands." : "Fixture defect is gone." }] };
             break;
           default:
@@ -242,6 +243,14 @@ test("the course files no unverified material where an earlier confirmed finding
   await f.drive();
   assert.deepEqual(f.json("outstanding-findings.json").map(({ path, line }) => [path, line]), [["lexer.go", 5]]);
   assert.deepEqual(f.json("publication/triage-entries.json").map(({ path, line }) => [path, line]), [["parser.go", 3]]);
+});
+
+test("the course keeps unverified material from where a standing finding's defect is now, not where it was published", async (t) => {
+  const observation = (path, line) => ({ id: `logic:observation:${line}`, source: "logic", title: `Seen at ${path}:${line}`, path, line, explanation: "Not verified." });
+  const f = fixture(t, { outstanding: true, standsAt: ["lexer.go:9"], observations: [observation("lexer.go", 5), observation("lexer.go", 9)] });
+  await f.drive();
+  assert.deepEqual(f.json("outstanding-findings.json").map(({ path, line }) => [path, line]), [["lexer.go", 9]]);
+  assert.deepEqual(f.json("publication/triage-entries.json").map(({ path, line }) => [path, line]), [["lexer.go", 5]]);
 });
 
 test("the course posts only the validated blocking review and records changes requested", async (t) => {

@@ -11,10 +11,13 @@
 //
 // Settles `outstanding`: the earlier blocking findings that stand, each
 // { key, where, path, line, head, reason }, with a title when the original
-// finding has one and `alsoAt` when it names other sites. An empty list means none stands.
+// finding has one. `path` and `line` are where the stage places the
+// defect at this head, and `alsoAt` the other places it still stands at,
+// so unverified material is kept from where the defect is now and not
+// from where it was published. An empty list means none stands.
 
 import { REVIEW_BODY, THREAD, earlierMinosFindings } from "../earlier-minos-findings.mjs";
-import { STANDS, stage as earlierFindings } from "../judgements/earlier-findings.mjs";
+import { STANDS, presentSites, stage as earlierFindings } from "../judgements/earlier-findings.mjs";
 import { currentSnapshot } from "./forge-writes.mjs";
 
 // The comments that can answer a review-body finding: the pull request's
@@ -32,8 +35,8 @@ export function authorCommentsAfter(comments, author, submittedAt) {
 export function findingsToRead({ snapshot, threads, comments }) {
   return earlierMinosFindings(snapshot, threads)
     .filter((finding) => finding.blocking && !(finding.where === THREAD && finding.resolved))
-    .map(({ key, where, path, line, head: raisedOn, finding, replies, submittedAt }) => ({
-      key, path, line, head: raisedOn, finding, where,
+    .map(({ key, where, path, line, alsoAt, head: raisedOn, finding, replies, submittedAt }) => ({
+      key, path, line, ...(alsoAt ? { alsoAt } : {}), head: raisedOn, finding, where,
       ...(where === THREAD
         ? { replies: replies.map((reply) => ({ byAuthor: reply.user === snapshot.author, body: reply.body })) }
         : { comments: authorCommentsAfter(comments, snapshot.author, submittedAt) }),
@@ -55,9 +58,12 @@ export async function settleEarlierFindings(run) {
   return {
     outstanding: answer.findings
       .filter((entry) => entry.outcome === STANDS)
-      .map(({ key, reason }) => {
-        const { where, path, line, head, title, alsoAt } = byKey.get(key);
-        return { key, where, path, line, head, ...(title ? { title } : {}), ...(alsoAt ? { alsoAt } : {}), reason };
+      .map(({ key, standsAt, reason }) => {
+        const { where, path, line, alsoAt, head, title } = byKey.get(key);
+        // Code at the head a finding was raised on cannot have moved, so
+        // such a finding stands where it was published.
+        const sites = head === run.head ? { path, line, ...(alsoAt ? { alsoAt } : {}) } : presentSites(standsAt);
+        return { key, where, ...sites, head, ...(title ? { title } : {}), reason };
       }),
   };
 }

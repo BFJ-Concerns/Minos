@@ -274,7 +274,13 @@ test("the composer calls the resident lead's run prompt gives keep unverified ma
     ];
     write("review-result.json", verdict([], { outOfScopeObservations: observations }));
     write("verdict-decision.json", decision("clean", []));
-    write("review-brief-result.json", verdict([]));
+    // The brief stage's own material, so the second call is shown to hand
+    // the composer the brief's verdict and decision: one observation at an
+    // outstanding place, kept out, and one elsewhere, filed.
+    write("review-brief-result.json", verdict([], { outOfScopeObservations: [
+      observed("brief-unit-1", 1, { title: "Brief, at the outstanding finding", path: example[0].path, line: example[0].line }),
+      observed("brief-unit-1", 2, { title: "Brief, elsewhere", line: 31 }),
+    ] }));
     write("verdict-decision-brief.json", decision("clean", []));
     write("orientation.json", { repository: join(runDir, "workspace"), source: { owner: "owner", repo: "repo" }, misconfigurations: [] });
     write("outstanding-findings.json", example);
@@ -286,7 +292,8 @@ test("the composer calls the resident lead's run prompt gives keep unverified ma
     const result = spawnSync("bash", ["-c", call], { encoding: "utf8", env });
     assert.equal(result.status, 0, `call ${index + 1}: ${result.stderr}`);
     const entries = JSON.parse(readFileSync(join(runDir, "publication", "triage-entries.json"), "utf8"));
-    assert.deepEqual(entries.map(({ kind, line }) => [kind, line]), [["out-of-scope-observation", 30]], `call ${index + 1}`);
+    const expected = index === 0 ? [30] : [30, 31];
+    assert.deepEqual(entries.map(({ kind, line }) => [kind, line]), expected.map((line) => ["out-of-scope-observation", line]), `call ${index + 1}`);
   }
 });
 
@@ -303,6 +310,29 @@ test("no unverified material is filed at any other site an outstanding finding n
   assert.deepEqual(readJson(plan.triage.entries).map(({ path, line }) => [path, line]), [["internal/legacy.go", 30]]);
   const malformed = compose(t, { main: verdict([]), mainDecision: decision("clean", []), outstanding: [{ path: "a.go", line: 10, alsoAt: ["b.go"] }] });
   assert.equal(malformed.result.status, 1);
+});
+
+test("a round files one unverified entry at a place, an unsettled finding ahead of an observation", (t) => {
+  const question = (id, overrides) => ({ ...finding(id, { path: "internal/legacy.go", ...overrides }), verdict: "unsettled" });
+  const { result, plan, readJson } = compose(t, {
+    main: verdict([], {
+      outOfScopeObservations: [observed("specialist-correctness", 1, { title: "Seen where a question is open" })],
+      unsettledFindings: [question("u", { line: 9, title: "Open at 9" })],
+    }),
+    mainDecision: decision("clean", []),
+    brief: verdict([], {
+      unsettledFindings: [question("v", { line: 9, title: "Also open at 9" }), question("w", { line: 12, title: "Open at 12" })],
+      outOfScopeObservations: [observed("brief-unit-1", 1, { title: "Seen where the brief's question is open", line: 12 })],
+    }),
+    briefDecision: decision("clean", []),
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(readJson(plan.triage.entries).map(({ kind, title, line }) => [kind, title, line]), [
+    ["unsettled-finding", "Open at 9", 9],
+    ["unsettled-finding", "Open at 12", 12],
+  ]);
+  assert.equal(plan.triage.unsettled, 2);
+  assert.equal(plan.triage.observations, 0);
 });
 
 test("an outstanding list that names no place stops the composer", (t) => {

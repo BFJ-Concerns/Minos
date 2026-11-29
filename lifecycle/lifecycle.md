@@ -764,14 +764,29 @@ write, matching the target rule above.)
    again: read the finding, read the code, and decide. It is a minute's
    reading for each, not a review.
 
+   A defect found at several places was published once, and its
+   `Also at:` line names the others as `path:line`. Those places and
+   the one its thread or its review-body heading gives are the
+   finding's sites, each as the file stood at the head the finding was
+   raised on. The reading settles such a finding only when the defect
+   is gone from every site.
+
    Write the ones that are not settled to
    `$MINOS_RUN_DIR/outstanding-findings.json`, a JSON list with one
-   object for each, giving the `path` and `line` its thread or its
-   review-body heading gives. A defect found at several places was
-   published once, and its `Also at:` line names the others. The defect
-   stands at each of them, so give every site that line names in
-   `alsoAt`, as `path:line`. A finding with no such line takes no
-   `alsoAt`:
+   object for each, saying where its defect is at this head and not
+   where it was published. The composer below compares places exactly,
+   by path and line, with the lines this run's review cited as they
+   stand at this head, so a published place stops matching once the
+   author's push moves the code. For each site that still carries the
+   defect, give the line at fault as it is now: the same line of code
+   at its present path and number where the code only moved, or the
+   line at fault in what replaced it where it was rewritten and is
+   still wrong. Leave out a site where your reading shows the defect
+   gone. If you cannot tell where a site's code went, give the place it
+   was published at. A finding raised on this head has every site
+   where it was published. The first site that stands goes in `path`
+   and `line` and any others in `alsoAt`, as `path:line`; a finding
+   that stands at one site takes no `alsoAt`:
 
    ```json
    [

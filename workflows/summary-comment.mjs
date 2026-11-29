@@ -107,8 +107,8 @@ function sections({ sections = [] }) {
 }
 
 // The gating findings of earlier reviews that still stand, as
-// settle-earlier-findings settles them: where each sits and the head it
-// was raised on.
+// settle-earlier-findings settles them: where each sits at this head and
+// the head it was raised on.
 // `listed`, where the comment has no room for every finding, is how many
 // are listed: the rest are counted, and stay where each was raised on the
 // pull request.

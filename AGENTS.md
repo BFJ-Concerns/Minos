@@ -70,7 +70,8 @@ and `withdraw` closing duties and before `writeWalkthrough`:
   `withdraw` both returned without throwing.
 
 `on_exit` in `scripts/run-body/run-body` reads it and decides the run's
-exit status and its `runs.failure-log` entry. In the usual case a driven
+exit status and its entry in the failure log `MINOS_FAILURE_LOG` names
+(`docs/deployment.md`). In the usual case a driven
 run that wrote `clean` or `changes-requested` exits 0, even where the
 driver exited non-zero, and one that wrote no ending and recorded no
 failure of its own is logged at `run-driver`; `on_exit` decides every
