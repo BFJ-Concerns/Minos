@@ -69,16 +69,12 @@ and `withdraw` closing duties and before `writeWalkthrough`:
 - `incomplete` or `superseded`: written only where `recordFailure` and
   `withdraw` both returned without throwing.
 
-`on_exit` in `scripts/run-body/run-body` reads it. A driven run that
-exits non-zero is treated as exiting 0 where it holds `clean` or
-`changes-requested`. A run that still exits non-zero is logged in
-`runs.failure-log`, unless the driver recorded its own failure
-(`.salvage-recorded`): at the stage its failure named where it failed
-before launch or its supervisor stopped it (such as
-`memory-pressure-watch`), and otherwise, where no ending was written, at
-`run-driver`. Archiving comes last: where an archive is
-configured and its retry marker cannot be written, the run exits 74
-whatever its ending, the verdict kept. A resident lead writes `clean`,
+`on_exit` in `scripts/run-body/run-body` reads it and decides the run's
+exit status and its `runs.failure-log` entry. In the usual case a driven
+run that wrote `clean` or `changes-requested` exits 0, even where the
+driver exited non-zero, and one that wrote no ending and recorded no
+failure of its own is logged at `run-driver`; `on_exit` decides every
+other case, archiving included. A resident lead writes `clean`,
 `non-clean` or `continuation` to the same file.
 
 ## Product boundary

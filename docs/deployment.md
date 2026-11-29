@@ -724,10 +724,10 @@ only where the two duties before it, recording the failure and
 withdrawing the marker, returned without error. A continuation's always
 do, since it records and withdraws nothing. A
 run stopped after that write keeps a `clean` or `changes-requested`
-verdict and exits as a successful run, unless an archive is configured
-and its retry marker cannot be written, when it exits 74 with the
-verdict kept. A run whose ending was never
-written exits as unfinished. Its head is eligible
+verdict and, in the usual case, exits as a successful run, and a run whose
+ending was never written exits as unfinished; `on_exit` in
+`scripts/run-body/run-body` decides the exit and the failure-log entry in
+every case, archiving included. An unfinished run's head is eligible
 again unless the forge already shows it finished by the completion marker
 described below: a finished summary, a terminal Minos review of the head,
 or, with commit statuses on, a clean or attention status. Publication
