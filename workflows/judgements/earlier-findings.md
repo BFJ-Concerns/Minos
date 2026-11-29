@@ -22,6 +22,9 @@ Each finding carries:
 
 - `key`: the name your answer refers to it by.
 - `path` and `line`: the line it was raised on.
+- `removed`: whether that line is one removed by the change the finding's review read. Where it is false, the line is a line of the file as the finding's `head` has it. Where it is true, the finding is about code that was taken out, and the line is the removed line itself: that commit does not have it, in a file it may not have at all. Its number is counted in an older copy of the file, and one of the next two fields says which.
+- `numberedAt`, on a removed line: the commit whose copy of the file the line is numbered in. `git show NUMBERED_AT:PATH` shows that copy where the clone has the commit.
+- `numberedAtMergeBaseOf`, on a removed line, in place of `numberedAt`: a commit whose merge base with the finding's `head` is the commit that numbers the line. It is given where that merge base could not be worked out in this clone, as where the clone lacks one of the two commits, so the copy the line is numbered in is probably out of your reach as well. A removed line that carries neither field came from a review whose record could not be read, and which copy of the file numbers it is not known.
 - `alsoAt`, on a finding raised once for a defect found at several places: the other places, each as `path:line`.
 - `head`: the commit it was raised on, which may be this head.
 - `finding`: its text as the author read it.
@@ -29,9 +32,7 @@ Each finding carries:
 - `replies`, on a `thread` finding: the replies in its thread, oldest first. Each has its `body`, and `byAuthor` says whether the pull request's author wrote it.
 - `comments`, on a `review-body` finding: every comment the pull request's author made on the pull request after that review was published, oldest first. These are comments on the pull request as a whole, so one may concern this finding, another finding, or neither.
 
-A finding's sites are the place its `path` and `line` give and each place in its `alsoAt`. Most findings have one site.
-
-A site is a line as the review that raised the finding cited it. For most findings that is a line of the file as the finding's `head` has it. For a finding about code that a change removed it can be the removed line itself, which that commit does not have, in a file it may not have at all. Such a line is counted in the file as it stood before the change read by the review that raised the finding: before the pull request where that review read the whole of it, or at a head Minos had already finished on where it read only what was pushed after that head. The finding does not record which.
+A finding's sites are the place its `path` and `line` give and each place in its `alsoAt`. Most findings have one site. `removed` and the two fields after it describe the first site alone. Nothing records whether a site in `alsoAt` is a line of the `head` or a removed one.
 
 ## When a finding is settled
 
@@ -48,7 +49,7 @@ A reply that is not a rejection settles nothing by itself: a question, an acknow
 
 `defect-gone`: you read the code the finding cites, as it stands at this head, and the defect the finding describes is no longer there. Only that reading shows it. That the cited lines changed is not enough, because a change can miss the fault or move it somewhere else intact. Lines move and files are renamed between heads, so find the code by what the finding describes and not by its line number. Where the clone still has the commit the finding was raised on, `git diff RAISED_HEAD {{head}} -- PATH` shows what has changed in a file since. The defect is gone when the failure the finding describes can no longer happen, whether or not the author fixed it the way the finding suggested, and equally when the code that carried it has been removed.
 
-A finding about removed code is read the other way round. The removal is what it objects to, and the code had already left its file at the commit the finding was raised on. Finding the code missing at this head therefore shows nothing, and the diff of that file since then can be empty while the answer lies elsewhere: leave off `-- PATH` to see everything pushed since. Such a defect is gone when the code is back, or when what the finding says the removal broke can no longer happen without it.
+A finding on a removed line is read the other way round. The removal is what it objects to, and the code had already left its file at the commit the finding was raised on. Finding the code missing at this head therefore shows nothing, and the diff of that file since then can be empty while the answer lies elsewhere: leave off `-- PATH` to see everything pushed since. Where the finding carries `numberedAt`, the copy of the file at that commit shows the code that was taken out. Such a defect is gone when the code is back, or when what the finding says the removal broke can no longer happen without it.
 
 A finding with several sites describes one defect that was present at each of them. It is `defect-gone` only when that reading shows the defect gone from every site. While the defect remains at any of them the finding stands, whatever the author mended at the others.
 

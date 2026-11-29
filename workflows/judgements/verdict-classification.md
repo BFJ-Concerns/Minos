@@ -35,17 +35,27 @@ The threshold gives each finding its default: one at or above it gates, and one 
 Two classes object to the kind of finding. Severity does not catch either, because a verifier confirms that what a finding says is true, and these findings are true: the objection is to what they ask for.
 
 - `declared-out-of-scope`: a gap the pull request's description explicitly declares as known or out of scope, where the project's documents do not contradict the declaration. The author has said they know of it, so no surface tells them again.
-- `speculative-hardening`: a request for a new safeguard (a guard, a check, a test or a script) against an input, an environment or a later edit that nothing in the repository or the project's documents shows the project to have, where the change's own logic does nothing wrong. Such a request is never filed among the defects, because an entry there is read later as work to do, and work done from these is how a project fills with guards it never needed. What happens to it instead is the repository's choice. By default it is filed nowhere. A repository that has asked for its safeguard requests has each filed apart from the defects, marked as a suggestion. You are not shown which, because the class is the same under either: a finding takes it for what it asks for, and never for where it would then go. A test that cannot fail, behaviour the change adds and leaves unproved, and a document the code contradicts are real gaps, not hardening.
+- `speculative-hardening`: the finding asks for work on a safeguard against an input, an environment or a later edit that nothing in the repository or the project's documents shows the project to have. Most often it is a request for a new safeguard (a guard, a check, a test or a script), where the change's own logic does nothing wrong. It can also be a fault inside logic that exists only to guard such a state, which *Logic that only guards* below covers. A finding of this class is never filed among the defects, because an entry there is read later as work to do, and work done from these is how a project fills with guards it never needed. What happens to it instead is the repository's choice. By default it is filed nowhere. A repository that has asked for its safeguard requests has each filed apart from the defects, marked as a suggestion. You are not shown which, because the class is the same under either: a finding takes it for what it asks for, and never for where it would then go. A test that cannot fail, behaviour the change adds and leaves unproved, and a document the code contradicts are real gaps, not hardening.
 
 The third objects to saying a thing again.
 
-- `already-raised`: the finding restates one the author already has, and the code it cites has not changed since. The next section says what the author already has.
+- `already-raised`: the finding restates one the author already has, and the code it cites has not changed since. *What the author already has* below says what that is.
 
 A finding that fits a class takes it whatever its severity: one below the threshold is classed, not left advisory.
 
 A verifier's reason may say that the delivered behaviour is correct and the finding describes a gap. That bears on how much the finding matters. It is never grounds for a class.
 
 Whether a finding is `speculative-hardening` turns on what the repository shows. A finding may be written as a request for a safeguard while its `verification` cites the place where the situation it guards against does arise. The verifier then found a fault, and the finding does not take the class.
+
+## Logic that only guards
+
+Some logic is in the code for one purpose: to deal with a state that nothing in the repository or the project's documents shows arising. A check for a value no caller is shown to pass is of this kind, and so are a fallback for a failure nothing is shown to produce and a recovery path for damage nobody has recorded. A finding can cite a real fault in such logic, and its verifier confirmed it because the fault is there. But the fault acts only if the guarded state arises. Mending it gives the project what a new safeguard against that state would give it, so the finding asks for what a request for one asks for.
+
+Where the logic a finding cites is of this kind, weigh that before you let the finding gate or leave it advisory. A finding you judge to be, in what it asks for, a call for better protection against a state the project is not shown to face takes `speculative-hardening`. One you judge to be a fault the project will meet keeps its default.
+
+That weighing is yours, made from the finding, its `verification` and the code, and no single fact settles it. Two things mark where the ground ends. The state has to be one nobody has observed. A state the repository gives reason to expect is not that, whether or not a test or a document mentions it: code that reads files, calls another service or takes input from outside meets a missing file, a failed call and malformed input in the ordinary course, and the logic that handles them does ordinary work. And the logic has to exist only to guard that state, so that its fault acts nowhere else. A guard that goes wrong on the path every run takes, or that refuses what it should accept, is at fault in a state that does arise. One thing stands against the ground, which is what the guard is relied on for. A guard that fails when it is needed can leave the project worse placed than having none, where other code or a person reading it counts on the protection. The graver the thing it would let through, the less it matters that nobody has yet seen the state.
+
+Where a finding takes the class on this ground, `basis` says so: which finding, which state its logic guards, and that nothing shows that state arising.
 
 ## What the author already has
 
@@ -55,9 +65,16 @@ These are the findings Minos posted on this pull request before this run, from e
 {{earlier-findings}}
 </earlier-findings>
 
-Each carries its `path` and `line` as they were when it was posted, the `head` commit it was raised on, and in `finding` its text as the author read it.
+Each carries:
 
-A finding of this run is `already-raised` when it describes the same defect as one of these, in the code that earlier finding cites, and that code has not changed since the earlier finding's `head`. Lines move between heads, so match the code and not the line number. Where the clone still has the earlier commit, `git diff EARLIER_HEAD {{head}} -- PATH` shows what changed. Where it does not, compare what the earlier finding says of the code with the code as it stands. Code the author has changed since is fair game: a defect in what they wrote after being told is a new finding, and is said.
+- `path` and `line`: the line it was posted on.
+- `removed`: whether that line is one removed by the change its review read. Where it is false, the line is a line of the file as the finding's `head` had it. Where it is true, the finding is about code that was taken out, and the line is the removed line itself: that head did not have it, in a file it may not have had at all. Its number is counted in an older copy of the file, and one of the next two fields says which.
+- `numberedAt`, on a removed line: the commit whose copy of the file the line is numbered in. `git show NUMBERED_AT:PATH` shows that copy where the clone has the commit.
+- `numberedAtMergeBaseOf`, on a removed line, in place of `numberedAt`: a commit whose merge base with the finding's `head` is the commit that numbers the line. It is given where that merge base could not be worked out in this clone, as where the clone lacks one of the two commits, so the copy the line is numbered in is probably out of your reach as well. A removed line that carries neither field came from a review whose record could not be read, and which copy of the file numbers it is not known.
+- `head`: the commit it was raised on.
+- `finding`: its text as the author read it.
+
+A finding of this run is `already-raised` when it describes the same defect as one of these, in the code that earlier finding cites, and that code has not changed since the earlier finding's `head`. Lines move between heads, and a removed line's number depends on which copy of the file numbers it, so match the code and not the line number. An earlier finding on a removed line cites code that had already left its file at its `head`, and that code counts as unchanged for as long as it is still gone: a finding of this run that describes the same defect in the same removed code restates it. A line of this head that shares the removed line's path and number is another place, holding other code. Where the clone still has the earlier commit, `git diff EARLIER_HEAD {{head}} -- PATH` shows what changed. Where it does not, compare what the earlier finding says of the code with the code as it stands. Code the author has changed since is fair game: a defect in what they wrote after being told is a new finding, and is said.
 
 Whether an earlier finding still blocks this pull request is not your question. It is settled separately, whatever you decide here, so a finding you class `already-raised` is not thereby forgiven.
 
@@ -90,7 +107,7 @@ Findings under one label take one call:
 
 `already-raised` is the one class that stands outside that call, because it is a fact about a site and not about the defect. An earlier review may have raised a defect at one place, where the code has not changed, and this run finds the same mistake there and at a line the author has not been told of. Give all of those findings the one label. Class the finding at the earlier site `already-raised`: it is not posted again, and the label's call passes it by. The findings at the new sites take their own call, gating or not, and share it between them as a label's findings do, so the author hears of the defect where it is new.
 
-Whether the author already has a defect at a site is one fact, so a label's findings at one path and line take one answer on it, whatever their titles: all take `already-raised` or none does. Called both ways, the decision would count the defect as said and post it again at the same line.
+Whether the author already has a defect at a site is one fact, so a label's findings at one path and line take one answer on it, whatever their titles: all take `already-raised` or none does. Called both ways, the decision would count the defect as said and post it again at the same line. A removed line and a line of the head are two sites even where their path and number are the same, because the one is a line of the old file and the other a line of this head. A label's finding whose `removed` is true and another whose `removed` is false therefore each take their own answer, and the two answers may differ.
 
 All of this holds across the two groups as it does within one. A label you use in both decisions names one defect: its findings take one call between them, and at one path and line one answer on `already-raised`, whichever group each is in.
 
@@ -101,7 +118,7 @@ A script checks these rules before anything is posted, and refuses the whole ans
 A decision for `main`, and one for `brief` when that group is present. Each decision has:
 
 - `verdict`: `request-changes` when any finding of the group gates, and `clean` when none does. A group with no findings is `clean`.
-- `basis`: one sentence stating the concrete grounds for this call. It goes into the run's record, where it is read by someone who has not seen the change.
+- `basis`: one sentence stating the concrete grounds for this call, and one more for each finding classed `speculative-hardening` as a fault in logic that only guards, as *Logic that only guards* says. It goes into the run's record, where it is read by someone who has not seen the change.
 - `findings`: one entry for every finding of the group, and no others. Each entry has:
   - `key`: the finding's key.
   - `gating`: whether it blocks the pull request.
