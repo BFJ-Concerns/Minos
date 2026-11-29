@@ -120,8 +120,9 @@ Claude Code by default or on Codex (`MINOS_LEAD_ENGINE`).
   with commit statuses on, a clean Minos status. Where none qualifies
   there is no earlier head, and push inspection chooses between
   `no-review` and `full` (`availableOutcomes` in
-  `workflows/run-steps/inspect-push.mjs`); `no-review` is closed whenever
-  a `.review/` brief engages the author's change. The resident lead and
+  `workflows/run-steps/inspect-push.mjs`); `no-review` is closed where
+  a `.review/` brief engages the author's change, unless nothing changed
+  since the earlier head. The resident lead and
   the scripted driver use the same
   brief engagement rules to constrain push inspection.
 - The pull request's review carries only what blocks it. A confirmed
