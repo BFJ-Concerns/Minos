@@ -1,10 +1,12 @@
 import "./isolate-from-live-run.mjs";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { promisify } from "node:util";
 
 import { driveRun, judge } from "./run-driver.mjs";
 import { operationRoot } from "./temporary-directory-fixture.mjs";
@@ -39,7 +41,7 @@ function fixture(t, {
   refusedReview = false, refusedMarker = false, failedSettlement = false, incomplete = false,
   pressure = false, pressureOnPublish = false, moved = false, movedAtSnapshot, movedOnReview = false,
   carry = false, killedFirstReview = false, refusedSummary, refusedStatus, movedOnSummary, movedOnMarker,
-  reviewMode, modeAnswer,
+  reviewMode, modeAnswer, earlierOutcome = "stands",
   unrenderableSection = false, output,
 } = {}) {
   const runDir = operationRoot(t, "minos-course-");
@@ -189,7 +191,8 @@ printf '%s\\n' '{"outcome":"applied","written":1}'
             assert.deepEqual(args.input.findings.map(({ path, head, replies }) => [path, head, replies]),
               [["lexer.go", head, []]]);
             if (failedSettlement) throw new Error("Earlier findings did not finish.");
-            answer = { findings: [{ key: "thread-1", outcome: "stands", reason: "Fixture defect still stands." }] };
+            answer = { findings: [{ key: "thread-1", outcome: earlierOutcome,
+              reason: earlierOutcome === "stands" ? "Fixture defect still stands." : "Fixture defect is gone." }] };
             break;
           default:
             assert.fail(`unexpected judgement stage ${args.stage}`);
@@ -248,6 +251,50 @@ test("the course posts only the validated blocking review and records changes re
   assert.equal(f.json("triage-result.json").outcome, "nothing-to-file");
   assert.deepEqual(f.json("judgements/earlier-findings.json").input.findings.map(({ path, head }) => [path, head]),
     [["lexer.go", head]]);
+});
+
+test("a later Forgejo head settles an earlier comment with an empty original commit", async (t) => {
+  const f = fixture(t, { earlierOutcome: "defect-gone" });
+  const reviewsPath = "/api/v1/repos/owner/repo/pulls/7/reviews";
+  const server = createServer((request, response) => {
+    const url = new URL(request.url, "http://localhost");
+    response.setHeader("Content-Type", "application/json");
+    if (url.pathname === reviewsPath) {
+      response.end(JSON.stringify(url.searchParams.get("page") === "1" ? [{ id: 6, comments_count: 1 }] : []));
+    } else if (url.pathname === `${reviewsPath}/6/comments`) {
+      response.end(JSON.stringify([{
+        id: 1, path: "lexer.go", position: 5, original_position: 0, resolver: null,
+        user: { login: "minos" }, original_commit_id: "", commit_id: head,
+        pull_request_review_id: 6, created_at: "2026-11-29T01:00:00Z",
+        body: "**Blocking · High: The lexer drops an empty token**\n\nAn empty token is valid.",
+      }]));
+    } else {
+      response.writeHead(404).end();
+    }
+  });
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+
+  const reviewThreads = fileURLToPath(new URL("../scripts/adaptations/forgejo/review-threads", import.meta.url));
+  const forge = f.run.forge;
+  f.run.forge = async (operation, ...args) => {
+    if (operation !== "threads") return forge(operation, ...args);
+    const { stdout } = await promisify(execFile)(reviewThreads, ["owner", "repo", "7"], {
+      env: { ...f.run.env, MINOS_API_BASE: `http://127.0.0.1:${server.address().port}`, MINOS_FORGE_CREDENTIAL: "fixture-token" },
+    });
+    return JSON.parse(stdout);
+  };
+
+  assert.deepEqual(await f.drive(), { outcome: "clean" });
+  const settlement = f.json("judgements/earlier-findings.json");
+  assert.notEqual(settlement.input.head, head);
+  assert.equal(settlement.input.findings[0].head, head);
+  assert.equal(settlement.answer.findings[0].outcome, "defect-gone");
+  assert.deepEqual(f.calls.find(([op]) => op === "approve"), ["approve", f.run.head, target]);
+  assert.equal(f.read("lead-complete"), "clean\n");
 });
 
 test("the claim makes the summary comment say the head is being inspected", async (t) => {

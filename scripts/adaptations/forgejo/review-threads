@@ -27,7 +27,7 @@ for review_id in $(printf '%s' "$reviews" | jq -r '.[] | select((.comments_count
       comments: map({
         user: (.user.login // .user.username // ""),
         body: (.body // ""),
-        commit_id: (.original_commit_id // .commit_id // ""),
+        commit_id: ((.original_commit_id | select(. != "")) // .commit_id // ""),
         review_id: (.pull_request_review_id // 0)
       })
     })')"
