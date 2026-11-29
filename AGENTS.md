@@ -177,7 +177,9 @@ other case, archiving included.
   record alone: a gap the pull-request description declares as known or out of scope
   (`declared-out-of-scope`),
   a request for a safeguard against something the project is not shown to
-  face (`speculative-hardening`), and a restatement of a finding the
+  face, or a fault in logic that exists only to guard such a thing, where
+  the classification stage weighs that and judges the finding a call for
+  the same protection (`speculative-hardening`), and a restatement of a finding the
   author already has (`already-raised`) (`workflows/compose-review-publication.mjs`). The one exception is a
   repository that sets `review.file-safeguard-requests`, off by default:
   its `speculative-hardening` findings go to the filing destination as

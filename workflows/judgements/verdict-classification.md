@@ -35,17 +35,27 @@ The threshold gives each finding its default: one at or above it gates, and one 
 Two classes object to the kind of finding. Severity does not catch either, because a verifier confirms that what a finding says is true, and these findings are true: the objection is to what they ask for.
 
 - `declared-out-of-scope`: a gap the pull request's description explicitly declares as known or out of scope, where the project's documents do not contradict the declaration. The author has said they know of it, so no surface tells them again.
-- `speculative-hardening`: a request for a new safeguard (a guard, a check, a test or a script) against an input, an environment or a later edit that nothing in the repository or the project's documents shows the project to have, where the change's own logic does nothing wrong. Such a request is never filed among the defects, because an entry there is read later as work to do, and work done from these is how a project fills with guards it never needed. What happens to it instead is the repository's choice. By default it is filed nowhere. A repository that has asked for its safeguard requests has each filed apart from the defects, marked as a suggestion. You are not shown which, because the class is the same under either: a finding takes it for what it asks for, and never for where it would then go. A test that cannot fail, behaviour the change adds and leaves unproved, and a document the code contradicts are real gaps, not hardening.
+- `speculative-hardening`: the finding asks for work on a safeguard against an input, an environment or a later edit that nothing in the repository or the project's documents shows the project to have. Most often it is a request for a new safeguard (a guard, a check, a test or a script), where the change's own logic does nothing wrong. It can also be a fault inside logic that exists only to guard such a state, which *Logic that only guards* below covers. A finding of this class is never filed among the defects, because an entry there is read later as work to do, and work done from these is how a project fills with guards it never needed. What happens to it instead is the repository's choice. By default it is filed nowhere. A repository that has asked for its safeguard requests has each filed apart from the defects, marked as a suggestion. You are not shown which, because the class is the same under either: a finding takes it for what it asks for, and never for where it would then go. A test that cannot fail, behaviour the change adds and leaves unproved, and a document the code contradicts are real gaps, not hardening.
 
 The third objects to saying a thing again.
 
-- `already-raised`: the finding restates one the author already has, and the code it cites has not changed since. The next section says what the author already has.
+- `already-raised`: the finding restates one the author already has, and the code it cites has not changed since. *What the author already has* below says what that is.
 
 A finding that fits a class takes it whatever its severity: one below the threshold is classed, not left advisory.
 
 A verifier's reason may say that the delivered behaviour is correct and the finding describes a gap. That bears on how much the finding matters. It is never grounds for a class.
 
 Whether a finding is `speculative-hardening` turns on what the repository shows. A finding may be written as a request for a safeguard while its `verification` cites the place where the situation it guards against does arise. The verifier then found a fault, and the finding does not take the class.
+
+## Logic that only guards
+
+Some logic is in the code for one purpose: to deal with a state that nothing in the repository or the project's documents shows arising. A check for a value no caller is shown to pass is of this kind, and so are a fallback for a failure nothing is shown to produce and a recovery path for damage nobody has recorded. A finding can cite a real fault in such logic, and its verifier confirmed it because the fault is there. But the fault acts only if the guarded state arises. Mending it gives the project what a new safeguard against that state would give it, so the finding asks for what a request for one asks for.
+
+Where the logic a finding cites is of this kind, weigh that before you let the finding gate or leave it advisory. A finding you judge to be, in what it asks for, a call for better protection against a state the project is not shown to face takes `speculative-hardening`. One you judge to be a fault the project will meet keeps its default.
+
+That weighing is yours, made from the finding, its `verification` and the code, and no single fact settles it. Two things mark where the ground ends. The state has to be one nobody has observed. A state the repository gives reason to expect is not that, whether or not a test or a document mentions it: code that reads files, calls another service or takes input from outside meets a missing file, a failed call and malformed input in the ordinary course, and the logic that handles them does ordinary work. And the logic has to exist only to guard that state, so that its fault acts nowhere else. A guard that goes wrong on the path every run takes, or that refuses what it should accept, is at fault in a state that does arise. One thing stands against the ground, which is what the guard is relied on for. A guard that fails when it is needed can leave the project worse placed than having none, where other code or a person reading it counts on the protection. The graver the thing it would let through, the less it matters that nobody has yet seen the state.
+
+Where a finding takes the class on this ground, `basis` says so: which finding, which state its logic guards, and that nothing shows that state arising.
 
 ## What the author already has
 
@@ -108,7 +118,7 @@ A script checks these rules before anything is posted, and refuses the whole ans
 A decision for `main`, and one for `brief` when that group is present. Each decision has:
 
 - `verdict`: `request-changes` when any finding of the group gates, and `clean` when none does. A group with no findings is `clean`.
-- `basis`: one sentence stating the concrete grounds for this call. It goes into the run's record, where it is read by someone who has not seen the change.
+- `basis`: one sentence stating the concrete grounds for this call, and one more for each finding classed `speculative-hardening` as a fault in logic that only guards, as *Logic that only guards* says. It goes into the run's record, where it is read by someone who has not seen the change.
 - `findings`: one entry for every finding of the group, and no others. Each entry has:
   - `key`: the finding's key.
   - `gating`: whether it blocks the pull request.
