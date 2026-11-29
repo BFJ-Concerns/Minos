@@ -10,8 +10,12 @@ Codex CLI (at least one), Node.js, Git, Bash, curl, jq, openssl, OpenSSH
 client utilities, ssh-keygen, tar, zstd, sha256sum, GNU find and `ps`
 (procps) installed (openssl signs the GitHub App token; `ps` lets a run's
 stop find its processes), plus Go wherever the service binary is built.
-`scripts/expected-tool-versions` records recommended minimum version
-ranges. Newer stable versions satisfy those ranges without a warning. The
+Node must be 24.14.0 or later: the vendored review runtime refuses to
+start under an older one, and the runtime installer stops on it. Runs
+take `node` from the user manager's PATH (step 2 below), so that PATH has
+to reach a Node of that version too. `scripts/expected-tool-versions`
+records recommended minimum version ranges, Node 26.12.0 among them.
+Newer stable versions satisfy those ranges without a warning. The
 default routing uses both engines: `claude-opus-5-5` on Claude Code, and
 `gpt-6.2-astra` and `gpt-6.1-sol` on Codex. That takes a Claude Code
 subscription or gateway credential for the Claude engine, and a Codex
@@ -216,7 +220,9 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    nothing is posted — there is no all-clear comment. This kind never posts
    unverified material: observations and unsettled findings reach no
    surface on a repository whose destination is `pull-request-comment`.
-   An entry files once, known by its marker, and unverified material files
+   An entry files once, known by its marker; a confirmed finding below the
+   threshold that restates an entry already at the destination is not
+   filed again; and unverified material files
    only at a path and line that no confirmed finding, still-standing
    earlier blocking finding or existing entry holds, and only where it
    repeats no problem already on file;
@@ -373,8 +379,9 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    metric the run's pressure watch reads.
 
    `MINOS_RUN_SILENCE_TIMEOUT` overrides the supervisor's 3600-second
-   backstop. The timer measures changes to files in the run directory
-   outside the private home and excludes the supervisor's memory signals.
+   backstop, in whole seconds up to 604800 (a week); any other value stops
+   the run as a configuration failure. The timer measures changes to files
+   in the run directory outside the private home and excludes the supervisor's memory signals.
    When the timer expires, the supervisor stops the stage the driver is
    waiting on. The driver can then close the run as incomplete. A driver
    still running one more timeout later is stopped whole. The supervisor
@@ -687,8 +694,9 @@ inspection, the review mode under `automatic`, the verdict, whether each
 earlier blocking finding still stands, which unverified entries repeat a
 problem already on file, and the walkthrough and its diagrams. Before
 starting the driver, `run-body` checks that those stages are installed
-beside it. If a required file is missing, the failure log names its path
-(`stage=configuration`). The run
+in `judgements/` beside the driver, following a symbolic link in the
+driver's path to the file it names. If a required file is missing, the
+failure log names its path (`stage=configuration`). The run
 body and the driver write their failure records to the file
 `MINOS_FAILURE_LOG` in `run-body.env` names, not to `runs.failure-log`;
 the shipped files set both to `/var/lib/minos/failures.log`, so move them
@@ -835,10 +843,9 @@ whole pull request. A label marker must already exist on the repository
 or, on Forgejo, its organisation. If the label is missing, Minos refuses
 the write and names the label and repository.
 
-When a run writes the summary comment clean or changes requested, or sets
-a `clean` or `attention` status on a head, Minos records which files the
-pull request changed and how, in `.reviewed/` under `runs.dir`, one file
-per pull request. A later run compares the new head with that record to
+When a run writes the summary comment clean or changes requested, Minos
+records which files the pull request changed and how, in `.reviewed/`
+under `runs.dir`, one file per pull request. A later run compares the new head with that record to
 decide how much to review again. A file the target has changed since
 counts as unchanged where the author's recorded change to it, replayed
 onto the target's new version of the file, gives the file as the new head
@@ -856,9 +863,9 @@ rebase or rewrite of only the commits made after that head leaves it an
 ancestor, so an increment stays possible, subject to the repository's
 `push-inspection.outcomes` and any full-review command.
 
-Under the scripted driver, push inspection is shown the blocking findings
-Minos raised on earlier heads of the pull request, read from Minos's
-review threads and review bodies on the forge. Where what the author
+Push inspection is shown the blocking findings Minos raised on earlier
+heads of the pull request, read from Minos's review threads and review
+bodies on the forge. Where what the author
 changed since the earlier head is small, it checks the change itself and
 skips the review when it finds nothing a reviewer would raise. A skipped
 head is still marked clean only when no earlier blocking finding stands.
@@ -1334,7 +1341,12 @@ The run report names each step.
 Each filed entry — whether to a file, an issue, or a pull-request comment —
 carries a hidden HTML comment marker (`<!-- minos:… -->`). The marker's
 identity depends on the entry kind: a review finding keys on kind, reviewed
-repository, path, line, and title; a review-brief misconfiguration keys on
+repository, path, line, and title, the title compared without regard to
+case or runs of whitespace. Where a round confirms more than one advisory
+finding, or more than one safeguard request, at one path and line under
+one title, the second and later also key on their place among them, so
+each is filed. The first carries no such place, so it matches an entry of
+its identity already on file. A review-brief misconfiguration keys on
 kind, reviewed repository, brief path, and title; a guidance-source
 misconfiguration keys on kind, reviewed repository, source repository, path,
 and reason — so changing a misconfiguration's reason changes its marker,
@@ -1342,6 +1354,18 @@ while changing its title does not. Deduplication checks the destination for
 an existing marker before filing. Removing these markers during editing
 removes the deduplication history: subsequent reviews can then file the same
 finding again.
+
+A confirmed finding is not held back by its marker alone. The verdict
+classification stage is shown what the destination holds: the review
+bodies Minos has filed on the pull request, the file's text on the default
+branch, or the title and body of every open issue on the tracker. A
+finding below the threshold that restates an entry there takes the
+`already-raised` class: it stays in the run record and is filed nowhere.
+A finding at or above the threshold never takes the class on that ground,
+because a filed entry has never been put to the author as blocking the
+pull request. Where the destination cannot be read, the stage classifies
+without it, and a repository whose destination is `none` has nothing on
+file.
 
 Unverified material — observations from outside the change and unsettled
 findings — is also held back by place, and then by what it says, because

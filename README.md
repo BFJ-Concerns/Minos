@@ -63,15 +63,19 @@ author, and the forge's own CI remains the build evidence.
    run's report gives the choice and its reason when a review is chosen.
    Either way, findings that one fix would resolve are merged, and a
    verifier checks each of the rest against the code and finds it confirmed,
-   refuted or unsettled. Only a confirmed finding is treated as a defect; an
-   unsettled one is filed as an open question where the filing destination
+   refuted or unsettled. A verdict that rests on a fact from outside the
+   repository, such as how a remote service or a third-party tool behaves,
+   counts as unsettled whatever the verifier called it, because nobody can
+   check it from the repository. Only a confirmed finding is treated as a
+   defect; an unsettled one is filed as an open question where the filing destination
    is a file or an issue, and goes nowhere otherwise. The repository's own
    [review briefs](#review-briefs) then run the same way.
 5. Minos classifies the verdict, guided by the repository's severity
    threshold, and publishes the result. A finding Minos has already posted
    on the pull request is not posted again while the code it cites is
-   unchanged. An earlier blocking finding still counts on a later head
-   until its thread is resolved, the pull request's author rejects it, or
+   unchanged, and a finding below the threshold that restates an entry the
+   filing destination already holds is not filed again. An earlier
+   blocking finding still counts on a later head until its thread is resolved, the pull request's author rejects it, or
    the defect is gone from the code. The author rejects a finding by
    replying in its thread that it is wrong, does not apply, is intended or
    will not be changed. A finding that could not be anchored to a line
@@ -98,7 +102,8 @@ can pick the pull request up on a later pass.
 A script, the run driver, carries each run from claim to close. Where the
 run's course turns on reading the change, it asks a one-shot judgement
 stage: push inspection, the choice of review under `automatic`, the
-verdict, and whether each earlier blocking finding still stands.
+verdict, whether each earlier blocking finding still stands, and which
+unverified entries repeat one already on file.
 
 With both engines available, specialists propose findings on Codex
 (`gpt-6.2-astra`) and the verifier checks them on Claude (`claude-opus-5-5`),
@@ -168,8 +173,16 @@ status is informational. Keep it out of required branch protection checks.
 Each finding comment opens with **Blocking** and its severity, and closes
 with the models that proposed and verified it (for example, *Proposed by
 `gpt-6.2-astra`; verified by `claude-opus-5-5`.*). The review body names the
-briefs it applied. A repository's
-[output settings](docs/deployment.md#output-settings) can restyle the
+briefs it applied.
+
+A finding can be about code the change deleted. Its comment then sits on
+the deleted line, on the old side of the pull request's diff. Where that
+line cannot be placed in the diff, the finding goes in the review body,
+which says it is a removed line and which commit's copy of the file its
+number counts in. A filed entry about removed code says the same of its
+line.
+
+A repository's [output settings](docs/deployment.md#output-settings) can restyle the
 summary comment, the review body and the finding comments, but never hide
 a blocking finding or the list of those still standing.
 
@@ -221,9 +234,9 @@ the code the change does carry can still block.
 - Linux with a systemd user manager (systemd 250 or later): each review runs
   as a transient user unit. In a container, that means an image that runs
   systemd as its init.
-- Claude Code or the Codex CLI (one is enough), Node.js, Git, Bash, curl, jq,
-  openssl, the OpenSSH client tools, tar, zstd, sha256sum, GNU find and
-  `ps` (procps).
+- Claude Code or the Codex CLI (one is enough), Node.js 24.14.0 or later
+  (26.12.0 or later recommended), Git, Bash, curl, jq, openssl, the
+  OpenSSH client tools, tar, zstd, sha256sum, GNU find and `ps` (procps).
   Building the service binary from source also requires Go.
   [`scripts/expected-tool-versions`](scripts/expected-tool-versions) records
   recommended minimum version ranges. The installer accepts newer stable
