@@ -796,9 +796,8 @@ func TestReviewCommandIsNotAnsweredByAnotherPullRequestsStatus(t *testing.T) {
 }
 
 // A head whose run left an unfinished summary is finished by a terminal
-// status written after it, as admission writes when it stops a stalled
-// continuation and a resident lead writes in place of a summary, and not
-// by one written before it.
+// status written after it, as a resident lead writes in place of a
+// summary, and not by one written before it.
 func TestTerminalStatusAfterAnUnfinishedSummaryFinishesTheHead(t *testing.T) {
 	journey := newCommandJourney(t)
 	journey.status(t, product.Clean())
@@ -813,5 +812,43 @@ func TestTerminalStatusAfterAnUnfinishedSummaryFinishesTheHead(t *testing.T) {
 	journey.status(t, product.Attention())
 	if result := journey.reconcile(t); result.DeferralReason != "completed-marker" || result.TerminalOutcome != product.Attention().Name() || len(journey.launches) != 1 {
 		t.Fatalf("reconciliation after the later attention status = %#v after %d launches", result, len(journey.launches))
+	}
+}
+
+// otherPullRequestsStatus writes a Minos status of state on the current
+// head as another pull request sharing the commit was given it.
+func (j *commandJourney) otherPullRequestsStatus(t *testing.T, state product.State) {
+	t.Helper()
+	j.status(t, state)
+	j.state.mu.Lock()
+	defer j.state.mu.Unlock()
+	latest := j.state.statuses[len(j.state.statuses)-1]
+	latest["target_url"] = strings.TrimSuffix(latest["target_url"].(string), "/pull/7") + "/pull/8"
+}
+
+// A status another pull request was given on the shared commit, newer than
+// this one's own, leaves this one's answer standing, at the head and at an
+// earlier head the command's run was started on.
+func TestAnotherPullRequestsNewerStatusLeavesThisOnesAnswer(t *testing.T) {
+	for _, moved := range []bool{false, true} {
+		t.Run(fmt.Sprintf("moved=%t", moved), func(t *testing.T) {
+			journey := newCommandJourney(t)
+			journey.comment("maintainer", "@minos-review review")
+			if result := journey.reconcile(t); result.Decision != SpawnStarted {
+				t.Fatalf("command reconciliation = %#v", result)
+			}
+			journey.status(t, product.Clean())
+			journey.otherPullRequestsStatus(t, product.Working())
+			if !moved {
+				if result := journey.reconcile(t); result.DeferralReason != "completed-marker" || result.TerminalOutcome != product.Clean().Name() || len(journey.launches) != 1 {
+					t.Fatalf("reconciliation under the other pull request's newer status = %#v after %d launches", result, len(journey.launches))
+				}
+				return
+			}
+			journey.moveHead("c0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ff")
+			if result := journey.reconcile(t); result.Decision != SpawnStarted || journey.launchedOutcomes(t) != `["no-review","increment","full"]` {
+				t.Fatalf("new head reconciliation = %#v with outcomes %s, want the command answered at the earlier head", result, journey.launchedOutcomes(t))
+			}
+		})
 	}
 }

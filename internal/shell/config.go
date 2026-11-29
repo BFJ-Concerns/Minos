@@ -457,6 +457,13 @@ type RepoConfig struct {
 	Routing Routing `toml:"routing"`
 }
 
+// shippedScript is the path of one of the scripts shipped with the run body
+// (scripts/run-body). They are installed together in one directory, so
+// each is found beside the repository's configured run body.
+func (repo RepoConfig) shippedScript(name string) string {
+	return filepath.Join(filepath.Dir(repo.Adaptation.RunBody), name)
+}
+
 func LoadServiceConfig(root string) (ServiceConfig, error) {
 	if root == "" {
 		root = DefaultConfigRoot

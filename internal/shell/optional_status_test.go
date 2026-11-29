@@ -58,7 +58,10 @@ run-body = "/opt/minos/run-body/run-body"
 				guard = state.guard()
 				sawCleanMarker = func() bool {
 					writes := state.operationWrites()
-					return len(writes) == 2 && writes[1].path == "/repos/acme/widgets/issues/7/reactions" && writes[1].payload["content"] == "+1"
+					state.mu.Lock()
+					reads := state.statusReads
+					state.mu.Unlock()
+					return reads == 0 && len(writes) == 2 && writes[1].path == "/repos/acme/widgets/issues/7/reactions" && writes[1].payload["content"] == "+1"
 				}
 			}
 			t.Setenv("MINOS_CONFIG", root)
@@ -206,40 +209,5 @@ func TestCommitStatusPublishesOnlyEnabledOutcomes(t *testing.T) {
 	}
 	if posts = state.statusPostFacts(); len(posts) != 3 {
 		t.Fatalf("disabled status added a write: %#v", posts)
-	}
-}
-
-func TestStalledContinuationStaysStoppedWithoutAStatus(t *testing.T) {
-	state := newForgejoFixtureState(t)
-	cfg, repo, facts := state.service(t)
-	repo.Review.CommitStatus = false
-	facts.HeadSHA, facts.BaseSHA = state.headSHA(), state.targetSHA()
-	state.reactions = []string{"eyes"}
-	progress := handoffProgress{Stage: "review", Head: facts.HeadSHA}
-	_, path := writeProgressHandoff(t, cfg, facts, progress, &progress)
-
-	original := commandCombinedOutput
-	t.Cleanup(func() { commandCombinedOutput = original })
-	var starts int
-	commandCombinedOutput = func(_ context.Context, name string, _ ...string) ([]byte, error) {
-		if name == "systemd-run" {
-			starts++
-		}
-		return nil, nil
-	}
-	for range 2 {
-		outcome, err := SpawnRun(t.Context(), cfg, repo, facts)
-		if err != nil || outcome.Outcome != SpawnAttention {
-			t.Fatalf("stalled continuation outcome = %#v, %v", outcome, err)
-		}
-	}
-	held, err := readRunHandoff(path, facts)
-	if err != nil || !held.Stalled || starts != 0 || len(state.statusPostFacts()) != 0 || slices.Contains(state.reactions, "eyes") {
-		t.Fatalf("stalled handoff = %#v, %v, starts = %d, forge writes = %v", held, err, starts, state.writeSequence)
-	}
-	facts.reviewRequested = true
-	outcome, err := SpawnRun(t.Context(), cfg, repo, facts)
-	if err != nil || outcome.Outcome != SpawnStarted || starts != 1 {
-		t.Fatalf("explicit review after stall = %#v, %v, starts = %d", outcome, err, starts)
 	}
 }

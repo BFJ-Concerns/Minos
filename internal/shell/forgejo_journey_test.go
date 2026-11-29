@@ -863,11 +863,11 @@ func TestForgejoContinuationPriorityReadsListedHeadStatuses(t *testing.T) {
 	state := newForgejoFixtureState(t)
 	state.setStatuses([]map[string]any{{
 		"id": 9, "context": "Minos", "status": "pending", "description": product.Continuation().Description(),
-		"target_url": state.server.URL + "/continuation", "creator": map[string]any{"login": "Minos"},
+		"target_url": state.server.URL + "/minos-e2e-owner/subject/pulls/1", "creator": map[string]any{"login": "Minos"},
 	}})
 	cfg, _, facts := state.service(t)
 	facts.HeadSHA = state.headSHA()
-	priority, err := currentContinuationPriority(t.Context(), cfg, facts)
+	priority, err := currentContinuationPriority(t.Context(), cfg, facts, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -3034,14 +3034,20 @@ func (s *forgejoFixtureState) handle(w http.ResponseWriter, r *http.Request) {
 		id := strings.TrimPrefix(path, "/api/v1/repos/minos-e2e-owner/subject/issues/comments/")
 		for _, comment := range s.issueComments {
 			if fmt.Sprint(comment["id"]) == id {
-				if s.summaryWrites != summaryWriteDropped {
+				answer := comment
+				if s.summaryWrites == summaryWriteDropped {
+					// A lost edit is answered as if it held: only reading
+					// the comment back shows the loss.
+					answer = maps.Clone(comment)
+					answer["body"] = payload["body"]
+				} else {
 					comment["body"] = payload["body"]
 				}
 				if s.summaryWrites == summaryWriteAnswerLost {
 					http.Error(w, `{"message":"gateway timeout"}`, http.StatusGatewayTimeout)
 					return
 				}
-				writeFixtureJSON(s.t, w, comment)
+				writeFixtureJSON(s.t, w, answer)
 				return
 			}
 		}

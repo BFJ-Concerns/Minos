@@ -32,9 +32,14 @@ const (
 	SummaryChangesRequested SummaryState = "changes-requested"
 	// SummaryIncomplete: a run on the head stopped short of judging it.
 	SummaryIncomplete SummaryState = "incomplete"
+	// SummaryStopped: admission stopped the head's runs unjudged, because a
+	// continuation made no progress beyond the run before it. Admission
+	// alone writes it, and no run starts on the head until it moves or a
+	// review command asks again.
+	SummaryStopped SummaryState = "stopped"
 )
 
-var summaryStates = [...]SummaryState{SummaryInspecting, SummaryReviewing, SummaryClean, SummaryChangesRequested, SummaryIncomplete}
+var summaryStates = [...]SummaryState{SummaryInspecting, SummaryReviewing, SummaryClean, SummaryChangesRequested, SummaryIncomplete, SummaryStopped}
 
 func SummaryStates() []SummaryState { return append([]SummaryState(nil), summaryStates[:]...) }
 
@@ -48,11 +53,17 @@ func NamedSummaryState(name string) (SummaryState, bool) {
 	return "", false
 }
 
-// Finished reports whether the state records a judged head. Only a finished
-// state completes a head: inspecting, reviewing and incomplete leave it
-// eligible.
+// Finished reports whether the state records a judged head: only a
+// finished head is a baseline for a later head's review.
 func (state SummaryState) Finished() bool {
 	return state == SummaryClean || state == SummaryChangesRequested
+}
+
+// Settled reports whether the state leaves no run due on its head: the
+// head was judged, or admission stopped it. Inspecting, reviewing and
+// incomplete leave it eligible.
+func (state SummaryState) Settled() bool {
+	return state.Finished() || state == SummaryStopped
 }
 
 // Completion is the terminal product state a finished summary state stands
@@ -81,12 +92,16 @@ type SummaryRecord struct {
 	FinishedState SummaryState `json:"finished_state,omitempty"`
 }
 
-// Completion reads the record as the completion marker of head: the
-// terminal state it records, when it speaks of that head and its state is
-// finished.
+// Completion reads the record as the completion marker of head, when it
+// speaks of that head and its state is settled: the terminal state a
+// finished record stands for, or attention for a stopped head, the state
+// the stop's status writes where commit statuses are on.
 func (record SummaryRecord) Completion(head string) (State, bool) {
 	if record.Head == "" || record.Head != head {
 		return State{}, false
+	}
+	if record.State == SummaryStopped {
+		return attention, true
 	}
 	return record.State.Completion()
 }

@@ -1,6 +1,7 @@
 package shell
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -74,9 +75,10 @@ func newStatusReaderFixture(t *testing.T, pages []string, repeat bool, refuseSou
 func TestForgejoStatusReaderProjectsBothEntrypoints(t *testing.T) {
 	pages := []string{
 		`[{"id":2,"context":"ci","status":"failure","creator":{"username":"legacy"}},{"id":9,"context":"lint","state":"success","creator":{"login":"bot"},"description":"checked","target_url":"https://ci.invalid/9"}]`,
-		`[{"id":4,"context":"build","status":"pending"}]`,
+		`[{"id":4,"context":"build","status":"pending"},{"id":11,"context":"Minos","status":"failure","creator":{"login":"Minos"},"description":"Changes need attention","target_url":"https://forge.invalid/owner/repo/pulls/17#issuecomment-3","created_at":"2026-11-27T10:05:00Z"}]`,
 	}
 	want := []forge.Status{
+		{ID: 11, Provider: "forgejo", Context: "Minos", State: "failure", Creator: "Minos", Description: "Changes need attention", TargetURL: "https://forge.invalid/owner/repo/pulls/17#issuecomment-3", PullRequest: 17, CreatedAt: "2026-11-27T10:05:00Z"},
 		{ID: 9, Provider: "forgejo", Context: "lint", State: "success", Creator: "bot", Description: "checked", TargetURL: "https://ci.invalid/9"},
 		{ID: 4, Provider: "forgejo", Context: "build", State: "pending"},
 		{ID: 2, Provider: "forgejo", Context: "ci", State: "failure", Creator: "legacy"},
@@ -153,4 +155,72 @@ func TestForgejoStatusReadBackFindsAnExistingStatusOnALaterPage(t *testing.T) {
 	if result.Outcome != forge.WriteApplied || result.Reason != "status already present" {
 		t.Fatalf("status read-back = %#v, want existing status", result)
 	}
+}
+
+// Each adaptation reads which pull request of the repository a status was
+// written for from the address its status writer gives it, and no other
+// address names one.
+func TestStatusProjectionsNameThePullRequestOfTheirAddress(t *testing.T) {
+	addresses := func(owner, repo, route string) map[string]int64 {
+		base := "https://forge.invalid/" + owner + "/" + repo + "/"
+		return map[string]int64{
+			base + route + "/17":                                        17,
+			strings.ToUpper(base) + route + "/17/":                      17,
+			base + route + "/17#issuecomment-3":                         17,
+			base + route + "/170":                                       170,
+			"https://forge.invalid/" + owner + "/fork/" + route + "/17": 0,
+			base + route + "/17/files":                                  0,
+			base + "issues/17":                                          0,
+			"https://ci.invalid/" + owner + "/" + repo + "/build/17":    0,
+			"": 0,
+		}
+	}
+	read := func(t *testing.T, statuses []forge.Status, want map[string]int64) {
+		t.Helper()
+		if len(statuses) != len(want) {
+			t.Fatalf("projected %d statuses, want %d: %#v", len(statuses), len(want), statuses)
+		}
+		for _, status := range statuses {
+			if status.PullRequest != want[status.TargetURL] {
+				t.Errorf("status addressed %q names pull request %d, want %d", status.TargetURL, status.PullRequest, want[status.TargetURL])
+			}
+		}
+	}
+	t.Run("forgejo", func(t *testing.T) {
+		want := addresses("owner", "repo", "pulls")
+		var records []string
+		id := 1
+		for address := range want {
+			records = append(records, fmt.Sprintf(`{"id":%d,"context":"Minos","status":"success","target_url":%q}`, id, address))
+			id++
+		}
+		f := newStatusReaderFixture(t, []string{"[" + strings.Join(records, ",") + "]"}, false, false)
+		adapter, err := forge.NewAdapter(f.runner, "Minos", "Minos")
+		if err != nil {
+			t.Fatal(err)
+		}
+		statuses, err := adapter.CommitStatuses(t.Context(), forge.Repository{Owner: "owner", Name: "repo"}, "head")
+		if err != nil {
+			t.Fatal(err)
+		}
+		read(t, statuses, want)
+	})
+	t.Run("github", func(t *testing.T) {
+		state := newGitHubFixtureState(t)
+		want := addresses("acme", "widgets", "pull")
+		state.mu.Lock()
+		state.statuses = nil
+		id := 1
+		for address := range want {
+			state.statuses = append(state.statuses, map[string]any{"id": id, "context": "Minos", "state": "success", "target_url": address})
+			id++
+		}
+		state.mu.Unlock()
+		guard := state.guard()
+		statuses, err := state.adapter(t).CommitStatuses(t.Context(), guard.Repository, guard.HeadSHA)
+		if err != nil {
+			t.Fatal(err)
+		}
+		read(t, statuses, want)
+	})
 }

@@ -109,15 +109,6 @@ func SpawnRun(ctx context.Context, cfg ServiceConfig, repo RepoConfig, facts Fac
 	} else if !os.IsNotExist(statErr) {
 		return SpawnResult{}, fmt.Errorf("inspect continuation handoff: %w", statErr)
 	}
-	if handoff != nil && handoff.Stalled {
-		if handoff.Head == facts.HeadSHA && !facts.reviewRequested {
-			return SpawnResult{Outcome: SpawnAttention, Detail: "continuation made no progress"}, nil
-		}
-		if err := os.Remove(handoffFile); err != nil {
-			return SpawnResult{}, fmt.Errorf("discard stalled continuation handoff: %w", err)
-		}
-		handoff = nil
-	}
 	progressDecision := continuationProgressUnknown
 	if handoff != nil {
 		progressDecision = compareContinuationProgress(handoff)
@@ -372,11 +363,15 @@ func nonNilSources(sources []GuidanceSource) []GuidanceSource {
 	return sources
 }
 
+// stoppedSummaryText is what the summary comment tells the author of a
+// stopped head where the composer cannot be run (composeSummaryText).
+const stoppedSummaryText = "Review stopped: this head has not been judged, because a continuation of its review made no progress beyond the run before it. Push a new head to have it reviewed, or ask again with a review command."
+
 func stopStalledContinuation(ctx context.Context, cfg ServiceConfig, repo RepoConfig, unit string, facts Facts, handoffFile string, handoff *runHandoff) (SpawnResult, error) {
 	cause := fmt.Sprintf("successor made no progress beyond stage %q and published no new head or review", handoff.Progress.Stage)
 	failureLine := fmt.Sprintf("timestamp=%s pull_request=%s/%s#%s head=%s stage=continuation-progress cause=%s\n",
 		time.Now().UTC().Format(time.RFC3339), facts.Owner, facts.Repo, facts.PR, facts.HeadSHA, cause)
-	appendStalledContinuationFailure(cfg.Runs.FailureLog, failureLine)
+	appendFailureLine(cfg.Runs.FailureLog, failureLine)
 
 	adapter, err := newBehaviouralForge(cfg, facts.Forge)
 	if err != nil {
@@ -390,43 +385,109 @@ func stopStalledContinuation(ctx context.Context, cfg ServiceConfig, repo RepoCo
 		Repository:  forge.Repository{Owner: facts.Owner, Name: facts.Repo},
 		PullRequest: pullRequest, HeadSHA: facts.HeadSHA, TargetSHA: facts.BaseSHA,
 	}
-	if repo.Review.CommitStatus {
-		if result := adapter.SetProductStatus(ctx, guard, product.Attention()); result.Outcome != forge.WriteApplied {
-			return SpawnResult{}, fmt.Errorf("set stalled continuation attention: %s: %s", result.Outcome, result.Reason)
-		}
+	// The summary comment records the stop, with the status off as with it
+	// on: its record holds the head stopped (headCompletion), and carries
+	// the last judged head on as a later head's baseline, since this one
+	// was never judged.
+	text, err := composeSummaryText(ctx, cfg, repo, guard, product.SummaryStopped, summaryFacts{Mention: reviewCommandMention(cfg, facts.Forge)})
+	if err != nil {
+		log.Printf("%s/%s#%s: stopped summary comment written without its layout: %v", facts.Owner, facts.Repo, facts.PR, err)
+		text = stoppedSummaryText
 	}
-	if inFlight := repo.Markers.InFlight; inFlight != nil {
-		if result := adapter.RemoveMarker(ctx, guard, *inFlight); result.Outcome != forge.WriteApplied {
-			return SpawnResult{}, fmt.Errorf("remove stalled continuation in-flight marker: %s: %s", result.Outcome, result.Reason)
-		}
+	summary, err := writeSummary(ctx, adapter, guard, product.SummaryStopped, text)
+	if err != nil {
+		return SpawnResult{}, fmt.Errorf("record stalled continuation in the summary comment: %w", err)
 	}
-	if runDir, contained := containedRunDirectory(cfg, unit, handoff.RunDir); contained {
-		if err := os.WriteFile(filepath.Join(runDir, "lead-complete"), []byte("incomplete\n"), 0o600); err != nil && !os.IsNotExist(err) {
-			return SpawnResult{}, fmt.Errorf("mark stalled continuation terminal: %w", err)
-		}
+	if summary.Outcome != forge.WriteApplied {
+		return SpawnResult{}, fmt.Errorf("record stalled continuation in the summary comment: %s: %s", summary.Outcome, summary.Reason)
 	}
-	if repo.Review.CommitStatus {
-		if err := os.Remove(handoffFile); err != nil {
-			return SpawnResult{}, fmt.Errorf("consume stalled continuation handoff: %w", err)
-		}
-	} else {
-		handoff.Stalled = true
-		data, err := json.Marshal(handoff)
-		if err != nil {
-			return SpawnResult{}, err
-		}
-		staging := handoffFile + ".next"
-		if err := os.WriteFile(staging, data, 0o600); err != nil {
-			return SpawnResult{}, fmt.Errorf("record stalled continuation handoff: %w", err)
-		}
-		if err := os.Rename(staging, handoffFile); err != nil {
-			return SpawnResult{}, fmt.Errorf("keep stalled continuation handoff: %w", err)
-		}
+	if err := carryStopThrough(ctx, cfg, repo, adapter, guard, unit, handoffFile, handoff, false); err != nil {
+		return SpawnResult{}, err
 	}
 	return SpawnResult{Outcome: SpawnAttention, Detail: cause}, nil
 }
 
-func appendStalledContinuationFailure(path, line string) {
+// carryStopThrough does what follows the stop's summary write, for a stop
+// admission makes now and for one the summary records that an earlier pass
+// did not finish (finishStoppedHead). The handoff goes first: once the
+// summary holds the head stopped, no pass takes the handoff up again, so
+// one left behind would keep the workspace reserved and hand a later
+// review command's run the stalled progress to be stopped on once more.
+// The status, where the repository writes one, and the in-flight marker
+// follow, and a later pass repairs a write that fails there. The status is
+// informational, so a failed write of it goes to the failure log and holds
+// back neither the marker's removal nor what the pass does next, a run a
+// review command asks for included; a handoff that could not be consumed,
+// or a marker that could not be removed, is returned. handoff is nil where
+// there is none for this head, and statusWritten says the head already
+// carries the stop's attention status.
+func carryStopThrough(ctx context.Context, cfg ServiceConfig, repo RepoConfig, adapter *forge.Adapter, guard forge.Guard, unit, handoffFile string, handoff *runHandoff, statusWritten bool) error {
+	if handoff != nil {
+		if runDir, contained := containedRunDirectory(cfg, unit, handoff.RunDir); contained {
+			if err := os.WriteFile(filepath.Join(runDir, "lead-complete"), []byte("incomplete\n"), 0o600); err != nil && !os.IsNotExist(err) {
+				return fmt.Errorf("mark stalled continuation terminal: %w", err)
+			}
+		}
+		if err := os.Remove(handoffFile); err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("consume stalled continuation handoff: %w", err)
+		}
+	}
+	if repo.Review.CommitStatus && !statusWritten {
+		if result := adapter.SetProductStatus(ctx, guard, product.Attention()); result.Outcome != forge.WriteApplied {
+			cause := fmt.Sprintf("attention status of the stopped head not written: %s: %s", result.Outcome, result.Reason)
+			log.Printf("%s/%s#%d: %s", guard.Repository.Owner, guard.Repository.Name, guard.PullRequest, cause)
+			appendFailureLine(cfg.Runs.FailureLog, fmt.Sprintf("timestamp=%s pull_request=%s/%s#%d head=%s stage=stop-status cause=%s\n",
+				time.Now().UTC().Format(time.RFC3339), guard.Repository.Owner, guard.Repository.Name, guard.PullRequest, guard.HeadSHA, cause))
+		}
+	}
+	if inFlight := repo.Markers.InFlight; inFlight != nil {
+		if result := adapter.RemoveMarker(ctx, guard, *inFlight); result.Outcome != forge.WriteApplied {
+			return fmt.Errorf("remove stalled continuation in-flight marker: %s: %s", result.Outcome, result.Reason)
+		}
+	}
+	return nil
+}
+
+// finishStoppedHead carries through a stop the summary comment records of
+// the current head, where the pass that wrote it stopped short of the rest
+// (carryStopThrough): it exited, or a later write failed. It does nothing
+// while the pull request's own run is live, since that run, started by a
+// review command, owns the handoff now, and nothing where the stop is
+// already whole: no handoff of this head, and the status written where the
+// repository asks for one. A handoff of another head is not the stop's.
+func finishStoppedHead(ctx context.Context, cfg ServiceConfig, repo RepoConfig, facts Facts, adapter *forge.Adapter, guard forge.Guard, statusWritten bool) error {
+	unit := UnitName(facts)
+	handoffFile := handoffPath(cfg.Runs.Dir, unit)
+	_, statErr := os.Stat(handoffFile)
+	if os.IsNotExist(statErr) && (statusWritten || !repo.Review.CommitStatus) {
+		return nil
+	}
+	unlock, err := lockAdmission(cfg.Runs.Dir)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	active, err := activeRunUnitNames(ctx)
+	if err != nil {
+		return err
+	}
+	if slices.ContainsFunc(active, func(name string) bool { return strings.TrimSuffix(name, ".service") == unit }) {
+		return nil
+	}
+	// A handoff that is missing or cannot be read leaves the stop nothing
+	// to consume; admission rejects an unreadable one when it next starts
+	// a run.
+	handoff, err := readRunHandoff(handoffFile, facts)
+	if err != nil || handoff.Head != guard.HeadSHA {
+		handoff = nil
+	}
+	if handoff == nil && (statusWritten || !repo.Review.CommitStatus) {
+		return nil
+	}
+	return carryStopThrough(ctx, cfg, repo, adapter, guard, unit, handoffFile, handoff, statusWritten)
+}
+
+func appendFailureLine(path, line string) {
 	if path == "" {
 		return
 	}

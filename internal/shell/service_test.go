@@ -29,11 +29,11 @@ func TestTerminalCurrentReviewMarksCompletion(t *testing.T) {
 		},
 		{
 			name:    "review from another account does not block",
-			reviews: []forge.Review{{User: "reviewer", CommitID: "head"}},
+			reviews: []forge.Review{{User: "reviewer", CommitID: "head", State: "APPROVED"}},
 		},
 		{
 			name:    "review of an older head does not block",
-			reviews: []forge.Review{{User: "Minos", CommitID: "old-head"}},
+			reviews: []forge.Review{{User: "Minos", CommitID: "old-head", State: "APPROVED"}},
 		},
 		{
 			name: "a later comment review leaves the request for changes standing",
@@ -58,15 +58,17 @@ func TestTerminalCurrentReviewMarksCompletion(t *testing.T) {
 
 func TestContinuationPriorityPrefersAnUnfinishedMinosRun(t *testing.T) {
 	tests := []struct {
-		name     string
-		statuses []forge.Status
-		want     int
+		name        string
+		statuses    []forge.Status
+		summary     product.SummaryState
+		summaryHead string
+		want        int
 	}{
 		{
 			name: "incomplete current head",
 			statuses: []forge.Status{{
 				Provider: "forgejo", Context: "Minos",
-				Creator: "Minos", Description: product.Incomplete().Description(),
+				Creator: "Minos", Description: product.Incomplete().Description(), PullRequest: 7,
 			}},
 			want: 0,
 		},
@@ -74,7 +76,7 @@ func TestContinuationPriorityPrefersAnUnfinishedMinosRun(t *testing.T) {
 			name: "working current head",
 			statuses: []forge.Status{{
 				Provider: "forgejo", Context: "Minos",
-				Creator: "Minos", Description: product.Working().Description(),
+				Creator: "Minos", Description: product.Working().Description(), PullRequest: 7,
 			}},
 			want: 0,
 		},
@@ -82,15 +84,28 @@ func TestContinuationPriorityPrefersAnUnfinishedMinosRun(t *testing.T) {
 			name: "continued current head",
 			statuses: []forge.Status{{
 				Provider: "forgejo", Context: "Minos",
-				Creator: "Minos", Description: product.Continuation().Description(),
+				Creator: "Minos", Description: product.Continuation().Description(), PullRequest: 7,
 			}},
 			want: 0,
 		},
 		{
+			name: "another pull request's status on the shared commit",
+			statuses: []forge.Status{{
+				Provider: "forgejo", Context: "Minos",
+				Creator: "Minos", Description: product.Incomplete().Description(), PullRequest: 8,
+			}},
+			want: 1,
+		},
+		{name: "a summary record reviewing the head", summary: product.SummaryReviewing, want: 0},
+		{name: "a summary record incomplete on the head", summary: product.SummaryIncomplete, want: 0},
+		{name: "a summary record that stopped the head", summary: product.SummaryStopped, want: 1},
+		{name: "a summary record that judged the head", summary: product.SummaryClean, want: 1},
+		{name: "a summary record reviewing another head", summary: product.SummaryReviewing, summaryHead: "earlier", want: 1},
+		{
 			name: "other account does not claim continuation",
 			statuses: []forge.Status{{
 				Provider: "forgejo", Context: "Minos",
-				Creator: "SomeBot", Description: product.Incomplete().Description(),
+				Creator: "SomeBot", Description: product.Incomplete().Description(), PullRequest: 7,
 			}},
 			want: 1,
 		},
@@ -98,7 +113,7 @@ func TestContinuationPriorityPrefersAnUnfinishedMinosRun(t *testing.T) {
 			name: "clean terminal status is not unfinished",
 			statuses: []forge.Status{{
 				Provider: "forgejo", Context: "Minos",
-				Creator: "Minos", Description: product.Clean().Description(),
+				Creator: "Minos", Description: product.Clean().Description(), PullRequest: 7,
 			}},
 			want: 1,
 		},
@@ -106,7 +121,18 @@ func TestContinuationPriorityPrefersAnUnfinishedMinosRun(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			snapshot := forge.Snapshot{Statuses: test.statuses}
+			snapshot := forge.Snapshot{HeadSHA: "head", PullRequest: 7, Statuses: test.statuses}
+			if test.summary != "" {
+				head := test.summaryHead
+				if head == "" {
+					head = "head"
+				}
+				body, err := product.ComposeSummary(product.SummaryRecord{Head: head, Target: "target", State: test.summary}, "Text.")
+				if err != nil {
+					t.Fatal(err)
+				}
+				snapshot.Summary = &forge.SummaryComment{ID: 9, Body: body}
+			}
 			if got := continuationPriority(snapshot, "Minos", "Minos"); got != test.want {
 				t.Fatalf("continuationPriority() = %d, want %d", got, test.want)
 			}
@@ -119,7 +145,7 @@ func TestAdmissionCompletionStatuses(t *testing.T) {
 		return forge.Status{
 			ID: id, Provider: "forgejo", Context: "Minos",
 			Creator: "Minos", State: state, Description: description,
-			TargetURL: "https://forge.invalid/owner/repo/pulls/7",
+			PullRequest: 7,
 		}
 	}
 	tests := []struct {
@@ -145,7 +171,7 @@ func TestAdmissionCompletionStatuses(t *testing.T) {
 			name: "another account's clean status is not a marker",
 			statuses: []forge.Status{{
 				Provider: "forgejo", Context: "Minos",
-				Creator: "SomeBot", State: forge.StatusSuccess, Description: product.Clean().Description(),
+				Creator: "SomeBot", State: forge.StatusSuccess, Description: product.Clean().Description(), PullRequest: 7,
 			}},
 		},
 		{name: "no statuses"},
@@ -189,7 +215,7 @@ func TestContinuationSuccessorSetupDeathKeepsSweepPriority(t *testing.T) {
 	if result := adapter.SetProductStatus(t.Context(), guard, product.Continuation()); result.Outcome != forge.WriteApplied {
 		t.Fatalf("seed continuation status: %#v", result)
 	}
-	if priority, err := currentContinuationPriority(t.Context(), cfg, facts); err != nil || priority != 0 {
+	if priority, err := currentContinuationPriority(t.Context(), cfg, facts, true); err != nil || priority != 0 {
 		t.Fatalf("predecessor continuation priority = %d, err=%v", priority, err)
 	}
 
@@ -218,7 +244,7 @@ func TestContinuationSuccessorSetupDeathKeepsSweepPriority(t *testing.T) {
 	if posts := state.statusPostFacts(); len(posts) != 1 {
 		t.Fatalf("status posts = %#v, want only predecessor continuation", posts)
 	}
-	priority, err := currentContinuationPriority(t.Context(), cfg, facts)
+	priority, err := currentContinuationPriority(t.Context(), cfg, facts, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -239,6 +265,7 @@ func TestDeployedSetupFailureKeepsSweepPriority(t *testing.T) {
 	state.setStatuses([]map[string]any{{
 		"id": 9, "context": "Minos", "status": "error",
 		"description": "Review incomplete: setup failed at workspace-setup",
+		"target_url":  "https://forge.invalid/minos-e2e-owner/subject/pulls/1",
 		"creator":     map[string]any{"login": "Minos"},
 	}})
 	snapshot, err := currentSnapshot(t.Context(), cfg, facts)
@@ -249,7 +276,7 @@ func TestDeployedSetupFailureKeepsSweepPriority(t *testing.T) {
 	if admission.completedRun || admission.workInProgress || admission.dependencyDeferred {
 		t.Fatalf("deployed setup failure changed admission: %#v", admission)
 	}
-	priority, err := currentContinuationPriority(t.Context(), cfg, facts)
+	priority, err := currentContinuationPriority(t.Context(), cfg, facts, true)
 	if err != nil || priority != 0 {
 		t.Fatalf("deployed setup failure priority = %d, err=%v, want 0", priority, err)
 	}
@@ -257,5 +284,41 @@ func TestDeployedSetupFailureKeepsSweepPriority(t *testing.T) {
 	ordered := orderSweepCandidates([]sweepCandidate{{facts: fresh, priority: 1}, {facts: facts, priority: priority}}, nil)
 	if ordered[0].facts != facts {
 		t.Fatalf("front of sweep queue = %s, want deployed setup failure %s", ordered[0].facts.RepoSlug(), facts.RepoSlug())
+	}
+}
+
+// With the commit status off, the predecessor's unsettled summary record
+// is what keeps a continuation whose successor died in setup at the head
+// of the sweep, and no status is read for it.
+func TestContinuationSuccessorSetupDeathKeepsSweepPriorityWithoutAStatus(t *testing.T) {
+	state := newForgejoFixtureState(t)
+	cfg, _, facts := state.service(t)
+	facts.HeadSHA, facts.BaseSHA = state.headSHA(), state.targetSHA()
+	adapter, err := newBehaviouralForge(cfg, facts.Forge)
+	if err != nil {
+		t.Fatal(err)
+	}
+	guard := forge.Guard{Repository: forge.Repository{Owner: facts.Owner, Name: facts.Repo}, PullRequest: 1,
+		HeadSHA: facts.HeadSHA, TargetSHA: facts.BaseSHA}
+	for _, test := range []struct {
+		state product.SummaryState
+		want  int
+	}{
+		{product.SummaryReviewing, 0},
+		{product.SummaryIncomplete, 0},
+		{product.SummaryStopped, 1},
+		{product.SummaryClean, 1},
+	} {
+		result, err := writeSummary(t.Context(), adapter, guard, test.state, "Summary.")
+		if err != nil || result.Outcome != forge.WriteApplied {
+			t.Fatalf("write %s summary = %#v, %v", test.state, result, err)
+		}
+		priority, err := currentContinuationPriority(t.Context(), cfg, facts, false)
+		if err != nil || priority != test.want {
+			t.Fatalf("priority under a %s summary = %d, %v, want %d", test.state, priority, err, test.want)
+		}
+	}
+	if reads := state.statusReadFacts(); len(reads) != 0 {
+		t.Fatalf("status reads with the setting off = %v", reads)
 	}
 }

@@ -1,0 +1,25 @@
+#!/usr/bin/env sh
+set -eu
+
+# The service's way to the summary comment's composer. Where the service
+# writes the summary comment itself, with no run holding the head, it
+# composes the text here (composeSummaryText in
+# internal/shell/summary_compose.go). This script finds the installed
+# workflows as dispatch-stage and describe-body do, from run-body.env, and
+# hands its standard input and output to workflows/compose-summary.mjs,
+# which says what the request and the answer hold. Nothing here reads or
+# writes the forge, and none of run-body.env reaches the composer.
+#
+#   MINOS_CONFIG   the configuration root holding run-body.env
+#
+# The repository's settings pass through in the environment under the
+# names a run reads them by: MINOS_OUTPUT, MINOS_WALKTHROUGH and
+# MINOS_WALKTHROUGH_RECORD.
+#
+# Any failure exits non-zero with its reason on standard error.
+
+: "${MINOS_CONFIG:?MINOS_CONFIG is required}"
+# shellcheck source=/dev/null
+. "${MINOS_CONFIG%/}/run-body.env"
+: "${MINOS_REVIEW_WORKFLOW:?MINOS_REVIEW_WORKFLOW is required}"
+exec node "${MINOS_REVIEW_WORKFLOW%/*}/compose-summary.mjs"

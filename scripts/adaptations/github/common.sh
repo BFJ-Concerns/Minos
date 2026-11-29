@@ -331,12 +331,15 @@ summary_comment() {
   summary_comment_of "$summary_listing" "$4"
 }
 
-# The same projection serves snapshots and commit-status readers.
+# The same projection serves snapshots and commit-status readers. A
+# status's pull_request is the number of the pull request of this
+# repository its target_url addresses, as guarded-set-status writes it,
+# and 0 for any other address.
 commit_statuses() {
   status_records="$(collect "/repos/$1/$2/commits/$3/statuses")" || return 1
-  printf '%s' "$status_records" | jq --arg provider github '[.[] |
+  printf '%s' "$status_records" | jq --arg provider github --arg owner "$1" --arg repo "$2" '[.[] |
     if ((.id | type) != "number" or .id <= 0) then error("GitHub status is missing a positive id") else
-      {id, provider:$provider, context, state, creator:(.creator.login // ""), description:(.description // ""), target_url:(.target_url // ""), created_at:(.created_at // "")}
+      {id, provider:$provider, context, state, creator:(.creator.login // ""), description:(.description // ""), target_url:(.target_url // ""), created_at:(.created_at // ""), pull_request:((.target_url // "") | (capture("/(?<owner>[^/]+)/(?<repo>[^/]+)/pull/(?<number>[0-9]+)/?(#.*)?$") // null) | if . != null and (.owner | ascii_downcase) == ($owner | ascii_downcase) and (.repo | ascii_downcase) == ($repo | ascii_downcase) then (.number | tonumber) else 0 end)}
     end] | sort_by(.id) | reverse'
 }
 

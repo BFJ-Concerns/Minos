@@ -35,9 +35,8 @@ import (
 
 const descriptionUnitPrefix = "minos-describe-"
 
-// describeBodyName is the describe body's file name. It is found beside the
-// repository's configured run body, the directory the shipped scripts are
-// installed in together.
+// describeBodyName is the describe body's file name among the scripts
+// shipped beside the run body.
 const describeBodyName = "describe-body"
 
 // descriptionRetryDelay is how long a failed description of one commit
@@ -60,7 +59,7 @@ func descriptionUnitName(repo RepoConfig) string {
 }
 
 func describeBodyPath(repo RepoConfig) string {
-	return filepath.Join(filepath.Dir(repo.Adaptation.RunBody), describeBodyName)
+	return repo.shippedScript(describeBodyName)
 }
 
 // descriptionFailurePath records the commit whose description last failed

@@ -39,6 +39,11 @@ Claude Code by default or on Codex (`MINOS_LEAD_ENGINE`).
   `workflows/summary-comment.mjs` and `workflows/finding-presentation.mjs`;
   the directory's `README.md` maps each template to its composer, slots and
   the parts every layout must show.
+- `workflows/compose-summary.mjs` — the same composer for the service,
+  which writes the summary comment itself where no run holds the head:
+  `composeSummaryText` (`internal/shell/summary_compose.go`) asks it
+  through `scripts/run-body/compose-summary`, and its caller keeps plain
+  words of its own for when no text comes back.
 - `runtime/` — the vendored Ensemble runtime (below).
 - `scripts/adaptations/` — one directory of forge scripts per forge
   (`forgejo`, `github`).
@@ -153,21 +158,28 @@ Claude Code by default or on Codex (`MINOS_LEAD_ENGINE`).
   (`minos forge summary`, each adaptation's `guarded-write-summary`). Its
   first line is the summary record (`internal/product/summary.go`), which
   names a head and its state — inspecting, reviewing, clean, changes
-  requested or incomplete — and carries the last head a run finished on
+  requested, incomplete or stopped — and carries the last head a run finished on
   while a later one is in hand. The command writes the record; a run names
   a state and composes the text below it.
 - Webhooks and the sweep both reconcile current forge state. The
-  completion marker is head-bound — the summary record saying clean or
-  changes requested of the current head, or a terminal Minos review of
-  the head or a clean/attention status written on it for this pull
-  request, where the record names another head or that evidence came
-  after the record's last edit, as a run that writes no summary comment
-  and a stalled continuation's stop leave it (`headCompletion` in
-  `internal/shell/service.go`) — and any head movement is the
-  author's, spending the marker. The run writes its own statuses.
-  Admission also writes `attention` and stops a continuation that made no
-  progress beyond its predecessor (`stopStalledContinuation` in
-  `internal/shell/spawn.go`).
+  completion marker is head-bound — the summary record saying clean,
+  changes requested or stopped of the current head; where the record
+  names another head, or is unfinished and older than the evidence, a
+  terminal Minos review of the head, or else the latest Minos status
+  written on it for this pull request when that status is clean or
+  attention (`headCompletion` in `internal/shell/service.go`) — and any
+  head movement is the author's, spending the marker. The run writes its
+  own statuses. Admission stops a continuation that made no progress
+  beyond its predecessor (`stopStalledContinuation` in
+  `internal/shell/spawn.go`): the summary record says the head is
+  stopped, which holds it with the commit status off as with it on, and
+  carries the last judged head on as a later head's baseline; with the
+  status on, admission writes `attention` as well. A stop whose summary
+  is written is carried through on a later pass where it stopped short
+  (`finishStoppedHead`), so its handoff never outlives it. Which pull request a
+  status was written for is the adaptation's reading of its address
+  (`forge.Status.PullRequest`), and every reader of a status keeps to its
+  own pull request's.
   `runs.max-concurrent` caps how many runs are live at once.
 - A conversation comment from a user with write access can ask for a
   review, a full review or a skip (`internal/shell/comment_commands.go`).

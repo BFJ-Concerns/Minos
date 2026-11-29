@@ -77,16 +77,14 @@ func SweepCommand(ctx context.Context, args []string) error {
 		}
 		for _, facts := range pullRequests {
 			priority := 1
-			if repo.Review.CommitStatus {
-				if inspected, err := currentContinuationPriority(ctx, cfg, facts); err != nil {
-					log.Printf("%s#%s: inspect continuation priority: %v", facts.RepoSlug(), facts.PR, err)
-				} else {
-					priority = inspected
-				}
+			if inspected, err := currentContinuationPriority(ctx, cfg, facts, repo.Review.CommitStatus); err != nil {
+				log.Printf("%s#%s: inspect continuation priority: %v", facts.RepoSlug(), facts.PR, err)
+			} else {
+				priority = inspected
 			}
 			if priority != 0 {
 				handoff, err := readRunHandoff(handoffPath(cfg.Runs.Dir, UnitName(facts)), facts)
-				if err == nil && handoff.Head == facts.HeadSHA && !handoff.Stalled {
+				if err == nil && handoff.Head == facts.HeadSHA {
 					priority = 0
 				}
 			}

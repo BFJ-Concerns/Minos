@@ -425,6 +425,9 @@ missing_label_reason() {
 
 # commit_statuses prints the commit's complete normalised status history,
 # newest id first, refusing records whose identity cannot be used by readers.
+# A status's pull_request is the number of the pull request of this
+# repository its target_url addresses, as guarded-set-status writes it, and
+# 0 for any other address.
 commit_statuses() {
   status_path="/api/v1/repos/$1/$2/commits/$3/statuses"
   status_all='[]'
@@ -441,8 +444,8 @@ commit_statuses() {
     status_previous="$status_current"
     status_page=$((status_page + 1))
   done
-  printf '%s' "$status_all" | jq --arg provider forgejo '[.[] |
+  printf '%s' "$status_all" | jq --arg provider forgejo --arg owner "$1" --arg repo "$2" '[.[] |
     if ((.id | type) != "number" or .id <= 0) then error("Forgejo status is missing a positive id") else
-      {id, provider:$provider, context, state:(.status // .state), creator:(.creator.login // .creator.username // ""), description:(.description // ""), target_url:(.target_url // ""), created_at:(.created_at // "")}
+      {id, provider:$provider, context, state:(.status // .state), creator:(.creator.login // .creator.username // ""), description:(.description // ""), target_url:(.target_url // ""), created_at:(.created_at // ""), pull_request:((.target_url // "") | (capture("/(?<owner>[^/]+)/(?<repo>[^/]+)/pulls/(?<number>[0-9]+)/?(#.*)?$") // null) | if . != null and (.owner | ascii_downcase) == ($owner | ascii_downcase) and (.repo | ascii_downcase) == ($repo | ascii_downcase) then (.number | tonumber) else 0 end)}
     end] | sort_by(.id) | reverse'
 }

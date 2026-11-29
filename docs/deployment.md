@@ -231,10 +231,12 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    status, a status write Minos cannot read back is reported as uncertain
    and may or may not have replaced the previous status. When a
    continuation makes no progress, admission
-   stops it, removes the in-flight marker and records the stall in
-   `runs.failure-log`. It writes an attention status when statuses are
-   enabled and otherwise keeps the stop in the continuation handoff for
-   that head.
+   stops it: the summary comment says the head is stopped, which holds it
+   until the head moves or a review command asks again, and admission
+   consumes the continuation handoff, writes an attention status when
+   statuses are enabled, removes the in-flight marker and records the
+   stall in `runs.failure-log`. A stop interrupted once its summary is
+   written is finished by a later pass.
 
    `review.request-changes-rounds` sets when a review body starts suggesting
    that the author reconsider the approach. The default is three. A
@@ -503,8 +505,8 @@ one included:
 - A review command waits until a run started for it is answered: a
   terminal Minos result, on a head a run was started on for the command,
   that the forge did not show when Minos read it back just after that run
-  started. A terminal result is the summary comment written clean or
-  changes requested, an approving or request-changes review, or a clean or
+  started. A terminal result is the summary comment written clean,
+  changes requested or stopped, an approving or request-changes review, or a clean or
   attention status when commit statuses are enabled. While it waits, it spends the current head's
   completion marker, so the next pass starts a run, and every run started
   is started for it. A run already started when the command arrived,
@@ -512,8 +514,9 @@ one included:
   Minos left on an older head before the command, such as one the author
   resets the branch to. Once answered, a command stays answered.
 - The run it starts may not choose `no-review`. It is given a full review
-  alone where the command asked for one or the head already carries a
-  result, over which an increment would be empty. Otherwise the
+  alone where the command asked for one or a run already judged the head,
+  over which an increment would be empty; a head admission stopped
+  unjudged is not one. Otherwise the
   repository's `push-inspection.outcomes` apply without `no-review`.
 
 Minos keeps, in `.commands/` under `runs.dir`, one file per pull request:

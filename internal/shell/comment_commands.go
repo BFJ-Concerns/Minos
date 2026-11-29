@@ -143,13 +143,14 @@ type terminalResult struct {
 }
 
 // pullRequestResults names the terminal Minos results a snapshot shows: the
-// summary comment when its record is finished, every approving or
+// summary comment when its record is settled (a stopped head answers the
+// command whose run admission stopped), every approving or
 // request-changes review, and each clean or attention status on the current
 // head. The summary comment is one comment edited in place, so its token
 // carries the time of the edit as well as the head and state it records.
 func pullRequestResults(snapshot forge.Snapshot, botLogin, statusContext string) []terminalResult {
 	var results []terminalResult
-	if record, found := snapshot.SummaryRecord(); found && record.State.Finished() {
+	if record, found := snapshot.SummaryRecord(); found && record.State.Settled() {
 		results = append(results, terminalResult{
 			Token: "summary:" + record.Head + ":" + string(record.State) + ":" + snapshot.Summary.UpdatedAt,
 			Head:  record.Head,
@@ -172,7 +173,7 @@ func pullRequestResults(snapshot forge.Snapshot, botLogin, statusContext string)
 // commands (pullRequestStatuses).
 func statusResults(snapshot forge.Snapshot, head string, statuses []forge.Status, botLogin, statusContext string) []terminalResult {
 	var results []terminalResult
-	for _, status := range pullRequestStatuses(statuses, snapshot.Repository, snapshot.PullRequest) {
+	for _, status := range pullRequestStatuses(statuses, snapshot.PullRequest) {
 		if status.Context != statusContext || status.Creator != botLogin {
 			continue
 		}
@@ -181,6 +182,26 @@ func statusResults(snapshot forge.Snapshot, head string, statuses []forge.Status
 		}
 	}
 	return results
+}
+
+// headJudged reports whether a run judged the current head, so that an
+// increment over it would be empty: a terminal Minos result names the
+// head. A head admission stopped is the exception, since the stop is no
+// judgement: neither its summary record nor the attention status it
+// writes beside the record counts, and the head was judged only where the
+// record's last finished head is this one or a Minos review judged it.
+func headJudged(snapshot forge.Snapshot, results []terminalResult) bool {
+	onHead := func(result terminalResult) bool { return result.Head == snapshot.HeadSHA }
+	if !headStopped(snapshot) {
+		return slices.ContainsFunc(results, onHead)
+	}
+	record, _ := snapshot.SummaryRecord()
+	if finishedHead, _, finished := record.LastFinished(); finished && finishedHead == snapshot.HeadSHA {
+		return true
+	}
+	return slices.ContainsFunc(results, func(result terminalResult) bool {
+		return onHead(result) && strings.HasPrefix(result.Token, "review:")
+	})
 }
 
 // commandsInForce works out the commands' effect from current forge state
@@ -213,7 +234,7 @@ func commandsInForce(commands []issuedCommand, snapshot forge.Snapshot, record c
 		return effect
 	}
 	results := pullRequestResults(snapshot, botLogin, statusContext)
-	headReviewed := slices.ContainsFunc(results, func(result terminalResult) bool { return result.Head == snapshot.HeadSHA })
+	headReviewed := headJudged(snapshot, results)
 	earlier := map[string][]terminalResult{}
 	resultsOn := func(head string) []terminalResult {
 		if head == snapshot.HeadSHA {
