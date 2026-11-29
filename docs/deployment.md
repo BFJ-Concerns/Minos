@@ -863,12 +863,12 @@ decide how much to review again.
 
 Push inspection can review a later head as an increment only where the head
 Minos last finished on is still an ancestor of it and Minos knows which
-files changed since that head. A rebase, or a rewrite of that head's own
-commits, leaves it no longer an ancestor: the change is then reviewed in
-full, or skipped where a skip is open to it. Rewriting only commits made
-after that head leaves it an ancestor. Even then, the repository's
-`push-inspection.outcomes` and a full-review command decide whether an
-increment is open.
+files changed since that head. Where a rebase or rewrite takes that head
+out of the new head's history, as rewriting that head's own commits does,
+the change is reviewed in full, or skipped where a skip is open to it. A
+rebase or rewrite of only the commits made after that head leaves it an
+ancestor, so an increment stays possible, subject to the repository's
+`push-inspection.outcomes` and any full-review command.
 
 Minos finds that earlier head from the record above. The record is a cache. Without it, Minos
 takes the last finished head the summary comment's record names, and
