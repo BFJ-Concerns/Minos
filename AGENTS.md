@@ -13,8 +13,9 @@ Claude Code by default or on Codex (`MINOS_LEAD_ENGINE`).
 - `internal/shell/` — the Go service: webhook receiver, sweep, run
   lifecycle, configuration and the `minos forge` commands a run uses.
 - `internal/webpage/` — the web page the service serves its operator: the
-  one sign-in, the layout and stylesheet, and one Go file and one template
-  for each page. A page reads through `shell.StateReader`
+  one sign-in, the layout and stylesheet, and a Go file and a template for
+  each kind of page; the service's settings page and a repository's share
+  `settings.go` and `settings.html`. A page reads through `shell.StateReader`
   (`internal/shell/state_reader.go`) and changes a setting through the
   configuration writer (`internal/shell/settings_write.go`), and the
   service never imports it.
@@ -28,7 +29,11 @@ Claude Code by default or on Codex (`MINOS_LEAD_ENGINE`).
   receive; its `README.md` maps each file to its stage and slots.
 - `workflows/run-driver.mjs` and `workflows/run-steps/` — the scripted run
   driver and its steps, one module each. The driver carries the run from
-  claim to close, asking one-shot stages for judgements.
+  claim to close, asking one-shot stages for judgements. A driven run
+  ends `clean`, `changes-requested`, `incomplete`, `superseded` or
+  `continuation` (`workflows/run-endings.mjs`) and writes the ending to
+  the run directory's `lead-complete`, where a resident lead writes
+  `clean`, `non-clean` or `continuation`.
 - `workflows/judgements/` — the one-shot judgement stages, each a prompt
   and a definition of one name; its `README.md` says what a stage is, how
   one runs and how one is replayed on a recorded input.
@@ -109,14 +114,23 @@ Claude Code by default or on Codex (`MINOS_LEAD_ENGINE`).
   earlier`), from a record kept under the runs directory when a finished
   summary comment or a clean or attention status is written. The record
   is a cache: without it, `minos forge earlier` takes the last finished
-  head the summary comment's record names, and on a pull request with no
-  summary comment looks among the newest 20 of the pull request's commits
-  for one Minos marked clean by status or requested changes on by review;
-  a full review follows when none qualifies. The resident lead and the scripted driver use the same
+  head the summary comment's record names, and where the record names
+  none looks among the newest 20 of the pull request's commits for one
+  carrying a terminal Minos review (approving or requesting changes) or,
+  with commit statuses on, a clean Minos status. Where none qualifies
+  there is no earlier head, and push inspection chooses between
+  `no-review` and `full` (`availableOutcomes` in
+  `workflows/run-steps/inspect-push.mjs`); `no-review` is closed where
+  a `.review/` brief engages the author's change, unless nothing changed
+  since the earlier head. The resident lead and
+  the scripted driver use the same
   brief engagement rules to constrain push inspection.
-- The pull request carries only what blocks it. A confirmed finding that
-  neither blocks nor takes a class is advisory and goes to the configured
-  filing destination, as do unverified observations from outside the
+- The pull request's review carries only what blocks it. A confirmed
+  finding that neither blocks nor takes a class is advisory and goes to
+  the configured filing destination — by default `pull-request-comment`,
+  a separate comment review on the pull request
+  (`internal/shell/config.go`) — as do unverified observations from
+  outside the
   change where that destination is a `file` or an `issue`. A finding in
   one of the three never-gating classes stays in the run record alone:
   a gap the pull-request description declares as known or out of scope
@@ -142,8 +156,11 @@ Claude Code by default or on Codex (`MINOS_LEAD_ENGINE`).
   branch. The sweep asks of current forge state whether one is due
   (`internal/shell/describe.go`) and starts a `minos-describe-` unit,
   which is no run and takes no run place; a run is handed a copy of the
-  kept record, which its legs are shown beside the guidance and never as
-  the project's intent.
+  kept record, shown beside the guidance and never as the project's
+  intent to the legs that plan, propose and verify and, under the
+  scripted driver, to the judgement and walkthrough stages. The merge
+  leg and the `earlier-findings` stage are shown none, and a resident
+  lead reads no description.
 - A repository with `walkthrough.enabled` on gets a walkthrough of the
   pull request in the summary comment of each head the scripted driver
   reviewed and finished (`workflows/walkthrough.mjs`, the
@@ -159,15 +176,18 @@ Claude Code by default or on Codex (`MINOS_LEAD_ENGINE`).
   first line is the summary record (`internal/product/summary.go`), which
   names a head and its state — inspecting, reviewing, clean, changes
   requested, incomplete or stopped — and carries the last head a run finished on
-  while a later one is in hand. The command writes the record; a run names
-  a state and composes the text below it.
+  while a later one is in hand. Only admission writes `stopped`. The
+  command writes the record; a driven run names a state and composes the
+  text below it, and a resident lead's `minos forge status` writes keep
+  it in step with a fixed line for each state.
 - Webhooks and the sweep both reconcile current forge state. The
   completion marker is head-bound — the summary record saying clean,
   changes requested or stopped of the current head; where the record
   names another head, or is unfinished and older than the evidence, a
   terminal Minos review of the head, or else the latest Minos status
   written on it for this pull request when that status is clean or
-  attention (`headCompletion` in `internal/shell/service.go`) — and any
+  attention and the repository writes commit statuses (`headCompletion`
+  in `internal/shell/service.go`) — and any
   head movement is the author's, spending the marker. The run writes its
   own statuses. Admission stops a continuation that made no progress
   beyond its predecessor (`stopStalledContinuation` in
@@ -176,7 +196,12 @@ Claude Code by default or on Codex (`MINOS_LEAD_ENGINE`).
   carries the last judged head on as a later head's baseline; with the
   status on, admission writes `attention` as well. A stop whose summary
   is written is carried through on a later pass where it stopped short
-  (`finishStoppedHead`), so its handoff never outlives it. Which pull request a
+  (`finishStoppedHead`), so its handoff never outlives it. A failed
+  `attention` write is logged with `stage=stop-status` in
+  `runs.failure-log` and tried again on a later pass while no run of the
+  pull request is live; it holds back neither the in-flight marker's
+  removal nor a run a review command asks for (`carryStopThrough`).
+  Which pull request a
   status was written for is the adaptation's reading of its address
   (`forge.Status.PullRequest`), and every reader of a status keeps to its
   own pull request's.

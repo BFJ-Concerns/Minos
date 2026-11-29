@@ -24,16 +24,18 @@ author, and the forge's own CI remains the build evidence.
    reads the project's guidance (the configured sources, or else the first
    non-empty file among `AGENTS.md`, `CLAUDE.md` and `README.md`) along with
    the pull request's title and description.
-3. Minos decides how much review this head needs. A pull request's
-   first head is reviewed in full, unless nothing in it gives a reviewer
-   anything to judge. A later head is usually reviewed only for what the
-   author changed since the head Minos last finished on, or not at all when
-   that is nothing. It is reviewed in full when that change cannot be
-   isolated, or reworks so much of the pull request that reading it alone
-   would mislead. The comparison is of the pull request's files, not its
+3. Minos decides how much review this head needs, a step called push
+   inspection. A pull request's first head is reviewed in full, unless
+   nothing in it gives a reviewer anything to judge. A later head is
+   usually reviewed only for what the author changed since the head Minos
+   last finished on, or not at all when that is nothing. It is reviewed
+   in full when that change cannot be isolated, or reworks so much of the
+   pull request that reading it alone would mislead. The comparison is of the pull request's files, not its
    commits, so a rebase, squash or reworded history that leaves the files
    as they were is not reviewed again; rewritten history that also changes
-   files gets a full review.
+   files gets a full review. A head whose change engages one of the
+   repository's [review briefs](#review-briefs) is always reviewed, unless
+   nothing changed since the head Minos last finished on.
 4. An exploration pass plans the review and dispatches the specialists the
    change gives work to: logic, failure handling, security, tests, and fit
    with the project. A repository set to the quick review
@@ -70,17 +72,28 @@ If any reviewer fails to finish, or any finding lacks a complete verifier
 verdict, the run is incomplete. Minos publishes no review, and the sweep
 can pick the pull request up on a later pass.
 
+A script, the run driver, carries each run from claim to close. Where the
+run's course turns on reading the change, it asks a one-shot judgement
+stage: push inspection, the choice of review under `automatic`, the
+verdict, and whether each earlier blocking finding still stands. Clearing
+`MINOS_RUN_DRIVER` in `run-body.env` hands runs to a resident AI lead on
+Claude Code or Codex instead, which follows
+[`lifecycle/lifecycle.md`](lifecycle/lifecycle.md). The
+[deployment guide](docs/deployment.md#how-runs-and-the-sweep-behave) sets
+out what differs between the two.
+
 With both engines available, specialists propose findings on Codex
 (`gpt-6.2-astra`) and the verifier checks them on Claude (`claude-opus-5-5`),
 both at medium effort, so every finding is checked by the family that did
-not propose it: a verifier from the proposer's own family measurably favours
-that family's findings. The planning roles run on Codex (`gpt-6.1-sol`).
+not propose it. Minos pairs the families this way because a verifier from
+the proposer's own family tends to favour that family's findings. The
+planning roles run on Codex (`gpt-6.1-sol`).
 `[routing]` in `service.toml` moves any role, or any one specialist
 concern, to another engine, model or effort, and a repository's own
 `[routing]` replaces any role or concern it sets; a box with only one
-engine runs every role on it. Such a box
-gives up the cross-family check: no finding there is checked by a family
-other than the one that proposed it.
+engine runs every role on it. Such a box gives up the cross-family check:
+no finding there is checked by a family other than the one that proposed
+it, so a verifier's lean towards its own family goes unchecked.
 
 ## What the author sees
 
@@ -88,7 +101,9 @@ On a scripted installation, Minos posts one summary comment when it first
 claims the pull request and edits it in place for subsequent updates and
 heads. The comment names the head and target, and shows whether Minos is
 inspecting, reviewing, finished clean, requesting changes, incomplete or
-stopped. For an incomplete run it tells you which part of the run stopped.
+stopped. For an incomplete run it says which part of the run stopped,
+where the run names one, and otherwise that the review stopped before
+recording a result.
 A stopped head is one whose continued review made no progress; the
 comment says so and gives the review command that asks for another try.
 
@@ -114,9 +129,9 @@ another threshold.
 
 Both run modes record the verdict in the summary comment and use reactions
 or labels as additional signals. The resident lead uses a short summary.
-An optional commit status uses the context `Minos` by default. After an
-update it is off until enabled with `review.commit-status = true` in
-the repository's configuration or the service-wide review settings. The
+An optional commit status, under the context `Minos` by default, is off
+until enabled with `review.commit-status = true` in the repository's
+configuration or the service-wide review settings. The
 status is informational. Keep it out of required branch protection checks.
 
 | Outcome | Status when enabled | On the pull request |
@@ -126,11 +141,13 @@ status is informational. Keep it out of required branch protection checks.
 | Changes needed | `failure` — Changes need attention | New blockers go in a request-changes review, inline where they can be anchored to the diff and in the review body otherwise. Minos adds the attention marker if one is configured |
 | Clean | `success` — Changes approved | The clean marker (a `+1` reaction by default), and an approving review where Minos's latest verdict on the pull request had requested changes |
 | Incomplete | `error` — Review incomplete | The next sweep can retry an eligible head. A run that fails during setup writes no status |
+| Stopped | `failure` — Changes need attention | The summary comment says the head is stopped and gives the review command that asks again; the in-flight marker is removed |
 
 Each finding comment opens with **Blocking** and its severity, and closes
 with the models that proposed and verified it (for example, *Proposed by
 `gpt-6.2-astra`; verified by `claude-opus-5-5`.*). The review body names the
-briefs it applied and the lead model that signed it. A repository's
+briefs it applied; a review the resident lead wrote also names the lead's
+model. A repository's
 [output settings](docs/deployment.md#output-settings) can restyle the
 summary comment, the review body and the finding comments, but never hide
 a blocking finding or the list of those still standing.
@@ -145,8 +162,9 @@ default comment-review destination they are not posted anywhere.
 
 Anyone the forge shows with write access to the repository (on Forgejo,
 where the service account administers the repository) can steer Minos
-from the pull request's conversation. The comment's first line is the
-service's login as a mention, followed by the command and nothing else
+from the pull request's conversation. The comment's first non-empty line
+is the service's login as a mention, followed by the command and nothing
+else
 (on GitHub the App's slug, without `[bot]`, is enough):
 
 | Comment | Effect |
@@ -158,8 +176,8 @@ service's login as a mention, followed by the command and nothing else
 Minos reacts with `eyes` on each command it has read, and the newest takes
 effect on the next pass: at once where a webhook delivers the comment, by
 the next sweep otherwise. A command on a pull request outside the
-repository's admission rules, a draft included, is ignored until the pull
-request is admitted.
+repository's admission rules is ignored until the pull request is
+admitted; under the default `admission.drafts`, that includes a draft.
 
 Reviewers treat the pull request's description as the author's account of
 the change. Where it explicitly puts something out of scope and the project
@@ -173,7 +191,8 @@ the code the change does carry can still block.
   as a transient user unit. In a container, that means an image that runs
   systemd as its init.
 - Claude Code or the Codex CLI (one is enough), Node.js, Git, Bash, curl, jq,
-  openssl, the OpenSSH client tools, tar, zstd, sha256sum and GNU find.
+  openssl, the OpenSSH client tools, tar, zstd, sha256sum, GNU find and
+  `ps` (procps).
   Building the service binary from source also requires Go.
   [`scripts/expected-tool-versions`](scripts/expected-tool-versions) records
   recommended minimum version ranges. The installer accepts newer stable
@@ -194,17 +213,22 @@ the code the change does carry can still block.
 The reviewed repositories' own toolchains are not needed, because Minos never
 builds them.
 
-Minos adds no sandbox of its own. The lead holds the engine and forge
-credentials and reads untrusted pull-request content, so run Minos somewhere
-isolated — a dedicated container (Docker, for example) or VM — rather than on
-a machine whose other data and access you would not want a pull request's
-author to reach. This is a recommendation, not a requirement: Minos runs
-anywhere the requirements above hold.
+Minos adds no sandbox of its own. A run holds the engine and forge
+credentials while its agents read untrusted pull-request content, so run
+Minos somewhere isolated — a dedicated container (Docker, for example) or
+VM — rather than on a machine whose other data and access you would not
+want a pull request's author to reach. This is a recommendation, not a
+requirement: Minos runs anywhere the requirements above hold.
 
-Every model provider the deployment provisions receives the source of the
-enrolled repositories. The lead and the review agents read the pull request's
-diff and the repository's files through their engine, so Anthropic (for
-Claude Code), OpenAI (for Codex) or the gateway in between sees that source.
+Every model provider that a run's routing sends work to receives the
+source of the enrolled repositories, and so does the provider of the
+`description` role wherever [repository descriptions](docs/deployment.md#repository-descriptions)
+are enabled, since that stage reads the default branch outside any run.
+With the default routing and both engines provisioned, that is both. The
+review agents, the judgement stages, the description stage and, where it
+runs, the resident lead read the pull request's diff and the repository's
+files through their engine, so Anthropic (for Claude Code), OpenAI (for
+Codex) or the gateway in between sees that source.
 With an archive host configured, each run's archive carries it too: the
 agents' transcripts and run records hold the source they read. So does the
 failure record: the digest of a crashed run holds the tails of its
@@ -224,13 +248,18 @@ If the release has no binary asset or you use a different architecture,
 [build from source](#building-from-source) and install the resulting binary
 with `sudo install -m 0755 ./minos /usr/local/bin/minos`.
 
-Use the source files for the same tag to install the runtime and configuration.
+Use the source files for the same tag to install the runtime and
+configuration. The commands below are an outline: the
+[deployment guide's install steps](docs/deployment.md#install-and-configure)
+copy the forge adaptations, per-run scripts and the resident lead's prompt
+under `/opt/minos` first, and fill in the configuration, before any of them
+works.
 
 [releases]: https://github.com/BFJ-Concerns/Minos/releases
 
 ```sh
-# Install the forge adaptations, per-run scripts and lead prompt under
-# /opt/minos (see the guide for the exact layout), then the review runtime.
+# Outline only. After copying the scripts under /opt/minos as the guide
+# describes, install the review runtime.
 # The installer stops if a required tool is missing or Node is too old
 # for the review runtime.
 scripts/install-review-runtime /opt/minos
@@ -260,7 +289,7 @@ root):
 |------|----------|
 | `service.toml` | Bot identity, forges, defaults for every repository, model routing and run limits |
 | `repos/*.toml` | One file per reviewed repository, with any per-repository overrides |
-| `run-body.env` | Lead engine and model, engine credential seeds and installed paths |
+| `run-body.env` | The run driver (or the resident lead's engine and model), engine credential seeds and installed paths |
 | `archive.env` | SSH settings for archiving each run's transcripts |
 
 A repository file needs only the repository's identity and the run script:
@@ -280,11 +309,13 @@ Per-repository settings take their defaults from `[repositories]` in
 | Setting | Default | Effect |
 |---------|---------|--------|
 | `admission` | Ready pull requests from the same repository | Filters by labels, author, base branch, draft state, title, touched paths and fork source. [Admission settings](docs/deployment.md#pull-request-admission) |
-| `review.threshold` | `High` | Severity threshold the lead weighs when classifying: `Critical`, `High`, `Medium` or `Low` |
+| `review.threshold` | `High` | Severity threshold the verdict classification weighs: `Critical`, `High`, `Medium` or `Low` |
 | `review.depth` | `standard` | How widely exploration plans and how far each reviewer reads around the change: `light`, `standard` or `thorough`; it never bounds the findings a review returns |
 | `review.mode` | `specialist` | Which review a head gets: `specialist`, planned by exploration with a specialist for each concern; `quick`, made by general reviewers with no concerns; or `automatic`, where an agent reads each head's change and chooses between the two by its risk. Both reviews merge and verify every finding alike |
+| `review.commit-status` | `false` | Whether Minos writes an informational commit status with each head's outcome |
+| `review.request-changes-rounds` | `3` | The distinct head with a request for changes from which a review also suggests reconsidering the approach |
 | `review.file-safeguard-requests` | `false` | Whether a confirmed request for a safeguard against a failure nobody has observed goes to the filing destination, marked as a safeguard request; it never gates either way |
-| `push-inspection.outcomes` | `["no-review", "increment", "full"]` | Which reviews Minos may choose for a new head before reviewing it: none, only what changed since the head it last finished on, or the whole pull request; `full` is always among them |
+| `push-inspection.outcomes` | `["no-review", "increment", "full"]` | Which reviews push inspection may choose for a new head: none, only what changed since the head it last finished on, or the whole pull request; `full` is always among them |
 | `filing-destination.kind` | `pull-request-comment` | Where findings that do not block go: committed to a `file` in a repository, filed as an `issue`, posted as a `pull-request-comment`, or `none` |
 | `markers` | `eyes` in flight, `+1` clean | The reactions or labels Minos puts on a pull request |
 | `work-in-progress-branch-prefixes` | none | Branch prefixes Minos leaves unreviewed |
@@ -362,10 +393,10 @@ just verify
 |------|----------|
 | [`cmd/minos`](cmd/minos) | The service binary |
 | [`internal/`](internal) | Webhook receiver, sweep, run lifecycle, forge bridge and the web page |
-| [`workflows/`](workflows) | The Ensemble review workflows and the prompts their agents receive |
+| [`workflows/`](workflows) | The run driver and its judgement stages, the Ensemble review workflows, the prompts their agents receive and the publication templates |
 | [`runtime/`](runtime) | The vendored Ensemble runtime |
 | [`scripts/`](scripts) | Forge adaptations, per-run scripts and installers |
-| [`lifecycle/`](lifecycle) | The lead's run prompt |
+| [`lifecycle/`](lifecycle) | The resident lead's run prompt |
 | [`deploy/`](deploy) | Example configuration and systemd units |
 | [`docs/`](docs) | The deployment guide |
 
