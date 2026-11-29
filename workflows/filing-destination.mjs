@@ -54,30 +54,27 @@ function decoded(encoded) {
 // The places, as [path, line] keys, that the entries already at a
 // destination stand at for one reviewed repository: each entry's marker
 // names its first place, and a merged finding's entry names its others in
-// the ", also at" list after that place, which is read forward from the
-// entry's opening, whatever lines it runs to and whatever its sites hold.
-// A list belongs to the entry only where no other entry ends between it
-// and the entry's marker. A configuration diagnostic stands at no place.
+// its text, read from the end of the marker before it (or the start of the
+// text) to its own marker. A marker is one that decodes to an entry kind,
+// wherever it sits in its line; anything else in a marker's shape, such as
+// one quoted in an explanation, ends no entry. A configuration diagnostic
+// stands at no place.
 export function heldPlaces(text, reviewedRepository) {
   text = String(text);
   const places = new Set();
   const add = (path, line) => {
     if (typeof path === "string" && Number.isInteger(line)) places.add(JSON.stringify([path, line]));
   };
-  // A marker Minos wrote ends its entry's line and names an entry kind. One
-  // quoted in an entry's title or explanation does neither: issueLogEntry
-  // indents an explanation's later lines and follows both with more text.
-  const ends = [...text.matchAll(/<!-- minos:([A-Za-z0-9_-]+) -->(?=$|\n(?! ))/g)]
-    .map((match) => ({ index: match.index, identity: decoded(match[1]) }))
-    .filter(({ identity }) => Array.isArray(identity) && ENTRY_KINDS.includes(identity[0]));
-  for (const { index, identity } of ends) {
-    if (identity.length !== 5 || identity[1] !== reviewedRepository) continue;
-    const [kind, , path, line] = identity;
-    if (kind.endsWith("-misconfiguration")) continue;
+  let entryStart = 0;
+  for (const match of text.matchAll(/<!-- minos:([A-Za-z0-9_-]+) -->/g)) {
+    const identity = decoded(match[1]);
+    if (!Array.isArray(identity) || !ENTRY_KINDS.includes(identity[0])) continue;
+    const entry = text.slice(entryStart, match.index);
+    entryStart = match.index + match[0].length;
+    const [kind, repository, path, line] = identity;
+    if (identity.length !== 5 || repository !== reviewedRepository || kind.endsWith("-misconfiguration")) continue;
     add(path, line);
-    const list = readEntrySites(text, `${path}:${line}`, index);
-    if (!list || ends.some((other) => other.index >= list.end && other.index < index)) continue;
-    for (const at of list.sites) {
+    for (const at of readEntrySites(entry, `${path}:${line}`)) {
       const separator = at.lastIndexOf(":");
       add(at.slice(0, separator), Number(at.slice(separator + 1)));
     }

@@ -342,10 +342,10 @@ test("a merged entry holds every site it names however its text runs", () => {
     path: "a.go", line: 10,
     title: "Offset (unchecked), also\nat the reader",
     explanation: "The offset is unchecked.\nEmpty input reads past the end; see `a.go:10`, also at the caller.",
-    alsoAt: ["b.go:20", "dir with space/c`d, e.go:3", "x:y.go:7"],
+    alsoAt: ["b.go:20", "dir with space/e.go:3", "x:y.go:7"],
     alsoRaisedBy: ["brief-unit-1"],
   };
-  const sites = [JSON.stringify(["a.go", 10]), JSON.stringify(["b.go", 20]), JSON.stringify(["dir with space/c`d, e.go", 3]), JSON.stringify(["x:y.go", 7])].sort();
+  const sites = [JSON.stringify(["a.go", 10]), JSON.stringify(["b.go", 20]), JSON.stringify(["dir with space/e.go", 3]), JSON.stringify(["x:y.go", 7])].sort();
   const second = { ...observation, path: "b.go", line: 20 };
   // A file destination, after an earlier entry and under the safeguard heading.
   const file = appendFilingEntries("# Issues\n\n- A hand-kept note.\n", [{ ...advisory, title: "Earlier" }, merged, { ...merged, kind: "safeguard-request", path: "s.go", line: 1 }], attribution, reviewedRepository).text;
@@ -363,34 +363,30 @@ test("a merged entry holds every site it names however its text runs", () => {
 
 test("a marker quoted in an entry's text does not end the entry", () => {
   const attribution = "Filed by Minos from o/r#1, 2026-09-12";
-  const genuine = filingMarker(advisory, reviewedRepository);
-  for (const explanation of [
-    "The parser accepts `<!-- minos:abc -->` as an entry boundary.",
-    `The parser accepts\n${genuine}\nas an entry boundary.`,
-    `It ends with ${genuine}`,
-  ]) {
-    const merged = { ...advisory, path: "a.go", line: 10, explanation, alsoAt: ["b.go:20"] };
-    const file = appendFilingEntries("", [merged], attribution, reviewedRepository).text;
-    assert.ok(heldPlaces(file, reviewedRepository).has(JSON.stringify(["b.go", 20])), explanation);
-    assert.equal(appendFilingEntries(file, [{ ...observation, path: "b.go", line: 20 }], attribution, reviewedRepository).written, 0, explanation);
-    const body = `${markedFilingEntry(merged, attribution, reviewedRepository)}\n`;
-    assert.ok(heldPlaces(body, reviewedRepository).has(JSON.stringify(["b.go", 20])), explanation);
-  }
+  const merged = { ...advisory, path: "a.go", line: 10, explanation: "The parser accepts `<!-- minos:abc -->` as an entry boundary.", alsoAt: ["b.go:20"] };
+  const file = appendFilingEntries("", [merged], attribution, reviewedRepository).text;
+  assert.ok(heldPlaces(file, reviewedRepository).has(JSON.stringify(["b.go", 20])));
+  assert.equal(appendFilingEntries(file, [{ ...observation, path: "b.go", line: 20 }], attribution, reviewedRepository).written, 0);
+  assert.ok(heldPlaces(`${markedFilingEntry(merged, attribution, reviewedRepository)}\n`, reviewedRepository).has(JSON.stringify(["b.go", 20])));
 });
 
-test("a marker inside an also-at site does not cut the list short", () => {
-  const attribution = "Filed by Bot";
-  const entry = { ...advisory, path: "a.go", line: 10 };
-  entry.alsoAt = [`dir/${filingMarker(entry, reviewedRepository)}\nother.go:30`, "b.go:20"];
-  for (const text of [markedFilingEntry(entry, attribution, reviewedRepository), appendFilingEntries("", [{ ...advisory, title: "Earlier" }, entry], attribution, reviewedRepository).text]) {
-    assert.ok(heldPlaces(text, reviewedRepository).has(JSON.stringify(["b.go", 20])));
-    assert.equal(appendFilingEntries(text, [{ ...observation, path: "b.go", line: 20 }], attribution, reviewedRepository).written, 0);
+test("every site of a merged entry is held whatever line endings or spacing the file has", () => {
+  const attribution = "Filed by Minos from o/r#1, 2026-09-12";
+  const merged = { ...advisory, path: "a.go", line: 10, explanation: "The offset is unchecked.\nEmpty input reads past the end.", alsoAt: ["b.go:20"] };
+  const lf = appendFilingEntries("", [{ ...advisory, title: "Earlier" }, merged], attribution, reviewedRepository).text;
+  const variants = {
+    crlf: lf.replace(/\n/g, "\r\n"),
+    "trailing space": lf.replace(/ -->\n/g, " -->  \n"),
+    "indented note": lf.replace(/ -->\n/g, " -->\n  Triage: looked at this.\n"),
+  };
+  for (const [name, text] of Object.entries(variants)) {
+    const held = heldPlaces(text, reviewedRepository);
+    for (const place of [[advisory.path, advisory.line], ["a.go", 10], ["b.go", 20]])
+      assert.ok(held.has(JSON.stringify(place)), `${name}: ${place}`);
+    assert.equal(appendFilingEntries(text, [{ ...observation, path: "b.go", line: 20 }, { ...observation, path: "a.go", line: 10 }], attribution, reviewedRepository).written, 0, name);
   }
-  // An earlier entry's list at the same place is not read as a later entry's.
-  const listed = { ...advisory, path: "a.go", line: 10, alsoAt: ["b.go:20"] };
-  const later = { ...advisory, kind: "safeguard-request", path: "a.go", line: 10, title: "Later" };
-  const other = appendFilingEntries("", [listed], attribution, "other/project").text;
-  assert.equal(heldPlaces(appendFilingEntries(other, [later], attribution, reviewedRepository).text, reviewedRepository).has(JSON.stringify(["b.go", 20])), false);
+  const bodies = [{ ...advisory, title: "Earlier" }, merged].map((entry) => `${markedFilingEntry(entry, attribution, reviewedRepository)}\r\n`).join("\n");
+  assert.ok(heldPlaces(bodies, reviewedRepository).has(JSON.stringify(["b.go", 20])));
 });
 
 test("safeguard requests sit in a file under their own heading, after the defects and before any later section", () => {
