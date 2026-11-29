@@ -186,6 +186,19 @@ test("an outstanding finding carries the other sites its comment names", async (
   assert.deepEqual(settled.outstanding.map(({ path, line, alsoAt }) => [path, line, alsoAt]), [["a.go", 10, ["b.go:20"]]]);
 });
 
+test("an outstanding finding held in a review body carries the other sites its entry names", async () => {
+  const merged = "**Blocking · High: Leak**\n\n> The handle stays open.\n\n_Also at: `b.go:20`, `c.go:5`._";
+  const body = foldedBody.replace("**Blocking · High: Stale claim**\n\nThe page says otherwise.", merged);
+  const { run } = fixtureRun({
+    reviews: [{ ...minosReview, body }],
+    forgeThreads: [],
+    answer: { findings: [{ key: "review-7-1", outcome: STANDS, reason: "It stands." }] },
+  });
+  const settled = await settleEarlierFindings(run, {});
+  assert.deepEqual(settled.outstanding.map(({ where, path, line, alsoAt }) => [where, path, line, alsoAt]),
+    [["review-body", "docs/a.md", 3, ["b.go:20", "c.go:5"]]]);
+});
+
 test("with nothing left to read the step asks no stage and reads no comments", async () => {
   const { run, asked, read } = fixtureRun({ reviews: [], forgeThreads: [threads[1], threads[2]] });
 
