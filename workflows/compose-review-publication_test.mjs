@@ -312,6 +312,29 @@ test("no unverified material is filed at any other site an outstanding finding n
   assert.equal(malformed.result.status, 1);
 });
 
+test("a round files one unverified entry at a place, an unsettled finding ahead of an observation", (t) => {
+  const question = (id, overrides) => ({ ...finding(id, { path: "internal/legacy.go", ...overrides }), verdict: "unsettled" });
+  const { result, plan, readJson } = compose(t, {
+    main: verdict([], {
+      outOfScopeObservations: [observed("specialist-correctness", 1, { title: "Seen where a question is open" })],
+      unsettledFindings: [question("u", { line: 9, title: "Open at 9" })],
+    }),
+    mainDecision: decision("clean", []),
+    brief: verdict([], {
+      unsettledFindings: [question("v", { line: 9, title: "Also open at 9" }), question("w", { line: 12, title: "Open at 12" })],
+      outOfScopeObservations: [observed("brief-unit-1", 1, { title: "Seen where the brief's question is open", line: 12 })],
+    }),
+    briefDecision: decision("clean", []),
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(readJson(plan.triage.entries).map(({ kind, title, line }) => [kind, title, line]), [
+    ["unsettled-finding", "Open at 9", 9],
+    ["unsettled-finding", "Open at 12", 12],
+  ]);
+  assert.equal(plan.triage.unsettled, 2);
+  assert.equal(plan.triage.observations, 0);
+});
+
 test("an outstanding list that names no place stops the composer", (t) => {
   const { result } = compose(t, {
     main: verdict([]), mainDecision: decision("clean", []), outstanding: [{ key: "k", line: 9 }],

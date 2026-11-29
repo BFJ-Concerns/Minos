@@ -353,26 +353,26 @@ if (verdict === "request-changes") {
   posts.push({ review: "main", verdict, body, comments });
 }
 
-// File the first observation at each path and line. Reviewers can describe
-// the same problem in different words, so titles do not identify repeats.
-// A confirmed finding at that site takes precedence over any observation,
-// and a merged finding stands at every place it names. So does a blocking
-// finding an earlier round confirmed that still stands.
-const confirmedSites = new Set([...confirmed.flatMap(sitesOf), ...outstanding.flatMap(sitesOf)]);
-const occupiedSites = new Set(confirmedSites);
-const observations = groups
-  .flatMap((group) => group.verdict.outOfScopeObservations || [])
-  .filter((observation) => {
-    const key = site(observation);
-    if (occupiedSites.has(key)) return false;
-    occupiedSites.add(key);
-    return true;
-  });
-// An unsettled finding is filed as unverified material is, on the same
-// terms as an observation.
+// File one unverified entry at each path and line: an unsettled finding
+// or an observation, whichever comes first, unsettled findings ahead of
+// observations. Reviewers can describe the same problem in different words,
+// so titles do not identify repeats. A confirmed finding at that site takes
+// precedence over any unverified entry, and a merged finding stands at
+// every place it names. So does a blocking finding an earlier round
+// confirmed that still stands.
+const occupiedSites = new Set([...confirmed.flatMap(sitesOf), ...outstanding.flatMap(sitesOf)]);
+const firstAtItsSite = (entry) => {
+  const key = site(entry);
+  if (occupiedSites.has(key)) return false;
+  occupiedSites.add(key);
+  return true;
+};
 const unsettled = groups
   .flatMap((group) => group.verdict.unsettledFindings || [])
-  .filter((finding) => !confirmedSites.has(site(finding)));
+  .filter(firstAtItsSite);
+const observations = groups
+  .flatMap((group) => group.verdict.outOfScopeObservations || [])
+  .filter(firstAtItsSite);
 const triageEntries = [
   ...advisory.map((finding) => ({ ...finding, kind: "advisory-finding" })),
   ...safeguardRequests.map((finding) => ({ ...finding, kind: "safeguard-request" })),
