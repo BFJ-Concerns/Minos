@@ -14,9 +14,10 @@
 // weighs it in its own time. So do the unverified observations reviewers
 // made outside the change, marked as unverified, and the findings a
 // verifier left unsettled, marked as open questions and never as defects. One defect leaves the run
-// once: the same site and title raised by both groups merge mechanically,
-// and findings the lead's decisions label as one defect merge on that
-// judgement, whatever their sites and titles.
+// once: findings the decisions label as one defect, in one group or across
+// the two, merge on that judgement, whatever their sites and titles, and
+// findings no label joins are published as each was classified, however
+// alike their sites and titles.
 // A finding the lead classed as already raised or as a gap the description
 // declares leaves the run on neither surface: the plan counts it and
 // nothing more. One classed as speculative hardening, a request for a
@@ -173,13 +174,6 @@ const heldBack = readHeldBack(heldBackPath);
 const main = loadGroup("main", mainVerdictPath, mainDecisionPath);
 const brief = briefVerdictPath ? loadGroup("brief", briefVerdictPath, briefDecisionPath) : null;
 
-// A JSON-encoded tuple, as a place's key is: a path may contain any
-// character, so a delimiter-joined string could make two distinct sites
-// read as one.
-function siteAndTitle(finding) {
-  return JSON.stringify([finding.path, finding.line, normalisedTitle(finding)]);
-}
-
 function refuse(reason) {
   process.stderr.write(`${reason}\n`);
   process.exit(1);
@@ -197,72 +191,9 @@ function mergeSites(finding, sites) {
   else delete finding.alsoAt;
 }
 
-// Deduplication across the two groups. The same defect raised by both is
-// one finding: brief findings with the main group's site and title merge
-// into the main finding, which gates if any member's disposition gates,
-// carries the highest severity, names every site and contributing brief,
-// and keeps the members' one `defect` label. The merge reads all of a main
-// finding's twins together, regardless of their order. A merged finding
-// that gates carries no never-gating class, whichever disposition held
-// one; twins that all stay advisory keep the class they share. Twins that
-// carry two labels, are classed differently while advisory, or disagree on
-// whether the author already has the finding are a decision to correct, so
-// the composer refuses them rather than publish or withhold the finding by
-// one side's call.
-if (brief) {
-  // The main review may confirm more than one finding at a site and title.
-  // Brief twins merge into the first by key, so the main listing order
-  // picks nothing. The validated main decision has already given those
-  // findings one answer on whether the author has the defect, so the first
-  // speaks for them all.
-  const mainBySiteAndTitle = new Map();
-  for (const finding of main.findings)
-    mainBySiteAndTitle.set(siteAndTitle(finding), [...(mainBySiteAndTitle.get(siteAndTitle(finding)) || []), finding]);
-  for (const findings of mainBySiteAndTitle.values())
-    findings.sort((a, b) => findingKey(a).localeCompare(findingKey(b)));
-  const briefTwinsOf = new Map();
-  brief.findings = brief.findings.filter((finding) => {
-    const twin = mainBySiteAndTitle.get(siteAndTitle(finding))?.[0];
-    if (!twin) return true;
-    briefTwinsOf.set(twin, [...(briefTwinsOf.get(twin) || []), finding]);
-    return false;
-  });
-  for (const [twin, briefTwins] of briefTwinsOf) {
-    const at = `${twin.path}:${twin.line}`;
-    const twinDisposition = main.dispositionOf(twin) || {};
-    const briefDispositions = briefTwins.map((finding) => brief.dispositionOf(finding) || {});
-    const members = [twinDisposition, ...briefDispositions];
-    // Main's call is named first, then the brief's distinct calls in a
-    // fixed order, so a refusal reads the same in any listing order.
-    const calls = (read) => {
-      const first = read(twinDisposition);
-      const others = [...new Set(briefDispositions.map(read))].filter((value) => value !== first)
-        .sort((a, b) => String(a).localeCompare(String(b)));
-      return [first, ...others];
-    };
-    const labels = calls((disposition) => disposition.defect).filter((label) => typeof label === "string");
-    if (labels.length > 1)
-      refuse(`one finding at ${at} carries two defect labels across the decisions: ${labels.join(" and ")}`);
-    const gating = members.some((disposition) => disposition.gating === true);
-    const classes = calls((disposition) => disposition.class);
-    if (!gating && classes.length > 1)
-      refuse(`one finding at ${at} is classed differently across the decisions: ${classes.map((name) => name ?? "unclassed").join(" and ")}`);
-    if (new Set(members.map(alreadyRaised)).size > 1)
-      refuse(`one finding at ${at} is already raised in one decision and new in the other`);
-    for (const finding of briefTwins) {
-      if (SEVERITY[finding.severity] > SEVERITY[twin.severity]) twin.severity = finding.severity;
-    }
-    mergeSites(twin, briefTwins.flatMap((finding) => finding.alsoAt || []).sort());
-    for (const source of briefTwins.map((finding) => finding.source).sort()) nameSource(twin, source);
-    const merged = { ...twinDisposition, gating, ...(labels.length === 1 ? { defect: labels[0] } : {}) };
-    if (gating) delete merged.class;
-    main.dispositions.set(findingKey(twin), merged);
-  }
-}
-
 const groups = [main, brief].filter(Boolean);
 
-// Restatements the lead judged. Dispositions carrying the same `defect`
+// Restatements the classification judged. Dispositions carrying the same `defect`
 // label — in one decision or across the two — describe one defect, which
 // the composer publishes once at its highest-severity member (the main
 // group's, then the first path, the lowest line, the title and the key, on
@@ -270,9 +201,7 @@ const groups = [main, brief].filter(Boolean);
 // members name and the groups that also raised it. Members gate
 // and are classed alike: the validator holds that within one decision, and
 // the composer refuses a label split across the two, so the canonical
-// member's own disposition is the defect's. The site-and-title merge above is the floor
-// a decision without labels still gets; this pass is the same-defect
-// judgement that merge cannot make. A member already raised merges into
+// member's own disposition is the defect's. A member already raised merges into
 // nothing: the author has the defect at that site, so it is counted and
 // not said again, while the label's other members carry the defect's call
 // at the sites the author has not been told of.
