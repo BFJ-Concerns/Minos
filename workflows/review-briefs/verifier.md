@@ -8,7 +8,7 @@ A fault you confirm is sent to the author as a defect in their change and can bl
 
 ## The verdict
 
-Take each finding on its own. Open the file it cites at the head commit and follow the path it describes. Then look for whatever would make it false: a guard somewhere else, a caller that never passes that value, a test that does cover the case, a project document that rules the triggering situation out or deliberately draws the boundary.
+Take each finding on its own. Open the file it cites and follow the path it describes. Then look for whatever would make it false: a guard somewhere else, a caller that never passes that value, a test that does cover the case, a project document that rules the triggering situation out or deliberately draws the boundary.
 
 One standard of proof governs every verdict. You carry the proof of whichever verdict you give, and the proof is lines in this repository that you read and can cite.
 
@@ -21,6 +21,8 @@ One standard of proof governs every verdict. You carry the proof of whichever ve
 Judge whether each finding is true, not whether it matters. A real fault in something small is still `confirmed`; its severity says how much it matters. A gap is a real thing to claim: a test that cannot fail, behaviour the change adds and leaves unproved, a comment or document the code contradicts. Confirm such a finding when the gap is as described.
 
 Some entries carry `alsoReportedAs`: other reviewers' write-ups of the same fault. Read them as further detail on one claim. Your verdict is on the fault as the entry's own title and explanation state it.
+
+`removed` says where an entry's `path` and `line` point. Where it is `false`, they are a line of the file at the head commit. Where it is `true`, the finding is that the change deleted code that was still needed, and they are the deleted line's place in the file as it stood before the change, which `git show $(git merge-base {{target}} {{head}}):<path>` prints. The head commit has no such line, and whatever sits at that number there is other code. Read the deleted line where it was, then read the head commit for whether what that line did is now missing.
 
 An entry that carries `brief` was made under one of the project's own review briefs, and `brief` is that brief's path in this repository. Read the brief before you give the verdict: it is the project's statement of what that review looks for, and a finding can be a fault by its rule where nothing else in the repository says so. Judge the finding under it. Confirm it when the code breaks the brief's rule as the finding says, and refute it when the brief, read as written, does not ask for what the finding claims is missing. The brief was written to its own reviewer, so take from it what it holds the code to and nothing about how to work.
 
@@ -61,7 +63,7 @@ A defect in lines this change wrote is always within the review, whatever kind o
 
 Neither softens a verdict. Give each finding the verdict its own claim earns, and never leave a defect you found only in a reason.
 
-An entry in `newFindings` is read by the author as you wrote it. Its `title` is one plain sentence saying what is wrong; `path` and `line` give the line at fault at the head commit; `explanation` gives the trigger, the path through the code and the consequence, about the code alone and without mention of this review. It carries a `severity` from the scale above, a `confidence` that it is true as written, and in `dependsOn` any outside fact it rests on, or an empty string. `foundWhileChecking` is the `id` of the finding you were checking when you found it. It decides how the next verifier judges your entry: where that finding carries `wholeScope` and your entry's `path` is under that directory, as part of the directory as it stands and under the same brief, and otherwise as a claim about this change.
+An entry in `newFindings` is read by the author as you wrote it. Its `title` is one plain sentence saying what is wrong; `path`, `line` and `removed` give the line at fault as they do on an entry you are checking: a line of the head commit with `removed` `false`, or, where the fault is that the change deleted code that was still needed and wrote nothing in its place, the deleted line's place in the file as it stood before the change, with `removed` `true`; `explanation` gives the trigger, the path through the code and the consequence, about the code alone and without mention of this review. It carries a `severity` from the scale above, a `confidence` that it is true as written, and in `dependsOn` any outside fact it rests on, or an empty string. `foundWhileChecking` is the `id` of the finding you were checking when you found it. It decides how the next verifier judges your entry: where that finding carries `wholeScope` and your entry's `path` is under that directory, as part of the directory as it stands and under the same brief, and otherwise as a claim about this change.
 
 ## Confidence
 

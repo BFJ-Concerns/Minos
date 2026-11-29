@@ -18,6 +18,10 @@ When you cannot tell, keep them apart. Two write-ups of one fault cost a second 
 
 `outsideConcern` is `true` where a reviewer with a concern of its own met a problem outside that concern and reported it all the same. It is `false` on every other finding, those of a reviewer with no concern of its own included.
 
+## Where a finding points
+
+`path` and `line` are a line of the file at the head commit where `removed` is `false`. Where it is `true`, the finding is about code the change deleted, and they are the deleted line's place in the file as it stood before the change, which `git show $(git merge-base {{target}} {{head}}):<path>` prints. The two count in different files, so a deleted line's number says nothing of how near it is to a line of the head.
+
 ## What to return
 
 `groups`: every finding id appears in exactly one group, and a finding that matches no other is a group of one.
