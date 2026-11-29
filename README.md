@@ -222,7 +222,8 @@ the code the change does carry can still block.
   versions draw a warning. Failed required tool checks or no engine CLI stop
   installation, including when the review runtime refuses the installed Node.
 - Model access: a Claude Code subscription or gateway credential, a Codex
-  (ChatGPT) account, or both. One engine is enough.
+  (ChatGPT) account or a gateway Codex can reach, or both. One engine is
+  enough.
 - Memory: concurrent runs share an 8 GiB envelope by default
   (`runs.memory-envelope-gib`); the [deployment guide](docs/deployment.md)
   covers sizing.

@@ -15,7 +15,8 @@ ranges. Newer stable versions satisfy those ranges without a warning. The
 default routing uses both engines: `claude-opus-5-5` on Claude Code, and
 `gpt-6.2-astra` and `gpt-6.1-sol` on Codex. That takes a Claude Code
 subscription or gateway credential for the Claude engine, and a Codex
-(ChatGPT) account for the Codex engine. A host with only one engine
+(ChatGPT) account or a model provider Codex can reach, such as a gateway,
+for the Codex engine. A host with only one engine
 provisioned runs every role on it, and so checks no finding with a family
 other than the one that proposed it. The default pairs the families
 because a verifier from the proposer's own family tends to favour that
@@ -163,7 +164,8 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
      The scripted driver needs at least one engine provisioned, and a
      resident lead needs its own engine's seed;
    - set `MINOS_CODEX_CONFIG_SEED` to a directory containing known-good,
-     non-interactive Codex ChatGPT authentication state, or leave it unset
+     non-interactive Codex configuration — ChatGPT sign-in state, or a
+     `config.toml` naming a model provider (below) — or leave it unset
      to run without the Codex engine: an engine is provisioned exactly
      when its seed is named, and the workflows route every role by what is
      provisioned (`[routing]` in `service.toml` names any role the operator
@@ -463,6 +465,21 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    authentication, the Claude seed needs no sign-in: the gateway settings
    above authenticate, and the seed holds only any other Claude
    configuration.
+
+   A Codex seed for a gateway, or any other model provider, needs no
+   sign-in either. It holds a `config.toml` that sets `model_provider` to
+   a provider id and defines that provider under
+   `[model_providers.<id>]`: its `base_url`, its `wire_api` (`responses`,
+   the one value Codex accepts) and where its key comes from — `env_key`
+   naming an environment variable, or an `auth` table whose `command` and
+   `args` print the key. Since the seed becomes the run's `CODEX_HOME`,
+   Codex reads that file in every run. A variable `env_key` names reaches
+   Codex when `run-body.env` sets it, since `run-body` exports everything
+   that file sets; an `auth` command runs as the run user, so a key file
+   it reads must be readable by that user. Unlike the Claude gateway's
+   settings, nothing here is cleared from the ambient environment before
+   `run-body.env` loads. Codex's configuration reference lists the
+   provider's other keys.
 
    `MINOS_LIFECYCLE_INSTRUCTION` points to the vendored `lifecycle.md`: editable
    markdown fed to a resident lead session as its standing instructions and
