@@ -56,6 +56,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { withOccurrences } from "./filing-destination.mjs";
 import { findingComment, reviewBody } from "./finding-presentation.mjs";
 import { promptSettingsFromEnvironment } from "./prompt-settings.mjs";
 import { outputSettings } from "./publication-layout.mjs";
@@ -322,8 +323,10 @@ if (verdict === "request-changes") {
 }
 
 const triageEntries = [
-  ...advisory.map((finding) => ({ ...finding, kind: "advisory-finding" })),
-  ...safeguardRequests.map((finding) => ({ ...finding, kind: "safeguard-request" })),
+  ...withOccurrences([
+    ...advisory.map((finding) => ({ ...finding, kind: "advisory-finding" })),
+    ...safeguardRequests.map((finding) => ({ ...finding, kind: "safeguard-request" })),
+  ]),
   ...unverified,
 ];
 for (const group of groups)

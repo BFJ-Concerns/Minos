@@ -600,6 +600,18 @@ test("findings at one site under one title that no label joins are published as 
   assert.match(JSON.stringify(triage[0]), /Explanation for a\./);
 });
 
+test("advisory findings at one site under one title that no label joins are filed as two entries", (t) => {
+  const { result, plan, readJson } = compose(t, {
+    main: verdict([finding("a", { severity: "Medium", title: "Lost update" })]),
+    mainDecision: decision("clean", [{ key: "a", gating: false }]),
+    brief: verdict([finding("b", { severity: "Medium", title: "Lost update", source: "Money safety" })]),
+    briefDecision: decision("clean", [{ key: "b", gating: false }]),
+  });
+  assert.equal(result.status, 0, result.stderr);
+  const triage = readJson(plan.triage.entries);
+  assert.deepEqual(triage.map((entry) => [entry.id, entry.occurrence]), [["a", undefined], ["b", 2]]);
+});
+
 test("findings at one site under one title that the decisions label as one defect merge once at the higher severity", (t) => {
   const { result, plan, readJson } = compose(t, {
     main: verdict([finding("a", { severity: "Medium", title: "Lost update" })]),
