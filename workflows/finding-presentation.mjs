@@ -225,29 +225,31 @@ function sentence(text) {
 // explanation, provenance where the run recorded it, and its source. An
 // observation says that it was never verified, so triage does not read it
 // as a confirmed defect.
-// The other sites an issue-log entry names after its own place `place`
-// (`path:line`, as its marker gives it): the ", also at" list issueLogEntry
-// writes for a merged finding, as `path:line` strings. Sites are literal,
-// so one may hold a backtick, a comma or a line break; each is read up to
-// the closing backtick after its line number that the list's next
-// separator, or its end, follows. An entry naming none gives an empty list.
-export function readEntrySites(text, place) {
+// The other sites the last issue-log entry before `before` in `text` names
+// after its own place `place` (`path:line`, as its marker gives it): the
+// ", also at" list issueLogEntry writes for a merged finding, as
+// `path:line` strings, and where in `text` that list ends. Sites are
+// literal, so one may hold a backtick, a comma, a line break or a marker;
+// each is read up to the closing backtick after its line number that the
+// list's next separator, or its end, follows. Null where no such list
+// opens before `before`.
+export function readEntrySites(text, place, before = String(text).length) {
   text = String(text);
   const opening = `(\`${place}\`, also at `;
-  let at = text.indexOf(opening);
-  if (at === -1) return [];
+  let at = text.lastIndexOf(opening, before - opening.length);
+  if (at === -1) return null;
   at += opening.length;
   const sites = [];
   const ending = /:\d+`(, `|; also raised by |\) — )/g;
   while (text[at] === "`") {
     ending.lastIndex = at + 1;
     const end = ending.exec(text);
-    if (!end) break;
+    if (!end || end.index >= before) return null;
     sites.push(text.slice(at + 1, end.index + end[0].indexOf("`")));
-    if (end[1] !== ", `") break;
+    if (end[1] !== ", `") return { sites, end: end.index + end[0].length };
     at = end.index + end[0].length - 1;
   }
-  return sites;
+  return null;
 }
 
 export function issueLogEntry(entry, attribution) {

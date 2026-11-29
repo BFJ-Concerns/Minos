@@ -378,6 +378,21 @@ test("a marker quoted in an entry's text does not end the entry", () => {
   }
 });
 
+test("a marker inside an also-at site does not cut the list short", () => {
+  const attribution = "Filed by Bot";
+  const entry = { ...advisory, path: "a.go", line: 10 };
+  entry.alsoAt = [`dir/${filingMarker(entry, reviewedRepository)}\nother.go:30`, "b.go:20"];
+  for (const text of [markedFilingEntry(entry, attribution, reviewedRepository), appendFilingEntries("", [{ ...advisory, title: "Earlier" }, entry], attribution, reviewedRepository).text]) {
+    assert.ok(heldPlaces(text, reviewedRepository).has(JSON.stringify(["b.go", 20])));
+    assert.equal(appendFilingEntries(text, [{ ...observation, path: "b.go", line: 20 }], attribution, reviewedRepository).written, 0);
+  }
+  // An earlier entry's list at the same place is not read as a later entry's.
+  const listed = { ...advisory, path: "a.go", line: 10, alsoAt: ["b.go:20"] };
+  const later = { ...advisory, kind: "safeguard-request", path: "a.go", line: 10, title: "Later" };
+  const other = appendFilingEntries("", [listed], attribution, "other/project").text;
+  assert.equal(heldPlaces(appendFilingEntries(other, [later], attribution, reviewedRepository).text, reviewedRepository).has(JSON.stringify(["b.go", 20])), false);
+});
+
 test("safeguard requests sit in a file under their own heading, after the defects and before any later section", () => {
   const attribution = "Filed by Minos from o/r#1, 2026-09-12";
   const marked = (entry) => markedFilingEntry(entry, attribution, reviewedRepository);
