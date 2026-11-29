@@ -574,6 +574,20 @@ test("a non-complete leg makes the run incomplete", async (t) => {
   assert.match(adapterVerdict.incomplete.join("\n"), /no complete verdict/);
 });
 
+test("a failed leg without an attempt carries its recorded startup refusal", async (t) => {
+  const recordDir = fixtureArchive(t, {
+    records: {
+      exploration: {
+        status: "failed",
+        termination_cause: { message: "spawn codex ENOENT" },
+        attempts: [],
+      },
+    },
+  });
+  const verdict = await adjudicate({ envelope, recordDir });
+  assertWithheld(verdict, "agent exploration has status failed; expected complete: spawn codex ENOENT");
+});
+
 test("an absent required agent record makes the run incomplete", async (t) => {
   const fixtureArchiveDir = fixtureArchive(t, {
     records: {

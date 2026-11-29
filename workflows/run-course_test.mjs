@@ -480,6 +480,34 @@ test("an incomplete review or unconfirmed write withdraws the run without a clea
   }
 });
 
+test("a leg startup refusal reaches the journal and the archived failure reason", async (t) => {
+  const f = fixture(t);
+  const dispatch = f.run.dispatch;
+  const diagnostic = "model_providers.gateway: provider name must not be empty";
+  f.run.dispatch = (name, ...args) => name === "review"
+    ? { status: "incomplete", incomplete: [`agent exploration failed\n${diagnostic}`] }
+    : dispatch(name, ...args);
+  const journal = t.mock.method(process.stderr, "write", () => true);
+  try {
+    assert.equal((await f.drive()).outcome, "incomplete");
+    const ledger = f.read("failure-log");
+    assert.match(ledger, /stage=review cause=review: incomplete: agent exploration failed model_providers\.gateway: provider name must not be empty\n$/);
+    assert.equal(journal.mock.calls[0].arguments[0], ledger);
+    assert.doesNotMatch(f.summaries.at(-1).body, /model_providers/);
+  } finally {
+    journal.mock.restore();
+  }
+
+  const archiveSummary = fileURLToPath(new URL("../scripts/run-body/archive-run-summary", import.meta.url));
+  const summary = JSON.parse(execFileSync(archiveSummary, [f.runDir, "false"], { env: {
+    ...f.run.env,
+    MINOS_HEAD_SHA: f.run.head,
+    MINOS_RUN_STARTED_AT: String(Math.floor(Date.now() / 1000) - 1),
+  } }));
+  assert.equal(summary.outcome, "incomplete");
+  assert.ok(summary.failure_reason.endsWith(diagnostic), summary.failure_reason);
+});
+
 test("a moved head withdraws against the fresh coordinates without setting a status", async (t) => {
   const f = fixture(t, { moved: true });
   assert.equal((await f.drive()).outcome, "superseded");
