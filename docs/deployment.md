@@ -17,7 +17,14 @@ default routing uses both engines: `claude-opus-5-5` on Claude Code, and
 subscription or gateway credential for the Claude engine, and a Codex
 (ChatGPT) account for the Codex engine. A host with only one engine
 provisioned runs every role on it, and so checks no finding with a family
-other than the one that proposed it. Reviews never build or test the
+other than the one that proposed it. The default pairs the families
+because model judges favour the work of models like themselves: in
+published studies a judge from the proposer's own family scores that
+family's output higher on family identity alone
+([arXiv:2502.04313](https://arxiv.org/abs/2502.04313),
+[arXiv:2508.21164](https://arxiv.org/abs/2508.21164)). A single-engine host
+gives that check up, so its verifier's lean towards its own family's
+findings goes uncorrected. Reviews never build or test the
 reviewed repository, so no repository toolchains are needed.
 
 Minos adds no sandbox of its own: a run holds the engine and forge
