@@ -149,6 +149,20 @@ func TestSettingsPagesShowWhereEachValueComesFrom(t *testing.T) {
 	}
 }
 
+func TestServiceSettingsDescribeBothArchiveListings(t *testing.T) {
+	_, read, write := configurationRoot(t)
+	site, _ := testSite(t, read, write)
+	session := signIn(t, site)
+	service := visit(site, "/settings", session)
+	assertMonitoringPage(t, service.Code, service.Body.String())
+	recentTimings := visibleText(settingRowHTML(t, service.Body.String(), "runs.recent-timings-command"))
+	for _, want := range []string{"archived timing records since a cutoff", "inventory mode to list stored run bundles"} {
+		if !strings.Contains(recentTimings, want) {
+			t.Errorf("archive listing command help does not say %q: %s", want, recentTimings)
+		}
+	}
+}
+
 func TestSettingsPagesShowEachRoutingRolesOwnDefault(t *testing.T) {
 	_, read, write := configurationRoot(t)
 	site, _ := testSite(t, read, write)
