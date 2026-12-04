@@ -147,9 +147,12 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    parse, a missing `forge`, `owner` or `repo`, or a value it does not
    accept — stops reviews for every repository, not only its own. Each
    sweep pass stops at its start, before it reads any pull request or
-   writes a new queue record, and each webhook delivery is answered 500
-   with `repository configuration unavailable`. Reviews resume once the file is
-   repaired or removed. The [web page](web-page.md#overview) lists the
+   writes a new queue record. A webhook delivery whose event Minos acts on
+   is answered 500 with `repository configuration unavailable`, whatever
+   repository it is for; one refused for its signature, or ignored as an event
+   Minos does not act on, is answered before the configuration is read, so
+   its answer says nothing about the rejected file. Reviews resume once the
+   file is repaired or removed. The [web page](web-page.md#overview) lists the
    rejected file with the loader's error.
 
    The `.env` files (`run-body.env`, `archive.env`) are sourced as shell
@@ -649,8 +652,9 @@ account accepts that key only from the box's address and only to run
    `known_hosts`, creates the key pair `id_ed25519` and `id_ed25519.pub`
    with no passphrase unless one is already there, and gives the directory
    to `OWNER`, the user the Minos units run as.
-3. Copy `CONFIG_DIR/id_ed25519.pub` and `scripts/provision-archive-transport`
-   from the release's source files to the archive host. There, install
+3. Copy `CONFIG_DIR/id_ed25519.pub` from the box, and
+   `scripts/provision-archive-transport` from the release's source files,
+   to the archive host. There, install
    `scripts/archive-receiver` where the archive account can run it, and as
    that account, in the directory holding the copied script, run:
 
@@ -687,7 +691,7 @@ account accepts that key only from the box's address and only to run
    gives the host's reason: `unknown request inventory` means the host's
    `archive-receiver` is older than the box's scripts, and `destination is
    not a directory` that the destination named in the key's
-   `authorized_keys` line does not exist.
+   `authorized_keys` line is missing or is not a directory.
 
    Once a run has finished, its bundle appears in the second listing. Its
    timing sidecar is sent after the bundle and only on a best effort, so it

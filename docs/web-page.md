@@ -107,9 +107,10 @@ screen in its place, with the error as the service reported it:
 Where the error is the configuration's, the failure screen links to
 **Settings**. A screen built on several readings keeps the ones it has and
 says which one failed. A rejected repository file leaves **Overview**,
-**Repositories** and the other repositories' **Findings** working: they
-list the file with the loader's error and show the repositories whose
-files are valid. Reviews are stopped for every repository while it stands,
+**Repositories** and the other repositories' **Findings** working.
+**Overview** and **Repositories** list the file with the loader's error
+and show the repositories whose files are valid; **Findings** shows its
+own repository's threads and does not mention the rejected file. Reviews are stopped for every repository while it stands,
 though, as the [Overview](#overview) item for it says.
 
 **Overview**, **Live runs** and **Queue** keep themselves current while the
@@ -133,7 +134,8 @@ act on, each item with a link to the screen that has the detail:
 
 - a repository file the loader rejected, with the loader's error. While
   any file is rejected, Minos reviews no repository at all: the sweep and
-  every webhook refuse the whole configuration (see
+  each webhook delivery whose event Minos acts on refuse the whole
+  configuration (see
   [Install and configure](deployment.md#install-and-configure)). The
   repositories whose files are valid are still listed below, and the
   **Queue** keeps the last pass the sweep completed, which soon shows as
@@ -288,7 +290,7 @@ refusal by the archive host carries its reason after
 `archive-receiver` older than the one in this release:
 [install the current one](deployment.md#install-and-configure) on the
 host. `destination is not a directory` means the destination its
-`authorized_keys` line names does not exist, and
+`authorized_keys` line names is missing or is not a directory, and
 `could not enumerate destination` that it could not be listed. Its
 `inventory` request uses GNU `find -printf` and `stat -c`. Without
 `runs.recent-timings-command`, the screen says the archive listing is
