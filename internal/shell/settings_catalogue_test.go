@@ -1,6 +1,9 @@
 package shell
 
 import (
+	"encoding/json"
+	"fmt"
+	"os/exec"
 	"reflect"
 	"slices"
 	"sort"
@@ -217,5 +220,42 @@ func TestTypedListOfTablesIsWrittenAsTheLoaderReadsIt(t *testing.T) {
 	}
 	if got := loadSettingsRepo(t, root).GuidanceSources; len(got) != 2 || got[1] != (GuidanceSource{Repository: "bfj/annexe", Path: "README.md"}) {
 		t.Fatalf("guidance sources = %+v", got)
+	}
+}
+
+func TestSettingsCatalogueRoutingDefaultsMatchWorkflow(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("Node.js is required to read the workflow routing defaults")
+	}
+	out, err := exec.CommandContext(t.Context(), "node", "--input-type=module", "-e", `
+import { ENGINES, resolveRouting } from "../../workflows/role-routing.mjs";
+console.log(JSON.stringify({
+  paired: resolveRouting({ provisioned: ENGINES }),
+  claude: resolveRouting({ provisioned: ["claude"] }),
+  codex: resolveRouting({ provisioned: ["codex"] }),
+}));`).CombinedOutput()
+	if err != nil {
+		t.Fatalf("read workflow routing defaults: %v\n%s", err, out)
+	}
+	var defaults map[string]map[string]RoleRouting
+	if err := json.Unmarshal(out, &defaults); err != nil {
+		t.Fatal(err)
+	}
+	engineNames := map[string]string{"claude": "Claude", "codex": "Codex"}
+	for _, role := range routingRoles {
+		paired := defaults["paired"][role]
+		if sole := defaults[paired.Engine][role]; paired != sole {
+			t.Errorf("%s needs distinct defaults for paired and %s-only deployments", role, paired.Engine)
+		}
+		other := defaults["claude"][role]
+		if paired.Engine == "claude" {
+			other = defaults["codex"][role]
+		}
+		want := fmt.Sprintf("%s · %s · %s. %s only · %s · %s.",
+			engineNames[paired.Engine], paired.Model, paired.Effort,
+			engineNames[other.Engine], other.Model, other.Effort)
+		if got := routingRoleDefault(role); got != want {
+			t.Errorf("%s default is %q, want %q from the workflow", role, got, want)
+		}
 	}
 }

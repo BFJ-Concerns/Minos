@@ -118,6 +118,30 @@ var forgeSettings = []Setting{
 	serviceSetting("bot-login", "The login this forge shows on every Minos write, where it differs from the service's.", "The service's bot login.", TextForm),
 }
 
+// These descriptions cover the provisioning choices made by role-routing.mjs.
+func routingRoleDefault(role string) string {
+	claude, codex := "claude-opus-5-5", "gpt-6.1-sol"
+	var model, engine, effort string
+	switch role {
+	case "exploration", "brief-planner":
+		engine, model, effort = "Codex", codex, "high"
+	case "proposer":
+		codex = "gpt-6.2-sol"
+		engine, model, effort = "Codex", codex, "medium"
+	case "verifier", "judgement", "description":
+		engine, model, effort = "Claude", claude, "medium"
+	case "walkthrough":
+		engine, model, effort = "Claude", claude, "xhigh"
+	case "walkthrough-diagrams":
+		engine, model, effort = "Codex", codex, "xhigh"
+	}
+	otherEngine, otherModel := "Claude", claude
+	if engine == "Claude" {
+		otherEngine, otherModel = "Codex", codex
+	}
+	return fmt.Sprintf("%s · %s · %s. %s only · %s · %s.", engine, model, effort, otherEngine, otherModel, effort)
+}
+
 func settingsCatalogue() []Setting {
 	settings := []Setting{
 		serviceSetting("service.bot-login", "The forge login Minos reviews as.", "", TextForm),
@@ -165,7 +189,7 @@ func settingsCatalogue() []Setting {
 		repositorySetting("markers", "The marks Minos sets on a pull request (in-flight, clean, attention), each a reaction or a label.", `👀 in flight, 👍 clean and no attention marker.`, TOMLForm),
 	}
 	for _, role := range routingRoles {
-		settings = append(settings, repositorySetting("routing."+role, "The engine, model and effort the "+role+" role runs on, as {engine, model, effort}; the whole role is one setting.", "With both engines provisioned, the shipped pairing proposes on Codex (gpt-6.2-sol) and verifies on Claude (claude-opus-5-5), both at medium effort. Planning and walkthrough diagrams use Codex. Judgement, description and walkthrough use Claude. With one engine provisioned, every role uses it.", TOMLForm))
+		settings = append(settings, repositorySetting("routing."+role, "The engine, model and effort the "+role+" role runs on, as {engine, model, effort}; the whole role is one setting.", routingRoleDefault(role), TOMLForm))
 	}
 	for _, concern := range specialistConcerns {
 		settings = append(settings, repositorySetting("routing.concerns."+concern, "The engine, model and effort the "+concern+" specialist proposes on, as {engine, model, effort}.", "The proposer's routing.", TOMLForm))
