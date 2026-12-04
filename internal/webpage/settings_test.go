@@ -86,6 +86,13 @@ func settingRowHTML(t *testing.T, body, name string) string {
 	return body[start : start+end]
 }
 
+// settingSummary is what a setting shows while folded: its name, where its
+// value comes from and, last, the value that applies.
+func settingSummary(t *testing.T, row string) string {
+	t.Helper()
+	return visibleText(enclosing(t, row, "</summary>", "summary"))
+}
+
 func TestSettingsPagesShowWhereEachValueComesFrom(t *testing.T) {
 	_, read, write := configurationRoot(t)
 	site, _ := testSite(t, read, write)
@@ -96,8 +103,8 @@ func TestSettingsPagesShowWhereEachValueComesFrom(t *testing.T) {
 		t.Fatalf("the service's settings answered %d:\n%s", service.Code, service.Body)
 	}
 	body := service.Body.String()
-	if !strings.Contains(body, `<a href="/settings" aria-current="page">Settings</a>`) {
-		t.Error("the navigation does not lead to the settings")
+	if shown := currentPage(t, body); shown != "Settings" {
+		t.Errorf("the navigation marks %q as the page shown, want the settings", shown)
 	}
 	for name, shows := range map[string][]string{
 		"service.bot-login":                {"service.toml", `value="minos"`},
@@ -219,7 +226,7 @@ func TestSettingTheLoaderRefusesIsShownBackAndNothingWritten(t *testing.T) {
 			t.Errorf("the refusal is not shown once and associated with %s: %s", name, row)
 		}
 		if name == "runs.max-concurrent" {
-			if !strings.HasPrefix(row, `id="setting-runs.max-concurrent" open>`) || !strings.Contains(row, `aria-invalid="true"`) {
+			if !hasAttribute(row, "open") || !strings.Contains(row, `aria-invalid="true"`) {
 				t.Errorf("the refused setting is not shown open with what was typed:\n%s", row)
 			}
 			if !strings.Contains(row, `value="`+refused.form.Get("value")+`"`) {
@@ -275,7 +282,7 @@ func TestChoiceSetEmptyOpensOnTheDefaultItResolvesTo(t *testing.T) {
 	site, _ := testSite(t, read, write)
 	session := signIn(t, site)
 	row := settingRowHTML(t, visit(site, "/repositories/forgejo/bfj/estate/settings", session).Body.String(), "review.threshold")
-	if !strings.Contains(row, "<option selected>High</option>") || !strings.Contains(row, `<span class="muted">High</span></summary>`) {
+	if !strings.Contains(row, "<option selected>High</option>") || !strings.HasSuffix(settingSummary(t, row), " High") {
 		t.Errorf("an empty threshold, which the loader resolves to High, does not open on High:\n%s", row)
 	}
 }
@@ -380,7 +387,7 @@ func TestSettingsPagesCanRepairInvalidConfiguration(t *testing.T) {
 	}
 	service = visit(site, followed(saved), session)
 	row := settingRowHTML(t, service.Body.String(), "runs.max-concurrent")
-	if !strings.Contains(row, `<span class="muted">1</span></summary>`) || !strings.Contains(row, `value="0"`) {
+	if !strings.HasSuffix(settingSummary(t, row), " 1") || !strings.Contains(row, `value="0"`) {
 		t.Errorf("effective and written concurrency values were not both shown:\n%s", row)
 	}
 }

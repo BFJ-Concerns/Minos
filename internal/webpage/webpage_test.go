@@ -93,8 +93,8 @@ func TestSignedInOperatorSeesTheOverview(t *testing.T) {
 	if response.Code != http.StatusOK || !strings.Contains(body, "bfj/estate") || !strings.Contains(body, "minos-bot") {
 		t.Fatalf("overview answered %d:\n%s", response.Code, body)
 	}
-	if !strings.Contains(body, `<a href="/" aria-current="page">Overview</a>`) {
-		t.Errorf("the navigation does not mark the overview as the page shown:\n%s", body)
+	if shown := currentPage(t, body); shown != "Overview" {
+		t.Errorf("the navigation marks %q as the page shown, want the overview", shown)
 	}
 }
 

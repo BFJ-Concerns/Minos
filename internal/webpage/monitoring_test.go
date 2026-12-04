@@ -113,18 +113,22 @@ func TestOperatorRecentRunsShowArchivedEvidenceAndLegacyTimings(t *testing.T) {
 	body := response.Body.String()
 	assertMonitoringPage(t, response.Code, body, "Last 24 hours", "2026-11-27T04:45:00Z", "acme/widget #4", "Clean",
 		"10s", "Only generated output changed.", "failed-unit", "Failed", "1m 15s", "During setup — failed to clone",
-		"&lt;script&gt;archive text&lt;/script&gt;", "legacy-unit", "Unknown", "45s of recorded activity",
-		"<dt>Outcome</dt><dd>Changes requested</dd>", "<dt>Reason</dt><dd>During conclude — blocking findings stand</dd>",
-		"<dt>Outcome</dt><dd>Incomplete</dd>",
-		"<dt>Failure reason</dt><dd>During review — model_providers.gateway: provider name must not be empty</dd>")
-	_, superseded, _ := strings.Cut(body, "<h2>superseded-unit</h2>")
-	superseded, _, _ = strings.Cut(superseded, "</section>")
-	assertMonitoringPage(t, response.Code, superseded,
-		"<dt>Outcome</dt><dd>Superseded</dd>",
-		"<dt>Reason</dt><dd>During review — the pull request head changed</dd>")
-	_, recovered, found := strings.Cut(body, "<h2>recovered-unit</h2>")
-	if !found || !strings.Contains(recovered, "<dt>Duration</dt><dd>Unavailable</dd>") || strings.Contains(recovered, "Predecessor") {
-		t.Fatalf("recovered run showed evidence from its predecessor:\n%s", body)
+		"&lt;script&gt;archive text&lt;/script&gt;", "legacy-unit", "Unknown", "45s of recorded activity")
+	for unit, shows := range map[string][]string{
+		"changes-unit":    {"Outcome Changes requested", "Reason During conclude — blocking findings stand"},
+		"incomplete-unit": {"Outcome Incomplete", "Failure reason During review — model_providers.gateway: provider name must not be empty"},
+		"superseded-unit": {"Outcome Superseded", "Reason During review — the pull request head changed"},
+		"recovered-unit":  {"Outcome Failed", "Duration Unavailable"},
+	} {
+		card := visibleText(enclosing(t, body, unit, "article"))
+		for _, want := range shows {
+			if !strings.Contains(card, want) {
+				t.Errorf("the %s card does not read %q: %s", unit, want, card)
+			}
+		}
+	}
+	if recovered := enclosing(t, body, "recovered-unit", "article"); strings.Contains(recovered, "Predecessor") {
+		t.Errorf("recovered run showed evidence from its predecessor:\n%s", recovered)
 	}
 }
 
@@ -159,9 +163,12 @@ func TestOperatorFindingsUseAuthorRepliesAndCurrentThreadState(t *testing.T) {
 	assertMonitoringPage(t, home.Code, home.Body.String(), `href="`+url+`"`)
 	page := visit(site, url+"?page=2", session)
 	assertMonitoringPage(t, page.Code, page.Body.String(), "Finding responses for acme/widget", "#9", "#8",
-		`<td class="numeric">1</td><td class="numeric">1</td><td class="numeric">2</td>`,
 		"Findings posted in review bodies are outside these counts.", "Marked rejected",
 		"Thread state unavailable", "Newer pull requests", "Older pull requests", "?page=3")
+	counts := tableRow(t, page.Body.String(), ">#9")
+	if counts["Resolved"] != "1" || counts["Marked rejected"] != "1" || counts["Open"] != "2" {
+		t.Errorf("pull request #9 does not count one resolved, one rejected and two open threads: %q", counts)
+	}
 	if missing := visit(site, "/repositories/forgejo/acme/other/findings", session); missing.Code != http.StatusNotFound {
 		t.Fatalf("unenrolled repository returned %d", missing.Code)
 	}
@@ -190,13 +197,16 @@ func TestOverviewShowsTheReviewerForEachForge(t *testing.T) {
 		}, nil
 	}}, Settings{})
 	response := visit(site, "/", signIn(t, site))
-	body := response.Body.String()
-	for _, want := range []struct{ repository, cells string }{
-		{"acme/github-project", "<td>github</td><td></td><td>github-reviewer</td>"},
-		{"acme/forgejo-project", "<td>forgejo</td><td></td><td>default-bot</td>"},
+	if response.Code != http.StatusOK {
+		t.Fatalf("overview answered %d:\n%s", response.Code, response.Body)
+	}
+	for _, want := range []struct{ repository, forge, reviewer string }{
+		{"acme/github-project", "github", "github-reviewer"},
+		{"acme/forgejo-project", "forgejo", "default-bot"},
 	} {
-		_, row, _ := strings.Cut(body, ">"+want.repository+"</a>")
-		row, _, _ = strings.Cut(row, "</tr>")
-		assertMonitoringPage(t, response.Code, row, want.cells)
+		row := tableRow(t, response.Body.String(), ">"+want.repository+"</a>")
+		if row["Forge"] != want.forge || row["Reviewer"] != want.reviewer {
+			t.Errorf("%s is shown on %q reviewed by %q, want %s reviewed by %s", want.repository, row["Forge"], row["Reviewer"], want.forge, want.reviewer)
+		}
 	}
 }
