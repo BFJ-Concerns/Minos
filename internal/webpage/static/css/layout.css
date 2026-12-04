@@ -444,30 +444,41 @@ body.drawer-open .drawer-scrim {
   pointer-events: auto;
 }
 
-/* Responsive breakpoint: collapse sidebar into drawer */
+/* Responsive breakpoint: collapse the sidebar into a drawer where a script
+ * can open it (the .scripted mark before-paint.js sets); without scripts the
+ * navigation stays in the page above the content. */
 @media (max-width: 60rem) {
   .app-shell {
     grid-template-columns: minmax(0, 1fr);
   }
 
   .sidebar {
+    position: static;
+    height: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .scripted .sidebar {
     position: fixed;
     left: 0;
     top: 0;
     bottom: 0;
     width: min(82vw, 18rem);
+    border-right: 1px solid var(--border-subtle);
+    border-bottom: 0;
     z-index: var(--z-drawer);
     transform: translateX(-104%);
     transition: transform var(--dur-base) var(--ease-out);
     box-shadow: var(--shadow-lg);
   }
 
-  body.drawer-open .sidebar {
+  .scripted body.drawer-open .sidebar {
     transform: translateX(0);
   }
 
-  .btn.sidebar-close,
-  .btn.menu-trigger {
+  .scripted .btn.sidebar-close,
+  .scripted .btn.menu-trigger {
     display: inline-flex;
   }
 
