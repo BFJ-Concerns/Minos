@@ -85,41 +85,74 @@ names, and [the archive listing command](deployment.md#the-archive-listing-comma
 what that command is called with and must print.
 
 When a screen cannot read what it is built on, it shows the page's failure
-screen in its place, with the error as the service reported it: **Live
-runs** when the live runs cannot be read, **Recent runs** and **Timings**
-when the archive listing fails, and **Queue**, **Repositories**,
-**Walkthroughs** and a repository's **Findings** when the configuration
-cannot be loaded. Where the error is the configuration's, the failure
-screen links to **Settings**. A
-screen built on several readings keeps the ones it has and says which one
-failed.
+screen in its place, with the error as the service reported it:
+
+- **Overview** and **Repositories** when `service.toml` cannot be loaded
+  or the `repos/` directory cannot be read;
+- **Queue** when `service.toml` cannot be loaded;
+- **Walkthroughs** when the configuration cannot be read in full, even
+  where only one repository file is rejected;
+- a repository's **Findings** when the configuration cannot be read at
+  all, when that repository's own file is rejected, or when the forge
+  cannot list the repository's pull requests;
+- a repository's **Walkthroughs** tab when its walkthrough records cannot
+  be read;
+- **Live runs** when the live runs cannot be read;
+- **Recent runs** and **Timings** when the archive listing fails;
+- **Run detail** when both the live runs and the archive listing fail.
+
+Where the error is the configuration's, the failure screen links to
+**Settings**. A screen built on several readings keeps the ones it has and
+says which one failed. A rejected repository file leaves **Overview**,
+**Repositories** and the other repositories' **Findings** working: they
+list the file with the loader's error and show the repositories whose
+files are valid. Reviews are stopped for every repository while it stands,
+though, as the [Overview](#overview) item for it says.
 
 **Overview**, **Live runs** and **Queue** keep themselves current while the
 browser tab is visible: **Live runs** every 15 seconds, the other two every
-30 seconds. A control in the page header pauses the updates or asks for
-one at once, and a failed update leaves the last reading on the screen. A
-reading still unanswered after two minutes counts as failed. Without
-scripts, the browser reloads those screens at the same intervals.
+30 seconds. The **Auto-refresh** control in the page header pauses the
+updates or asks for one at once, and its hover text says how long ago the
+screen was last refreshed, kept current while paused. An automatic update
+waits while a field on the screen, such as a search box, has the focus.
+A failed update leaves the last reading on the screen, and the control
+then says the update failed and how old the reading shown is; its hover
+text says whether the next automatic try is waiting for the tab to be
+visible or for the field to be left. A reading still unanswered after two
+minutes counts as failed. A screen that opened on the failure screen tries
+again at its interval and shows the screen once a reading succeeds.
+Without scripts, the browser reloads those screens at the same intervals.
 
 ### Overview
 
 The page opens here. **Needs attention** lists what the operator should
 act on, each item with a link to the screen that has the detail:
 
-- a repository file that cannot be read;
+- a repository file the loader rejected, with the loader's error. While
+  any file is rejected, Minos reviews no repository at all: the sweep and
+  every webhook refuse the whole configuration (see
+  [Install and configure](deployment.md#install-and-configure)). The
+  repositories whose files are valid are still listed below, and the
+  **Queue** keeps the last pass the sweep completed, which soon shows as
+  overdue. Repair the file on its settings page where the fault is a
+  value the page shows, or by editing it (see
+  [Changing settings](#changing-settings)), or remove it;
 - live runs that could not be read, or that the service read with a
   warning;
 - a sweep record with no completion time, or a last completed sweep more
   than 15 minutes old, which is overdue against the shipped timer;
 - a repository the last sweep could not read;
 - a pull request whose head admission stopped, or whose state the sweep
-  could not read;
-- a run archived in the last 24 hours that failed, ended incomplete or
-  ended non-clean. Six are listed and the rest are counted.
+  could not read, with any other reasons the sweep recorded for it;
+- a run whose timing sidecar was archived in the last 24 hours and that
+  failed, ended incomplete or ended non-clean. Six are listed and the rest
+  are counted.
 
 With nothing to list, the overview says so and names which runs that
-covers: every run archived in the last 24 hours, or only the newest 60
-where the listing stopped at its limit. Where a check could not be made
+covers: those whose timing sidecars were archived in the last 24 hours, or
+only the newest 60 of them where the listing stopped at its limit. A run
+whose sidecar was not delivered is not among them; **Archives** lists its
+bundle with the sidecar missing. Where a check could not be made
 it does not say all is clear: a notice lists what went unchecked, such as
 no completed sweep record yet, a partial sweep, no archive listing
 configured, or recent runs whose outcome is unknown.
@@ -152,6 +185,13 @@ stopped head, or a pull request whose state could not be read), those
 waiting for a run slot, and every other deferral with its reason: already
 reviewed, a draft, a work-in-progress branch, an admission rule, open
 dependencies, or a run already in flight. A search box filters the lists.
+
+A stopped head is one where a review continuation made no progress beyond
+the run before it, so admission stopped the attempt without a new
+verdict. The screen says so, and that a
+[review command](deployment.md#comment-commands) on the pull request
+clears the stop; the pull request's other admission rules still apply to
+the run that command asks for.
 Until a pass completes, the screen says the queue will appear then; a
 sweep record that is unreadable or malformed reads the same way.
 
@@ -160,7 +200,11 @@ sweep record that is unreadable or malformed reads the same way.
 **Repositories** lists every enrolled repository with its review mode,
 depth, threshold and filing destination, whether walkthroughs and commit
 statuses are on, and the state of its description: off, awaiting the
-sweep, written at a commit, failed or unreadable. Each has four tabs:
+sweep, written at a commit, failed or unreadable. A repository file the
+loader rejects is listed above them with the loader's error, and the
+repositories whose files are valid are still listed; while it stands no
+repository is reviewed (see [Overview](#overview)). Each listed repository
+has four tabs:
 
 - **Findings**: the inline review threads Minos opened on each pull
   request, open, closed and merged alike, ten pull requests to a page, each
@@ -175,20 +219,28 @@ sweep, written at a commit, failed or unreadable. Each has four tabs:
   description has been written yet, where the last attempt failed, and
   where the kept record cannot be read.
 - **Walkthroughs**: the repository's part of the **Walkthroughs** screen.
+  Where the repository's records cannot be read, the tab shows the
+  failure screen.
 - **Settings**: the repository's settings, as under
   [Changing settings](#changing-settings).
 
 ### Recent runs
 
-Every run archived in the last 24 hours, up to 60, newest first, with its
+Every run whose timing sidecar was archived in the last 24 hours, up to
+60, newest first, with its
 outcome, how long it took and, where the run recorded one, why its review
 was skipped or why it failed, with an excerpt of its report. Buttons filter
 by outcome: clean, changes requested, failed or incomplete, superseded or
 other, and review skipped. A run whose review push inspection skipped
 counts as skipped whether it ended clean or with changes requested. A
 sidecar written without a duration shows the span of the activity it
-recorded instead. The screen says when the archive host was last listed:
-the listing is cached as `/runs/recent`'s is. Without
+recorded instead. The sidecar is sent after the run's bundle and only on a
+best effort, so a run whose sidecar was not delivered is missing here and
+in **Timings**, while **Archives** lists its bundle. The screen says when
+the archive host was last listed: the listing is cached as
+`/runs/recent`'s is, and the same cache serves **Timings**, **Run detail**
+and the overview's check, so a screen opened again within the cache's
+time shows the same answer, or the same error. Without
 `runs.recent-timings-command`, the screen says archived run listings are
 disabled.
 
@@ -198,10 +250,14 @@ Reached from a live or recent run, at `/runs/<unit or archive name>`. It
 shows the run's stages, every worker it dispatched with engine and model,
 a waterfall of those across the run, the phases the workers fall into,
 and, for a finished run, how it ended and its report. It finds a run only
-while it is live or among the newest 60 archived in the last 24 hours; an
-older one is out of view, and the screen says so. Where one of the two
-readings failed, it says the run could not be located and why; where both
-failed, the failure screen shows both errors.
+while it is live or among the newest 60 whose timing sidecars were
+archived in the last 24 hours; an older one is out of view, and the screen
+says so. Where the live reading failed but the archive listing holds the
+run, the screen shows the archived run with the live reading's error above
+it. Where a reading failed or the archive listing is not configured, and
+the readings it has do not hold the run, it says the run's location is
+unknown and why. Where both readings failed, the failure screen shows both
+errors.
 
 ### Kept walkthroughs
 
@@ -222,10 +278,15 @@ pages follow. Beside them, whether an archive command is configured and
 how many run directories under `runs.dir` wait for an archive retry.
 
 The bundles are listed by the `inventory` request of
-`scripts/archive-receiver` on the archive host. A host holding an
-`archive-receiver` older than the one in this release refuses that
-request, and the screen then says the bundle listing could not be read;
-[install the current one](deployment.md#install-and-configure) on the host. Its
+`scripts/archive-receiver` on the archive host. Where the listing fails,
+the screen says the bundle listing could not be read, with the error. A
+refusal by the archive host carries its reason after
+`archive-receiver: refused:`. `unknown request inventory` comes from an
+`archive-receiver` older than the one in this release:
+[install the current one](deployment.md#install-and-configure) on the
+host. `destination is not a directory` means the destination its
+`authorized_keys` line names does not exist, and
+`could not enumerate destination` that it could not be listed. Its
 `inventory` request uses GNU `find -printf` and `stat -c`. Without
 `runs.recent-timings-command`, the screen says the archive listing is
 disabled.
@@ -255,10 +316,13 @@ the screen says no failure ledger is configured.
 The run directories under `runs.dir` that no live unit or pending
 continuation holds, which the next sweep will pick up: each with its pull
 request and whether it waits for an archive retry, for salvage, or for
-cleanup after salvage. A pull request read from the unit's name is marked
-so. Below them, the 20 newest crash digests the sweep recorded in the
-failure log or the ledger checkout, including any not yet pushed. The
-reading can be out of date as soon as a sweep starts.
+cleanup after salvage. The pull request comes from the run's own record
+or, where that names none, from matching the unit's name to an enrolled
+repository. Only where both fail is it read from the unit's name alone,
+and then it is marked so, with the owner and repository joined by a hyphen
+as the name spells them. Below them, the 20 newest crash digests the
+sweep recorded in the failure log or the ledger checkout, including any
+not yet pushed. The reading can be out of date as soon as a sweep starts.
 
 ## Changing settings
 

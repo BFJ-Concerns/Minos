@@ -93,7 +93,8 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    repository respectively. Only where runs are archived
    ([the whole procedure](#set-up-run-archiving)): on the archive
    host, install `scripts/archive-receiver` where the
-   archive account can run it and provision the account with
+   archive account can run it, copy `scripts/provision-archive-transport`
+   there as well, and provision the account with
    `provision-archive-transport destination PUBLIC_KEY DESTINATION
    AUTHORIZED_KEYS BOX_ADDRESS RECEIVER_PATH`: the box's key lands in the
    account's `authorized_keys` as one `restrict,from=…,command=…` line, so
@@ -141,6 +142,15 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    `page-credential-file` — only when it starts: restart it after changing
    any of them. The token and credential files' contents are read at each
    use.
+
+   A repository file the loader rejects — an unknown key, TOML it cannot
+   parse, a missing `forge`, `owner` or `repo`, or a value it does not
+   accept — stops reviews for every repository, not only its own. Each
+   sweep pass stops at its start, before it reads any pull request or
+   writes a new queue record, and each webhook delivery is answered 500
+   with `repository configuration unavailable`. Reviews resume once the file is
+   repaired or removed. The [web page](web-page.md#overview) lists the
+   rejected file with the loader's error.
 
    The `.env` files (`run-body.env`, `archive.env`) are sourced as shell
    programs with `set -a` (automatic export), not parsed as generic dotenv
@@ -639,12 +649,13 @@ account accepts that key only from the box's address and only to run
    `known_hosts`, creates the key pair `id_ed25519` and `id_ed25519.pub`
    with no passphrase unless one is already there, and gives the directory
    to `OWNER`, the user the Minos units run as.
-3. Copy `CONFIG_DIR/id_ed25519.pub` to the archive host. There, install
+3. Copy `CONFIG_DIR/id_ed25519.pub` and `scripts/provision-archive-transport`
+   from the release's source files to the archive host. There, install
    `scripts/archive-receiver` where the archive account can run it, and as
-   that account run:
+   that account, in the directory holding the copied script, run:
 
    ```sh
-   provision-archive-transport destination PUBLIC_KEY DESTINATION AUTHORIZED_KEYS BOX_ADDRESS RECEIVER_PATH
+   sh provision-archive-transport destination PUBLIC_KEY DESTINATION AUTHORIZED_KEYS BOX_ADDRESS RECEIVER_PATH
    ```
 
    It writes one restricted line for the key into `AUTHORIZED_KEYS` (the
@@ -670,10 +681,19 @@ account accepts that key only from the box's address and only to run
 
    The first prints up to five timing sidecars, or nothing on an empty
    destination. The second prints `minos-archive-inventory-v1` and up to
-   five bundles; a refusal there means the host's `archive-receiver` is
-   older than the box's scripts. Where the transport fails, each exits
-   non-zero with `minos: could not list archived records:` and the reason.
-   The first run's bundle appears in both once a run has finished.
+   five bundles. Where either fails, it exits non-zero with `minos: could
+   not list archived records:` and the reason. Where the archive host
+   refused the request, a line `archive-receiver: refused:` above that
+   gives the host's reason: `unknown request inventory` means the host's
+   `archive-receiver` is older than the box's scripts, and `destination is
+   not a directory` that the destination named in the key's
+   `authorized_keys` line does not exist.
+
+   Once a run has finished, its bundle appears in the second listing. Its
+   timing sidecar is sent after the bundle and only on a best effort, so it
+   appears in the first listing only where it was delivered. A failed
+   delivery prints `minos: could not deliver the timing sidecar for` and
+   the run's name, and fails nothing else.
 
 ## Pull request admission
 
@@ -1148,9 +1168,12 @@ was applied.
 Listing the sidecars means reaching the archive host over SSH, so the route
 holds each window's answer in memory and asks again only once it has aged out.
 Two minutes is the default; `recent-timings-cache-seconds` in the same `[runs]`
-block sets it. A listing that failed is held as long, so the route and the
-web page show the same error until it ages out. A cancelled request leaves
-the cached listing alone. The document's `generated_at` is when the archive host was last
+block sets it. A listing that failed is held as long: until it ages out, the
+route answers 502 with `archived runs unavailable` and writes the cause to
+the receiver's log, and the web page's screens built on the listing show the
+cause. The web page asks for the route's default window, 24 hours and 60
+runs, so the two share one cached answer. A cancelled request leaves the
+cached listing alone. The document's `generated_at` is when the archive host was last
 listed, not when the response was built, so a reader can see how old the answer
 is. Runs end minutes to hours apart, so an operator surface can poll this route
 as often as it likes without the archive host hearing about it.
