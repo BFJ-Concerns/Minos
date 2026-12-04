@@ -394,10 +394,10 @@ func TestOverviewAgreesWithQueueAboutSweepAttention(t *testing.T) {
 	}
 }
 
-func TestOverviewAndDirectoryShowReadableRepositoriesAlongsideUnreadableOnes(t *testing.T) {
+func TestOverviewAndDirectoryKeepValidRepositoriesAvailable(t *testing.T) {
 	root, read, _ := configurationRoot(t)
 	broken := filepath.Join(root, "repos", "aaa-broken.toml")
-	if err := os.WriteFile(broken, []byte("["), 0o600); err != nil {
+	if err := os.WriteFile(broken, []byte("unknown-key = true\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	repo := filepath.Join(root, "repos", "estate.toml")
@@ -407,6 +407,12 @@ func TestOverviewAndDirectoryShowReadableRepositoriesAlongsideUnreadableOnes(t *
 	}
 	// The real configuration reader is exercised without polling live systemd or an archive.
 	read.Status, read.Sweep, read.RecentRuns = nil, nil, nil
+	read.FindingHistoryPullRequests = func(_ context.Context, selected shell.RepoConfig, _ int) ([]shell.FindingHistoryPullRequest, bool, error) {
+		if selected.Path != repo || selected.Review.Mode != "quick" {
+			t.Fatalf("findings used the wrong repository configuration: %+v", selected)
+		}
+		return nil, false, nil
+	}
 	site, _ := testSite(t, read, Settings{})
 	session := signIn(t, site)
 	response := visit(site, "/", session)
@@ -417,14 +423,22 @@ func TestOverviewAndDirectoryShowReadableRepositoriesAlongsideUnreadableOnes(t *
 	}
 	directory := visit(site, "/repositories", session)
 	assertMonitoringPage(t, directory.Code, directory.Body.String(),
-		"1 readable repository file", "Repository files could not be read", broken, "bfj/estate", "quick · thorough")
+		"1 readable repository file", "Repository configurations rejected", broken, "unknown TOML keys: unknown-key", "bfj/estate", "quick · thorough")
+	const findingsPath = "/repositories/forgejo/bfj/estate/findings"
+	assertMarkup(t, directory.Body.String(), `href="`+findingsPath+`">bfj/estate</a>`)
+	findings := visit(site, findingsPath, session)
+	assertMonitoringPage(t, findings.Code, findings.Body.String(), "No pull requests on page 1", "Inline thread outcomes will appear here once pull requests are opened for bfj/estate.")
 	if err := os.Remove(repo); err != nil {
 		t.Fatal(err)
 	}
 	directory = visit(site, "/repositories", session)
 	assertMonitoringPage(t, directory.Code, directory.Body.String(), "0 readable repository files", broken)
 	if strings.Contains(directory.Body.String(), "No repositories enrolled yet") {
-		t.Fatal("unreadable configuration was shown as an empty enrolment")
+		t.Fatal("rejected configuration was shown as an empty enrolment")
+	}
+	findings = visit(site, findingsPath, session)
+	if findings.Code != http.StatusInternalServerError || !strings.Contains(visibleText(findings.Body.String()), broken) {
+		t.Errorf("findings for a repository absent from a partial configuration answered %d without its diagnostic", findings.Code)
 	}
 }
 
