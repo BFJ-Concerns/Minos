@@ -86,13 +86,14 @@ func newPreviewData(t *testing.T, now time.Time, repo string, rows int) previewD
 	// The receiver and sweep documents contain package-private row types.
 	// Decode the example in the same shape as the service's on-disk records.
 	err := json.Unmarshal([]byte(fmt.Sprintf(`{
+		"generated_at":%q,
 		"receiver":{"recorded_at":%q,"activity":"webhook","bind":"127.0.0.1:8919"},
 		"sweep":{
 			"completed_at":%q,
 			"deferrals":[{"forge":"forgejo","owner":%q,"repo":%q,"pr":"50","reason":"draft","reasons":["draft","open dependencies: harbour-works/manifest#4"]}],
 			"suppressed":[{"forge":"forgejo","owner":%q,"repo":%q,"pr":"51","detail":"Waiting for a review slot"}]
 		}
-	}`, now.Format(time.RFC3339), now.Add(-2*time.Minute).Format(time.RFC3339),
+	}`, now.Format(time.RFC3339), now.Format(time.RFC3339), now.Add(-2*time.Minute).Format(time.RFC3339),
 		previewOwner, repo, previewOwner, repo)), &data.status)
 	if err != nil {
 		t.Fatal(err)
@@ -104,7 +105,7 @@ func newPreviewData(t *testing.T, now time.Time, repo string, rows int) previewD
 			Forge: "forgejo", Owner: previewOwner, Repo: repo, PR: "52", StartedAt: start,
 			Head: strings.Repeat("a4", 20), Stage: "review",
 			Stages: []shell.StatusStage{
-				{Name: "setup-workspace", Attempt: 1, State: "completed", StartedAt: start},
+				{Name: "setup-workspace", Attempt: 1, State: "passed", StartedAt: start},
 				{Name: "review", Attempt: 1, State: "running", StartedAt: now.Add(-7 * time.Minute).Format(time.RFC3339)},
 			},
 			Timings: json.RawMessage(fmt.Sprintf(`{"workers":[{"label":"Inspect changed files","phase":"explore","engine":"codex","status":"completed"},
@@ -149,23 +150,32 @@ func newPreviewData(t *testing.T, now time.Time, repo string, rows int) previewD
 func previewTimings(ended time.Time, index int) json.RawMessage {
 	start := ended.Add(-2 * time.Minute).Format(time.RFC3339)
 	finish := ended.Format(time.RFC3339)
-	outcome, reason, skip := "clean", "", ""
+	if index%4 == 3 {
+		// Push inspection skipped the review: the run dispatched no review
+		// and its report says why.
+		inspected := ended.Add(-20 * time.Second).Format(time.RFC3339)
+		return json.RawMessage(fmt.Sprintf(`{
+		"commands":[{"name":"push-inspection","attempt":1,"started_at":%q,"ended_at":%q,"duration_ms":20000,"exit_status":0}],
+		"run_summary":{"outcome":"clean","duration_seconds":20,"review_skipped":true,
+			"skip_reason":"Only generated routing tables changed.",
+			"report_excerpt":"Push inspection found only regenerated routing tables since the last reviewed head."}
+	}`, inspected, finish))
+	}
+	outcome, reason := "clean", ""
 	switch index % 4 {
 	case 1:
 		outcome, reason = "changes-requested", "stage=conclude cause=One blocking finding stands"
 	case 2:
 		outcome, reason = "incomplete", "stage=review cause=Verification did not finish"
-	case 3:
-		skip = "Only generated routing tables changed."
 	}
 	return json.RawMessage(fmt.Sprintf(`{
 		"commands":[{"name":"review","attempt":1,"started_at":%q,"ended_at":%q,"duration_ms":120000,"exit_status":0}],
 		"workers":[{"label":"Review forwarding rules","phase":"verify","engine":"claude","status":"completed",
 			"queued_ms":1500,"execution_ms":95000,"started_at":%q,"ended_at":%q}],
 		"phases":[{"phase":"verify","arms":1,"wall_ms":95000,"median_arm_ms":95000,"longest_arm":{"label":"Review forwarding rules","ms":95000}}],
-		"run_summary":{"outcome":%q,"duration_seconds":120,"failure_reason":%q,"review_skipped":%t,"skip_reason":%q,
+		"run_summary":{"outcome":%q,"duration_seconds":120,"failure_reason":%q,
 			"report_excerpt":"Checked routing, label formatting and the dispatch queue."}
-	}`, start, finish, start, finish, outcome, reason, skip != "", skip))
+	}`, start, finish, start, finish, outcome, reason))
 }
 
 func (data previewData) progressed() previewData {
@@ -173,12 +183,28 @@ func (data previewData) progressed() previewData {
 	run := &data.status.Runs[0]
 	run.Stage = "classify"
 	run.Stages = slices.Clone(run.Stages)
-	run.Stages[1].State = "completed"
+	run.Stages[1].State = "passed"
 	run.Stages[1].EndedAt = data.now.Format(time.RFC3339)
 	run.Stages = append(run.Stages, shell.StatusStage{
 		Name: "classify", Attempt: 1, State: "running", StartedAt: data.now.Format(time.RFC3339),
 	})
-	run.Timings = json.RawMessage(`{"workers":[{"label":"Classify the verdict","phase":"classify","engine":"codex","status":"running"}]}`)
+	// The run keeps the workers it dispatched before it moved on.
+	var timings struct {
+		Workers []map[string]any `json:"workers"`
+	}
+	if err := json.Unmarshal(run.Timings, &timings); err != nil {
+		panic(err)
+	}
+	for _, worker := range timings.Workers {
+		if worker["status"] == "running" {
+			worker["status"] = "completed"
+		}
+	}
+	timings.Workers = append(timings.Workers, map[string]any{
+		"label": "Classify the verdict", "phase": "classify", "engine": "codex", "status": "running",
+		"started_at": data.now.Format(time.RFC3339),
+	})
+	run.Timings, _ = json.Marshal(timings)
 	return data
 }
 
