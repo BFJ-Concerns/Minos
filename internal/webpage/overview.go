@@ -55,7 +55,6 @@ type overview struct {
 	SweepPartial       bool
 	WaitingCount       int
 	DeferredCount      int
-	SkippedRepoCount   int
 }
 
 type overviewRepository struct {
@@ -173,7 +172,6 @@ func showOverview(r *http.Request, read Readings) (any, error) {
 		view.HasSweep = true
 		view.SweepCompletedAt = sweep.CompletedAt
 		view.SweepPartial = sweep.Partial
-		view.SkippedRepoCount = len(sweep.SkippedRepositories)
 
 		skippedNames := make([]string, 0, len(sweep.SkippedRepositories))
 		for name := range sweep.SkippedRepositories {
