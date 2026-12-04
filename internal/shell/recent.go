@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -124,8 +125,9 @@ func boundedQuery(raw string, fallback, ceiling int) int {
 // worth reporting.
 func archivedRuns(ctx context.Context, cfg ServiceConfig, hours, limit int) ([]recentRun, error) {
 	cutoff := time.Now().UTC().Add(-time.Duration(hours) * time.Hour).Format(archiveTimestampLayout)
-	out, err := processGroupCommandContext(ctx, cfg.Runs.RecentTimingsCommand,
-		cutoff, strconv.Itoa(limit)).CombinedOutput()
+	cmd := processGroupCommandContext(ctx, cfg.Runs.RecentTimingsCommand, cutoff, strconv.Itoa(limit))
+	cmd.Env = withArchiveConfig(cfg, os.Environ())
+	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return nil, fmt.Errorf("list archived timing records: %w: %s", err, strings.TrimSpace(string(out)))
 	}

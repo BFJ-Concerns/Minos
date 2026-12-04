@@ -154,3 +154,20 @@ func addRecordConfig(t *testing.T, cfg ServiceConfig, settings string) {
 	}
 	writeTestFile(t, path, strings.Replace(string(data), "[runs]\n", "[runs]\n"+settings, 1))
 }
+
+// Recent runs, like the archive inventory, reads the archive through the
+// transport configuration under the root the service was started on.
+func TestStateReaderRecentRunsUseTheConfigurationRootsArchiveSettings(t *testing.T) {
+	cfg := statusTestConfig(t)
+	t.Setenv("MINOS_ARCHIVE_CONFIG", "")
+	t.Setenv("EXPECTED_ARCHIVE_CONFIG", filepath.Join(cfg.Root, "archive.env"))
+	listing := filepath.Join(t.TempDir(), "list")
+	writeScript(t, listing, `#!/bin/sh
+test "$MINOS_ARCHIVE_CONFIG" = "$EXPECTED_ARCHIVE_CONFIG" || { echo "read $MINOS_ARCHIVE_CONFIG" >&2; exit 1; }
+`)
+	cfg.Runs.RecentTimingsCommand = listing
+	writeMonitoringConfig(t, cfg)
+	if runs, _, err := NewStateReader(cfg.Root).RecentRuns(t.Context(), 24, 60); err != nil || len(runs) != 0 {
+		t.Fatalf("recent runs = %+v, %v", runs, err)
+	}
+}
