@@ -1,1 +1,3 @@
-A second unit of the same concern is earned only by a change too large for one reading of that kind.
+The reading this review asks of a specialist is close attention to every changed hunk: each one read in full, with as much of the code around it as judging it takes. So an engaged concern gets a second specialist, and more as the change grows, whenever one could not read the whole change that closely.
+
+Judge that by what a specialist can attend to and not by what it can get through. One handed too much still finishes, by skimming the part its attention does not reach, and whatever is wrong there goes unfound. A change that one specialist can read closely keeps one unit for the concern: each further unit is another agent's whole run, and a change divided further than it needed costs that for nothing.
