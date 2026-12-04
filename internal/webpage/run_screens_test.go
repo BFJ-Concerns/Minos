@@ -108,7 +108,8 @@ func TestTimingsCompareTheWindowsRunsByPhaseAndEngine(t *testing.T) {
 	assertMonitoringPage(t, response.Code, body,
 		"Median run", "1m 30s", "10m 00s", "Straggling phases",
 		"verify", "explore", "1 straggling",
-		"gpt-6.2-sol", "claude-opus-5-5", "/runs/minos-run-widget-4-first.tar.zst", "acme/widget #5", "Verify finding 1")
+		"gpt-6.2-sol", "claude-opus-5-5", "acme/widget #5", "Verify finding 1")
+	assertMarkup(t, body, `href="/runs/minos-run-widget-4-first.tar.zst"`)
 	if strings.Index(body, ">verify<") > strings.Index(body, ">explore<") {
 		t.Error("phases were not listed slowest first")
 	}

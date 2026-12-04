@@ -365,7 +365,8 @@ func TestSettingsPagesCanRepairInvalidConfiguration(t *testing.T) {
 	}
 	const page = "/repositories/forgejo/bfj/estate/settings"
 	service := visit(site, "/settings", session)
-	assertMonitoringPage(t, service.Code, service.Body.String(), `href="`+page+`"`, "broken.toml")
+	assertMonitoringPage(t, service.Code, service.Body.String(), "broken.toml")
+	assertMarkup(t, service.Body.String(), `href="`+page+`"`)
 	repository := visit(site, page, session)
 	assertMonitoringPage(t, repository.Code, repository.Body.String(), "Invalid value", "Hgh")
 	saved := submit(site, page, url.Values{"setting": {"review.threshold"}, "value": {"High"}}, session)
@@ -380,7 +381,8 @@ func TestSettingsPagesCanRepairInvalidConfiguration(t *testing.T) {
 		t.Fatal(err)
 	}
 	service = visit(site, "/settings", session)
-	assertMonitoringPage(t, service.Code, service.Body.String(), `value="-1"`)
+	assertMonitoringPage(t, service.Code, service.Body.String())
+	assertMarkup(t, service.Body.String(), `value="-1"`)
 	saved = submit(site, "/settings", url.Values{"setting": {"runs.max-concurrent"}, "value": {"0"}}, session)
 	if saved.Code != http.StatusSeeOther {
 		t.Fatalf("correcting the service answered %d:\n%s", saved.Code, saved.Body)
@@ -398,7 +400,8 @@ func TestSettingsRefusalHidesAPreviousSaveNotice(t *testing.T) {
 	session := signIn(t, site)
 	saved := submit(site, "/settings", url.Values{"setting": {"runs.max-concurrent"}, "value": {"2"}}, session)
 	get := visit(site, followed(saved), session)
-	assertMonitoringPage(t, get.Code, get.Body.String(), "Saved runs.max-concurrent", `action="/settings#setting-runs.max-concurrent"`)
+	assertMonitoringPage(t, get.Code, get.Body.String(), "Saved runs.max-concurrent")
+	assertMarkup(t, get.Body.String(), `action="/settings#setting-runs.max-concurrent"`)
 	refused := submit(site, followed(saved), url.Values{"setting": {"runs.max-concurrent"}, "value": {"-1"}}, session)
 	if refused.Code != http.StatusUnprocessableEntity ||
 		!strings.Contains(refused.Body.String(), "runs max-concurrent must be between") ||
@@ -488,7 +491,8 @@ func TestSettingsIndexNamesLoaderRefusalAfterSavingAnotherFile(t *testing.T) {
 	}
 	index := visit(site, followed(saved), session)
 	const repoPage = "/repositories/forgejo/bfj/estate/settings"
-	assertMonitoringPage(t, index.Code, index.Body.String(), "Saved runs.max-concurrent", path+": review.threshold must be", `href="`+repoPage+`"`)
+	assertMonitoringPage(t, index.Code, index.Body.String(), "Saved runs.max-concurrent", path+": review.threshold must be")
+	assertMarkup(t, index.Body.String(), `href="`+repoPage+`"`)
 
 	repaired := submit(site, repoPage, url.Values{"setting": {"review.threshold"}, "value": {"High"}}, session)
 	if repaired.Code != http.StatusSeeOther {

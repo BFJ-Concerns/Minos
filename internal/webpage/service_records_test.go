@@ -41,15 +41,15 @@ func TestOperatorServiceRecords(t *testing.T) {
 		want []string
 	}{
 		{"/archives", []string{"terminal.tar.zst", "legacy.tar.zst", "acme/widget #7", "Clean", "2.5 KiB", "Missing", "Waiting for archive retry"}},
-		{"/failures", []string{"acme/widget#7", "stop-status", "forge returned &lt;error&gt;", "Ledger source paths", "/records/failure.log"}},
-		{"/salvage", []string{"minos-run-widget-dead", "Archive retry", "minos-run-widget-crashed", "&lt;script&gt;plain text&lt;/script&gt;"}},
+		{"/failures", []string{"acme/widget#7", "stop-status", "forge returned <error>", "Ledger source paths", "/records/failure.log"}},
+		{"/salvage", []string{"minos-run-widget-dead", "Archive retry", "minos-run-widget-crashed", "<script>plain text</script>"}},
 	} {
 		t.Run(test.path, func(t *testing.T) {
 			reply := visit(site, test.path, session)
 			body := reply.Body.String()
 			assertMonitoringPage(t, reply.Code, body, test.want...)
-			if strings.Contains(body, ">Skeleton<") {
-				t.Errorf("%s still renders a skeleton badge", test.path)
+			if strings.Contains(body, "<script>plain") || strings.Contains(body, "<error>") {
+				t.Errorf("%s rendered a record's text as markup", test.path)
 			}
 		})
 	}

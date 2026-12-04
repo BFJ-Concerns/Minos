@@ -27,17 +27,20 @@ func TestRepositoryDescriptionPageReadsKeptRecord(t *testing.T) {
 	}
 	session := signIn(t, site)
 	overview := visit(site, "/", session)
-	assertMonitoringPage(t, overview.Code, overview.Body.String(), `href="`+page+`"`)
+	assertMonitoringPage(t, overview.Code, overview.Body.String())
+	assertMarkup(t, overview.Body.String(), `href="`+page+`"`)
 	empty := visit(site, page, session)
-	assertMonitoringPage(t, empty.Code, empty.Body.String(), "Description of bfj/estate", "Minos has no description for this repository.")
+	assertMonitoringPage(t, empty.Code, empty.Body.String(), "Repository description is off",
+		"Minos has no description for bfj/estate because description.enabled is off.")
 
 	failure := filepath.Join(records, "forgejo%2Fbfj%2Festate.failed")
 	if err := os.WriteFile(failure, []byte(`{"commit":"ddeeff","failed_at":"2026-11-27T09:00:00Z"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	failed := visit(site, page, session)
-	assertMonitoringPage(t, failed.Code, failed.Body.String(), "Minos has no description for this repository.",
-		"The last attempt to write the description failed", "ddeeff", `datetime="2026-11-27T09:00:00Z"`)
+	assertMonitoringPage(t, failed.Code, failed.Body.String(), "Repository description is off",
+		"The last attempt to write the description failed", "ddeeff")
+	assertMarkup(t, failed.Body.String(), `datetime="2026-11-27T09:00:00Z"`)
 
 	path := filepath.Join(records, "forgejo%2Fbfj%2Festate.json")
 	record := `{"kind":"minos-repository-description-v1","commit":"aabbcc","written_at":"2026-11-27T08:40:00Z","description":"## Layout\n\n<script>alert('test')</script>"}`
@@ -45,8 +48,12 @@ func TestRepositoryDescriptionPageReadsKeptRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	kept := visit(site, page, session)
-	assertMonitoringPage(t, kept.Code, kept.Body.String(), "aabbcc", `datetime="2026-11-27T08:40:00Z"`,
-		"## Layout\n\n&lt;script&gt;", "ddeeff", `datetime="2026-11-27T09:00:00Z"`)
+	assertMonitoringPage(t, kept.Code, kept.Body.String(), "Description of bfj/estate", "aabbcc",
+		"Layout <script>alert('test')</script>", "ddeeff")
+	assertMarkup(t, kept.Body.String(), `datetime="2026-11-27T08:40:00Z"`, `datetime="2026-11-27T09:00:00Z"`)
+	if strings.Contains(visibleText(kept.Body.String()), "## Layout") {
+		t.Error("the kept description is shown as Markdown source, not as a heading")
+	}
 	if strings.Contains(kept.Body.String(), "<script>") {
 		t.Fatal("description rendered active HTML")
 	}
