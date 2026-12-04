@@ -582,3 +582,15 @@ func TestReviewModeIsChosenOnTheRepositoryPage(t *testing.T) {
 		t.Errorf("the repository file does not hold the quick review:\n%s", got)
 	}
 }
+
+func TestSettingsShowAProseDefaultOnceInTheSummary(t *testing.T) {
+	_, read, write := configurationRoot(t)
+	site, _ := testSite(t, read, write)
+	response := visit(site, "/settings", signIn(t, site))
+	assertMonitoringPage(t, response.Code, response.Body.String())
+	row := settingRowHTML(t, response.Body.String(), "listener.status-token-file")
+	summary := settingSummary(t, row)
+	if !strings.HasSuffix(summary, "Unset: the status routes are not served.") || strings.Contains(summary, "Default: Unset:") {
+		t.Errorf("prose default is shown as %q", summary)
+	}
+}
