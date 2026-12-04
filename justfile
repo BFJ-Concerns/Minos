@@ -43,3 +43,7 @@ shell-check:
             *) sh -n "$script" || exit 1 ;;
         esac
     done
+
+# Open the operator page in a browser with sample data.
+preview-webpage:
+    go test ./internal/webpage -run '^TestServeOperatorPreview$' -v -timeout=0 -args -preview
