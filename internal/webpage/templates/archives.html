@@ -1,0 +1,80 @@
+{{define "content"}}
+<div class="stack skeleton-frame">
+<div class="page-header">
+<div class="page-header-text">
+<h1>Archives</h1>
+<p class="page-subtitle">Compressed terminal run bundles: agent transcripts, rollouts, Ensemble run records, run reports, and timing records.</p>
+</div>
+<div class="page-actions">
+<a class="btn btn--sm" href="/recent">Recent runs</a>
+<a class="btn btn--sm" href="/salvage">Crash salvage</a>
+</div>
+</div>
+
+{{template "skeleton-banner" .Notice}}
+
+<section class="stat-grid skeleton-surface" aria-hidden="true">
+<article class="stat-card">
+<span class="stat-label">Archive destination</span>
+<span class="sk sk--title sk-w-80"></span>
+<span class="sk sk--text sk-w-60"></span>
+</article>
+<article class="stat-card">
+<span class="stat-label">Stored bundles</span>
+<span class="sk sk--metric"></span>
+<span class="sk sk--text sk-w-50"></span>
+</article>
+<article class="stat-card">
+<span class="stat-label">Refused / pending</span>
+<span class="sk sk--metric"></span>
+<span class="sk sk--text sk-w-70"></span>
+</article>
+<article class="stat-card">
+<span class="stat-label">Compressed footprint</span>
+<span class="sk sk--metric"></span>
+<span class="sk sk--text sk-w-60"></span>
+</article>
+</section>
+
+<section class="card skeleton-surface" aria-hidden="true">
+<div class="card-header">
+<div class="card-title-group">
+<h2 class="card-title">Archived run bundles</h2>
+<span class="card-subtitle">Each terminal run compressed before scratch deletion, with its timing record beside it.</span>
+</div>
+<span class="sk sk--pill"></span>
+</div>
+<div class="card-body card-body--flush">
+<div class="table-wrap">
+<table class="data-table">
+<thead>
+<tr>
+<th scope="col">Pull request / Unit</th>
+<th scope="col">Outcome</th>
+<th scope="col">Contents</th>
+<th scope="col">Archived</th>
+<th scope="col" class="numeric">Size</th>
+</tr>
+</thead>
+<tbody>
+{{- range seq 6}}
+<tr>
+<td><span class="sk sk--text sk-w-80"></span></td>
+<td><span class="sk sk--pill"></span></td>
+<td>
+<div class="row">
+<span class="sk sk--pill"></span>
+<span class="sk sk--pill"></span>
+</div>
+</td>
+<td><span class="sk sk--text sk-w-60"></span></td>
+<td class="numeric"><span class="sk sk--text sk-w-50"></span></td>
+</tr>
+{{- end}}
+</tbody>
+</table>
+</div>
+</div>
+</section>
+</div>
+{{end}}

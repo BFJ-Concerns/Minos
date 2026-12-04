@@ -1,62 +1,147 @@
 {{define "page"}}
 {{- $view := .Data}}
+<div class="stack stagger" data-filter-root>
 {{- if and .Refusal (not $view.HasRefusedRow)}}
-<p class="refusal" role="alert">{{.Refusal}}</p>
+<div class="banner banner--danger" role="alert">
+<span class="banner-icon">{{template "icon-alert"}}</span>
+<div class="banner-body">{{.Refusal}}</div>
+</div>
 {{- end}}
+
 {{- with $view}}
-{{- if .Repository}}
-<p><a href="/settings">Settings</a></p>
-<h1>Settings for {{.Repository.Owner}}/{{.Repository.Repo}}</h1>
-<p class="muted">{{.Repository.Forge}} · Written to <code>{{.Repository.Path}}</code>. A setting this file leaves out takes the service-wide value from <code>service.toml</code>, or the default where that sets none.</p>
+{{- if .Workspace}}
+{{template "repo-header" .Workspace}}
 {{- else}}
+<div class="page-header">
+<div class="page-header-text">
 <h1>Settings</h1>
-<p class="muted">Written to <code>service.toml</code> in the configuration directory, the file the deployer edits by hand. Each repository's own file overrides any setting listed under <em>for every repository</em>.</p>
+<p class="page-subtitle">Written to <code>service.toml</code> in the configuration directory, the file the deployer edits by hand. Each repository's own file overrides any setting listed under <em>for every repository</em>.</p>
+</div>
+</div>
 {{- if and .ConfigurationError (ne .ConfigurationError $.Refusal)}}
-<p class="refusal">Minos cannot load its configuration. {{.ConfigurationError}}</p>
+<div class="banner banner--danger" role="alert">
+<span class="banner-icon">{{template "icon-alert"}}</span>
+<div class="banner-body">
+<span class="banner-title">Minos cannot load its configuration</span>
+<p>{{.ConfigurationError}}</p>
+</div>
+</div>
 {{- end}}
 {{- range .Unavailable}}
 {{- if ne . $view.ConfigurationError}}
-<p class="refusal">{{.}}</p>
+<div class="banner banner--warning" role="alert">
+<span class="banner-icon">{{template "icon-alert"}}</span>
+<div class="banner-body">{{.}}</div>
+</div>
 {{- end}}
 {{- end}}
+
 {{- if .Repositories}}
-<h2>Repositories</h2>
-<ul>
+<section class="card">
+<div class="card-header">
+<div class="card-title-group">
+<h2 class="card-title">Repository overrides</h2>
+<span class="card-subtitle">Open any enrolled repository to inspect or override its own TOML settings.</span>
+</div>
+</div>
+<div class="card-body">
+<div class="repo-chip-list">
 {{- range .Repositories}}
-<li><a href="/repositories/{{.Forge}}/{{.Owner}}/{{.Repo}}/settings">{{.Owner}}/{{.Repo}}</a> <span class="muted">{{.Forge}}</span></li>
+<a class="repo-chip" href="{{repoBasePath .Forge .Owner .Repo}}/settings">
+<span>{{.Owner}}/{{.Repo}}</span>
+<span class="badge badge--neutral">{{.Forge}}</span>
+</a>
 {{- end}}
-</ul>
+</div>
+</div>
+</section>
 {{- end}}
 {{- end}}
+
 {{- if .Saved}}
-<p class="notice" role="status">{{.Saved}}</p>
+<div class="banner banner--success" role="status">
+<span class="banner-icon">{{template "icon-check"}}</span>
+<div class="banner-body">{{.Saved}}</div>
+</div>
 {{- end}}
+
+<div class="toolbar">
+<div class="search-box">
+{{template "icon-search"}}
+<input class="input" type="search" data-filter-input placeholder="Search settings by key, value, or description…" aria-label="Search settings">
+</div>
+<div class="filter-pills" role="group" aria-label="Filter by source">
+<button type="button" class="filter-pill" data-filter-pill="all" aria-pressed="true">All <span class="filter-count">{{.TotalCount}}</span></button>
+<button type="button" class="filter-pill" data-filter-pill="own" aria-pressed="false">{{if .Repository}}Overridden here{{else}}Set in service.toml{{end}} <span class="filter-count">{{.OwnCount}}</span></button>
+{{- if .Repository}}
+<button type="button" class="filter-pill" data-filter-pill="service" aria-pressed="false">Service-wide <span class="filter-count">{{.InheritedCount}}</span></button>
+{{- end}}
+<button type="button" class="filter-pill" data-filter-pill="default" aria-pressed="false">Default <span class="filter-count">{{.DefaultCount}}</span></button>
+</div>
+</div>
+
 {{- range .Groups}}
+<section class="setting-group" id="{{.ID}}" data-filter-group>
+<div class="setting-group-head">
 <h2>{{.Title}}</h2>
+<span class="muted tabular">{{len .Settings}} {{if eq (len .Settings) 1}}setting{{else}}settings{{end}}</span>
+</div>
+<div class="setting-list">
 {{- range .Settings}}
 {{- $refusal := ""}}
 {{- if .Refused}}{{$refusal = $.Refusal}}{{end}}
-<details class="setting" id="{{.Anchor}}"{{if .Refused}} open{{end}}>
-<summary><code>{{.Name}}</code> <span class="tag{{if .Own}} good{{end}}">{{.Source}}</span>
-{{- if .UsesDefault}} <span class="muted">{{if .Default}}{{.Default}}{{else}}not set, and required{{end}}</span>{{else}} <code class="value">{{.Spelled}}</code>{{end}}</summary>
-{{- if $refusal}}
-<p class="refusal" id="refusal-{{.Name}}" role="alert">{{$refusal}}</p>
+<details class="setting-card" id="{{.Anchor}}" data-filter-item data-filter-tags="{{.ProvenanceKey}}" data-filter-text="{{.Name}} {{.About}} {{.Source}} {{.Spelled}} {{.Default}}"{{if .Refused}} open{{end}}>
+<summary class="setting-summary">
+<div class="setting-summary-left">
+<code class="setting-key">{{.Name}}</code>
+<span class="badge{{if .Own}} badge--clean{{else if eq .ProvenanceKey "service"}} badge--info{{else}} badge--neutral{{end}}">{{.Source}}</span>
+{{- if .Refused}}<span class="badge badge--danger">Needs attention</span>{{end}}
+</div>
+<div class="setting-summary-right">
+{{- if .UsesDefault}}
+<span class="setting-preview muted">{{if .Default}}{{.Default}}{{else}}not set, and required{{end}}</span>
+{{- else}}
+<span class="setting-preview">{{.Spelled}}</span>
 {{- end}}
-<p>{{.About}}</p>
-<dl>
-<dt>Default</dt><dd>{{if .Default}}{{.Default}}{{else}}None: the service does not start without it.{{end}}</dd>
+<span class="setting-chevron" aria-hidden="true">{{template "icon-chevron"}}</span>
+</div>
+</summary>
+
+<div class="setting-body">
+{{- if $refusal}}
+<div class="banner banner--danger" id="refusal-{{.Name}}" role="alert">
+<span class="banner-icon">{{template "icon-alert"}}</span>
+<div class="banner-body">{{$refusal}}</div>
+</div>
+{{- end}}
+
+<p class="setting-about">{{.About}}</p>
+
+<dl class="kv-grid">
+<div class="kv-pair">
+<dt>Default</dt>
+<dd>{{if .Default}}{{.Default}}{{else}}None: the service does not start without it.{{end}}</dd>
+</div>
 {{- if and .Own .ServiceWide}}
-<dt>Service-wide</dt><dd><code>{{.ServiceWide}}</code>, which this repository's value overrides.</dd>
+<div class="kv-pair">
+<dt>Service-wide</dt>
+<dd><code>{{.ServiceWide}}</code>, which this repository's value overrides.</dd>
+</div>
 {{- end}}
 {{- if .TakesEffect}}
-<dt>Takes effect</dt><dd>{{.TakesEffect}}</dd>
+<div class="kv-pair">
+<dt>Takes effect</dt>
+<dd>{{.TakesEffect}}</dd>
+</div>
 {{- end}}
 </dl>
-<form method="post" action="{{$view.Path}}#{{.Anchor}}">
+
+<form method="post" action="{{$view.Path}}#{{.Anchor}}" class="stack-sm">
 <input type="hidden" name="setting" value="{{.Name}}">
+<div class="field">
 <label for="value-{{.Name}}">{{if .Own}}Change it{{else}}Set it here{{end}}</label>
 {{- if .Choices}}
-<select id="value-{{.Name}}" name="value"{{if or .Refused .InvalidChoice}} aria-invalid="true"{{end}}{{if $refusal}} aria-describedby="refusal-{{.Name}}"{{end}}>
+<select class="input" id="value-{{.Name}}" name="value"{{if or .Refused .InvalidChoice}} aria-invalid="true"{{end}}{{if $refusal}} aria-describedby="refusal-{{.Name}}"{{end}}>
 {{- if .InvalidChoice}}
 <option value="" disabled selected>{{.InvalidChoice}}</option>
 {{- end}}
@@ -66,20 +151,31 @@
 {{- end}}
 </select>
 {{- else if eq .Form "toml"}}
-<textarea id="value-{{.Name}}" name="value" spellcheck="false"{{if .Refused}} aria-invalid="true"{{end}}{{if $refusal}} aria-describedby="refusal-{{.Name}}"{{end}}>{{.Field}}</textarea>
-<p class="muted">As the file would hold it after <code>{{.Name}} =</code>: a "quoted string", a [list] or an {inline = "table"}. Replacing or removing a multiline value can discard comments inside it.</p>
+<textarea class="input" id="value-{{.Name}}" name="value" spellcheck="false"{{if .Refused}} aria-invalid="true"{{end}}{{if $refusal}} aria-describedby="refusal-{{.Name}}"{{end}}>{{.Field}}</textarea>
+<p class="field-hint">As the file would hold it after <code>{{.Name}} =</code>: a "quoted string", a [list] or an {inline = "table"}. Replacing or removing a multiline value can discard comments inside it.</p>
 {{- else}}
-<input id="value-{{.Name}}" name="value" type="{{if eq .Form "number"}}number{{else}}text{{end}}" value="{{.Field}}" spellcheck="false"{{if .Refused}} aria-invalid="true"{{end}}{{if $refusal}} aria-describedby="refusal-{{.Name}}"{{end}}>
+<input class="input" id="value-{{.Name}}" name="value" type="{{if eq .Form "number"}}number{{else}}text{{end}}" value="{{.Field}}" spellcheck="false"{{if .Refused}} aria-invalid="true"{{end}}{{if $refusal}} aria-describedby="refusal-{{.Name}}"{{end}}>
 {{- end}}
-<div class="actions">
-<button name="action" value="set">Save</button>
+</div>
+<div class="form-actions">
+<button type="submit" class="btn btn--primary btn--sm" name="action" value="set">Save</button>
 {{- if and .Own (not .Required)}}
-<button class="quiet" name="action" value="remove">Remove, so {{.Fallback}} applies</button>
+<button type="submit" class="btn btn--sm" name="action" value="remove">Remove, so {{.Fallback}} applies</button>
 {{- end}}
 </div>
 </form>
+</div>
 </details>
 {{- end}}
+</div>
+</section>
 {{- end}}
-{{end}}
+
+<div class="empty-state" data-filter-empty hidden>
+<span class="empty-state-icon" aria-hidden="true">{{template "icon-search"}}</span>
+<div class="empty-state-title">No settings match your filter</div>
+<p class="empty-state-copy">Try another search term or switch the provenance filter back to All.</p>
+</div>
+{{- end}}
+</div>
 {{end}}

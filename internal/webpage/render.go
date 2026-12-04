@@ -7,51 +7,119 @@ import (
 	"html/template"
 	"log"
 	"net/http"
+	"net/url"
+	"strings"
 	"time"
+
+	"github.com/BFJ-Concerns/Minos/internal/shell"
 )
 
-// Every page is the one layout around its own template, styled by the one
-// stylesheet, both embedded in the binary: the page needs no file on the box
-// and loads nothing from anywhere else. Templates are html/template, which
-// escapes what a page shows for where it is shown.
+// Every page is the one layout around its own template, styled by the embedded
+// stylesheets and enhanced by the embedded script: the binary carries
+// everything the UI needs and fetches nothing from any external host.
 //
 //go:embed templates static
 var files embed.FS
 
-var failurePage = Page{Title: "This page could not be shown", Template: "failure.html"}
+var failurePage = Page{
+	Title:       "This page could not be shown",
+	Description: "The service could not complete this request.",
+	Template:    "failure.html",
+}
 
-// frame is what the layout is handed. The content template sees Data alone by default.
+// frame is what layout.html receives. Most templates define "content" and
+// receive Data directly; templates needing access to Refusal define "page".
 type frame struct {
-	Title      string
-	Navigation []navigationEntry
-	Refresh    int
+	Title       string
+	Description string
+	ActiveNav   string
+	NavGroups   []navGroup
+	Refresh     int
+	Skeleton    bool
+	Later       bool
 	// Refusal is why the form just submitted was not acted on.
 	Refusal string
 	Data    any
+	// Auth marks the unauthenticated sign-in layout (no app sidebar/topbar).
+	Auth bool
+}
+
+type navGroup struct {
+	Label   string
+	Entries []navigationEntry
 }
 
 type navigationEntry struct {
-	Path  string
-	Title string
+	Path     string
+	Key      string
+	Title    string
+	Icon     string
+	Skeleton bool
+	Later    bool
+}
+
+// repoWorkspace is passed to templates/partials/repo-header.html so every
+// per-repository screen shares one header and tab bar.
+type repoWorkspace struct {
+	Repository shell.RepoConfig
+	ActiveTab  string // "findings", "description", "walkthroughs", "settings"
+	Subtitle   string
+}
+
+func (ws repoWorkspace) BasePath() string {
+	return "/repositories/" + url.PathEscape(ws.Repository.Forge) + "/" + url.PathEscape(ws.Repository.Owner) + "/" + url.PathEscape(ws.Repository.Repo)
+}
+
+// skeletonNotice configures templates/partials/skeleton-banner.html.
+type skeletonNotice struct {
+	Title     string
+	Summary   string
+	WaitingOn string
+	Later     bool
 }
 
 // parseView panics on a template that does not parse, which is at start-up
 // and in any test that builds the site, never in front of the operator.
 func parseView(name string) *template.Template {
 	return template.Must(template.New("layout.html").Funcs(template.FuncMap{
-		"ago":      ago,
-		"duration": duration,
-	}).ParseFS(files, "templates/layout.html", "templates/"+name))
+		"ago":           ago,
+		"duration":      duration,
+		"shortSHA":      shortSHA,
+		"pct":           pct,
+		"lower":         strings.ToLower,
+		"join":          strings.Join,
+		"outcomeTone":   outcomeTone,
+		"stageTone":     stageTone,
+		"thresholdTone": thresholdTone,
+		"runDetailURL":  runDetailURL,
+		"repoBasePath":  repoBasePath,
+		"add":           func(a, b int) int { return a + b },
+		"seq":           seq,
+	}).ParseFS(files,
+		"templates/layout.html",
+		"templates/partials/*.html",
+		"templates/"+name,
+	))
 }
 
 // render writes a whole page or, when its template fails, a plain error:
 // the template runs into a buffer first, so no half page is ever sent.
 func (site *site) render(w http.ResponseWriter, status int, page Page, data any, refusal string) {
-	shown := frame{Title: page.Title, Refresh: int(page.Refresh / time.Second), Refusal: refusal, Data: data}
+	shown := frame{
+		Title:       page.Title,
+		Description: page.Description,
+		ActiveNav:   page.activeNavKey(),
+		Refresh:     int(page.Refresh / time.Second),
+		Skeleton:    page.Skeleton,
+		Later:       page.Later,
+		Refusal:     refusal,
+		Data:        data,
+		Auth:        page.Template == signInPage.Template,
+	}
 	// Sign-in is the one page shown to a visitor who is not signed in, and
 	// it names no other page.
-	if page.Template != signInPage.Template {
-		shown.Navigation = site.navigation
+	if !shown.Auth {
+		shown.NavGroups = site.navGroups
 	}
 	var body bytes.Buffer
 	if err := site.views[page.Template].Execute(&body, shown); err != nil {
@@ -75,6 +143,9 @@ func ago(moment any) template.HTML {
 		when = moment
 	case string:
 		when, _ = time.Parse(time.RFC3339, moment)
+		if when.IsZero() {
+			when, _ = time.Parse(time.RFC3339Nano, moment)
+		}
 	}
 	if when.IsZero() {
 		return "—"
@@ -117,4 +188,86 @@ func duration(elapsed time.Duration) string {
 	default:
 		return fmt.Sprintf("%ds", seconds)
 	}
+}
+
+func shortSHA(sha string) string {
+	if len(sha) > 7 {
+		return sha[:7]
+	}
+	return sha
+}
+
+func pct(part, total int) int {
+	if total <= 0 || part <= 0 {
+		return 0
+	}
+	if part >= total {
+		return 100
+	}
+	return (part * 100) / total
+}
+
+func outcomeTone(outcome string) string {
+	switch strings.ToLower(strings.TrimSpace(outcome)) {
+	case "clean", "approved", "passed":
+		return "clean"
+	case "changes requested", "changes-requested", "changes need attention", "attention", "partial":
+		return "warning"
+	case "failed", "incomplete", "non-clean", "error":
+		return "danger"
+	case "superseded", "continued in another run", "continuation", "running", "active":
+		return "info"
+	default:
+		return "neutral"
+	}
+}
+
+func stageTone(state string) string {
+	switch strings.ToLower(strings.TrimSpace(state)) {
+	case "running", "active", "in-progress", "inspecting", "reviewing":
+		return "active"
+	case "passed", "completed", "complete", "done", "clean", "ok":
+		return "clean"
+	case "failed", "error", "timed-out", "incomplete":
+		return "danger"
+	case "queued", "waiting", "pending", "starting":
+		return "warning"
+	default:
+		return "neutral"
+	}
+}
+
+func thresholdTone(threshold string) string {
+	switch strings.ToLower(strings.TrimSpace(threshold)) {
+	case "critical":
+		return "danger"
+	case "high":
+		return "warning"
+	case "medium":
+		return "info"
+	case "low":
+		return "clean"
+	default:
+		return "neutral"
+	}
+}
+
+func runDetailURL(id string) string {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return "/runs/inspect"
+	}
+	return "/runs/" + url.PathEscape(id)
+}
+
+func repoBasePath(forge, owner, repo string) string {
+	return "/repositories/" + url.PathEscape(forge) + "/" + url.PathEscape(owner) + "/" + url.PathEscape(repo)
+}
+
+func seq(n int) []int {
+	out := make([]int, n)
+	for i := range out {
+		out[i] = i
+	}
+	return out
 }

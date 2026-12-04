@@ -4,30 +4,142 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 {{- if .Refresh}}
-<meta http-equiv="refresh" content="{{.Refresh}}">
+<noscript><meta http-equiv="refresh" content="{{.Refresh}}"></noscript>
 {{- end}}
 <title>{{.Title}} · Minos</title>
-<link rel="stylesheet" href="/static/page.css">
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+<script src="/static/js/theme-init.js"></script>
+<link rel="stylesheet" href="/static/css/tokens.css">
+<link rel="stylesheet" href="/static/css/base.css">
+<link rel="stylesheet" href="/static/css/layout.css">
+<link rel="stylesheet" href="/static/css/components.css">
+<link rel="stylesheet" href="/static/css/motion.css">
+<link rel="stylesheet" href="/static/css/screens.css">
 </head>
 <body>
-<header>
-<a class="product" href="/">Minos</a>
-{{- if .Navigation}}
-<nav>
-{{- range .Navigation}}
-<a href="{{.Path}}"{{if eq .Title $.Title}} aria-current="page"{{end}}>{{.Title}}</a>
+{{- if .Auth}}
+{{block "auth" .}}
+<div class="auth-page">
+<div class="auth-grid-bg" aria-hidden="true"></div>
+<div class="auth-aura" aria-hidden="true"></div>
+<div class="auth-topbar">
+<button type="button" class="btn btn--ghost btn--icon" data-theme-toggle aria-label="Switch colour theme">
+<span data-theme-icon="system">{{template "icon-monitor"}}</span>
+<span data-theme-icon="light" hidden>{{template "icon-sun"}}</span>
+<span data-theme-icon="dark" hidden>{{template "icon-moon"}}</span>
+</button>
+</div>
+<main id="main-content" class="auth-card page-enter">
+{{- if .Refusal}}
+<div class="banner banner--danger" role="alert">
+<span class="banner-icon">{{template "icon-alert"}}</span>
+<div class="banner-body">{{.Refusal}}</div>
+</div>
+{{- end}}
+{{block "auth-body" .Data}}{{end}}
+</main>
+</div>
+{{end}}
+{{- else}}
+<a class="skip-link" href="#main-content">Skip to content</a>
+<div class="drawer-scrim" aria-hidden="true"></div>
+<div class="app-shell">
+<aside class="sidebar" aria-label="Primary navigation">
+<div class="sidebar-brand">
+<a class="brand-link" href="/">
+<span class="brand-mark" aria-hidden="true">{{template "icon-brand"}}</span>
+<span>Minos</span>
+<span class="brand-tag">Review</span>
+</a>
+<button type="button" class="btn btn--ghost btn--icon sidebar-close" data-drawer-close aria-label="Close navigation">
+{{template "icon-close"}}
+</button>
+</div>
+<nav class="sidebar-nav" aria-label="Main">
+{{- range .NavGroups}}
+<div class="nav-group">
+<div class="nav-group-label">{{.Label}}</div>
+<ul class="nav-list">
+{{- range .Entries}}
+<li>
+<a class="nav-link" href="{{.Path}}"{{if eq .Key $.ActiveNav}} aria-current="page"{{end}}>
+<span class="nav-icon" aria-hidden="true">{{template "nav-icon" .Icon}}</span>
+<span class="nav-label">{{.Title}}</span>
+{{- if .Later}}
+<span class="nav-pill">Later</span>
+{{- else if .Skeleton}}
+<span class="nav-pill">Soon</span>
+{{- end}}
+</a>
+</li>
+{{- end}}
+</ul>
+</div>
 {{- end}}
 </nav>
-<form method="post" action="/sign-out"><button class="quiet">Sign out</button></form>
+<div class="sidebar-footer">
+<div class="operator-pill">
+<span class="operator-avatar" aria-hidden="true">{{template "icon-shield"}}</span>
+<span>Operator</span>
+</div>
+<form method="post" action="/sign-out">
+<button type="submit" class="btn btn--ghost btn--sm" aria-label="Sign out">
+{{template "icon-signout"}}
+<span>Sign out</span>
+</button>
+</form>
+</div>
+</aside>
+
+<div class="app-main">
+<header class="topbar">
+<div class="topbar-left">
+<button type="button" class="btn btn--ghost btn--icon menu-trigger" data-drawer-open aria-expanded="false" aria-label="Open navigation">
+{{template "icon-menu"}}
+</button>
+<span class="topbar-title">{{.Title}}</span>
+{{- if .Later}}
+<span class="badge badge--neutral">Planned · Later</span>
+{{- else if .Skeleton}}
+<span class="badge badge--neutral">Skeleton</span>
 {{- end}}
+</div>
+<div class="topbar-right">
+{{- if .Refresh}}
+<div class="live-control" data-live-control data-state="active">
+<span class="status-dot status-dot--clean status-dot--live" aria-hidden="true"></span>
+<span class="live-label-text tabular" data-live-label>Live · {{.Refresh}}s</span>
+<button type="button" class="live-control-btn" data-live-pause aria-pressed="false" title="Pause live updates" aria-label="Pause live updates">
+<span data-pause-icon="pause">{{template "icon-pause"}}</span>
+<span data-pause-icon="play" hidden>{{template "icon-play"}}</span>
+</button>
+<button type="button" class="live-control-btn" data-live-refresh title="Refresh now" aria-label="Refresh now">
+{{template "icon-refresh"}}
+</button>
+</div>
+{{- end}}
+<button type="button" class="btn btn--ghost btn--icon" data-theme-toggle aria-label="Switch colour theme">
+<span data-theme-icon="system">{{template "icon-monitor"}}</span>
+<span data-theme-icon="light" hidden>{{template "icon-sun"}}</span>
+<span data-theme-icon="dark" hidden>{{template "icon-moon"}}</span>
+</button>
+</div>
 </header>
-<main>
+
+<main id="main-content" class="page-container page-enter"{{if .Refresh}} data-live-root data-refresh="{{.Refresh}}"{{end}}>
 {{block "page" .}}
 {{- if .Refusal}}
-<p class="refusal" role="alert">{{.Refusal}}</p>
+<div class="banner banner--danger" role="alert">
+<span class="banner-icon">{{template "icon-alert"}}</span>
+<div class="banner-body">{{.Refusal}}</div>
+</div>
 {{- end}}
-{{template "content" .Data}}
+{{block "content" .Data}}{{end}}
 {{end}}
 </main>
+</div>
+</div>
+{{- end}}
+<script src="/static/js/app.js" defer></script>
 </body>
 </html>

@@ -1,0 +1,75 @@
+{{define "content"}}
+<div class="stack skeleton-frame">
+<div class="page-header">
+<div class="page-header-text">
+<div class="page-title-row">
+<h1>Owner access</h1>
+<span class="badge badge--neutral">Contract · Later</span>
+</div>
+<p class="page-subtitle">Per-repository web-page access so individual repository owners can inspect and tune only their own repositories.</p>
+</div>
+<div class="page-actions">
+<a class="btn btn--sm" href="/settings">Service settings</a>
+</div>
+</div>
+
+{{template "skeleton-banner" .Notice}}
+
+<section class="stat-grid skeleton-surface" aria-hidden="true">
+<article class="stat-card">
+<span class="stat-label">Active model</span>
+<span class="sk sk--title sk-w-80"></span>
+<span class="sk sk--text sk-w-70"></span>
+</article>
+<article class="stat-card">
+<span class="stat-label">Scoped owners</span>
+<span class="sk sk--metric"></span>
+<span class="sk sk--text sk-w-60"></span>
+</article>
+<article class="stat-card">
+<span class="stat-label">Delegated repositories</span>
+<span class="sk sk--metric"></span>
+<span class="sk sk--text sk-w-60"></span>
+</article>
+</section>
+
+<section class="card skeleton-surface" aria-hidden="true">
+<div class="card-header">
+<div class="card-title-group">
+<h2 class="card-title">Repository owner grants</h2>
+<span class="card-subtitle">Each owner sees only their enrolled repositories' runs, findings, descriptions, and settings.</span>
+</div>
+<button type="button" class="btn btn--primary btn--sm" disabled>Grant access</button>
+</div>
+<div class="card-body card-body--flush">
+<div class="table-wrap">
+<table class="data-table">
+<thead>
+<tr>
+<th scope="col">Owner</th>
+<th scope="col">Scoped repositories</th>
+<th scope="col">Capabilities</th>
+<th scope="col">Last sign-in</th>
+</tr>
+</thead>
+<tbody>
+{{- range seq 4}}
+<tr>
+<td><span class="sk sk--text sk-w-70"></span></td>
+<td>
+<div class="row">
+<span class="sk sk--pill"></span>
+<span class="sk sk--pill"></span>
+</div>
+</td>
+<td><span class="sk sk--text sk-w-60"></span></td>
+<td><span class="sk sk--text sk-w-50"></span></td>
+</tr>
+{{- end}}
+</tbody>
+</table>
+</div>
+</div>
+</section>
+</div>
+{{end}}

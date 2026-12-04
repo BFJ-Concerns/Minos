@@ -1,6 +1,6 @@
 // Package webpage is the web page the service serves its operator: every
-// screen of it, the one sign-in in front of them, and the layout and
-// stylesheet they share.
+// screen of it, the one sign-in in front of them, the shared app shell,
+// design tokens, components, motion and progressive-enhancement script.
 //
 // The page shows state the service already keeps and writes settings to the
 // configuration the deployer edits by hand. It imports the service and the
@@ -11,7 +11,7 @@
 // templates/, and one line in pages. A Page reads through the Readings it is
 // handed and writes through the Settings, and reaches for nothing else, so
 // its test hands it both and needs no systemd, forge or archive host.
-// overview.go is the example to copy.
+// overview.go is the built example to copy; failures.go is a skeleton example.
 package webpage
 
 import (
@@ -25,24 +25,55 @@ import (
 	"github.com/BFJ-Concerns/Minos/internal/shell"
 )
 
+// NavGroup places a screen in one of the sidebar's sections.
+type NavGroup string
+
+const (
+	NavMonitor       NavGroup = "Monitor"
+	NavHistory       NavGroup = "History & Insights"
+	NavReliability   NavGroup = "Reliability"
+	NavConfiguration NavGroup = "Configuration"
+)
+
+var navGroupOrder = []NavGroup{
+	NavMonitor,
+	NavHistory,
+	NavReliability,
+	NavConfiguration,
+}
+
 // A Page is one screen of the web page.
 type Page struct {
 	// Path is where the page is served, as a ServeMux pattern without its
-	// method: "/queue", "/repositories/{forge}/{owner}/{repo}". The overview
-	// holds "/{$}". The listener's own routes (/hooks/, /status,
+	// method: "/queue", "/repositories/{forge}/{owner}/{repo}/findings". The
+	// overview holds "/{$}". The listener's own routes (/hooks/, /status,
 	// /runs/recent) are taken.
 	Path string
-	// Title names the page in the browser tab and, when Nav is set, in the
-	// navigation every page carries. A page reached from another page, one
-	// repository's settings say, leaves Nav unset.
+	// Title names the page in the browser tab, header and navigation.
 	Title string
-	Nav   bool
+	// Description is a concise subtitle shown beneath the page title.
+	Description string
+	// NavGroup places the screen in the sidebar when non-empty. Contextual
+	// screens reached from another screen (repository sub-views, run detail)
+	// leave NavGroup empty and set NavKey to highlight their parent section.
+	NavGroup NavGroup
+	// NavIcon selects an icon from templates/partials/icons.html.
+	NavIcon string
+	// NavKey identifies which sidebar entry highlights while this page is
+	// shown. Defaults to Path when empty.
+	NavKey string
+	// Skeleton marks a screen whose visual shape is complete while its
+	// service reading is not yet wired.
+	Skeleton bool
+	// Later marks a screen whose capability is deferred under Later: in the
+	// project contract.
+	Later bool
 	// Template is the page's file under templates/. The layout passes Show's
 	// value to "content". A template can define "page" to receive the full
 	// frame, including the value in Data and any form error in Refusal.
 	Template string
-	// Refresh, when set, has the browser reload the page at that interval:
-	// how a page showing live state stays current with no script.
+	// Refresh, when set, keeps a live screen current at that interval via
+	// background DOM swap (with a <noscript> meta-refresh fallback).
 	Refresh time.Duration
 	// Show gathers what the page shows for one request.
 	Show func(r *http.Request, read Readings) (any, error)
@@ -54,17 +85,38 @@ type Page struct {
 	Change func(r *http.Request, read Readings, write Settings) (next string, err error)
 }
 
-// pages lists every page, in the order the navigation shows them. A new page
-// is one line here.
+func (page Page) activeNavKey() string {
+	if page.NavKey != "" {
+		return page.NavKey
+	}
+	return strings.TrimSuffix(page.Path, "{$}")
+}
+
+// pages lists every screen of the operator interface. Sidebar items appear
+// in the order listed within their NavGroup.
 var pages = []Page{
+	// Monitor
 	overviewPage,
-	queuePage,
 	livePage,
+	queuePage,
+	repositoriesPage,
+	// History & Insights
 	recentPage,
-	findingsPage,
+	walkthroughsPage,
+	archivesPage,
+	timingsPage,
+	// Reliability
+	failuresPage,
+	salvagePage,
+	// Configuration
 	serviceSettingsPage,
-	repositorySettingsPage,
+	ownerAccessPage,
+	// Contextual screens (reached from repositories, live runs, recent runs, archives)
+	runDetailPage,
+	findingsPage,
 	repositoryDescriptionPage,
+	repositoryWalkthroughsPage,
+	repositorySettingsPage,
 }
 
 // ErrNotFound, wrapped by a Show or Change, answers 404: the path names a
@@ -92,7 +144,7 @@ type site struct {
 	read           Readings
 	write          Settings
 	views          map[string]*template.Template
-	navigation     []navigationEntry
+	navGroups      []navGroup
 	keys           sessionKeys
 	attempts       attemptThrottle
 	// now is the clock the sign-in throttle reads.
@@ -110,17 +162,32 @@ func newSite(credentialFile string, read Readings, write Settings, pages []Page)
 	mux.HandleFunc("GET /sign-in", site.showSignIn)
 	mux.HandleFunc("POST /sign-in", site.signIn)
 	mux.HandleFunc("POST /sign-out", site.signOut)
+
+	grouped := map[NavGroup][]navigationEntry{}
 	for _, page := range append([]Page{signInPage, failurePage}, pages...) {
 		site.views[page.Template] = parseView(page.Template)
 		if page.Show == nil {
 			continue
 		}
-		if page.Nav {
-			site.navigation = append(site.navigation, navigationEntry{Path: strings.TrimSuffix(page.Path, "{$}"), Title: page.Title})
+		if page.NavGroup != "" {
+			path := strings.TrimSuffix(page.Path, "{$}")
+			grouped[page.NavGroup] = append(grouped[page.NavGroup], navigationEntry{
+				Path:     path,
+				Key:      page.activeNavKey(),
+				Title:    page.Title,
+				Icon:     page.NavIcon,
+				Skeleton: page.Skeleton,
+				Later:    page.Later,
+			})
 		}
 		mux.Handle("GET "+page.Path, site.signedIn(site.show(page)))
 		if page.Change != nil {
 			mux.Handle("POST "+page.Path, site.signedIn(site.change(page)))
+		}
+	}
+	for _, group := range navGroupOrder {
+		if entries := grouped[group]; len(entries) > 0 {
+			site.navGroups = append(site.navGroups, navGroup{Label: string(group), Entries: entries})
 		}
 	}
 	// A form posted from another site is refused before it reaches a page,
@@ -129,13 +196,14 @@ func newSite(credentialFile string, read Readings, write Settings, pages []Page)
 	return site
 }
 
-// guarded sets what every response of the page carries: a policy under which
-// the browser loads the page's own stylesheet and images and nothing else,
-// runs no script and frames the page nowhere, and a bound on a posted form.
+// guarded sets what every response of the page carries: a strict same-origin
+// content policy that fetches nothing from any external host, allows only
+// embedded stylesheets, scripts and images, and frames the page nowhere,
+// plus a size bound on posted forms.
 func guarded(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		header := w.Header()
-		header.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+		header.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
 		header.Set("X-Content-Type-Options", "nosniff")
 		header.Set("Referrer-Policy", "same-origin")
 		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)

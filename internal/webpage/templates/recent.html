@@ -1,31 +1,159 @@
 {{define "content"}}
+<div class="stack stagger" data-filter-root>
+<div class="page-header">
+<div class="page-header-text">
 <h1>Recent runs</h1>
-{{if .TakenAt.IsZero}}
-<p class="empty">Archived run listings are disabled.</p>
-{{else}}
-<p>Last {{.Hours}} hours, up to {{.Limit}} runs. Archive listed {{ago .TakenAt}}.</p>
-{{range .Runs}}
-<section class="run">
-<h2>{{if and .Owner .Repo .PR}}{{.Owner}}/{{.Repo}} #{{.PR}}{{else if .Unit}}{{.Unit}}{{else}}{{.Archive}}{{end}}</h2>
-<dl class="monitoring-list">
-<dt>Archived</dt><dd>{{ago .ArchivedAt}}</dd>
-<dt>Outcome</dt><dd>{{.Outcome}}</dd>
-<dt>Duration</dt><dd>{{if .Duration}}{{.Duration}}{{else if .RecordedSpan}}{{.RecordedSpan}} of recorded activity{{else}}Unavailable{{end}}</dd>
-{{if .Skipped}}<dt>Review skipped</dt><dd>{{if .SkipReason}}{{.SkipReason}}{{else if .Report}}See the run report below.{{else}}Reason unavailable.{{end}}</dd>{{end}}
-{{if .Failure}}<dt>{{if or (eq .Outcome "Changes requested") (eq .Outcome "Superseded")}}Reason{{else}}Failure reason{{end}}</dt><dd>{{.Failure}}</dd>
-{{else if or (eq .Outcome "Failed") (eq .Outcome "Incomplete") (eq .Outcome "Non-clean")}}
-<dt>Reason</dt><dd>{{if .Report}}See the run report below.{{else}}Unavailable{{end}}</dd>
-{{end}}
-</dl>
-{{with .Report}}
-<details>
-<summary>Run report excerpt</summary>
-<pre>{{.}}</pre>
-</details>
-{{end}}
+{{- if .TakenAt.IsZero}}
+<p class="page-subtitle">Archived terminal runs and timing records.</p>
+{{- else}}
+<p class="page-subtitle">Last {{.Hours}} hours, up to {{.Limit}} runs. Archive listed {{ago .TakenAt}}.</p>
+{{- end}}
+</div>
+<div class="page-actions">
+<a class="btn" href="/archives">{{template "icon-archives"}}<span>Archives</span></a>
+<a class="btn" href="/timings">{{template "icon-timings"}}<span>Timings</span></a>
+</div>
+</div>
+
+{{- if .TakenAt.IsZero}}
+<div class="empty-state">
+<span class="empty-state-icon" aria-hidden="true">{{template "icon-recent"}}</span>
+<div class="empty-state-title">Archived run listings are disabled</div>
+<p class="empty-state-copy">Configure <code>runs.recent-timings-command</code> in service settings to inspect recently archived runs here.</p>
+<a class="btn btn--sm" href="/settings">Open service settings</a>
+</div>
+{{- else}}
+<section class="stat-grid" aria-label="Recent run outcomes">
+<article class="stat-card">
+<div class="stat-card-head">
+<span class="stat-label">Runs in window</span>
+<span class="stat-icon" aria-hidden="true">{{template "icon-recent"}}</span>
+</div>
+<div class="stat-value">{{len .Runs}}</div>
+<div class="stat-foot">Last {{.Hours}}h · listed {{ago .TakenAt}}</div>
+</article>
+
+<article class="stat-card">
+<div class="stat-card-head">
+<span class="stat-label">Clean</span>
+<span class="stat-icon" aria-hidden="true">{{template "icon-check"}}</span>
+</div>
+<div class="stat-value">{{.CleanCount}}</div>
+<div class="stat-foot">{{if .SkippedCount}}{{.SkippedCount}} skipped by push inspection{{else}}No blocking findings{{end}}</div>
+</article>
+
+<article class="stat-card">
+<div class="stat-card-head">
+<span class="stat-label">Changes requested</span>
+<span class="stat-icon" aria-hidden="true">{{template "icon-findings"}}</span>
+</div>
+<div class="stat-value">{{.ChangesCount}}</div>
+<div class="stat-foot">Blocking defects published</div>
+</article>
+
+<article class="stat-card">
+<div class="stat-card-head">
+<span class="stat-label">Failed / incomplete</span>
+<span class="stat-icon" aria-hidden="true">{{template "icon-failures"}}</span>
+</div>
+<div class="stat-value">{{.ProblemCount}}</div>
+<div class="stat-foot"><a href="/failures">Open failure ledger</a></div>
+</article>
 </section>
-{{else}}
-<p class="empty">No runs were archived in this window.</p>
-{{end}}
-{{end}}
+
+{{- if .Runs}}
+<div class="toolbar">
+<div class="search-box">
+{{template "icon-search"}}
+<input class="input" type="search" data-filter-input placeholder="Search runs by repository, PR, outcome, or reason…" aria-label="Filter recent runs">
+</div>
+<div class="filter-pills" role="group" aria-label="Filter by outcome">
+<button type="button" class="filter-pill" data-filter-pill="all" aria-pressed="true">All <span class="filter-count">{{len .Runs}}</span></button>
+<button type="button" class="filter-pill" data-filter-pill="clean" aria-pressed="false">Clean <span class="filter-count">{{.CleanCount}}</span></button>
+<button type="button" class="filter-pill" data-filter-pill="changes" aria-pressed="false">Changes requested <span class="filter-count">{{.ChangesCount}}</span></button>
+<button type="button" class="filter-pill" data-filter-pill="problem" aria-pressed="false">Failed / incomplete <span class="filter-count">{{.ProblemCount}}</span></button>
+{{- if .SkippedCount}}
+<button type="button" class="filter-pill" data-filter-pill="skipped" aria-pressed="false">Skipped <span class="filter-count">{{.SkippedCount}}</span></button>
+{{- end}}
+</div>
+</div>
+
+<div class="stack-sm">
+{{- range .Runs}}
+<article class="card card--interactive" data-filter-item data-filter-tags="{{.FilterKey}}{{if .Skipped}} skipped{{end}}" data-filter-text="{{.DisplayName}} {{.Outcome}} {{.SkipReason}} {{.Failure}} {{.Unit}}">
+<div class="card-header">
+<div class="card-title-group">
+<h2 class="card-title">
+<span>{{.DisplayName}}</span>
+<span class="badge badge--{{.Tone}}">{{.Outcome}}</span>
+{{- if .Skipped}}<span class="badge badge--info">Review skipped</span>{{end}}
+</h2>
+<div class="meta-strip">
+<span class="meta-item">Archived {{ago .ArchivedAt}}</span>
+<span class="meta-item">Duration:
+<strong>{{if .Duration}}{{.Duration}}{{else if .RecordedSpan}}{{.RecordedSpan}} of recorded activity{{else}}Unavailable{{end}}</strong>
+</span>
+</div>
+</div>
+<a class="btn btn--ghost btn--sm" href="{{runDetailURL .DetailID}}">Run detail</a>
+</div>
+
+{{- if or .Skipped .Failure .Report (or (eq .Outcome "Failed") (eq .Outcome "Incomplete") (eq .Outcome "Non-clean"))}}
+<div class="card-body stack-sm">
+<dl class="kv-grid">
+<div class="kv-pair">
+<dt>Outcome</dt>
+<dd>{{.Outcome}}</dd>
+</div>
+<div class="kv-pair">
+<dt>Duration</dt>
+<dd>{{if .Duration}}{{.Duration}}{{else if .RecordedSpan}}{{.RecordedSpan}} of recorded activity{{else}}Unavailable{{end}}</dd>
+</div>
+{{- if .Skipped}}
+<div class="kv-pair">
+<dt>Review skipped</dt>
+<dd>{{if .SkipReason}}{{.SkipReason}}{{else if .Report}}See the run report below.{{else}}Reason unavailable.{{end}}</dd>
+</div>
+{{- end}}
+{{- if .Failure}}
+<div class="kv-pair">
+<dt>{{if or (eq .Outcome "Changes requested") (eq .Outcome "Superseded")}}Reason{{else}}Failure reason{{end}}</dt>
+<dd>{{.Failure}}</dd>
+</div>
+{{- else if or (eq .Outcome "Failed") (eq .Outcome "Incomplete") (eq .Outcome "Non-clean")}}
+<div class="kv-pair">
+<dt>Reason</dt>
+<dd>{{if .Report}}See the run report below.{{else}}Unavailable{{end}}</dd>
+</div>
+{{- end}}
+</dl>
+
+{{- with .Report}}
+<details class="disclosure">
+<summary>Run report excerpt</summary>
+<div class="disclosure-body">
+<pre>{{.}}</pre>
+</div>
+</details>
+{{- end}}
+</div>
+{{- end}}
+</article>
+{{- end}}
+</div>
+
+<div class="empty-state" data-filter-empty hidden>
+<span class="empty-state-icon" aria-hidden="true">{{template "icon-search"}}</span>
+<div class="empty-state-title">No runs match your filters</div>
+<p class="empty-state-copy">Choose another outcome filter or clear the search input.</p>
+</div>
+{{- else}}
+<div class="empty-state">
+<span class="empty-state-icon" aria-hidden="true">{{template "icon-recent"}}</span>
+<div class="empty-state-title">No runs were archived in this window</div>
+<p class="empty-state-copy">Terminal runs archived in the last {{.Hours}} hours will appear here.</p>
+</div>
+{{- end}}
+{{- end}}
+</div>
 {{end}}

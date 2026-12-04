@@ -1,0 +1,41 @@
+{{define "repo-header"}}
+<section class="repo-workspace">
+<div class="breadcrumb">
+<a href="/repositories">Repositories</a>
+<span aria-hidden="true">/</span>
+<span>{{.Repository.Forge}}</span>
+<span aria-hidden="true">/</span>
+<span>{{.Repository.Owner}}/{{.Repository.Repo}}</span>
+</div>
+<div class="repo-workspace-head">
+<div class="page-header-text">
+<div class="page-title-row">
+<h1>{{.Repository.Owner}}/{{.Repository.Repo}}</h1>
+<span class="badge badge--neutral">{{.Repository.Forge}}</span>
+</div>
+{{- if .Subtitle}}
+<p class="page-subtitle">{{.Subtitle}}</p>
+{{- end}}
+</div>
+</div>
+<nav class="repo-tabs" aria-label="Repository sections">
+<a class="repo-tab" href="{{.BasePath}}/findings"{{if eq .ActiveTab "findings"}} aria-current="page"{{end}}>
+{{template "icon-findings"}}
+<span>Finding responses</span>
+</a>
+<a class="repo-tab" href="{{.BasePath}}/description"{{if eq .ActiveTab "description"}} aria-current="page"{{end}}>
+{{template "icon-description"}}
+<span>Description</span>
+</a>
+<a class="repo-tab" href="{{.BasePath}}/walkthroughs"{{if eq .ActiveTab "walkthroughs"}} aria-current="page"{{end}}>
+{{template "icon-walkthroughs"}}
+<span>Walkthroughs</span>
+<span class="nav-pill">Soon</span>
+</a>
+<a class="repo-tab" href="{{.BasePath}}/settings"{{if eq .ActiveTab "settings"}} aria-current="page"{{end}}>
+{{template "icon-settings"}}
+<span>Settings</span>
+</a>
+</nav>
+</section>
+{{end}}

@@ -1,14 +1,45 @@
 {{define "content"}}
-<p><a href="/">Overview</a></p>
-<h1>Description of {{.Repository.Owner}}/{{.Repository.Repo}}</h1>
-<p class="muted">{{.Repository.Forge}}</p>
+<div class="stack stagger">
+{{template "repo-header" .Workspace}}
+
 {{- with .Failure}}
-<p class="description-source">The last attempt to write the description failed {{ago .FailedAt}} for default branch commit <code>{{.Commit}}</code>.</p>
+<div class="banner banner--warning" role="alert">
+<span class="banner-icon">{{template "icon-alert"}}</span>
+<div class="banner-body">
+<span class="banner-title">Last regeneration failed</span>
+<p>The last attempt to write the description failed {{ago .FailedAt}} for default branch commit <code>{{.Commit}}</code>.</p>
+</div>
+</div>
 {{- end}}
+
 {{- with .Description}}
-<p class="description-source">Default branch commit <code>{{.Commit}}</code> · Recorded {{ago .WrittenAt}}</p>
-<pre class="repository-description">{{.Description}}</pre>
+<section class="card">
+<div class="card-header">
+<div class="card-title-group">
+<h2 class="card-title">Description of {{$.Repository.Owner}}/{{$.Repository.Repo}}</h2>
+<div class="meta-strip">
+<span class="meta-item">Default branch commit
+<button type="button" class="copy-chip" data-copy="{{.Commit}}" title="Copy commit SHA">
+<span data-copy-label>{{.Commit}}</span>
+{{template "icon-copy"}}
+</button>
+</span>
+<span class="meta-item">Recorded {{ago .WrittenAt}}</span>
+</div>
+</div>
+<a class="btn btn--sm" href="{{$.Workspace.BasePath}}/settings">Description setting</a>
+</div>
+<div class="card-body">
+<pre class="description-doc">{{.Description}}</pre>
+</div>
+</section>
 {{- else}}
-<p class="empty">Minos has no description for this repository.</p>
+<div class="empty-state">
+<span class="empty-state-icon" aria-hidden="true">{{template "icon-description"}}</span>
+<div class="empty-state-title">Description of {{.Repository.Owner}}/{{.Repository.Repo}}</div>
+<p class="empty-state-copy">Minos has no description for this repository. Enable <code>description.enabled</code> in repository settings to generate and maintain one whenever the default branch moves.</p>
+<a class="btn btn--primary btn--sm" href="{{.Workspace.BasePath}}/settings#setting-description.enabled">Configure description</a>
+</div>
 {{- end}}
+</div>
 {{end}}

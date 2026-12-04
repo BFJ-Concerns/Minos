@@ -1,30 +1,193 @@
-{{define "entries"}}
-<dl class="monitoring-list">
-{{range .}}
-<dt>{{.Name}}{{if .Forge}} <small class="muted">{{.Forge}}</small>{{end}}</dt>
-<dd>{{.Reason}}{{range .Reasons}}<br>{{.}}{{end}}</dd>
-{{end}}
-</dl>
-{{end}}
-
 {{define "content"}}
+<div class="stack stagger" data-filter-root>
+<div class="page-header">
+<div class="page-header-text">
+<div class="page-title-row">
 <h1>Queue</h1>
-{{if .}}
-<p>Last completed sweep {{ago .CompletedAt}}{{if .Partial}} <span class="tag waiting">Partial</span>{{end}}</p>
+{{- if and . .Partial}}
+<span class="badge badge--warning">Partial</span>
+{{- end}}
+</div>
+{{- if .}}
+<p class="page-subtitle">Last completed sweep {{ago .CompletedAt}}. An ageing stamp indicates the sweep timer has stalled.</p>
+{{- else}}
+<p class="page-subtitle">Sweep deferrals, concurrency waits, and unreadable repositories.</p>
+{{- end}}
+</div>
+<div class="page-actions">
+<a class="btn" href="/live">{{template "icon-live"}}<span>Live runs</span></a>
+</div>
+</div>
 
-<h2>Waiting for a slot</h2>
-{{if .Waiting}}{{template "entries" .Waiting}}
-{{else}}<p class="empty">No pull requests were waiting for a slot.</p>{{end}}
+{{- if .}}
+<section class="stat-grid" aria-label="Sweep summary">
+<article class="stat-card">
+<div class="stat-card-head">
+<span class="stat-label">Last completed sweep</span>
+<span class="stat-icon" aria-hidden="true">{{template "icon-recent"}}</span>
+</div>
+<div class="stat-value">{{ago .CompletedAt}}</div>
+<div class="stat-foot">{{if .Partial}}Partial pass (some repositories skipped){{else}}Complete pass{{end}}</div>
+</article>
 
-<h2>Other deferrals</h2>
-{{if .Deferred}}{{template "entries" .Deferred}}
-{{else}}<p class="empty">No other deferrals were recorded.</p>{{end}}
+<article class="stat-card">
+<div class="stat-card-head">
+<span class="stat-label">Waiting for a slot</span>
+<span class="stat-icon" aria-hidden="true">{{template "icon-queue"}}</span>
+</div>
+<div class="stat-value">{{len .Waiting}}</div>
+<div class="stat-foot">Held back by concurrency cap</div>
+</article>
 
-{{with .Skipped}}
-<h2>Repositories the sweep could not read</h2>
-{{template "entries" .}}
-{{end}}
-{{else}}
-<p class="empty">No completed sweep record is available.</p>
-{{end}}
+<article class="stat-card">
+<div class="stat-card-head">
+<span class="stat-label">Other deferrals</span>
+<span class="stat-icon" aria-hidden="true">{{template "icon-layers"}}</span>
+</div>
+<div class="stat-value">{{len .Deferred}}</div>
+<div class="stat-foot">Unclaimed pull requests this pass</div>
+</article>
+
+<article class="stat-card">
+<div class="stat-card-head">
+<span class="stat-label">Skipped repositories</span>
+<span class="stat-icon" aria-hidden="true">{{template "icon-alert"}}</span>
+</div>
+<div class="stat-value">{{len .Skipped}}</div>
+<div class="stat-foot">{{if .Skipped}}Could not be read during sweep{{else}}All enrolled repositories read{{end}}</div>
+</article>
+</section>
+
+<div class="toolbar">
+<div class="search-box">
+{{template "icon-search"}}
+<input class="input" type="search" data-filter-input placeholder="Filter by repository, PR, forge, or reason…" aria-label="Filter queue entries">
+</div>
+<span class="muted" data-filter-status aria-live="polite"></span>
+</div>
+
+<section class="card" data-filter-group>
+<div class="card-header">
+<div class="card-title-group">
+<h2 class="card-title">Waiting for a slot <span class="badge badge--warning">{{len .Waiting}}</span></h2>
+<span class="card-subtitle">Eligible pull requests queued behind the concurrency cap.</span>
+</div>
+</div>
+{{- if .Waiting}}
+<div class="card-body card-body--flush">
+<div class="table-wrap">
+<table class="data-table">
+<thead>
+<tr>
+<th scope="col">Pull request</th>
+<th scope="col">Forge</th>
+<th scope="col">Status</th>
+<th scope="col">Detail</th>
+</tr>
+</thead>
+<tbody>
+{{- range .Waiting}}
+<tr data-filter-item data-filter-text="{{.Name}} {{.Forge}} {{.Reason}} {{join .Reasons " "}}">
+<td class="cell-primary">{{.Name}}</td>
+<td>{{if .Forge}}<span class="badge badge--neutral">{{.Forge}}</span>{{else}}—{{end}}</td>
+<td><span class="badge badge--{{.Tone}}">{{.Category}}</span></td>
+<td>{{.Reason}}{{range .Reasons}}<br>{{.}}{{end}}</td>
+</tr>
+{{- end}}
+</tbody>
+</table>
+</div>
+</div>
+{{- else}}
+<div class="card-body">
+<p class="muted">No pull requests were waiting for a slot.</p>
+</div>
+{{- end}}
+</section>
+
+<section class="card" data-filter-group>
+<div class="card-header">
+<div class="card-title-group">
+<h2 class="card-title">Other deferrals <span class="badge badge--neutral">{{len .Deferred}}</span></h2>
+<span class="card-subtitle">Pull requests inspected on the last pass and left unclaimed with recorded reasons.</span>
+</div>
+</div>
+{{- if .Deferred}}
+<div class="card-body card-body--flush">
+<div class="table-wrap">
+<table class="data-table">
+<thead>
+<tr>
+<th scope="col">Pull request</th>
+<th scope="col">Forge</th>
+<th scope="col">Category</th>
+<th scope="col">Reason</th>
+</tr>
+</thead>
+<tbody>
+{{- range .Deferred}}
+<tr data-filter-item data-filter-text="{{.Name}} {{.Forge}} {{.Category}} {{.Reason}} {{join .Reasons " "}}">
+<td class="cell-primary">{{.Name}}</td>
+<td>{{if .Forge}}<span class="badge badge--neutral">{{.Forge}}</span>{{else}}—{{end}}</td>
+<td><span class="badge badge--{{.Tone}}">{{.Category}}</span></td>
+<td>{{.Reason}}{{range .Reasons}}<br><span class="secondary">{{.}}</span>{{end}}</td>
+</tr>
+{{- end}}
+</tbody>
+</table>
+</div>
+</div>
+{{- else}}
+<div class="card-body">
+<p class="muted">No other deferrals were recorded.</p>
+</div>
+{{- end}}
+</section>
+
+{{- with .Skipped}}
+<section class="card" data-filter-group>
+<div class="card-header">
+<div class="card-title-group">
+<h2 class="card-title">Repositories the sweep could not read <span class="badge badge--danger">{{len .}}</span></h2>
+<span class="card-subtitle">Forge or snapshot errors prevented these repositories from being swept.</span>
+</div>
+</div>
+<div class="card-body card-body--flush">
+<div class="table-wrap">
+<table class="data-table">
+<thead>
+<tr>
+<th scope="col">Repository</th>
+<th scope="col">Status</th>
+<th scope="col">Error</th>
+</tr>
+</thead>
+<tbody>
+{{- range .}}
+<tr data-filter-item data-filter-text="{{.Name}} {{.Reason}}">
+<td class="cell-primary">{{.Name}}</td>
+<td><span class="badge badge--danger">{{.Category}}</span></td>
+<td>{{.Reason}}</td>
+</tr>
+{{- end}}
+</tbody>
+</table>
+</div>
+</div>
+</section>
+{{- end}}
+
+<div class="empty-state" data-filter-empty hidden>
+<span class="empty-state-icon" aria-hidden="true">{{template "icon-search"}}</span>
+<div class="empty-state-title">No queue items match your filter</div>
+<p class="empty-state-copy">Clear the search box to show all waiting pull requests and deferrals.</p>
+</div>
+{{- else}}
+<div class="empty-state">
+<span class="empty-state-icon" aria-hidden="true">{{template "icon-queue"}}</span>
+<div class="empty-state-title">No completed sweep record is available</div>
+<p class="empty-state-copy">Once the sweep completes its first pass, waiting pull requests and deferral reasons will appear here.</p>
+</div>
+{{- end}}
+</div>
 {{end}}

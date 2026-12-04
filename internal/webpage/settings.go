@@ -19,23 +19,30 @@ import (
 // the file the deployer edits by hand, and the sweep, a webhook and each run
 // read that file afresh.
 var serviceSettingsPage = Page{
-	Path:     "/settings",
-	Title:    "Settings",
-	Nav:      true,
-	Template: "settings.html",
-	Show:     showServiceSettings,
-	Change:   changeServiceSetting,
+	Path:        "/settings",
+	Title:       "Settings",
+	Description: "Service-wide configuration in service.toml and per-repository defaults.",
+	NavGroup:    NavConfiguration,
+	NavIcon:     "settings",
+	Template:    "settings.html",
+	Show:        showServiceSettings,
+	Change:      changeServiceSetting,
 }
 
 var repositorySettingsPage = Page{
-	Path:     "/repositories/{forge}/{owner}/{repo}/settings",
-	Title:    "Repository settings",
-	Template: "settings.html",
-	Show:     showRepositorySettings,
-	Change:   changeRepositorySetting,
+	Path:        "/repositories/{forge}/{owner}/{repo}/settings",
+	Title:       "Repository settings",
+	Description: "Per-repository overrides written to this repository's configuration file.",
+	NavKey:      "/repositories",
+	Template:    "settings.html",
+	Show:        showRepositorySettings,
+	Change:      changeRepositorySetting,
 }
 
 type settingsView struct {
+	// Workspace is set on a repository's settings page so it shares the
+	// repository header and tab bar; nil on the service's settings page.
+	Workspace *repoWorkspace
 	// Repository is the repository whose settings are shown, nil on the
 	// service's page, which lists Repositories instead.
 	Repository         *shell.RepoConfig
@@ -45,11 +52,16 @@ type settingsView struct {
 	Path               string
 	Saved              string
 	HasRefusedRow      bool
+	TotalCount         int
+	OwnCount           int
+	InheritedCount     int
+	DefaultCount       int
 	Groups             []settingsGroup
 }
 
 type settingsGroup struct {
 	Title    string
+	ID       string
 	Settings []settingRow
 }
 
@@ -57,6 +69,8 @@ type settingRow struct {
 	shell.SettingState
 	// Source says where the value shown comes from.
 	Source string
+	// ProvenanceKey is "own", "service", or "default" for client-side filters & pills.
+	ProvenanceKey string
 	// Own is whether this page's file sets the value, so that removing it
 	// lets the next level out apply.
 	Own bool
@@ -91,11 +105,18 @@ func showServiceSettings(r *http.Request, read Readings) (any, error) {
 		switch {
 		case state.Level == shell.SetNowhere:
 			row.Source = "default"
+			row.ProvenanceKey = "default"
+			view.DefaultCount++
 		case state.Scope == shell.RepositoryScope:
 			row.Source = "service.toml, for every repository that sets none"
+			row.ProvenanceKey = "own"
+			view.OwnCount++
 		default:
 			row.Source = "service.toml"
+			row.ProvenanceKey = "own"
+			view.OwnCount++
 		}
+		view.TotalCount++
 		view.add(serviceGroup(state), row)
 	}
 	return view.finish(r), nil
@@ -110,7 +131,12 @@ func showRepositorySettings(r *http.Request, read Readings) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	view := settingsView{Repository: &repo}
+	ws := repoWorkspace{
+		Repository: repo,
+		ActiveTab:  "settings",
+		Subtitle:   "Written to " + repo.Path + ". Any setting omitted here inherits the service-wide value from service.toml, or the documented default.",
+	}
+	view := settingsView{Workspace: &ws, Repository: &repo}
 	file := filepath.Base(repo.Path)
 	for _, state := range states {
 		row := settingRow{SettingState: state, Own: state.Level == shell.SetForRepository, Fallback: "the service-wide value"}
@@ -120,11 +146,18 @@ func showRepositorySettings(r *http.Request, read Readings) (any, error) {
 		switch state.Level {
 		case shell.SetForRepository:
 			row.Source = "this repository's " + file
+			row.ProvenanceKey = "own"
+			view.OwnCount++
 		case shell.SetServiceWide:
 			row.Source = "service-wide, in service.toml"
+			row.ProvenanceKey = "service"
+			view.InheritedCount++
 		default:
 			row.Source = "default"
+			row.ProvenanceKey = "default"
+			view.DefaultCount++
 		}
+		view.TotalCount++
 		title := "Review"
 		switch {
 		case state.Scope == shell.RepositoryFileScope:
@@ -158,7 +191,8 @@ func serviceGroup(state shell.SettingState) string {
 
 func (view *settingsView) add(title string, row settingRow) {
 	if count := len(view.Groups); count == 0 || view.Groups[count-1].Title != title {
-		view.Groups = append(view.Groups, settingsGroup{Title: title})
+		id := fmt.Sprintf("group-%d", len(view.Groups)+1)
+		view.Groups = append(view.Groups, settingsGroup{Title: title, ID: id})
 	}
 	group := &view.Groups[len(view.Groups)-1]
 	group.Settings = append(group.Settings, row)

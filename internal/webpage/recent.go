@@ -15,23 +15,34 @@ const (
 )
 
 var recentPage = Page{
-	Path:     "/recent",
-	Title:    "Recent runs",
-	Nav:      true,
-	Template: "recent.html",
-	Show:     showRecent,
+	Path:        "/recent",
+	Title:       "Recent runs",
+	Description: "Archived terminal runs, outcomes, durations, and skip or failure reasons.",
+	NavGroup:    NavHistory,
+	NavIcon:     "recent",
+	Template:    "recent.html",
+	Show:        showRecent,
 }
 
 type recentView struct {
-	TakenAt time.Time
-	Hours   int
-	Limit   int
-	Runs    []archivedRunView
+	TakenAt      time.Time
+	Hours        int
+	Limit        int
+	Runs         []archivedRunView
+	CleanCount   int
+	ChangesCount int
+	ProblemCount int
+	SkippedCount int
+	OtherCount   int
 }
 
 type archivedRunView struct {
 	shell.RecentRun
+	DisplayName  string
+	DetailID     string
 	Outcome      string
+	Tone         string
+	FilterKey    string
 	Duration     string
 	Skipped      bool
 	SkipReason   string
@@ -47,7 +58,21 @@ func showRecent(r *http.Request, read Readings) (any, error) {
 	}
 	view := recentView{TakenAt: takenAt, Hours: recentHours, Limit: recentLimit}
 	for _, run := range runs {
-		view.Runs = append(view.Runs, describeArchivedRun(run))
+		described := describeArchivedRun(run)
+		view.Runs = append(view.Runs, described)
+		if described.Skipped {
+			view.SkippedCount++
+		}
+		switch described.FilterKey {
+		case "clean":
+			view.CleanCount++
+		case "changes":
+			view.ChangesCount++
+		case "problem":
+			view.ProblemCount++
+		default:
+			view.OtherCount++
+		}
 	}
 	return view, nil
 }
@@ -68,7 +93,24 @@ type archivedSpan struct {
 }
 
 func describeArchivedRun(run shell.RecentRun) archivedRunView {
-	view := archivedRunView{RecentRun: run, Outcome: "Unknown"}
+	display := run.Archive
+	if run.Owner != "" && run.Repo != "" && run.PR != "" {
+		display = run.Owner + "/" + run.Repo + " #" + run.PR
+	} else if run.Unit != "" {
+		display = run.Unit
+	}
+	detailID := run.Unit
+	if detailID == "" {
+		detailID = run.Archive
+	}
+	view := archivedRunView{
+		RecentRun:   run,
+		DisplayName: display,
+		DetailID:    detailID,
+		Outcome:     "Unknown",
+		Tone:        "neutral",
+		FilterKey:   "other",
+	}
 	var details archivedSummary
 	// A malformed span can coexist with a valid run summary. Decode the
 	// summary separately so it survives presentation failures elsewhere.
@@ -77,6 +119,8 @@ func describeArchivedRun(run shell.RecentRun) archivedRunView {
 	}
 	if json.Unmarshal(run.Timings, &summary) == nil && json.Unmarshal(summary.Summary, &details) == nil {
 		view.Outcome = archivedOutcome(details.Outcome)
+		view.Tone = outcomeTone(view.Outcome)
+		view.FilterKey = recentFilterKey(details.Outcome)
 		view.Failure = archiveFailureLabel(details.Failure)
 		if !details.Salvaged {
 			view.Skipped = details.Skipped
@@ -97,6 +141,19 @@ func describeArchivedRun(run shell.RecentRun) archivedRunView {
 		}
 	}
 	return view
+}
+
+func recentFilterKey(outcome string) string {
+	switch outcome {
+	case "clean":
+		return "clean"
+	case "changes-requested", "attention":
+		return "changes"
+	case "failed", "incomplete", "non-clean":
+		return "problem"
+	default:
+		return "other"
+	}
 }
 
 func archiveFailureLabel(evidence string) string {

@@ -1,0 +1,115 @@
+{{define "content"}}
+<div class="stack skeleton-frame">
+<div>
+<div class="breadcrumb">
+<a href="/recent">Recent runs</a>
+<span aria-hidden="true">/</span>
+<span>Run detail</span>
+</div>
+<div class="page-header">
+<div class="page-header-text">
+<div class="page-title-row">
+<h1>Run detail</h1>
+{{- if .RunID}}<span class="badge badge--neutral mono">{{.RunID}}</span>{{end}}
+</div>
+<p class="page-subtitle">Stages, dispatched workers, structured timing waterfall, brief diagnostics, and run report.</p>
+</div>
+<div class="page-actions">
+<a class="btn btn--sm" href="/live">Live runs</a>
+<a class="btn btn--sm" href="/recent">Recent runs</a>
+</div>
+</div>
+</div>
+
+{{template "skeleton-banner" .Notice}}
+
+<section class="stat-grid skeleton-surface" aria-hidden="true">
+<article class="stat-card">
+<span class="stat-label">Outcome</span>
+<span class="sk sk--pill"></span>
+<span class="sk sk--text sk-w-60"></span>
+</article>
+<article class="stat-card">
+<span class="stat-label">Total duration</span>
+<span class="sk sk--metric"></span>
+<span class="sk sk--text sk-w-50"></span>
+</article>
+<article class="stat-card">
+<span class="stat-label">Dispatched workers</span>
+<span class="sk sk--metric"></span>
+<span class="sk sk--text sk-w-70"></span>
+</article>
+<article class="stat-card">
+<span class="stat-label">Reviewed head</span>
+<span class="sk sk--title sk-w-60"></span>
+<span class="sk sk--text sk-w-80"></span>
+</article>
+</section>
+
+<section class="card skeleton-surface" aria-hidden="true">
+<div class="card-header">
+<div class="card-title-group">
+<h2 class="card-title">Stage &amp; worker timing waterfall</h2>
+<span class="card-subtitle">Each stage and dispatched worker positioned across the run's elapsed span.</span>
+</div>
+</div>
+<div class="card-body gantt-grid">
+<div class="gantt-row"><span class="sk sk--text sk-w-70"></span><div class="gantt-track"><span class="sk gantt-span gantt-span--1"></span></div><span class="sk sk--text sk-w-80"></span></div>
+<div class="gantt-row"><span class="sk sk--text sk-w-80"></span><div class="gantt-track"><span class="sk gantt-span gantt-span--2"></span></div><span class="sk sk--text sk-w-70"></span></div>
+<div class="gantt-row"><span class="sk sk--text sk-w-90"></span><div class="gantt-track"><span class="sk gantt-span gantt-span--3"></span></div><span class="sk sk--text sk-w-80"></span></div>
+<div class="gantt-row"><span class="sk sk--text sk-w-70"></span><div class="gantt-track"><span class="sk gantt-span gantt-span--4"></span></div><span class="sk sk--text sk-w-60"></span></div>
+<div class="gantt-row"><span class="sk sk--text sk-w-80"></span><div class="gantt-track"><span class="sk gantt-span gantt-span--5"></span></div><span class="sk sk--text sk-w-70"></span></div>
+<div class="gantt-row"><span class="sk sk--text sk-w-60"></span><div class="gantt-track"><span class="sk gantt-span gantt-span--6"></span></div><span class="sk sk--text sk-w-60"></span></div>
+</div>
+</section>
+
+<section class="card skeleton-surface" aria-hidden="true">
+<div class="card-header">
+<div class="card-title-group">
+<h2 class="card-title">Dispatched workers</h2>
+<span class="card-subtitle">Proposers, brief legs, merger, verifiers, and judgement stages with engine and model attribution.</span>
+</div>
+</div>
+<div class="card-body card-body--flush">
+<div class="table-wrap">
+<table class="data-table">
+<thead>
+<tr>
+<th scope="col">Worker</th>
+<th scope="col">Phase</th>
+<th scope="col">Engine / Model</th>
+<th scope="col">Status</th>
+<th scope="col" class="numeric">Duration</th>
+</tr>
+</thead>
+<tbody>
+{{- range seq 4}}
+<tr>
+<td><span class="sk sk--text sk-w-80"></span></td>
+<td><span class="sk sk--pill"></span></td>
+<td><span class="sk sk--text sk-w-70"></span></td>
+<td><span class="sk sk--pill"></span></td>
+<td class="numeric"><span class="sk sk--text sk-w-50"></span></td>
+</tr>
+{{- end}}
+</tbody>
+</table>
+</div>
+</div>
+</section>
+
+<section class="card skeleton-surface" aria-hidden="true">
+<div class="card-header">
+<div class="card-title-group">
+<h2 class="card-title">Run report &amp; anomalies</h2>
+<span class="card-subtitle">Full run report, brief diagnostics, and archive references.</span>
+</div>
+</div>
+<div class="card-body stack-sm">
+<span class="sk sk--text sk-w-90"></span>
+<span class="sk sk--text sk-w-70"></span>
+<span class="sk sk--block sk-w-100"></span>
+</div>
+</section>
+</div>
+{{end}}

@@ -1,38 +1,164 @@
 {{define "content"}}
+<div class="stack stagger">
+<div class="page-header">
+<div class="page-header-text">
 <h1>Live runs</h1>
-<p>{{len .Runs}} of {{.Status.MaxConcurrent}} run slots occupied. Read {{ago .Status.GeneratedAt}}.</p>
-{{with .Status.Error}}<p class="refusal">{{.}}</p>{{end}}
-{{range .Runs}}
-<section class="run">
-<h2>{{if .PR}}{{.Owner}}/{{.Repo}} #{{.PR}}{{else}}{{.Unit}}{{end}} {{if .Forge}}<small class="muted">{{.Forge}}</small>{{end}}</h2>
-<dl class="monitoring-list">
-<dt>Stage</dt><dd>{{.Stage}}</dd>
-<dt>Started</dt><dd>{{ago .StartedAt}}</dd>
-{{with .Head}}<dt>Head</dt><dd><code>{{.}}</code></dd>{{end}}
-</dl>
-{{with .Error}}<p class="refusal">{{.}}</p>{{end}}
-{{with .Stages}}
-<h3>Stages</h3>
-<ul class="activity">
-{{range .}}<li>{{.Name}}{{if gt .Attempt 1}} (attempt {{.Attempt}}){{end}} <span class="tag">{{.State}}</span>{{if .StartedAt}} · {{ago .StartedAt}}{{end}}</li>{{end}}
-</ul>
-{{end}}
-<h3>Dispatched workers</h3>
-{{if not $.Status.TimingsConfigured}}
-<p class="empty">Live worker timings are disabled.</p>
-{{else if .TimingsError}}
-<p class="refusal">Worker timing records could not be read.</p>
-{{else if .Workers}}
-<ul class="activity">
-{{range .Workers}}<li>{{if .Label}}{{.Label}}{{else}}Worker{{end}} {{if .Status}}<span class="tag">{{.Status}}</span>{{end}}
-{{if or .Phase .Engine .Model}}<small class="muted">{{.Phase}} {{.Engine}} {{.Model}}</small>{{end}}
-{{if .StartedAt}} · {{ago .StartedAt}}{{end}}</li>{{end}}
-</ul>
-{{else}}
-<p class="empty">No dispatched workers are recorded yet.</p>
-{{end}}
+<p class="page-subtitle">{{len .Runs}} of {{.Status.MaxConcurrent}} run slots occupied. Read {{ago .Status.GeneratedAt}}.</p>
+</div>
+<div class="page-actions">
+<a class="btn" href="/queue">{{template "icon-queue"}}<span>Queue</span></a>
+<a class="btn" href="/recent">{{template "icon-recent"}}<span>Recent runs</span></a>
+</div>
+</div>
+
+{{- with .Status.Error}}
+<div class="banner banner--danger" role="alert">
+<span class="banner-icon">{{template "icon-alert"}}</span>
+<div class="banner-body">
+<span class="banner-title">Status warning</span>
+<p>{{.}}</p>
+</div>
+</div>
+{{- end}}
+
+<section class="stat-grid" aria-label="Live capacity">
+<article class="stat-card">
+<div class="stat-card-head">
+<span class="stat-label">Occupied slots</span>
+<span class="stat-icon" aria-hidden="true">{{template "icon-live"}}</span>
+</div>
+<div class="stat-value">{{len .Runs}} <span class="muted">/ {{.Status.MaxConcurrent}}</span></div>
+<div class="progress-track{{if .Runs}} progress-track--live{{end}}" aria-hidden="true">
+<svg class="progress-svg" viewBox="0 0 100 7" preserveAspectRatio="none"><rect class="progress-rect" x="0" y="0" width="{{.SlotPercent}}" height="7" rx="3.5"/></svg>
+</div>
+<div class="stat-foot">{{.SlotPercent}}% capacity in use</div>
+</article>
+
+<article class="stat-card">
+<div class="stat-card-head">
+<span class="stat-label">Dispatched workers</span>
+<span class="stat-icon" aria-hidden="true">{{template "icon-layers"}}</span>
+</div>
+<div class="stat-value">{{.TotalWorkers}}</div>
+<div class="stat-foot">{{if .Status.TimingsConfigured}}Live worker timings enabled{{else}}Live worker timings disabled{{end}}</div>
+</article>
+
+<article class="stat-card">
+<div class="stat-card-head">
+<span class="stat-label">Last status read</span>
+<span class="stat-icon" aria-hidden="true">{{template "icon-recent"}}</span>
+</div>
+<div class="stat-value">{{ago .Status.GeneratedAt}}</div>
+<div class="stat-foot">Auto-refreshes every 15 seconds</div>
+</article>
 </section>
-{{else}}
-<p class="empty">No runs are active.</p>
-{{end}}
+
+{{- range .Runs}}
+<section class="card card--interactive">
+<div class="card-header">
+<div class="card-title-group">
+<h2 class="card-title">
+<span class="status-dot status-dot--active status-dot--live" aria-hidden="true"></span>
+<span>{{if .PR}}{{.Owner}}/{{.Repo}} #{{.PR}}{{else}}{{.Unit}}{{end}}</span>
+{{- if .Forge}}<span class="badge badge--neutral">{{.Forge}}</span>{{end}}
+<span class="badge badge--active">{{.Stage}}</span>
+</h2>
+<div class="meta-strip">
+{{- if .StartedAt}}<span class="meta-item">Started {{ago .StartedAt}}</span>{{end}}
+{{- if .Head}}
+<span class="meta-item">Head
+<button type="button" class="copy-chip" data-copy="{{.Head}}" title="Copy full commit SHA">
+<span data-copy-label>{{.Head}}</span>
+{{template "icon-copy"}}
+</button>
+</span>
+{{- end}}
+{{- if .Unit}}<span class="meta-item">Unit <code>{{.Unit}}</code></span>{{end}}
+</div>
+</div>
+<a class="btn btn--sm" href="{{runDetailURL .DetailID}}">Inspect run detail</a>
+</div>
+
+<div class="card-body stack">
+{{- with .Error}}
+<div class="banner banner--danger" role="alert">
+<span class="banner-icon">{{template "icon-alert"}}</span>
+<div class="banner-body">{{.}}</div>
+</div>
+{{- end}}
+
+{{- with .Stages}}
+<div class="stack-sm">
+<h3>Stages</h3>
+<ul class="stage-track">
+{{- range .}}
+{{- $tone := stageTone .State}}
+<li class="stage-node stage-node--{{$tone}}">
+<span class="status-dot status-dot--{{$tone}}{{if eq $tone "active"}} status-dot--live{{end}}" aria-hidden="true"></span>
+<span class="stage-name">{{.Name}}{{if gt .Attempt 1}} (attempt {{.Attempt}}){{end}}</span>
+<span class="badge badge--{{$tone}}">{{.State}}</span>
+{{- if .StartedAt}}<span class="muted">· {{ago .StartedAt}}</span>{{end}}
+</li>
+{{- end}}
+</ul>
+</div>
+{{- end}}
+
+<div class="stack-sm">
+<div class="row-between">
+<h3>Dispatched workers</h3>
+{{- if .Workers}}
+<span class="muted">{{len .Workers}} recorded{{if .ActiveWorkers}} · {{.ActiveWorkers}} active{{end}}</span>
+{{- end}}
+</div>
+{{- if not $.Status.TimingsConfigured}}
+<p class="muted">Live worker timings are disabled.</p>
+{{- else if .TimingsError}}
+<div class="banner banner--danger" role="alert">
+<span class="banner-icon">{{template "icon-alert"}}</span>
+<div class="banner-body">Worker timing records could not be read.</div>
+</div>
+{{- else if .Workers}}
+<ul class="worker-list">
+{{- range .Workers}}
+{{- $wtone := stageTone .Status}}
+<li class="worker-card">
+<div class="worker-card-head">
+<span class="worker-label">{{if .Label}}{{.Label}}{{else}}Worker{{end}}</span>
+{{- if .Status}}
+<span class="badge badge--{{$wtone}}">
+{{- if eq $wtone "active"}}<span class="status-dot status-dot--active status-dot--live" aria-hidden="true"></span>{{end}}
+{{.Status}}
+</span>
+{{- end}}
+</div>
+<div class="meta-strip">
+{{- if or .Phase .Engine .Model}}
+<span class="meta-item">{{.Phase}}{{if .Engine}} {{.Engine}}{{end}}{{if .Model}} {{.Model}}{{end}}</span>
+{{- end}}
+{{- if .StartedAt}}
+<span class="meta-item">· {{ago .StartedAt}}</span>
+{{- end}}
+</div>
+</li>
+{{- end}}
+</ul>
+{{- else}}
+<p class="muted">No dispatched workers are recorded yet.</p>
+{{- end}}
+</div>
+</div>
+</section>
+{{- else}}
+<div class="empty-state">
+<span class="empty-state-icon" aria-hidden="true">{{template "icon-live"}}</span>
+<div class="empty-state-title">No runs are active</div>
+<p class="empty-state-copy">All {{.Status.MaxConcurrent}} run {{if eq .Status.MaxConcurrent 1}}slot is{{else}}slots are{{end}} idle. New pull requests admitted by webhook or sweep will appear here automatically.</p>
+<div class="row">
+<a class="btn btn--sm" href="/queue">Check queue</a>
+<a class="btn btn--sm" href="/recent">View recent runs</a>
+</div>
+</div>
+{{- end}}
+</div>
 {{end}}

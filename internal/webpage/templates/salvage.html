@@ -1,0 +1,74 @@
+{{define "content"}}
+<div class="stack skeleton-frame">
+<div class="page-header">
+<div class="page-header-text">
+<h1>Crash salvage</h1>
+<p class="page-subtitle">Dead predecessor run directories swept at start-up, salvaged failure digests, and refused archives awaiting retry.</p>
+</div>
+<div class="page-actions">
+<a class="btn btn--sm" href="/failures">Failure ledger</a>
+<a class="btn btn--sm" href="/archives">Archives</a>
+</div>
+</div>
+
+{{template "skeleton-banner" .Notice}}
+
+<section class="stat-grid skeleton-surface" aria-hidden="true">
+<article class="stat-card">
+<span class="stat-label">Pending dead residue</span>
+<span class="sk sk--metric"></span>
+<span class="sk sk--text sk-w-70"></span>
+</article>
+<article class="stat-card">
+<span class="stat-label">Refused archives held</span>
+<span class="sk sk--metric"></span>
+<span class="sk sk--text sk-w-60"></span>
+</article>
+<article class="stat-card">
+<span class="stat-label">Recovered (last 7d)</span>
+<span class="sk sk--metric"></span>
+<span class="sk sk--text sk-w-50"></span>
+</article>
+<article class="stat-card">
+<span class="stat-label">Last salvage sweep</span>
+<span class="sk sk--title sk-w-60"></span>
+<span class="sk sk--text sk-w-70"></span>
+</article>
+</section>
+
+<section class="card skeleton-surface" aria-hidden="true">
+<div class="card-header">
+<div class="card-title-group">
+<h2 class="card-title">Salvaged &amp; pending residue</h2>
+<span class="card-subtitle">Each dead run directory produces a bounded failure digest, archives its residue, and clears scratch without duplicating driver-recorded failures.</span>
+</div>
+</div>
+<div class="card-body card-body--flush">
+<div class="table-wrap">
+<table class="data-table">
+<thead>
+<tr>
+<th scope="col">Run directory / Unit</th>
+<th scope="col">Pull request</th>
+<th scope="col">State</th>
+<th scope="col">Failure digest</th>
+<th scope="col">Archive</th>
+</tr>
+</thead>
+<tbody>
+{{- range seq 5}}
+<tr>
+<td><span class="sk sk--text sk-w-80"></span></td>
+<td><span class="sk sk--text sk-w-70"></span></td>
+<td><span class="sk sk--pill"></span></td>
+<td><span class="sk sk--text sk-w-90"></span></td>
+<td><span class="sk sk--pill"></span></td>
+</tr>
+{{- end}}
+</tbody>
+</table>
+</div>
+</div>
+</section>
+</div>
+{{end}}

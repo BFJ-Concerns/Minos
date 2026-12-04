@@ -1,0 +1,169 @@
+/*
+ * Motion system for the Minos operator interface.
+ *
+ * Every animation is designed to make live operational state feel responsive
+ * and alive without ever pulling attention away from reading or editing.
+ * Every keyframe and transition collapses cleanly under
+ * prefers-reduced-motion: reduce.
+ */
+
+/* Calm view entrance */
+@keyframes view-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.page-enter {
+  animation: view-enter 260ms var(--ease-out) both;
+}
+
+.stagger > * {
+  animation: view-enter 280ms var(--ease-out) both;
+}
+
+.stagger > *:nth-child(1) { animation-delay: 20ms; }
+.stagger > *:nth-child(2) { animation-delay: 55ms; }
+.stagger > *:nth-child(3) { animation-delay: 90ms; }
+.stagger > *:nth-child(4) { animation-delay: 125ms; }
+.stagger > *:nth-child(5) { animation-delay: 160ms; }
+.stagger > *:nth-child(6) { animation-delay: 195ms; }
+
+/* Live ambient sonar pulse on active indicators */
+@keyframes sonar-pulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.65;
+  }
+  70% {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+
+.status-dot--live::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: currentColor;
+  background-color: inherit;
+  animation: sonar-pulse 2.6s var(--ease-out) infinite;
+}
+
+/* Subtle moving light sheen across running stages & active progress bars */
+@keyframes active-sheen {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+.stage-node--active::after,
+.progress-fill--live::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.24) 50%,
+    transparent 100%
+  );
+  animation: active-sheen 2.4s linear infinite;
+  pointer-events: none;
+}
+
+.progress-fill--live {
+  position: relative;
+  overflow: hidden;
+}
+
+/* Serene diagonal shimmer on placeholder skeleton blocks */
+@keyframes skeleton-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.sk::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--skeleton-highlight) 50%,
+    transparent 100%
+  );
+  animation: skeleton-shimmer 1.9s var(--ease-in-out) infinite;
+}
+
+/* Refresh spin feedback when operator clicks manual refresh */
+@keyframes spin-once {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.is-spinning svg {
+  animation: spin-once 650ms var(--ease-in-out) infinite;
+}
+
+/* Subtle ambient drift on the sign-in canvas backdrop */
+@keyframes aura-drift {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(18px, -12px, 0) scale(1.04);
+  }
+}
+
+.auth-aura {
+  animation: aura-drift 14s ease-in-out infinite;
+}
+
+/* Smooth swap highlight when a live region refreshes in place */
+@keyframes live-refresh-flash {
+  0% { opacity: 0.84; }
+  100% { opacity: 1; }
+}
+
+.live-updated {
+  animation: live-refresh-flash 260ms var(--ease-out);
+}
+
+/* Respect reduced motion completely: a still, calm page */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .status-dot--live::after,
+  .stage-node--active::after,
+  .progress-track--live::after,
+  .progress-fill--live::after,
+  .sk::after {
+    display: none !important;
+  }
+}
