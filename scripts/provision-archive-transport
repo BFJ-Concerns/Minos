@@ -29,7 +29,7 @@ case "$mode" in
   destination)
     # The key line is restricted at the server: no shell, no forwarding, one
     # source address, and a forced command that reaches only the archive
-    # write and the sidecar listing over this destination (archive-receiver).
+    # write and listings over this destination (archive-receiver).
     # An earlier unrestricted line for the same key is replaced, so the key
     # never keeps a shell it once had.
     [ "$#" -eq 6 ] || usage

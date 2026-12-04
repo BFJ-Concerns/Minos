@@ -135,32 +135,34 @@ func archivedRuns(ctx context.Context, cfg ServiceConfig, hours, limit int) ([]r
 		if !found {
 			continue
 		}
-		match := archiveNamePattern.FindStringSubmatch(name)
-		if match == nil {
-			continue
+		if run, ok := archivedRunFromSidecar(name, encoded); ok {
+			runs = append(runs, run)
 		}
-		record, err := base64.StdEncoding.DecodeString(strings.TrimSpace(encoded))
-		if err != nil || !json.Valid(record) {
-			continue
-		}
-		run := recentRun{
-			Archive: name,
-			Unit:    unitFromArchiveName(match[2]),
-			Timings: record,
-		}
-		if archivedAt, err := time.Parse(archiveTimestampLayout, match[1]); err == nil {
-			run.ArchivedAt = archivedAt.UTC().Format(time.RFC3339)
-		}
-		var identity timingIdentity
-		if err := json.Unmarshal(record, &identity); err == nil {
-			pull := identity.PullRequest
-			if validPullRequestIdentity(pull.Owner, pull.Repository, pull.Number) {
-				run.Owner, run.Repo, run.PR = pull.Owner, pull.Repository, pull.Number
-			}
-		}
-		runs = append(runs, run)
 	}
 	return runs, nil
+}
+
+func archivedRunFromSidecar(name, encoded string) (recentRun, bool) {
+	match := archiveNamePattern.FindStringSubmatch(name)
+	if match == nil {
+		return recentRun{}, false
+	}
+	record, err := base64.StdEncoding.DecodeString(strings.TrimSpace(encoded))
+	if err != nil || !json.Valid(record) {
+		return recentRun{}, false
+	}
+	run := recentRun{Archive: name, Unit: unitFromArchiveName(match[2]), Timings: record}
+	if archivedAt, err := time.Parse(archiveTimestampLayout, match[1]); err == nil {
+		run.ArchivedAt = archivedAt.UTC().Format(time.RFC3339)
+	}
+	var identity timingIdentity
+	if err := json.Unmarshal(record, &identity); err == nil {
+		pull := identity.PullRequest
+		if validPullRequestIdentity(pull.Owner, pull.Repository, pull.Number) {
+			run.Owner, run.Repo, run.PR = pull.Owner, pull.Repository, pull.Number
+		}
+	}
+	return run, true
 }
 
 func validPullRequestIdentity(owner, repo, number string) bool {

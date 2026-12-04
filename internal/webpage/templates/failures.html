@@ -1,9 +1,9 @@
 {{define "content"}}
-<div class="stack skeleton-frame">
+<div class="stack stagger" data-filter-root>
 <div class="page-header">
 <div class="page-header-text">
 <h1>Failure ledger</h1>
-<p class="page-subtitle">One-line records written for every non-clean run ending, stopped-head status fault, and unrecorded driver exit.</p>
+<p class="page-subtitle">Recorded non-clean run endings and stopped-head status faults.</p>
 </div>
 <div class="page-actions">
 <a class="btn btn--sm" href="/salvage">Crash salvage</a>
@@ -11,68 +11,79 @@
 </div>
 </div>
 
-{{template "skeleton-banner" .Notice}}
+{{- with .ReadError}}
+<div class="banner banner--warning" role="status">
+<span class="banner-icon">{{template "icon-alert"}}</span>
+<div class="banner-body"><span class="banner-title">Failure records could not be read in full</span><pre>{{.}}</pre></div>
+</div>
+{{- end}}
 
-<section class="stat-grid skeleton-surface" aria-hidden="true">
+{{- if .Sources}}
+<section class="stat-grid" aria-label="Failure summary">
 <article class="stat-card">
-<span class="stat-label">Entries (last 24h)</span>
-<span class="sk sk--metric"></span>
-<span class="sk sk--text sk-w-60"></span>
+<span class="stat-label">Entries in the last 24 hours</span>
+<div class="stat-value">{{if .ReadError}}—{{else}}{{.LastDay}}{{end}}</div>
 </article>
 <article class="stat-card">
-<span class="stat-label">Entries (last 7d)</span>
-<span class="sk sk--metric"></span>
-<span class="sk sk--text sk-w-50"></span>
+<span class="stat-label">Entries in the last 7 days</span>
+<div class="stat-value">{{if .ReadError}}—{{else}}{{.LastWeek}}{{end}}</div>
 </article>
 <article class="stat-card">
-<span class="stat-label">Most frequent stage</span>
-<span class="sk sk--pill"></span>
-<span class="sk sk--text sk-w-70"></span>
+<span class="stat-label">Most frequent stage (7 days)</span>
+<div class="stat-value">{{if and .Busiest (not .ReadError)}}{{.Busiest}}{{else}}—{{end}}</div>
 </article>
 <article class="stat-card">
-<span class="stat-label">Ledger source</span>
-<span class="sk sk--title sk-w-70"></span>
-<span class="sk sk--text sk-w-60"></span>
+<span class="stat-label">Ledger sources</span>
+<div class="stat-value">{{len .Sources}}</div>
 </article>
 </section>
+<details class="disclosure">
+<summary>Ledger source paths</summary>
+<div class="disclosure-body"><pre>{{join .Sources "\n"}}</pre></div>
+</details>
+{{- end}}
 
-<div class="toolbar skeleton-surface" aria-hidden="true">
-<span class="sk sk--bar sk-w-40"></span>
-<div class="row">
-<span class="sk sk--pill"></span>
-<span class="sk sk--pill"></span>
-<span class="sk sk--pill"></span>
-<span class="sk sk--pill"></span>
+{{- if .Entries}}
+<div class="toolbar">
+<div class="search-box">
+{{template "icon-search"}}
+<input class="input" type="search" data-filter-input placeholder="Search by repository, PR, head or cause…" aria-label="Search failure records">
 </div>
+<div class="filter-pills" role="group" aria-label="Filter by stage">
+<button type="button" class="filter-pill" data-filter-pill="all" aria-pressed="true">All <span class="filter-count">{{len .Entries}}</span></button>
+{{- range .Stages}}
+<button type="button" class="filter-pill" data-filter-pill="{{.Name}}" aria-pressed="false">{{.Name}} <span class="filter-count">{{.Count}}</span></button>
+{{- end}}
 </div>
-
-<section class="card skeleton-surface" aria-hidden="true">
+<span class="muted" data-filter-status aria-live="polite"></span>
+</div>
+<section class="card" data-filter-group>
 <div class="card-header">
 <div class="card-title-group">
 <h2 class="card-title">Ledger entries</h2>
-<span class="card-subtitle">Newest first from the configured failure-ledger repository or local failure log.</span>
+<span class="card-subtitle">Newest first.</span>
 </div>
 </div>
 <div class="card-body card-body--flush">
-<div class="table-wrap">
-<table class="data-table">
+<div class="table-wrap" tabindex="0" role="region" aria-label="Ledger entries">
+<table class="data-table records-table">
 <thead>
 <tr>
 <th scope="col">Recorded</th>
 <th scope="col">Repository &amp; PR</th>
 <th scope="col">Stage</th>
 <th scope="col">Cause</th>
-<th scope="col" class="numeric">Run</th>
+<th scope="col">Head</th>
 </tr>
 </thead>
 <tbody>
-{{- range seq 6}}
-<tr>
-<td><span class="sk sk--text sk-w-70"></span></td>
-<td><span class="sk sk--text sk-w-80"></span></td>
-<td><span class="sk sk--pill"></span></td>
-<td><span class="sk sk--text sk-w-90"></span></td>
-<td class="numeric"><span class="sk sk--text sk-w-50"></span></td>
+{{- range .Entries}}
+<tr data-filter-item data-filter-tags="{{.Stage}}" data-filter-text="{{.PullRequest}} {{.Head}} {{.Stage}} {{.Cause}}">
+<td>{{if .RecordedAt.IsZero}}Unknown{{else}}{{ago .RecordedAt}}{{end}}</td>
+<td class="cell-primary record-identity">{{.PullRequest}}</td>
+<td><span class="badge badge--neutral">{{.Stage}}</span></td>
+<td class="record-cause">{{.Cause}}</td>
+<td>{{if eq .Head "unknown"}}—{{else}}<code title="{{.Head}}">{{shortSHA .Head}}</code>{{end}}</td>
 </tr>
 {{- end}}
 </tbody>
@@ -80,5 +91,21 @@
 </div>
 </div>
 </section>
+<div class="empty-state" data-filter-empty hidden>
+<span class="empty-state-icon" aria-hidden="true">{{template "icon-search"}}</span>
+<div class="empty-state-title">No failures match your filters</div>
+<p class="empty-state-copy">Choose another stage or clear the search input.</p>
+</div>
+{{- else if not .ReadError}}
+<div class="empty-state">
+<span class="empty-state-icon" aria-hidden="true">{{template "icon-failures"}}</span>
+{{- if .Sources}}
+<div class="empty-state-title">No failure entries recorded</div>
+{{- else}}
+<div class="empty-state-title">No failure ledger is configured</div>
+<a class="btn btn--sm" href="/settings">Open service settings</a>
+{{- end}}
+</div>
+{{- end}}
 </div>
 {{end}}

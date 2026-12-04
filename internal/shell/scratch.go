@@ -176,7 +176,11 @@ func runDirIsDead(ctx context.Context, cfg ServiceConfig, factsByUnit map[string
 	if err != nil {
 		return false, fmt.Errorf("recheck liveness for %s: %w", name, err)
 	}
-	if runDirectoryHasActiveUnit(name, active) || validHandoffRunDirs(cfg, factsByUnit)[runDir] {
+	return unownedRunDirectory(runDir, name, active, validHandoffRunDirs(cfg, factsByUnit))
+}
+
+func unownedRunDirectory(runDir, name string, active, preserved map[string]bool) (bool, error) {
+	if runDirectoryHasActiveUnit(name, active) || preserved[runDir] {
 		return false, nil
 	}
 	if _, err := os.Lstat(filepath.Join(runDir, runOwnerMarker)); err == nil {

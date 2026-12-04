@@ -1,9 +1,9 @@
 {{define "content"}}
-<div class="stack skeleton-frame">
+<div class="stack stagger">
 <div class="page-header">
 <div class="page-header-text">
 <h1>Crash salvage</h1>
-<p class="page-subtitle">Dead predecessor run directories swept at start-up, salvaged failure digests, and refused archives awaiting retry.</p>
+<p class="page-subtitle">Dead run directories awaiting a sweep and failure evidence recovered from earlier runs.</p>
 </div>
 <div class="page-actions">
 <a class="btn btn--sm" href="/failures">Failure ledger</a>
@@ -11,63 +11,87 @@
 </div>
 </div>
 
-{{template "skeleton-banner" .Notice}}
-
-<section class="stat-grid skeleton-surface" aria-hidden="true">
+<section class="stat-grid" aria-label="Salvage summary">
 <article class="stat-card">
-<span class="stat-label">Pending dead residue</span>
-<span class="sk sk--metric"></span>
-<span class="sk sk--text sk-w-70"></span>
+<span class="stat-label">Dead run directories</span>
+<div class="stat-value">{{if .ResidueError}}—{{else}}{{len .Residue}}{{end}}</div>
 </article>
 <article class="stat-card">
-<span class="stat-label">Refused archives held</span>
-<span class="sk sk--metric"></span>
-<span class="sk sk--text sk-w-60"></span>
+<span class="stat-label">Waiting for archive retry</span>
+<div class="stat-value">{{if .ResidueError}}—{{else}}{{.RetryCount}}{{end}}</div>
 </article>
 <article class="stat-card">
-<span class="stat-label">Recovered (last 7d)</span>
-<span class="sk sk--metric"></span>
-<span class="sk sk--text sk-w-50"></span>
+<span class="stat-label">Recovered digests shown</span>
+<div class="stat-value">{{len .Digests}}</div>
 </article>
 <article class="stat-card">
-<span class="stat-label">Last salvage sweep</span>
-<span class="sk sk--title sk-w-60"></span>
-<span class="sk sk--text sk-w-70"></span>
+<span class="stat-label">Latest recorded digest</span>
+<div class="stat-value">{{if and .Digests (not .DigestError)}}{{ago (index .Digests 0).RecordedAt}}{{else}}—{{end}}</div>
 </article>
 </section>
 
-<section class="card skeleton-surface" aria-hidden="true">
+{{- with .ResidueError}}
+<div class="banner banner--warning" role="status">
+<span class="banner-icon">{{template "icon-alert"}}</span>
+<div class="banner-body"><span class="banner-title">Pending run directories could not be read in full</span><pre>{{.}}</pre></div>
+</div>
+{{- end}}
+
+<section class="card">
 <div class="card-header">
-<div class="card-title-group">
-<h2 class="card-title">Salvaged &amp; pending residue</h2>
-<span class="card-subtitle">Each dead run directory produces a bounded failure digest, archives its residue, and clears scratch without duplicating driver-recorded failures.</span>
+<div class="card-title-group"><h2 class="card-title">Pending run directories</h2></div>
 </div>
-</div>
+{{- if .Residue}}
 <div class="card-body card-body--flush">
-<div class="table-wrap">
-<table class="data-table">
+<div class="table-wrap" tabindex="0" role="region" aria-label="Pending run directories">
+<table class="data-table records-table">
 <thead>
 <tr>
-<th scope="col">Run directory / Unit</th>
+<th scope="col">Run directory</th>
 <th scope="col">Pull request</th>
 <th scope="col">State</th>
-<th scope="col">Failure digest</th>
-<th scope="col">Archive</th>
 </tr>
 </thead>
 <tbody>
-{{- range seq 5}}
+{{- range .Residue}}
 <tr>
-<td><span class="sk sk--text sk-w-80"></span></td>
-<td><span class="sk sk--text sk-w-70"></span></td>
-<td><span class="sk sk--pill"></span></td>
-<td><span class="sk sk--text sk-w-90"></span></td>
-<td><span class="sk sk--pill"></span></td>
+<td class="cell-primary record-identity">{{.Directory}}</td>
+<td class="record-pull-request">{{if .PullRequest}}{{.PullRequest}}{{else}}—{{end}}</td>
+<td>{{if .ArchivePending}}<span class="badge badge--warning">Archive retry</span>{{else if .FailureChecked}}<span class="badge badge--info">Awaiting cleanup</span>{{else}}<span class="badge badge--neutral">Awaiting salvage</span>{{end}}</td>
 </tr>
 {{- end}}
 </tbody>
 </table>
 </div>
+</div>
+{{- else if not .ResidueError}}
+<div class="card-body"><p class="muted">No dead run directories are awaiting salvage.</p></div>
+{{- end}}
+</section>
+
+{{- with .DigestError}}
+<div class="banner banner--warning" role="status">
+<span class="banner-icon">{{template "icon-alert"}}</span>
+<div class="banner-body"><span class="banner-title">Recovered evidence could not be read in full</span><pre>{{.}}</pre></div>
+</div>
+{{- end}}
+
+<section class="card">
+<div class="card-header">
+<div class="card-title-group">
+<h2 class="card-title">Recovered failure digests</h2>
+<span class="card-subtitle">Up to {{.DigestLimit}} of the latest recorded digests, newest first.</span>
+</div>
+</div>
+<div class="card-body stack-sm">
+{{- range .Digests}}
+<details class="disclosure">
+<summary>{{.Directory}} <span class="secondary">· {{ago .RecordedAt}}</span></summary>
+<div class="disclosure-body"><pre>{{.Evidence}}</pre></div>
+</details>
+{{- else}}
+{{- if not .DigestError}}<p class="muted">No crash digests have been recorded.</p>{{end}}
+{{- end}}
 </div>
 </section>
 </div>
