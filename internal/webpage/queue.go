@@ -186,7 +186,7 @@ func deferralLabel(reason string) string {
 	case shell.CompletedMarkerReason:
 		return "Current head already reviewed"
 	case shell.StoppedHeadReason:
-		return "Current head stopped unjudged because its review made no progress. A review command can clear the stop. Other admission rules still apply."
+		return "A review continuation made no progress beyond the previous run, so this head remains unjudged. A review command can clear the stop. Other admission rules still apply."
 	case "draft":
 		return "Draft pull request"
 	default:
