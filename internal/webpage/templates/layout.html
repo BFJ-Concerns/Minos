@@ -97,7 +97,7 @@
 {{- if .Refresh}}
 <div class="live-control js-only" data-live-control data-state="{{if .LiveFailed}}error{{else}}active{{end}}" title="Updates every {{.Refresh}}s">
 <span class="live-dot" aria-hidden="true"></span>
-<span class="live-label-text tabular" data-live-label>{{if .LiveFailed}}Update failed · retrying{{else}}Live{{end}}</span>
+<span class="live-label-text tabular" data-live-label>{{if .LiveFailed}}Update failed{{else}}Live{{end}}</span>
 <button type="button" class="live-control-btn" data-live-pause aria-pressed="false" title="Pause live updates" aria-label="Pause live updates">
 <span data-pause-icon="pause">{{template "icon-pause"}}</span>
 <span data-pause-icon="play" hidden>{{template "icon-play"}}</span>
