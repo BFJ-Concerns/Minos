@@ -569,17 +569,38 @@ func loadServiceConfigFile(root, path string) (ServiceConfig, error) {
 // root and resolves its knobs against the service-level values, so a
 // returned RepoConfig carries the values a run will honour.
 func LoadRepoConfigs(cfg ServiceConfig) ([]RepoConfig, error) {
+	return readRepoConfigs(cfg, false)
+}
+
+// RepositoryConfigurationErrors lists the files rejected in a partial reading.
+type RepositoryConfigurationErrors struct {
+	Files []error
+}
+
+func (err *RepositoryConfigurationErrors) Error() string {
+	return errors.Join(err.Files...).Error()
+}
+
+func readRepoConfigs(cfg ServiceConfig, keepValid bool) ([]RepoConfig, error) {
 	paths, err := repoConfigPaths(cfg.Root)
 	if err != nil {
 		return nil, err
 	}
 	repos := make([]RepoConfig, 0, len(paths))
+	var rejected []error
 	for _, path := range paths {
 		repo, err := loadRepoConfigFile(cfg, path)
 		if err != nil {
-			return nil, err
+			if !keepValid {
+				return nil, err
+			}
+			rejected = append(rejected, err)
+			continue
 		}
 		repos = append(repos, repo)
+	}
+	if len(rejected) > 0 {
+		return repos, &RepositoryConfigurationErrors{Files: rejected}
 	}
 	return repos, nil
 }

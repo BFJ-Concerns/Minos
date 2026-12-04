@@ -1,6 +1,7 @@
 package webpage
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -101,6 +102,12 @@ func showServiceSettings(r *http.Request, read Readings) (any, error) {
 	// Report what blocks the service's loader while keeping the editors usable.
 	if _, _, err := read.Configuration(); err != nil {
 		view.ConfigurationError = err.Error()
+		var partial *shell.RepositoryConfigurationErrors
+		if errors.As(err, &partial) {
+			view.Unavailable = slices.DeleteFunc(view.Unavailable, func(message string) bool {
+				return slices.ContainsFunc(partial.Files, func(fileErr error) bool { return fileErr.Error() == message })
+			})
+		}
 	}
 	for _, state := range states {
 		row := settingRow{SettingState: state, Own: state.Level == shell.SetServiceWide, Fallback: "the default"}

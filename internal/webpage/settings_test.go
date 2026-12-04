@@ -165,15 +165,17 @@ func TestRepositorySettingChangedOnThePageIsWrittenToItsFile(t *testing.T) {
 		t.Errorf("the repository file does not hold the change beside the deployer's comment:\n%s", got)
 	}
 	shown := visit(site, followed(saved), session).Body.String()
-	if !strings.Contains(shown, "Saved review.threshold in "+path+". It takes effect from the next run.") {
-		t.Errorf("the page does not say the change was saved:\n%s", shown)
+	row := settingRowHTML(t, shown, "review.threshold")
+	tag, _, _ := strings.Cut(row, ">")
+	if !strings.HasSuffix(tag, " open") || !strings.Contains(row, "Saved review.threshold in "+path+". It takes effect from the next run.") {
+		t.Errorf("the saved confirmation is not visible in the setting's open panel:\n%s", row)
 	}
 
 	override := submit(site, page, url.Values{"setting": {"work-in-progress-branch-prefixes"}, "value": {`["wip/"]`}, "action": {"set"}}, session)
 	if override.Code != http.StatusSeeOther {
 		t.Fatalf("an override answered %d:\n%s", override.Code, override.Body)
 	}
-	row := settingRowHTML(t, visit(site, page, session).Body.String(), "work-in-progress-branch-prefixes")
+	row = settingRowHTML(t, visit(site, page, session).Body.String(), "work-in-progress-branch-prefixes")
 	if !strings.Contains(row, "this repository&#39;s estate.toml") || !strings.Contains(row, "which this repository's value overrides") {
 		t.Errorf("the override is not shown over the service-wide value:\n%s", row)
 	}
@@ -508,13 +510,19 @@ func TestSettingsIndexShowsEachConfigurationFaultOnce(t *testing.T) {
 	root, read, write := configurationRoot(t)
 	site, _ := testSite(t, read, write)
 	session := signIn(t, site)
-	path := filepath.Join(root, "repos", "missing-owner.toml")
-	if err := os.WriteFile(path, []byte("forge = \"forgejo\"\nrepo = \"missing-owner\"\n"), 0o600); err != nil {
-		t.Fatal(err)
+	var paths []string
+	for _, name := range []string{"first", "second"} {
+		path := filepath.Join(root, "repos", name+".toml")
+		if err := os.WriteFile(path, []byte("forge = \"forgejo\"\nrepo = \"missing-owner\"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		paths = append(paths, path)
 	}
 	index := visit(site, "/settings", session)
-	if count := strings.Count(index.Body.String(), path); index.Code != http.StatusOK || count != 1 {
-		t.Fatalf("index answered %d and listed the repository fault %d times", index.Code, count)
+	for _, path := range paths {
+		if count := strings.Count(index.Body.String(), path); index.Code != http.StatusOK || count != 1 {
+			t.Fatalf("index answered %d and listed the repository fault for %s %d times", index.Code, path, count)
+		}
 	}
 
 	servicePath := filepath.Join(root, "service.toml")

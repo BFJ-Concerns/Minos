@@ -149,8 +149,11 @@ func parseMarkdownHeading(trimmed string) (int, string, bool) {
 	if level == 0 || level > 6 || level >= len(trimmed) || trimmed[level] != ' ' {
 		return 0, "", false
 	}
-	text := strings.TrimSpace(trimmed[level+1:])
-	text = strings.TrimRight(text, "#")
+	text := trimmed[level:]
+	withoutHashes := strings.TrimRight(text, "#")
+	if strings.HasSuffix(withoutHashes, " ") || strings.HasSuffix(withoutHashes, "\t") {
+		text = withoutHashes
+	}
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return 0, "", false

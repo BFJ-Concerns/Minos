@@ -2,6 +2,7 @@ package shell
 
 import (
 	"context"
+	"encoding/base64"
 	"os"
 	"path/filepath"
 	"slices"
@@ -176,12 +177,16 @@ func TestStateReaderRecentRunsUseTheConfigurationRootsArchiveSettings(t *testing
 	t.Setenv("MINOS_ARCHIVE_CONFIG", "")
 	t.Setenv("EXPECTED_ARCHIVE_CONFIG", filepath.Join(cfg.Root, "archive.env"))
 	listing := filepath.Join(t.TempDir(), "list")
+	name := "20261204T164500Z-" + statusRunUnit + "-listed.timings.json"
+	record := base64.StdEncoding.EncodeToString([]byte(`{"pull_request":{"owner":"example","repository":"Relay","number":"96"}}`))
 	writeScript(t, listing, `#!/bin/sh
 test "$MINOS_ARCHIVE_CONFIG" = "$EXPECTED_ARCHIVE_CONFIG" || { echo "read $MINOS_ARCHIVE_CONFIG" >&2; exit 1; }
+printf '%s\t%s\n' '`+name+`' '`+record+`'
 `)
 	cfg.Runs.RecentTimingsCommand = listing
 	writeMonitoringConfig(t, cfg)
-	if runs, _, err := NewStateReader(cfg.Root).RecentRuns(t.Context(), 24, 60); err != nil || len(runs) != 0 {
-		t.Fatalf("recent runs = %+v, %v", runs, err)
+	runs, listedAt, err := NewStateReader(cfg.Root).RecentRuns(t.Context(), 24, 60)
+	if err != nil || listedAt.IsZero() || len(runs) != 1 || runs[0].Archive != name || runs[0].PR != "96" {
+		t.Fatalf("recent runs = %+v, listed at %v, error %v", runs, listedAt, err)
 	}
 }

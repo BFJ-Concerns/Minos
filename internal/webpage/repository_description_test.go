@@ -1,6 +1,7 @@
 package webpage
 
 import (
+	"encoding/json"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -43,14 +44,25 @@ func TestRepositoryDescriptionPageReadsKeptRecord(t *testing.T) {
 	assertMarkup(t, failed.Body.String(), `datetime="2026-11-27T09:00:00Z"`)
 
 	path := filepath.Join(records, "forgejo%2Fbfj%2Festate.json")
-	record := `{"kind":"minos-repository-description-v1","commit":"aabbcc","written_at":"2026-11-27T08:40:00Z","description":"## Layout\n\n<script>alert('test')</script>"}`
-	if err := os.WriteFile(path, []byte(record), 0o600); err != nil {
+	record, err := json.Marshal(map[string]string{
+		"kind": "minos-repository-description-v1", "commit": "aabbcc", "written_at": "2026-11-27T08:40:00Z",
+		"description": "## Components written in C#\n\n### Layout ###\n\n<script>alert('test')</script>\n\n" +
+			"`**literal** <b>inline</b>`\n\n```txt\n# **literal** <b>fenced</b>\n```",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, record, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	kept := visit(site, page, session)
 	assertMonitoringPage(t, kept.Code, kept.Body.String(), "Description of bfj/estate", "aabbcc",
 		"Layout <script>alert('test')</script>", "ddeeff")
-	assertMarkup(t, kept.Body.String(), `datetime="2026-11-27T08:40:00Z"`, `datetime="2026-11-27T09:00:00Z"`)
+	assertMarkup(t, kept.Body.String(),
+		"<h3>Components written in C#</h3>", "<h4>Layout</h4>",
+		"<code>**literal** &lt;b&gt;inline&lt;/b&gt;</code>",
+		"<pre><code># **literal** &lt;b&gt;fenced&lt;/b&gt;</code></pre>",
+		`datetime="2026-11-27T08:40:00Z"`, `datetime="2026-11-27T09:00:00Z"`)
 	if strings.Contains(visibleText(kept.Body.String()), "## Layout") {
 		t.Error("the kept description is shown as Markdown source, not as a heading")
 	}

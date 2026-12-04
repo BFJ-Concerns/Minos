@@ -24,7 +24,7 @@
 {{- if .ArchivedAt}}<span class="meta-item">Archived {{ago .ArchivedAt}}</span>{{end}}
 </div>
 {{- else}}
-<p class="page-subtitle">No run named <code>{{.RunID}}</code> is live or was archived in the last {{.Hours}} hours.</p>
+<p class="page-subtitle">{{if .ReadProblems}}The available readings did not show <code>{{.RunID}}</code>.{{else}}No run named <code>{{.RunID}}</code> is live or in the recent archive listing (last {{.Hours}} hours, up to {{.Limit}} runs).{{end}}</p>
 {{- end}}
 </div>
 <div class="page-actions">
@@ -44,11 +44,12 @@
 {{- if not .Found}}
 <div class="empty-state">
 <span class="empty-state-icon" aria-hidden="true">{{template "icon-recent"}}</span>
-<div class="empty-state-title">This run is not in view</div>
-<p class="empty-state-copy">A run shows here while it is live and, once archived, for as long as the recent-runs listing holds it. An older run's record is in its archive.</p>
+<div class="empty-state-title">{{if .ReadProblems}}Run location unknown{{else}}This run is not in view{{end}}</div>
+<p class="empty-state-copy">A run shows here while it is live and, once archived, for as long as the recent-runs listing holds it.</p>
 <div class="row">
 <a class="btn btn--sm" href="/live">Live runs</a>
 <a class="btn btn--sm" href="/recent">Recent runs</a>
+<a class="btn btn--sm" href="/archives">Archives</a>
 </div>
 </div>
 {{- else}}
@@ -82,7 +83,7 @@
 <div class="summary-item">
 <span class="summary-label">{{if .Live}}Current stage{{else}}Outcome{{end}}</span>
 <div class="summary-value">{{if .Live}}{{if .Stage}}{{.Stage}}{{else}}—{{end}}{{else}}{{.Outcome}}{{end}}</div>
-<span class="summary-note">{{if .Live}}{{len .Stages}} stages recorded{{else}}{{len .Commands}} stages recorded{{end}}</span>
+<span class="summary-note">{{if not .StagesKnown}}Stage count unknown{{else}}{{if .Live}}{{len .Stages}}{{else}}{{len .Commands}}{{end}} stages recorded{{end}}</span>
 </div>
 
 <div class="summary-item">
@@ -93,8 +94,10 @@
 
 <div class="summary-item">
 <span class="summary-label">Dispatched workers</span>
-<div class="summary-value">{{len .Workers}}</div>
+<div class="summary-value">{{if .WorkersKnown}}{{len .Workers}}{{else}}Unknown{{end}}</div>
+{{- if .WorkersKnown}}
 <span class="summary-note">{{if .Engines}}{{.Engines}}{{else}}No engine recorded{{end}}</span>
+{{- end}}
 </div>
 
 {{- if .Head}}
@@ -117,7 +120,7 @@
 {{- if .NoTimings}}
 <div class="banner banner--warning">
 <span class="banner-icon">{{template "icon-alert"}}</span>
-<div class="banner-body">{{if .Live}}Live worker timings are disabled or not yet recorded for this run.{{else}}This run's archive carries no timing record.{{end}}</div>
+<div class="banner-body">{{if .Live}}No worker timing record is available for this live run.{{else}}No timing record is available for this archived run.{{end}}</div>
 </div>
 {{- end}}
 

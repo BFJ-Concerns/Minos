@@ -64,13 +64,14 @@ func (reader *StateReader) serviceConfig() (ServiceConfig, error) {
 // Configuration reads service.toml and every repository file as they stand
 // on disk now, each repository's settings resolved as the next run will
 // honour them. It is read afresh on every call, so a change saved a moment
-// ago, by hand or from a surface, is what comes back.
+// ago, by hand or from a surface, is what comes back. A partial reading
+// returns the valid repositories alongside RepositoryConfigurationErrors.
 func (reader *StateReader) Configuration() (ServiceConfig, []RepoConfig, error) {
 	cfg, err := reader.serviceConfig()
 	if err != nil {
 		return ServiceConfig{}, nil, err
 	}
-	repos, err := LoadRepoConfigs(cfg)
+	repos, err := readRepoConfigs(cfg, true)
 	if err != nil {
 		return cfg, repos, &ConfigurationReadError{Err: err}
 	}
