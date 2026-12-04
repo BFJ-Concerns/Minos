@@ -165,13 +165,15 @@ Minos records the verdict in the summary comment and uses reactions or
 labels as additional signals.
 An optional commit status, under the context `Minos` by default, is off
 until enabled with `review.commit-status = true` in the repository's
-configuration or the service-wide review settings. The
-status is informational. Keep it out of required branch protection checks.
+configuration or the service-wide review settings. It reports outcomes
+only: Minos writes no status while a head is under review or continuing in
+a fresh run. The status is informational. Keep it out of required
+branch protection checks.
 
 | Outcome | Status when enabled | On the pull request |
 |---------|--------|---------------------|
-| Under review | `pending` — Reviewing changes | The in-flight marker (an `eyes` reaction by default) |
-| Continuing | `pending` — Review continuing in a fresh run | The in-flight marker stays while a fresh run carries on the review |
+| Under review | None | The in-flight marker (an `eyes` reaction by default) |
+| Continuing | None | The in-flight marker stays while a fresh run carries on the review |
 | Changes needed | `failure` — Changes need attention | New blockers go in a request-changes review, inline where they can be anchored to the diff and in the review body otherwise. Minos adds the attention marker if one is configured |
 | Clean | `success` — Changes approved | The clean marker (a `+1` reaction by default), and an approving review where Minos's latest verdict on the pull request had requested changes |
 | Incomplete | `error` — Review incomplete | The next sweep can retry an eligible head. A run that fails during setup writes no status |
@@ -463,29 +465,19 @@ files. It needs only the Go toolchain and a browser. If you do not have
 go test ./internal/webpage -run '^TestServeOperatorPreview$' -v -timeout=0 -args -preview
 ```
 
-Keep the preview controls open in one tab. Its screen links open in new tabs.
+The first page is the preview's controls: keep it open in one tab, and
+its links open the page's screens in new tabs. It offers five sets of
+sample data:
 
-The page's script is tested on the same sample screens, with no browser:
-`node --test internal/webpage/script-tests/*_test.mjs`, which `just verify`
-runs too.
+- **Sample**: every screen populated.
+- **Empty**: no repositories or runs recorded.
+- **Crowded**: long names and paths, and enough rows to page through.
+- **Progressed**: the sample with its live run moved on a stage.
+- **Unavailable**: the sample with its live, sweep, archive and ledger
+  readings failing.
 
-- **Sample** shows the populated screens. In **Repositories**, open
-  `warehouse-connector-01` for empty finding, description and walkthrough
-  views. The **Failure screen** link opens a missing repository.
-- **Empty** shows the service before any repositories or runs are recorded.
-- **Crowded** adds long names and paths, many rows and enough archives and
-  findings to page through.
-- For live refresh, open **Live runs** in **Sample**. Switch to
-  **Progressed** in the controls tab, then return to **Live runs** and wait
-  for its next refresh or use **Refresh now**. Switch to **Unavailable** to
-  exercise a failed refresh and open **Archives** or **Failure ledger** to
-  see how they present incomplete readings.
-- In **Settings**, search for `runs.max-concurrent` and try saving `64` to
-  see the validation refusal. Save `3` to try an accepted change.
-
-**Sample**, **Progressed** and **Unavailable** share their settings files.
-**Empty** and **Crowded** have their own. Press Ctrl+C to stop the preview.
-Restarting restores the sample settings.
+A setting saved in the preview changes only the preview's temporary
+files, and restarting it restores them. Press Ctrl+C to stop it.
 
 ## Licence
 

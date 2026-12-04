@@ -90,7 +90,8 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    Install `scripts/provision-archive-transport` and
    `scripts/provision-failure-checkout` under `/opt/minos`, with executable
    mode; they are used only with an archive host and a failure-ledger
-   repository respectively. Only where runs are archived: on the archive
+   repository respectively. Only where runs are archived
+   ([the whole procedure](#set-up-run-archiving)): on the archive
    host, install `scripts/archive-receiver` where the
    archive account can run it and provision the account with
    `provision-archive-transport destination PUBLIC_KEY DESTINATION
@@ -168,7 +169,8 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    - check that `MINOS_REVIEW_WORKFLOW`, `MINOS_SETUP_WORKSPACE`,
    `MINOS_ARCHIVE_RUN` and the
    other installed paths match the deployment. Configure `archive.env` with
-   the archive SSH host, identity and pinned known-hosts file; the
+   the archive SSH host, identity and pinned known-hosts file
+   ([setting up run archiving](#set-up-run-archiving)); the
    destination lives on the archive host, bound into the key's forced
    command below, so the box never names it.
 
@@ -618,6 +620,61 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    `ignored`, a comment on a plain issue included, so a wider
    subscription costs only the deliveries.
 
+## Set up run archiving
+
+Archiving sends each finished run's bundle and timing sidecar to an account
+on another host over SSH. The box holds its own SSH key, and the archive
+account accepts that key only from the box's address and only to run
+`archive-receiver` over one destination directory. In order:
+
+1. On the box, put the archive host's public host key in a file in
+   `known_hosts` form, and check it against the host before trusting it.
+2. On the box, as root or as the user the Minos units run as, run:
+
+   ```sh
+   /opt/minos/provision-archive-transport client KNOWN_HOSTS_SOURCE CONFIG_DIR OWNER
+   ```
+
+   It creates `CONFIG_DIR` (mode 0700), copies the host key there as
+   `known_hosts`, creates the key pair `id_ed25519` and `id_ed25519.pub`
+   with no passphrase unless one is already there, and gives the directory
+   to `OWNER`, the user the Minos units run as.
+3. Copy `CONFIG_DIR/id_ed25519.pub` to the archive host. There, install
+   `scripts/archive-receiver` where the archive account can run it, and as
+   that account run:
+
+   ```sh
+   provision-archive-transport destination PUBLIC_KEY DESTINATION AUTHORIZED_KEYS BOX_ADDRESS RECEIVER_PATH
+   ```
+
+   It writes one restricted line for the key into `AUTHORIZED_KEYS` (the
+   account's `~/.ssh/authorized_keys`), replacing any earlier line for the
+   same key, and creates `DESTINATION` (mode 0700). `BOX_ADDRESS` is the
+   box's address as the archive host sees it, and `RECEIVER_PATH` the
+   installed `archive-receiver`.
+4. On the box, set the three values in `/etc/minos/archive.env`:
+
+   ```sh
+   MINOS_ARCHIVE_HOST="ACCOUNT@ARCHIVE_HOST"
+   MINOS_ARCHIVE_IDENTITY_FILE="CONFIG_DIR/id_ed25519"
+   MINOS_ARCHIVE_KNOWN_HOSTS="CONFIG_DIR/known_hosts"
+   ```
+
+5. Check the connection as the user the Minos units run as. These list
+   what the destination holds and change nothing:
+
+   ```sh
+   /opt/minos/run-body/list-recent-timings 20000101T000000Z 5
+   /opt/minos/run-body/list-recent-timings latest 5 inventory
+   ```
+
+   The first prints up to five timing sidecars, or nothing on an empty
+   destination. The second prints `minos-archive-inventory-v1` and up to
+   five bundles; a refusal there means the host's `archive-receiver` is
+   older than the box's scripts. Where the transport fails, each exits
+   non-zero with `minos: could not list archived records:` and the reason.
+   The first run's bundle appears in both once a run has finished.
+
 ## Pull request admission
 
 Set fleet defaults in `[repositories.admission]` in `service.toml`. A
@@ -1013,7 +1070,10 @@ page-credential-file = "/etc/minos/page.credential"
 ```
 
 Open the listener's address in a browser and sign in with the file's content.
-The credential is the whole gate, so keep it as you would the forge token.
+The credential is the whole gate, so keep it as you would the forge token: it
+opens every screen and every enrolled repository's settings. The sidebar's
+**Owner access** entry only says that sign-in for individual repository
+owners is not yet available.
 
 - A browser stays signed in for 30 days, and each visit in the second half
   of that time renews it. **Sign out** ends the session in that browser.
@@ -1054,7 +1114,6 @@ sets the setting or reaches the host they read:
 | Failure ledger | `/failures` | `runs.failure-log` and `FAILURES.md` in the `runs.failures-repo` checkout | Either of those set |
 | Crash salvage | `/salvage` | `runs.dir`, the run units, and the same two failure records | Nothing |
 | Settings | `/settings` | `service.toml` and `repos/` | Nothing; changes need write access |
-| Owner access | `/access` | Nothing | It shows nothing yet |
 
 The shipped `service.toml` sets neither `runs.timings-command` nor
 `runs.recent-timings-command`; [serving run
@@ -1240,12 +1299,6 @@ so. Below them, the 20 newest crash digests the sweep recorded in the
 failure log or the ledger checkout, including any not yet pushed. The
 reading can be out of date as soon as a sweep starts.
 
-#### Owner access
-
-A placeholder. The page has one operator credential with access to every
-enrolled repository; this screen says that sign-in for individual
-repository owners is not yet available.
-
 ### Changing settings
 
 **Settings** lists every setting of `service.toml`, with the value that
@@ -1425,8 +1478,11 @@ It prints one line per sidecar archived at or after the cutoff, newest
 first: the sidecar's filename, a tab, and the sidecar's content
 base64-encoded on one line. The filename has the form
 `<UTC stamp>-<name>.timings.json`, with the stamp in the same form as the
-cutoff; the run's unit is read from the part of the name from `minos-run-`
-on, and its pull request from the sidecar's own record. Lines without a tab, with a filename of another form or
+cutoff. The run's unit is the part of the name from `minos-run-` up to its
+last `-`, which drops the random suffix a run directory's name ends in, so
+a name must keep that suffix (`…-minos-run-forgejo-owner-repo-pr12-3141592653`)
+or it loses `-pr12` instead. The pull request is read from the sidecar's
+own record. Lines without a tab, with a filename of another form or
 with content that does not decode to JSON are skipped. A non-zero exit
 fails the listing, and the error carries what the command printed.
 
@@ -1492,8 +1548,9 @@ Recognised fields:
   uses it as a trigger alongside path scope.
 - `occasion` — a comma-separated list of occasion tags (for example
   `occasion: release, security-audit`). When declared, the brief runs only
-  on a run that names a matching occasion; the ordinary invocation
-  supplies no occasion, so an occasion-restricted brief is skipped by default.
+  on a run that names a matching occasion. The runs Minos starts name no
+  occasion, so in a Minos deployment a brief that declares `occasion` is
+  always skipped, and the review reports it as skipped.
 - `extent` — `diff` (the default) or `full`. A full-extent brief grounds the
   review on all tracked files within the brief's directory scope, not just
   the changed files; it does not escape the scope to the whole tree.
