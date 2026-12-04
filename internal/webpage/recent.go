@@ -99,14 +99,10 @@ func describeArchivedRun(run shell.RecentRun) archivedRunView {
 	} else if run.Unit != "" {
 		display = run.Unit
 	}
-	detailID := run.Unit
-	if detailID == "" {
-		detailID = run.Archive
-	}
 	view := archivedRunView{
 		RecentRun:   run,
 		DisplayName: display,
-		DetailID:    detailID,
+		DetailID:    archivedDetailID(run),
 		Outcome:     "Unknown",
 		Tone:        "neutral",
 		FilterKey:   "other",

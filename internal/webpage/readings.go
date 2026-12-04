@@ -34,7 +34,11 @@ type Readings struct {
 	Sweep func() (*shell.SweepDeferralDocument, error)
 	// RecentRuns is the timing records archived in the last hours, at most
 	// limit, and when the archive host was last listed for them.
-	RecentRuns func(ctx context.Context, hours, limit int) ([]shell.RecentRun, time.Time, error)
+	RecentRuns       func(ctx context.Context, hours, limit int) ([]shell.RecentRun, time.Time, error)
+	ArchiveInventory func(context.Context, string, int) (shell.ArchiveInventory, error)
+	FailureLedger    func() (shell.FailureLedger, error)
+	RunResidue       func(context.Context) ([]shell.RunResidue, error)
+	SalvageDigests   func(int) ([]shell.SalvageDigest, error)
 	// FindingHistoryPullRequests lists a page of pull requests in every state.
 	FindingHistoryPullRequests func(ctx context.Context, repo shell.RepoConfig, page int) ([]shell.FindingHistoryPullRequest, bool, error)
 	// SettingsRepositories reads enrolment identities and reports unreadable files.
@@ -45,6 +49,9 @@ type Readings struct {
 	ServiceSettings func() ([]shell.SettingState, error)
 	// RepositoryDescription reads the kept description and last failure of an enrolled repository.
 	RepositoryDescription func(repo shell.RepoConfig) (*shell.RepositoryDescription, *shell.DescriptionFailure, error)
+	// Walkthroughs is the walkthrough kept for each pull request of one
+	// enrolled repository, the newest first.
+	Walkthroughs func(repo shell.RepoConfig) ([]shell.KeptWalkthrough, error)
 	// RepositorySettings is every setting of one enrolled repository and
 	// whether its own file, service.toml or the documented default sets it.
 	RepositorySettings func(repo shell.RepoConfig) ([]shell.SettingState, error)
@@ -59,12 +66,17 @@ func readingsFrom(state *shell.StateReader) Readings {
 		Status:                     state.Status,
 		Sweep:                      state.Sweep,
 		RecentRuns:                 state.RecentRuns,
+		ArchiveInventory:           state.ArchiveInventory,
+		FailureLedger:              state.FailureLedger,
+		RunResidue:                 state.RunResidue,
+		SalvageDigests:             state.SalvageDigests,
 		FindingHistoryPullRequests: state.FindingHistoryPullRequests,
 		ReviewThreads:              state.ReviewThreads,
 		SettingsRepositories:       state.SettingsRepositories,
 		ServiceSettings:            state.ServiceSettings,
 		RepositoryDescription:      state.RepositoryDescription,
 		RepositorySettings:         state.RepositorySettings,
+		Walkthroughs:               state.Walkthroughs,
 	}
 }
 

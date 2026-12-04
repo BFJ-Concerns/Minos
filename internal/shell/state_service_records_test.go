@@ -1,0 +1,130 @@
+package shell
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestStateReaderArchiveInventoryUsesBundlesWithoutSidecars(t *testing.T) {
+	cfg := statusTestConfig(t)
+	bin, destination := t.TempDir(), t.TempDir()
+	installArchiveReceiverSSH(t, bin, destination)
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	t.Setenv("MINOS_ARCHIVE_CONFIG", "")
+	writeTestFile(t, filepath.Join(cfg.Root, "identity"), "fixture")
+	writeTestFile(t, filepath.Join(cfg.Root, "known-hosts"), "fixture")
+	writeTestFile(t, filepath.Join(cfg.Root, "archive.env"), "MINOS_ARCHIVE_HOST=fixture\n"+
+		"MINOS_ARCHIVE_IDENTITY_FILE="+filepath.Join(cfg.Root, "identity")+"\n"+
+		"MINOS_ARCHIVE_KNOWN_HOSTS="+filepath.Join(cfg.Root, "known-hosts")+"\n")
+
+	command, err := filepath.Abs("../../scripts/run-body/list-recent-timings")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Runs.RecentTimingsCommand = command
+	writeMonitoringConfig(t, cfg)
+	now := time.Now().UTC()
+	name := now.Format(archiveTimestampLayout) + "-" + statusRunUnit + "-scratch"
+	older := now.Add(-time.Hour).Format(archiveTimestampLayout) + "-" + statusRunUnit + "-older"
+	missing := now.Add(-2*time.Hour).Format(archiveTimestampLayout) + "-no-bundle"
+	writeTestFile(t, filepath.Join(destination, name+".tar.zst"), "stored archive")
+	writeTestFile(t, filepath.Join(destination, name+".timings.json"), `{"pull_request":{"owner":"example","repository":"Relay","number":"96"}}`)
+	writeTestFile(t, filepath.Join(destination, older+".tar.zst"), "other archive")
+	writeTestFile(t, filepath.Join(destination, missing+".tar.zst.partial"), "in progress")
+	writeTestFile(t, filepath.Join(destination, missing+".timings.json"), "{}")
+
+	got, err := NewStateReader(cfg.Root).ArchiveInventory(t.Context(), "", 10)
+	if err != nil || len(got.Bundles) != 2 {
+		t.Fatalf("inventory = %+v, %v", got, err)
+	}
+	first, second := got.Bundles[0], got.Bundles[1]
+	if first.Name != name+".tar.zst" || first.SizeBytes != int64(len("stored archive")) || !first.HasSidecar || first.Run.PR != "96" {
+		t.Errorf("first bundle = %+v", first)
+	}
+	if second.Name != older+".tar.zst" || second.HasSidecar || second.Run.Unit != statusRunUnit || second.Run.ArchivedAt == "" {
+		t.Errorf("bundle without sidecar = %+v", second)
+	}
+	reader := NewStateReader(cfg.Root)
+	next, err := reader.ArchiveInventory(t.Context(), first.Name, 1)
+	if err != nil || len(next.Bundles) != 1 || next.Bundles[0].Name != second.Name {
+		t.Fatalf("next archive page = %+v, %v", next, err)
+	}
+}
+
+func TestStateReaderSeparatesFailureLinesFromSalvageDigests(t *testing.T) {
+	cfg := statusTestConfig(t)
+	log := filepath.Join(cfg.Root, "failures.log")
+	checkout := filepath.Join(cfg.Root, "ledger")
+	addRecordConfig(t, cfg, `failure-log = "`+log+`"
+failures-repo = "`+checkout+`"
+`)
+	writeTestFile(t, log, "timestamp=2026-12-04T14:00:00.123Z pull_request=example/Relay#96 head=abcdef stage=review cause=worker quit cause=timeout\n"+
+		"\n## 2026-12-04T15:00:00Z — "+statusRunUnit+"-local\n\n### failure.log\n\n"+
+		"    timestamp=2026-12-04T11:00:00Z pull_request=example/Relay#95 head=123 stage=setup cause=excerpt\n\n"+
+		"timestamp=unknown pull_request=example/Relay#97 head=unknown stage=setup cause=early failure\n")
+	if err := os.Mkdir(checkout, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, filepath.Join(checkout, "FAILURES.md"), "# Failures\n\n## 2026-12-04T16:00:00Z — "+statusRunUnit+"-repo\n\n### report.md\n\n    worker quit\n")
+	reader := NewStateReader(cfg.Root)
+	ledger, err := reader.FailureLedger()
+	if err != nil || len(ledger.Sources) != 2 || len(ledger.Entries) != 2 {
+		t.Fatalf("ledger = %+v, %v", ledger, err)
+	}
+	if first := ledger.Entries[0]; first.Cause != "worker quit cause=timeout" || first.RecordedAt.Nanosecond() != 123_000_000 || first.PullRequest != "example/Relay#96" {
+		t.Errorf("first ledger entry = %+v", first)
+	}
+	if last := ledger.Entries[1]; !last.RecordedAt.IsZero() || last.Stage != "setup" {
+		t.Errorf("untimed entry = %+v", last)
+	}
+	digests, err := reader.SalvageDigests(2)
+	if err != nil || len(digests) != 2 || digests[0].Directory != statusRunUnit+"-repo" ||
+		!strings.Contains(digests[0].Evidence, "    worker quit") ||
+		!strings.Contains(digests[1].Evidence, "cause=excerpt") || strings.Contains(digests[1].Evidence, "early failure") {
+		t.Fatalf("digests = %+v, %v", digests, err)
+	}
+	limited, err := reader.SalvageDigests(1)
+	if err != nil || !slices.Equal(limited, digests[:1]) {
+		t.Fatalf("limited digests = %+v, %v", limited, err)
+	}
+}
+
+func TestStateReaderResidueExcludesLiveAndOwnedDirectories(t *testing.T) {
+	cfg := statusTestConfig(t)
+	original := commandCombinedOutput
+	t.Cleanup(func() { commandCombinedOutput = original })
+	commandCombinedOutput = func(context.Context, string, ...string) ([]byte, error) {
+		return []byte(statusRunUnit + ".service loaded active running\n"), nil
+	}
+	active := filepath.Join(cfg.Runs.Dir, statusRunUnit+"-active")
+	owned := filepath.Join(cfg.Runs.Dir, "minos-run-forgejo-example-Relay-pr97-owned")
+	dead := filepath.Join(cfg.Runs.Dir, "minos-run-forgejo-example-Relay-pr98-dead")
+	for _, dir := range []string{active, owned, dead} {
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		writeTestFile(t, filepath.Join(dir, archivePendingFile), "archive")
+	}
+	writeTestFile(t, filepath.Join(owned, runOwnerMarker), "owner")
+	writeTestFile(t, filepath.Join(dead, salvageRecordedFile), "checked")
+	residue, err := NewStateReader(cfg.Root).RunResidue(t.Context())
+	if err != nil || len(residue) != 1 || !residue[0].ArchivePending || !residue[0].FailureChecked ||
+		residue[0].Directory != filepath.Base(dead) || residue[0].PullRequest != "example/Relay #98" {
+		t.Fatalf("residue = %+v, %v", residue, err)
+	}
+}
+
+func addRecordConfig(t *testing.T, cfg ServiceConfig, settings string) {
+	t.Helper()
+	path := filepath.Join(cfg.Root, "service.toml")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, path, strings.Replace(string(data), "[runs]\n", "[runs]\n"+settings, 1))
+}

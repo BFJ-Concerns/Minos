@@ -1,9 +1,13 @@
 {{define "content"}}
-<div class="stack skeleton-frame">
+<div class="stack stagger">
 <div class="page-header">
 <div class="page-header-text">
 <h1>Timings</h1>
-<p class="page-subtitle">Structured timing records across stages, dispatched workers, engines, and review phases.</p>
+{{- if .TakenAt.IsZero}}
+<p class="page-subtitle">Stage and worker timings across archived runs.</p>
+{{- else}}
+<p class="page-subtitle">Timing records of runs archived in the last {{.Hours}} hours, up to {{.Limit}} runs. Archive listed {{ago .TakenAt}}.</p>
+{{- end}}
 </div>
 <div class="page-actions">
 <a class="btn btn--sm" href="/live">Live runs</a>
@@ -11,52 +15,83 @@
 </div>
 </div>
 
-{{template "skeleton-banner" .Notice}}
-
-<section class="stat-grid skeleton-surface" aria-hidden="true">
+{{- if .TakenAt.IsZero}}
+<div class="empty-state">
+<span class="empty-state-icon" aria-hidden="true">{{template "icon-timings"}}</span>
+<div class="empty-state-title">Archived run listings are disabled</div>
+<p class="empty-state-copy">Configure <code>runs.recent-timings-command</code> in service settings to compare the timings of recently archived runs here.</p>
+<a class="btn btn--sm" href="/settings">Open service settings</a>
+</div>
+{{- else if not .Runs}}
+<div class="empty-state">
+<span class="empty-state-icon" aria-hidden="true">{{template "icon-timings"}}</span>
+<div class="empty-state-title">No runs were archived in this window</div>
+<p class="empty-state-copy">The timings of runs archived in the last {{.Hours}} hours will appear here.</p>
+</div>
+{{- else}}
+<section class="stat-grid" aria-label="Run timings">
 <article class="stat-card">
-<span class="stat-label">Median run duration</span>
-<span class="sk sk--metric"></span>
-<span class="sk sk--text sk-w-60"></span>
+<div class="stat-card-head">
+<span class="stat-label">Median run</span>
+<span class="stat-icon" aria-hidden="true">{{template "icon-timings"}}</span>
+</div>
+<div class="stat-value">{{.MedianRun}}</div>
+<div class="stat-foot">Across {{.ListedRuns}} archived {{if eq .ListedRuns 1}}run{{else}}runs{{end}}</div>
 </article>
 <article class="stat-card">
+<div class="stat-card-head">
 <span class="stat-label">95th percentile</span>
-<span class="sk sk--metric"></span>
-<span class="sk sk--text sk-w-50"></span>
+<span class="stat-icon" aria-hidden="true">{{template "icon-recent"}}</span>
+</div>
+<div class="stat-value">{{.SlowRun}}</div>
+<div class="stat-foot">The slowest runs of the window</div>
 </article>
 <article class="stat-card">
-<span class="stat-label">Avg proposer leg</span>
-<span class="sk sk--metric"></span>
-<span class="sk sk--text sk-w-70"></span>
+<div class="stat-card-head">
+<span class="stat-label">Dispatched workers</span>
+<span class="stat-icon" aria-hidden="true">{{template "icon-layers"}}</span>
+</div>
+<div class="stat-value">{{.WorkerCount}}</div>
+<div class="stat-foot">{{.TimedRuns}} {{if eq .TimedRuns 1}}run{{else}}runs{{end}} with timed steps</div>
 </article>
 <article class="stat-card">
-<span class="stat-label">Avg verifier leg</span>
-<span class="sk sk--metric"></span>
-<span class="sk sk--text sk-w-70"></span>
+<div class="stat-card-head">
+<span class="stat-label">Straggling phases</span>
+<span class="stat-icon" aria-hidden="true">{{template "icon-alert"}}</span>
+</div>
+<div class="stat-value">{{.StragglerCount}}</div>
+<div class="stat-foot">One worker held the phase open</div>
 </article>
 </section>
 
-<section class="card skeleton-surface" aria-hidden="true">
+{{- if .Phases}}
+<section class="card">
 <div class="card-header">
 <div class="card-title-group">
-<h2 class="card-title">Phase duration breakdown</h2>
-<span class="card-subtitle">Relative share of wall-clock time spent across setup, push inspection, exploration, specialists, verification, and publication.</span>
+<h2 class="card-title">Phases</h2>
+<span class="card-subtitle">Each phase's median wall time across the runs it appeared in, slowest first.</span>
 </div>
 </div>
 <div class="card-body gantt-grid">
-<div class="gantt-row"><span class="sk sk--text sk-w-70"></span><div class="gantt-track"><span class="sk gantt-span gantt-span--1"></span></div><span class="sk sk--text sk-w-60"></span></div>
-<div class="gantt-row"><span class="sk sk--text sk-w-80"></span><div class="gantt-track"><span class="sk gantt-span gantt-span--2"></span></div><span class="sk sk--text sk-w-70"></span></div>
-<div class="gantt-row"><span class="sk sk--text sk-w-90"></span><div class="gantt-track"><span class="sk gantt-span gantt-span--3"></span></div><span class="sk sk--text sk-w-80"></span></div>
-<div class="gantt-row"><span class="sk sk--text sk-w-70"></span><div class="gantt-track"><span class="sk gantt-span gantt-span--5"></span></div><span class="sk sk--text sk-w-60"></span></div>
-<div class="gantt-row"><span class="sk sk--text sk-w-60"></span><div class="gantt-track"><span class="sk gantt-span gantt-span--6"></span></div><span class="sk sk--text sk-w-50"></span></div>
+{{- range .Phases}}
+<div class="gantt-row">
+<span class="gantt-label"><span class="gantt-name">{{.Phase}}</span><span class="muted">{{.Runs}} {{if eq .Runs 1}}run{{else}}runs{{end}} · {{.Arms}} {{if eq .Arms 1}}worker{{else}}workers{{end}} · longest {{.Longest}}{{if .Stragglers}} · {{.Stragglers}} straggling{{end}}</span></span>
+<div class="gantt-track" aria-hidden="true">
+<svg class="progress-svg" viewBox="0 0 1000 10" preserveAspectRatio="none"><rect class="gantt-bar gantt-bar--{{if .Stragglers}}warning{{else}}active{{end}}" x="0" y="1.5" width="{{printf "%.1f" .Bar}}" height="7"/></svg>
+</div>
+<span class="numeric mono">{{.Median}}</span>
+</div>
+{{- end}}
 </div>
 </section>
+{{- end}}
 
-<section class="card skeleton-surface" aria-hidden="true">
+{{- if .Engines}}
+<section class="card">
 <div class="card-header">
 <div class="card-title-group">
-<h2 class="card-title">Recorded run spans</h2>
-<span class="card-subtitle">Click any run to inspect its full stage and worker waterfall.</span>
+<h2 class="card-title">Engines and models</h2>
+<span class="card-subtitle">How long the workers on each engine and model ran, busiest first.</span>
 </div>
 </div>
 <div class="card-body card-body--flush">
@@ -64,21 +99,23 @@
 <table class="data-table">
 <thead>
 <tr>
-<th scope="col">Pull request</th>
-<th scope="col">Mode</th>
-<th scope="col">Workers</th>
-<th scope="col">Slowest leg</th>
-<th scope="col" class="numeric">Total</th>
+<th scope="col">Engine</th>
+<th scope="col">Model</th>
+<th scope="col" class="numeric">Workers</th>
+<th scope="col" class="numeric">Median</th>
+<th scope="col" class="numeric">Longest</th>
+<th scope="col" class="numeric">Failed</th>
 </tr>
 </thead>
 <tbody>
-{{- range seq 5}}
+{{- range .Engines}}
 <tr>
-<td><span class="sk sk--text sk-w-80"></span></td>
-<td><span class="sk sk--pill"></span></td>
-<td><span class="sk sk--text sk-w-40"></span></td>
-<td><span class="sk sk--text sk-w-70"></span></td>
-<td class="numeric"><span class="sk sk--text sk-w-50"></span></td>
+<td>{{.Engine}}</td>
+<td class="mono">{{.Model}}</td>
+<td class="numeric mono">{{.Legs}}</td>
+<td class="numeric mono">{{.Median}}</td>
+<td class="numeric mono">{{.Longest}}</td>
+<td class="numeric">{{if .Failed}}<span class="badge badge--danger">{{.Failed}}</span>{{else}}<span class="mono">0</span>{{end}}</td>
 </tr>
 {{- end}}
 </tbody>
@@ -86,5 +123,42 @@
 </div>
 </div>
 </section>
+{{- end}}
+
+<section class="card">
+<div class="card-header">
+<div class="card-title-group">
+<h2 class="card-title">Runs</h2>
+<span class="card-subtitle">Each archived run's total and its slowest worker. Open a run for its full waterfall.</span>
+</div>
+</div>
+<div class="card-body card-body--flush">
+<div class="table-wrap">
+<table class="data-table">
+<thead>
+<tr>
+<th scope="col">Run</th>
+<th scope="col">Outcome</th>
+<th scope="col" class="numeric">Workers</th>
+<th scope="col">Slowest worker</th>
+<th scope="col" class="numeric">Total</th>
+</tr>
+</thead>
+<tbody>
+{{- range .Runs}}
+<tr>
+<td><a href="{{runDetailURL .DetailID}}">{{.DisplayName}}</a></td>
+<td><span class="badge badge--{{.Tone}}">{{.Outcome}}</span></td>
+<td class="numeric mono">{{.Workers}}</td>
+<td>{{.Slowest}}{{if ne .SlowestTime "—"}} <span class="muted mono">{{.SlowestTime}}</span>{{end}}</td>
+<td class="numeric mono">{{.Total}}</td>
+</tr>
+{{- end}}
+</tbody>
+</table>
+</div>
+</div>
+</section>
+{{- end}}
 </div>
 {{end}}

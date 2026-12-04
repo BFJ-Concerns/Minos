@@ -96,12 +96,12 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    `provision-archive-transport destination PUBLIC_KEY DESTINATION
    AUTHORIZED_KEYS BOX_ADDRESS RECEIVER_PATH`: the box's key lands in the
    account's `authorized_keys` as one `restrict,from=…,command=…` line, so
-   the key opens no shell and reaches exactly three operations — landing
-   an archive artefact beside its final name under `DESTINATION`,
-   committing it there once the box's own pipeline has succeeded, and
-   listing the timing sidecars — from the box's address alone. Re-running it replaces
-   an earlier line for the same key. Copy `docs/` to
-   `/opt/minos/docs` so the installed systemd units can link to the guide. Install
+   the key opens no shell and works only from the box's address. The command
+   accepts an archive artefact under `DESTINATION`, commits it once the box's
+   pipeline succeeds, and lists timing sidecars or stored bundles.
+   Re-running provisioning replaces an earlier line for the same key. Copy
+   `docs/` to `/opt/minos/docs` so the installed systemd units can link to the
+   guide. Install
    `deploy/environment.d/50-minos-path.conf` as
    `~/.config/environment.d/50-minos-path.conf` — the shipped file already
    uses `${HOME}` for the per-user bin directories, so it is portable
@@ -1166,6 +1166,11 @@ recent-timings-command = "/opt/minos/run-body/list-recent-timings"
 delivered within the window — the same per-step and per-agent detail a live run
 shows, for runs whose directories have already been swept. Without the key the
 route answers with no runs rather than failing.
+
+The operator's Archives screen uses the same command to page through
+committed bundles, including those without a timing sidecar. Install the
+matching `archive-receiver` on the archive host so it supports the
+`inventory` request.
 
 A response carries at most `limit` runs: 60 unless the query sets `limit`,
 which is held at 500. The window, `hours`, is 24 unless the query sets it,
