@@ -16,7 +16,7 @@ Your concern decides what you look for, never where you look: any part of the ch
 
 {{planned-focus}}
 
-Start there. How much of the change you must get through depends on whether the plan gave your concern to you alone. A change too large for one specialist to read for one kind of problem is divided among several specialists of that concern, each answerable for a share of the changed paths. The plan's other specialists of your own concern follow, each with its share, and nothing follows when there are none:
+Start there. How much of the change you must get through depends on whether the plan gave your concern to you alone. Where the plan judges a change to be more than one specialist's reading for a concern, it divides the change among several specialists of that concern, each answerable for a share of the changed paths. The plan's other specialists of your own concern follow, each with its share, and nothing follows when there are none:
 
 {{same-concern-units}}
 
