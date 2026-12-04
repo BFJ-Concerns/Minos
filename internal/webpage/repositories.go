@@ -22,7 +22,7 @@ var repositoriesPage = Page{
 type repositoriesView struct {
 	Repositories []repositoryDirectoryEntry
 	ForgeCount   int
-	Unreadable   []error
+	Rejected     []error
 }
 
 type repositoryDirectoryEntry struct {
@@ -47,7 +47,7 @@ func showRepositories(_ *http.Request, read Readings) (any, error) {
 		if !errors.As(err, &partial) {
 			return nil, err
 		}
-		view.Unreadable = partial.Files
+		view.Rejected = partial.Files
 	}
 	forges := map[string]struct{}{}
 	for _, repo := range repos {
