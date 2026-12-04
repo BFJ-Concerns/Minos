@@ -175,6 +175,36 @@ describe("live refresh", () => {
     });
   }
 
+  test("a failed reading waits while the tab is hidden and retries when visible", async () => {
+    const page = openPage(pages.queue.html, "http://minos.test/queue");
+    await page.advance(QUEUE_INTERVAL);
+    assert.equal(page.requests.length, 1);
+
+    page.document.hidden = true;
+    await page.respond(pages.queueUnreadable.html, pages.queueUnreadable.status);
+    assert.match(liveTooltip(page), /Automatic retry waits for this tab to be visible/);
+    assert.ok(shown(rowFor(page, "#51")), "the last reading stays on screen");
+    await page.advance(QUEUE_INTERVAL * 2);
+    assert.equal(page.requests.length, 1, "a hidden tab does not retry");
+    assert.match(liveTooltip(page), /Automatic retry waits for this tab to be visible/);
+
+    page.document.hidden = false;
+    await page.advance(QUEUE_INTERVAL);
+    assert.equal(page.requests.length, 2, "polling resumes when the tab shows again");
+    await page.respond(pages.queueNothingWaiting.html);
+    assert.deepEqual(liveControl(page), {state: "active", label: "Auto-refresh"});
+    assert.equal(rowFor(page, "#51"), null, "the recovered reading is on screen");
+  });
+
+  test("the last refresh keeps ageing while automatic refresh is paused", async () => {
+    const page = openPage(pages.queue.html, "http://minos.test/queue");
+    page.click(page.document.querySelector("[data-live-pause]"));
+    assert.match(liveTooltip(page), /Page refreshed just now/);
+    await page.advance(60_000);
+    assert.equal(page.requests.length, 0);
+    assert.match(liveTooltip(page), /Live updates paused.*Page refreshed 1 minute ago/);
+  });
+
   test("manual readings show progress while paused, and errors retry only once resumed", async () => {
     const page = openPage(pages.queue.html, "http://minos.test/queue");
     const pause = page.document.querySelector("[data-live-pause]");

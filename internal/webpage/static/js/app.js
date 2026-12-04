@@ -751,7 +751,7 @@
 
     setInterval(function () {
       if (paused || document.hidden || inFlight) {
-        if (failed) renderControl();
+        if (paused || failed) renderControl();
         return;
       }
       remaining--;
