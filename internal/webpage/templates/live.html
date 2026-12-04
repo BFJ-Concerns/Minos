@@ -35,8 +35,16 @@
 
 <div class="summary-item">
 <span class="summary-label">Dispatched workers</span>
+{{- if not .Status.TimingsConfigured}}
+<div class="summary-value">Unknown</div>
+<span class="summary-note">Live worker timings are disabled</span>
+{{- else if .UnreadTimings}}
+<div class="summary-value">Unknown</div>
+<span class="summary-note">{{.TotalWorkers}} recorded; {{.UnreadTimings}} {{if eq .UnreadTimings 1}}run's{{else}}runs'{{end}} timings could not be read</span>
+{{- else}}
 <div class="summary-value">{{.TotalWorkers}}</div>
-<span class="summary-note">{{if .Status.TimingsConfigured}}Live worker timings enabled{{else}}Live worker timings disabled{{end}}</span>
+<span class="summary-note">From the live worker timings</span>
+{{- end}}
 </div>
 </section>
 

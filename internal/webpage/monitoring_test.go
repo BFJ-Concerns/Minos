@@ -69,10 +69,13 @@ func TestOperatorLiveRunsShowStatusWithoutOpeningRunDirectories(t *testing.T) {
 	response := visit(site, "/live", session)
 	assertMonitoringPage(t, response.Code, response.Body.String(), "2 of 2 run slots occupied",
 		"acme/widget #3", "abcdef", "review (attempt 2)", "Explore", "explore codex",
-		"run-2", "starting", "timings command failed", "Worker timing records could not be read.")
+		"run-2", "starting", "timings command failed", "Worker timing records could not be read.",
+		// One run's timings could not be read, so the total is not known.
+		"Dispatched workers Unknown")
 	status.TimingsConfigured = false
 	response = visit(site, "/live", session)
-	assertMonitoringPage(t, response.Code, response.Body.String(), "Live worker timings are disabled.")
+	assertMonitoringPage(t, response.Code, response.Body.String(), "Live worker timings are disabled.",
+		"Dispatched workers Unknown Live worker timings are disabled")
 	if strings.Contains(response.Body.String(), "No dispatched workers are recorded yet.") {
 		t.Error("disabled worker timings were shown as a pending recording")
 	}

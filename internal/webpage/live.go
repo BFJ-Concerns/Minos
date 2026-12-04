@@ -41,10 +41,13 @@ type liveWorker struct {
 }
 
 type liveView struct {
-	Status       shell.StatusDocument
-	Runs         []liveRun
-	SlotPercent  int
-	TotalWorkers int
+	Status      shell.StatusDocument
+	Runs        []liveRun
+	SlotPercent int
+	// TotalWorkers sums the workers the readable timing records hold; it is
+	// the count only while UnreadTimings is zero and timings are configured.
+	TotalWorkers  int
+	UnreadTimings int
 }
 
 func showLive(r *http.Request, read Readings) (any, error) {
@@ -75,11 +78,15 @@ func showLive(r *http.Request, read Readings) (any, error) {
 			runElapsed = duration(now.Sub(started))
 		}
 		view.TotalWorkers += len(timing.Workers)
+		timingsError := run.RunDir != "" && (err != nil || string(run.Timings) == "null")
+		if timingsError {
+			view.UnreadTimings++
+		}
 		view.Runs = append(view.Runs, liveRun{
 			StatusRun:     run,
 			Workers:       timing.Workers,
 			ActiveWorkers: active,
-			TimingsError:  run.RunDir != "" && (err != nil || string(run.Timings) == "null"),
+			TimingsError:  timingsError,
 			DetailID:      liveDetailID(run),
 			Elapsed:       runElapsed,
 		})
@@ -96,7 +103,9 @@ func liveWorkerElapsed(w liveWorker, now time.Time) string {
 			return shownDuration(d)
 		}
 	}
-	if started := moment(w.StartedAt); !started.IsZero() && !now.Before(started) {
+	// Only a running worker counts up; one the runtime abandoned without an
+	// end has no duration to show.
+	if started := moment(w.StartedAt); w.Running && !started.IsZero() && !now.Before(started) {
 		return duration(now.Sub(started)) + " so far"
 	}
 	return ""
