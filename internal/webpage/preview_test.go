@@ -76,6 +76,21 @@ func TestOperatorPreviewChangesReadingsWithinTheSameSession(t *testing.T) {
 // Every screen renders in every scenario of the preview, so a template that
 // names a field a screen no longer has fails here, and the preview's
 // samples cannot go stale as the screens change.
+func TestPreviewOverviewNamesTheUnavailableReadings(t *testing.T) {
+	handler := operatorPreview(t)
+	login := submit(handler, "/sign-in", url.Values{"credential": {previewCredential}}, nil)
+	session := login.Result().Cookies()[0]
+	set := submit(handler, previewPath, url.Values{"scenario": {"Unavailable"}}, nil)
+	if set.Code != http.StatusSeeOther {
+		t.Fatalf("switching the preview to Unavailable returned %d", set.Code)
+	}
+	response := visit(handler, "/", session)
+	assertMonitoringPage(t, response.Code, response.Body.String(),
+		"Needs attention (3)", "Live status could not be read", "preview: live status could not be read",
+		"Sweep record could not be read", "preview: sweep record is unreadable",
+		"Recent run records could not be read", "preview: archive host did not respond")
+}
+
 func TestEveryPreviewScreenRendersInEveryScenario(t *testing.T) {
 	handler := operatorPreview(t)
 	login := submit(handler, "/sign-in", url.Values{"credential": {previewCredential}}, nil)

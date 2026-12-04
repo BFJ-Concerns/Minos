@@ -111,7 +111,6 @@ func TestSettingsPagesShowWhereEachValueComesFrom(t *testing.T) {
 		"service.status-context":           {">default<", "Minos"},
 		"forges.forgejo.api-base":          {"https://forge.example"},
 		"work-in-progress-branch-prefixes": {"service.toml, for every repository that sets none", "[&#34;structural/&#34;]"},
-		"routing.verifier":                 {">default<", "gpt-6.2-sol", "claude-opus-5-5", "both at medium effort"},
 		"listener.bind":                    {"restarted"},
 	} {
 		row := settingRowHTML(t, body, name)
@@ -134,7 +133,6 @@ func TestSettingsPagesShowWhereEachValueComesFrom(t *testing.T) {
 		"review.threshold":                 {"this repository&#39;s estate.toml", "<option selected>Low</option>", "Remove, so the default applies"},
 		"work-in-progress-branch-prefixes": {"service-wide, in service.toml", "[&#34;structural/&#34;]", "Set it here"},
 		"filing-destination":               {">default<", "pull-request-comment"},
-		"routing.proposer":                 {">default<", "gpt-6.2-sol", "claude-opus-5-5", "both at medium effort"},
 	} {
 		row := settingRowHTML(t, body, name)
 		for _, want := range shows {
@@ -148,6 +146,31 @@ func TestSettingsPagesShowWhereEachValueComesFrom(t *testing.T) {
 	}
 	if missing := visit(site, "/repositories/forgejo/bfj/elsewhere/settings", session); missing.Code != http.StatusNotFound {
 		t.Errorf("an unenrolled repository's settings answered %d, want 404", missing.Code)
+	}
+}
+
+func TestSettingsPagesShowEachRoutingRolesOwnDefault(t *testing.T) {
+	_, read, write := configurationRoot(t)
+	site, _ := testSite(t, read, write)
+	session := signIn(t, site)
+	for _, path := range []string{"/settings", "/repositories/forgejo/bfj/estate/settings"} {
+		response := visit(site, path, session)
+		assertMonitoringPage(t, response.Code, response.Body.String())
+		for role, want := range map[string]string{
+			"exploration":          "Codex · gpt-6.1-sol · high. Claude only · claude-opus-5-5 · high.",
+			"proposer":             "Codex · gpt-6.2-sol · medium. Claude only · claude-opus-5-5 · medium.",
+			"verifier":             "Claude · claude-opus-5-5 · medium. Codex only · gpt-6.1-sol · medium.",
+			"brief-planner":        "Codex · gpt-6.1-sol · high. Claude only · claude-opus-5-5 · high.",
+			"judgement":            "Claude · claude-opus-5-5 · medium. Codex only · gpt-6.1-sol · medium.",
+			"description":          "Claude · claude-opus-5-5 · medium. Codex only · gpt-6.1-sol · medium.",
+			"walkthrough":          "Claude · claude-opus-5-5 · xhigh. Codex only · gpt-6.1-sol · xhigh.",
+			"walkthrough-diagrams": "Codex · gpt-6.1-sol · xhigh. Claude only · claude-opus-5-5 · xhigh.",
+		} {
+			row := settingRowHTML(t, response.Body.String(), "routing."+role)
+			if got := visibleText(enclosing(t, row, `class="setting-value--prose"`, "span")); got != want {
+				t.Errorf("%s routing.%s shows %q, want %q", path, role, got, want)
+			}
+		}
 	}
 }
 

@@ -65,18 +65,22 @@ func showQueue(_ *http.Request, read Readings) (any, error) {
 
 	var routine, reviewed []queueEntry
 	for _, row := range sweep.Deferrals {
-		cat, tone, highlight, needsAttention := classifyDeferral(row.Reason)
+		reason := displayedDeferralReason(row.Reason, row.Reasons)
+		cat, tone, highlight, needsAttention := classifyDeferral(reason)
 		entry := queueEntry{
 			Name:      row.Owner + "/" + row.Repo + " #" + row.PR,
 			Forge:     row.Forge,
 			Category:  cat,
 			Tone:      tone,
 			Highlight: highlight,
-			Reason:    deferralLabel(row.Reason),
-			Reviewed:  row.Reason == shell.CompletedMarkerReason,
+			Reason:    deferralLabel(reason),
+			Reviewed:  reason == shell.CompletedMarkerReason,
 		}
-		for _, reason := range row.Reasons {
-			if label := deferralLabel(reason); label != entry.Reason && !slices.Contains(entry.Reasons, label) {
+		if primary := deferralLabel(row.Reason); primary != "" && primary != entry.Reason {
+			entry.Reasons = append(entry.Reasons, primary)
+		}
+		for _, other := range row.Reasons {
+			if label := deferralLabel(other); label != entry.Reason && !slices.Contains(entry.Reasons, label) {
 				entry.Reasons = append(entry.Reasons, label)
 			}
 		}
@@ -123,12 +127,35 @@ func sweepOverdue(stamp string) bool {
 	return !completed.IsZero() && time.Since(completed) > shippedSweepStaleAfter
 }
 
+const deferralUnavailable = "Unavailable"
+
+// Surface failed readings even when admission had another reason to defer.
+func displayedDeferralReason(primary string, reasons []string) string {
+	displayed := primary
+	primaryCategory, _, _, attention := classifyDeferral(primary)
+	if primaryCategory == deferralUnavailable {
+		return primary
+	}
+	for _, reason := range reasons {
+		category, _, _, needsAttention := classifyDeferral(reason)
+		if category == deferralUnavailable {
+			return reason
+		}
+		if needsAttention && !attention {
+			displayed, attention = reason, true
+		}
+	}
+	return displayed
+}
+
 func classifyDeferral(reason string) (category, tone string, highlight, needsAttention bool) {
 	switch {
-	case reason == shell.StoppedHeadReason:
+	case reason == shell.StoppedHeadReason,
+		strings.HasPrefix(reason, "successor made no progress beyond stage ") && strings.HasSuffix(reason, " and published no new head or review"):
+		// Older sweep records used the continuation's cause as the reason.
 		return "Stopped", "danger", true, true
 	case strings.HasPrefix(reason, "dependency state unavailable: "):
-		return "Unavailable", "danger", true, true
+		return deferralUnavailable, "danger", true, true
 	case strings.HasPrefix(reason, "open dependencies: "):
 		return "Dependency", "warning", true, false
 	case reason == shell.CompletedMarkerReason:
@@ -142,7 +169,7 @@ func classifyDeferral(reason string) (category, tone string, highlight, needsAtt
 	case "pull request snapshot unavailable", "comment commands unavailable",
 		"admission source repository unavailable", "admission changed paths unavailable",
 		"pull request reconciliation failed":
-		return "Unavailable", "danger", true, true
+		return deferralUnavailable, "danger", true, true
 	}
 	if strings.HasPrefix(reason, "admission ") {
 		return "Admission rule", "neutral", false, false

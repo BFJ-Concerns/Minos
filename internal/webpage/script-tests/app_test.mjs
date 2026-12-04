@@ -8,6 +8,7 @@ import { after, before, describe, test } from "node:test";
 import { openPage, startPreview } from "./script-harness.mjs";
 
 const QUEUE_INTERVAL = 30_000;
+const LIVE_INTERVAL = 15_000;
 const READING_DEADLINE = 120_000;
 
 let pages;
@@ -20,6 +21,8 @@ before(async () => {
     ["queue", "Sample", "/queue"],
     ["queueNothingWaiting", "Progressed", "/queue"],
     ["queueUnreadable", "Unavailable", "/queue"],
+    ["live", "Sample", "/live"],
+    ["liveProgressed", "Progressed", "/live"],
     ["failures", "Sample", "/failures"],
   ]) {
     await preview.scenario(scenario);
@@ -35,6 +38,10 @@ after(async () => {
 function liveControl(page) {
   const control = page.document.querySelector("[data-live-control]");
   return { state: control.getAttribute("data-state"), label: control.querySelector("[data-live-label]").textContent };
+}
+
+function liveTooltip(page) {
+  return page.document.querySelector("[data-live-control]").title;
 }
 
 function filterInput(page) {
@@ -78,16 +85,8 @@ describe("live refresh", () => {
     assert.equal(filterInput(page).value, "#50");
     assert.equal(page.document.activeElement, link, "focus stays on the link it was on");
 
-    // A reading slower than the interval is slow, not failed.
-    await page.advance(QUEUE_INTERVAL);
-    assert.equal(page.requests.length, 2);
-    await page.advance(QUEUE_INTERVAL);
-    assert.deepEqual(liveControl(page), { state: "active", label: "Slow reading…" });
-    assert.ok(!page.requests[1].aborted);
-
-    // Held past its deadline, it fails and says so, keeping what it showed.
-    await page.advance(READING_DEADLINE - QUEUE_INTERVAL);
-    assert.ok(page.requests[1].aborted, "the deadline abandons the reading");
+    // A reading held past its deadline fails, keeping what it showed.
+    await page.advance(QUEUE_INTERVAL + READING_DEADLINE);
     const failed = liveControl(page);
     assert.equal(failed.state, "error");
     assert.match(failed.label, /^Update failed/);
@@ -109,6 +108,108 @@ describe("live refresh", () => {
     const focused = page.document.activeElement;
     assert.equal(focused.getAttribute("href"), "/live", "focus returns to the same link");
     assert.ok(root.contains(focused));
+  });
+
+  for (const screen of [
+    {
+      name: "Queue", path: "/queue", initial: "queue", next: "queueNothingWaiting",
+      interval: QUEUE_INTERVAL, changed: "No pull requests were waiting for a slot.",
+    },
+    {
+      name: "Live runs", path: "/live", initial: "live", next: "liveProgressed",
+      interval: LIVE_INTERVAL, changed: "Classify the verdict",
+    },
+  ]) {
+    test("shows slow and failed at their boundaries and accepts a slow success on " + screen.name, async () => {
+      const page = openPage(pages[screen.initial].html, "http://minos.test" + screen.path);
+      const root = page.document.querySelector("[data-live-root]");
+      assert.ok(!root.textContent.includes(screen.changed));
+      await page.advance(screen.interval);
+      assert.equal(page.requests.length, 1);
+
+      await page.advance(screen.interval - 1);
+      assert.deepEqual(liveControl(page), {state: "active", label: "Updating…"});
+      await page.advance(1);
+      assert.deepEqual(liveControl(page), {state: "active", label: "Slow reading…"});
+      assert.match(liveTooltip(page), new RegExp(screen.interval / 1_000 + "s interval"));
+
+      await page.advance(screen.interval);
+      assert.equal(page.requests.length, 1, "slow readings never overlap another poll");
+      assert.equal(page.requests[0].aborted, false);
+      await page.respond(pages[screen.next].html);
+      assert.deepEqual(liveControl(page), {state: "active", label: "Live"});
+      assert.ok(root.textContent.includes(screen.changed), "the slow reading updated the page in place");
+
+      await page.advance(screen.interval);
+      assert.equal(page.requests.length, 2);
+      await page.advance(READING_DEADLINE - 1);
+      assert.equal(page.requests[1].aborted, false);
+      assert.equal(liveControl(page).label, "Slow reading…");
+      await page.advance(1);
+      assert.equal(page.requests[1].aborted, true);
+      assert.equal(liveControl(page).state, "error");
+      assert.match(liveControl(page).label, /^Update failed/);
+      assert.ok(root.textContent.includes(screen.changed), "the last good reading stays visible");
+
+      await page.advance(screen.interval - 1);
+      assert.equal(page.requests.length, 2);
+      await page.advance(1);
+      assert.equal(page.requests.length, 3);
+      assert.match(liveControl(page).label, /^Retrying…/);
+      await page.advance(screen.interval - 1);
+      assert.match(liveControl(page).label, /^Retrying…/);
+      await page.advance(1);
+      assert.match(liveControl(page).label, /^Slow retry…/);
+      await page.respond(pages[screen.initial].html);
+      assert.deepEqual(liveControl(page), {state: "active", label: "Live"});
+      assert.ok(!root.textContent.includes(screen.changed));
+    });
+  }
+
+  test("manual readings show progress while paused, and errors retry only once resumed", async () => {
+    const page = openPage(pages.queue.html, "http://minos.test/queue");
+    const pause = page.document.querySelector("[data-live-pause]");
+    const refresh = page.document.querySelector("[data-live-refresh]");
+    page.click(pause);
+    assert.deepEqual(liveControl(page), {state: "paused", label: "Paused"});
+    await page.advance(QUEUE_INTERVAL);
+    assert.equal(page.requests.length, 0);
+
+    page.click(refresh);
+    assert.deepEqual(liveControl(page), {state: "paused", label: "Updating…"});
+    assert.match(liveTooltip(page), /Live updates paused/);
+    await page.advance(QUEUE_INTERVAL - 1);
+    assert.equal(liveControl(page).label, "Updating…");
+    await page.advance(1);
+    assert.deepEqual(liveControl(page), {state: "paused", label: "Slow reading…"});
+    await page.respond(pages.queueNothingWaiting.html);
+    assert.deepEqual(liveControl(page), {state: "paused", label: "Paused"});
+    assert.equal(rowFor(page, "#51"), null);
+
+    page.click(refresh);
+    await page.respond(pages.queueUnreadable.html, pages.queueUnreadable.status);
+    assert.equal(liveControl(page).state, "error", "an error fails on arrival");
+    assert.match(liveControl(page).label, /^Paused · failed/);
+    assert.match(liveTooltip(page), /Live updates paused/);
+    assert.doesNotMatch(liveTooltip(page), /Retries automatically/);
+    await page.advance(QUEUE_INTERVAL);
+    assert.equal(page.requests.length, 2, "paused failures do not retry on their own");
+
+    page.click(refresh);
+    assert.match(liveControl(page).label, /^Retrying…/);
+    await page.advance(QUEUE_INTERVAL);
+    assert.match(liveControl(page).label, /^Slow retry…/);
+    assert.match(liveTooltip(page), /taking longer.*Live updates paused/);
+    await page.respond(pages.queueUnreadable.html, pages.queueUnreadable.status);
+    assert.match(liveControl(page).label, /^Paused · failed/);
+
+    page.click(pause);
+    assert.match(liveTooltip(page), /Retries automatically/);
+    await page.advance(QUEUE_INTERVAL);
+    assert.equal(page.requests.length, 4);
+    await page.respond(pages.queue.html);
+    assert.deepEqual(liveControl(page), {state: "active", label: "Live"});
+    assert.ok(shown(rowFor(page, "#51")));
   });
 
   test("a refresh by hand keeps the operator's text, selection and focus in the filter, through a failure and a recovery", async () => {

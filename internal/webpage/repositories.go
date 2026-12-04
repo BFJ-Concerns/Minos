@@ -1,6 +1,7 @@
 package webpage
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/BFJ-Concerns/Minos/internal/shell"
@@ -21,6 +22,7 @@ var repositoriesPage = Page{
 type repositoriesView struct {
 	Repositories []repositoryDirectoryEntry
 	ForgeCount   int
+	Unreadable   []error
 }
 
 type repositoryDirectoryEntry struct {
@@ -39,11 +41,15 @@ type repositoryDirectoryEntry struct {
 
 func showRepositories(_ *http.Request, read Readings) (any, error) {
 	cfg, repos, err := read.Configuration()
+	view := repositoriesView{}
 	if err != nil {
-		return nil, err
+		var partial *shell.RepositoryConfigurationErrors
+		if !errors.As(err, &partial) {
+			return nil, err
+		}
+		view.Unreadable = partial.Files
 	}
 	forges := map[string]struct{}{}
-	view := repositoriesView{}
 	for _, repo := range repos {
 		forges[repo.Forge] = struct{}{}
 		entry := repositoryDirectoryEntry{

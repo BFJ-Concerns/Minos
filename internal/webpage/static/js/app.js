@@ -435,9 +435,8 @@
   var liveRoot = document.querySelector("[data-live-root]");
   var liveIntervalSec = liveRoot ? parseInt(liveRoot.getAttribute("data-refresh"), 10) : 0;
 
-  // A reading slower than the screen's interval is shown as slow; only one
-  // that has not answered within this deadline counts as failed, so a
-  // deployment whose readings take longer than the interval stays live.
+  // A pending reading is shown as slow at the screen's interval and
+  // abandoned at the deadline. A reading that returns an error fails at once.
   var READING_DEADLINE_SEC = 120;
 
   if (liveRoot && liveIntervalSec > 0) {
@@ -454,35 +453,31 @@
 
     function renderControl() {
       if (!control || !labelEl) return;
+      control.setAttribute("data-state", failed ? "error" : paused ? "paused" : "active");
+      var status = paused ? "Live updates paused." : "Updates every " + liveIntervalSec + "s.";
+      var lastReading;
+      var age = failed ? formatStaleAge(lastSuccessAt) : "";
       if (failed) {
-        control.setAttribute("data-state", "error");
-        var age = formatStaleAge(lastSuccessAt);
-        if (inFlight) {
-          labelEl.textContent = age ? "Retrying… · " + age : "Retrying…";
-        } else if (paused) {
-          labelEl.textContent = age ? "Paused · failed (" + age + ")" : "Paused · update failed";
-        } else {
-          labelEl.textContent = age ? "Update failed · " + age : "Update failed · retrying";
-        }
-        control.title = age
-          ? "Last refresh failed; shown data is " + age + ". Retries automatically."
-          : "Last refresh failed. Retries automatically.";
-        return;
+        lastReading = age ? "Last refresh failed. Shown data is " + age + "." : "Last refresh failed.";
+        if (!paused && !inFlight) status = "Retries automatically.";
+      } else {
+        lastReading = "Last updated " + formatRelative(new Date(lastSuccessAt));
       }
-      if (paused) {
-        control.setAttribute("data-state", "paused");
-        labelEl.textContent = "Paused";
-        control.title = "Live updates paused";
-        return;
+
+      if (inFlight) {
+        var activity = failed ? "Retrying…" : "Updating…";
+        if (slow) activity = failed ? "Slow retry…" : "Slow reading…";
+        labelEl.textContent = failed && age ? activity + " · " + age : activity;
+        control.title = (slow ? "This reading is taking longer than the " + liveIntervalSec + "s interval. " : "") +
+          lastReading + " · " + status;
+      } else if (failed) {
+        var failure = paused ? "Paused · failed" : "Update failed";
+        labelEl.textContent = age ? failure + " · " + age : failure;
+        control.title = lastReading + " " + status;
+      } else {
+        labelEl.textContent = paused ? "Paused" : "Live";
+        control.title = status + " · " + lastReading;
       }
-      control.setAttribute("data-state", "active");
-      if (inFlight && slow) {
-        labelEl.textContent = "Slow reading…";
-        control.title = "This reading is taking longer than the " + liveIntervalSec + "s interval · Last updated " + formatRelative(new Date(lastSuccessAt));
-        return;
-      }
-      labelEl.textContent = inFlight ? "Updating…" : "Live";
-      control.title = "Updates every " + liveIntervalSec + "s · Last updated " + formatRelative(new Date(lastSuccessAt));
     }
 
     function snapshotFilters(container) {
@@ -713,12 +708,10 @@
         failed = false;
         lastSuccessAt = Date.now();
         remaining = liveIntervalSec;
-        renderControl();
         if (control) triggerAnim(control, "is-arrived");
       }).catch(function () {
         failed = true;
         remaining = liveIntervalSec;
-        renderControl();
       }).finally(function () {
         clearTimeout(slowNotice);
         clearTimeout(deadline);

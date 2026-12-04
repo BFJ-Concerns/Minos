@@ -113,7 +113,8 @@ func SweepCommand(ctx context.Context, args []string) error {
 			}
 		}
 		if result.Decision == SpawnAttention {
-			result.DeferralReason = result.Detail
+			result.DeferralReason = StoppedHeadReason
+			result.DeferralReasons = append(result.DeferralReasons, result.Detail)
 		}
 		if result.DeferralReason != "" {
 			document.Deferrals = append(document.Deferrals, sweepDeferral{
