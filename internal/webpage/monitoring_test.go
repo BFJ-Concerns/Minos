@@ -310,11 +310,15 @@ func TestOverviewAllClearSaysWhichRunsItChecked(t *testing.T) {
 
 func TestOverviewAgreesWithQueueAboutSweepAttention(t *testing.T) {
 	for _, tc := range []struct {
-		label, reason, warning, state string
-		reasons                       []string
-		age                           time.Duration
+		label, reason, warning, state, routineReason string
+		reasons                                      []string
+		age                                          time.Duration
 	}{
 		{label: "healthy"},
+		{label: "draft", reason: "draft", state: "Draft", routineReason: "Draft pull request"},
+		{label: "work-in-progress branch", reason: `work-in-progress branch "wip/test"`, state: "WIP branch",
+			reasons:       []string{`work-in-progress branch "wip/test"`, "open dependencies: acme/other#8"},
+			routineReason: `work-in-progress branch "wip/test" open dependencies: acme/other#8`},
 		{label: "unavailable snapshot", reason: "pull request snapshot unavailable", warning: "pull request snapshot unavailable", state: "Unavailable"},
 		{label: "unavailable dependency on a WIP branch", reason: `work-in-progress branch "wip/test"`,
 			reasons: []string{`work-in-progress branch "wip/test"`, "dependency state unavailable: forge timed out"},
@@ -351,6 +355,21 @@ func TestOverviewAgreesWithQueueAboutSweepAttention(t *testing.T) {
 				assertMonitoringPage(t, home.Code, home.Body.String(), "Nothing needs attention")
 				if strings.Contains(home.Body.String(), `aria-label="Needs attention"`) {
 					t.Fatal("healthy overview showed an attention card")
+				}
+				assertMonitoringPage(t, queue.Code, queue.Body.String())
+				if strings.Contains(queue.Body.String(), `id="attention"`) {
+					t.Fatal("Queue showed an attention section without a failed reading or stopped head")
+				}
+				if tc.routineReason != "" {
+					summary := visibleText(enclosing(t, home.Body.String(), "Queue &amp; sweep", "section"))
+					if !strings.Contains(summary, "1 deferred") {
+						t.Errorf("Overview did not count the routine deferral: %s", summary)
+					}
+					deferrals := enclosing(t, queue.Body.String(), `id="deferrals"`, "section")
+					row := tableRow(t, deferrals, "acme/widget #3")
+					if row["State"] != tc.state || row["Reason"] != tc.routineReason {
+						t.Errorf("Queue other deferrals row = %v, want %q and %q", row, tc.state, tc.routineReason)
+					}
 				}
 				return
 			}
