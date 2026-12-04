@@ -51,7 +51,11 @@ author, and the forge's own CI remains the build evidence.
    nothing changed since the head Minos last finished on.
 4. An exploration pass plans the review and dispatches the specialists the
    change gives work to: logic, failure handling, security, tests, and fit
-   with the project. A repository set to the quick review
+   with the project. Which concerns a change engages follows from what it
+   does and how far its effects reach, never from its size; a concern with
+   more to read than one specialist can give the attention the review depth
+   asks for is divided among several, each reading a share of the change.
+   A repository set to the quick review
    (`review.mode = "quick"`) has no plan and no specialists: one general
    reviewer reads the change for every kind of problem, and divides it
    among several general reviewers only when it is too large for one. A
@@ -362,7 +366,7 @@ Per-repository settings take their defaults from `[repositories]` in
 |---------|---------|--------|
 | `admission` | Ready pull requests from the same repository | Filters by labels, author, base branch, draft state, title, touched paths and fork source. [Admission settings](docs/deployment.md#pull-request-admission) |
 | `review.threshold` | `High` | Severity threshold the verdict classification weighs: `Critical`, `High`, `Medium` or `Low` |
-| `review.depth` | `standard` | How widely exploration plans and how far each reviewer reads around the change: `light`, `standard` or `thorough`; it never bounds the findings a review returns |
+| `review.depth` | `standard` | How widely exploration plans, and how closely and how far around the change each reviewer reads, which decides when a concern is divided among several specialists: `light`, `standard` or `thorough`; it never bounds the findings a review returns |
 | `review.mode` | `specialist` | Which review a head gets: `specialist`, planned by exploration with a specialist for each concern; `quick`, made by general reviewers with no concerns; or `automatic`, where an agent reads each head's change and chooses between the two by its risk. Both reviews merge and verify every finding alike |
 | `review.commit-status` | `false` | Whether Minos writes an informational commit status with each head's outcome |
 | `review.request-changes-rounds` | `3` | The distinct head with a request for changes from which a review also suggests reconsidering the approach |
@@ -413,8 +417,11 @@ systemctl --user start minos-sweep.service   # run a sweep pass now
 ```
 
 - The receiver serves a web page for the operator at the root of its
-  listener, behind one sign-in:
-  [setup](docs/deployment.md#the-web-page).
+  listener, behind one sign-in. It shows what needs attention, live and
+  recent runs, the sweep's queue, archives, timings, failures and crash
+  salvage, and each repository's findings, walkthroughs and description,
+  and it changes the configuration:
+  [setup and screens](docs/deployment.md#the-web-page).
 - `/status` reports live runs, the sweep's deferrals and the receiver's
   heartbeat, and `/runs/recent` lists recently finished runs. Both are
   optional, read-only and behind a bearer token:

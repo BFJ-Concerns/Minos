@@ -11,9 +11,12 @@ judgement module is missing.
 - `internal/shell/` — the Go service: webhook receiver, sweep, run
   lifecycle, configuration and the `minos forge` commands a run uses.
 - `internal/webpage/` — the web page the service serves its operator: the
-  one sign-in, the layout and stylesheet, and a Go file and a template for
-  each kind of page; the service's settings page and a repository's share
-  `settings.go` and `settings.html`. A page reads through `shell.StateReader`
+  one sign-in, the layout, the stylesheets, script and fonts under
+  `static/`, and a Go file and a template for each kind of screen, listed
+  in `pages` in `webpage.go`; the service's settings page and a
+  repository's share `settings.go` and `settings.html`, and the
+  walkthroughs screen and a repository's share `walkthroughs.go` and
+  `walkthroughs.html`. A page reads through `shell.StateReader`
   (`internal/shell/state_reader.go`) and changes a setting through the
   configuration writer (`internal/shell/settings_write.go`), and the
   service never imports it.
@@ -313,6 +316,9 @@ turns it red.
   test.
 - `node --test workflows/review_test.mjs` drives the review workflow's
   decision logic against synthetic run results and fixture briefs.
+- `just preview-webpage` serves the web page on loopback with sample data
+  and temporary configuration until interrupted, and prints the address
+  and the sign-in credential.
 - `node --test internal/webpage/script-tests/*_test.mjs` runs the web
   page's script (`internal/webpage/static/js/app.js`) on screens the
   sample-data preview renders, in a small document of its own
