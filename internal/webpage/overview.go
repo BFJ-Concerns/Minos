@@ -39,8 +39,12 @@ type overview struct {
 	// Attention holds everything needing the operator right now: unreadable
 	// repository files, sweep skips, stopped heads and failed or incomplete
 	// runs of the last 24 hours.
-	Attention          []attentionItem
-	RecentChecked      bool
+	Attention     []attentionItem
+	RecentChecked bool
+	// RecentRunsCovered says which runs the all-clear checked: every run of
+	// the window, or only the newest recentLimit where the listing stopped
+	// at its limit and earlier runs of the window may have failed.
+	RecentRunsCovered  string
 	RecentProblemCount int
 	// Optional live telemetry populated when Status / Sweep readings are wired.
 	HasStatus          bool
@@ -227,6 +231,10 @@ func showOverview(r *http.Request, read Readings) (any, error) {
 			})
 		} else if !takenAt.IsZero() {
 			view.RecentChecked = true
+			view.RecentRunsCovered = fmt.Sprintf("in the last %d hours", recentHours)
+			if len(runs) >= recentLimit {
+				view.RecentRunsCovered = fmt.Sprintf("among the newest %d of the last %d hours; earlier ones are not checked", recentLimit, recentHours)
+			}
 			const maxShownProblems = 6
 			shown := 0
 			for _, run := range runs {

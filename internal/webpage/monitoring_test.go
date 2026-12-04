@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -242,5 +243,30 @@ func TestOverviewShowsTheReviewerForEachForge(t *testing.T) {
 		if row["Forge"] != want.forge || row["Reviewer"] != want.reviewer {
 			t.Errorf("%s is shown on %q reviewed by %q, want %s reviewed by %s", want.repository, row["Forge"], row["Reviewer"], want.forge, want.reviewer)
 		}
+	}
+}
+
+// The overview's all-clear claims only the runs it checked: where the
+// listing stops at its limit, earlier runs of the day may have failed.
+func TestOverviewAllClearSaysWhichRunsItChecked(t *testing.T) {
+	for _, example := range []struct {
+		runs int
+		want string
+	}{
+		{2, "No failed or incomplete runs in the last 24 hours."},
+		{recentLimit, "No failed or incomplete runs among the newest 60 of the last 24 hours; earlier ones are not checked."},
+	} {
+		clean := make([]shell.RecentRun, example.runs)
+		for i := range clean {
+			clean[i] = shell.RecentRun{Unit: fmt.Sprintf("run-%d", i), Timings: json.RawMessage(`{"run_summary":{"outcome":"clean"}}`)}
+		}
+		site, _ := testSite(t, Readings{
+			Configuration: func() (shell.ServiceConfig, []shell.RepoConfig, error) { return shell.ServiceConfig{}, nil, nil },
+			RecentRuns: func(context.Context, int, int) ([]shell.RecentRun, time.Time, error) {
+				return clean, time.Now(), nil
+			},
+		}, Settings{})
+		response := visit(site, "/", signIn(t, site))
+		assertMonitoringPage(t, response.Code, response.Body.String(), "Nothing needs attention", example.want)
 	}
 }

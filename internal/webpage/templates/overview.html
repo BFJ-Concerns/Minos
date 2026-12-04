@@ -43,8 +43,8 @@
 <span class="status-dot status-dot--clean" aria-hidden="true"></span>
 <span class="all-clear-title">Nothing needs attention</span>
 <span>
-{{- if and .RecentChecked .HasSweep}}No failed or incomplete runs in the last 24 hours, no stopped heads, and all enrolled repositories read.
-{{- else if .RecentChecked}}No failed or incomplete runs in the last 24 hours.
+{{- if and .RecentChecked .HasSweep}}No stopped heads, all enrolled repositories read, and no failed or incomplete runs {{.RecentRunsCovered}}.
+{{- else if .RecentChecked}}No failed or incomplete runs {{.RecentRunsCovered}}.
 {{- else if .HasSweep}}No stopped heads and all enrolled repositories read in the last sweep.
 {{- else}}Configuration loaded cleanly.{{end}}
 </span>
