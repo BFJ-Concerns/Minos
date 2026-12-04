@@ -45,6 +45,9 @@ type Readings struct {
 	ServiceSettings func() ([]shell.SettingState, error)
 	// RepositoryDescription reads the kept description and last failure of an enrolled repository.
 	RepositoryDescription func(repo shell.RepoConfig) (*shell.RepositoryDescription, *shell.DescriptionFailure, error)
+	// Walkthroughs is the walkthrough kept for each pull request of one
+	// enrolled repository, the newest first.
+	Walkthroughs func(repo shell.RepoConfig) ([]shell.KeptWalkthrough, error)
 	// RepositorySettings is every setting of one enrolled repository and
 	// whether its own file, service.toml or the documented default sets it.
 	RepositorySettings func(repo shell.RepoConfig) ([]shell.SettingState, error)
@@ -65,6 +68,7 @@ func readingsFrom(state *shell.StateReader) Readings {
 		ServiceSettings:            state.ServiceSettings,
 		RepositoryDescription:      state.RepositoryDescription,
 		RepositorySettings:         state.RepositorySettings,
+		Walkthroughs:               state.Walkthroughs,
 	}
 }
 
