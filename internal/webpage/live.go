@@ -23,6 +23,7 @@ type liveRun struct {
 	Workers       []liveWorker
 	ActiveWorkers int
 	TimingsError  bool
+	StagesKnown   bool
 	DetailID      string
 	Elapsed       string
 }
@@ -91,11 +92,19 @@ func showLive(r *http.Request, read Readings) (any, error) {
 			Workers:       timing.Workers,
 			ActiveWorkers: active,
 			TimingsError:  timingsError,
+			StagesKnown:   liveStagesKnown(run),
 			DetailID:      liveDetailID(run),
 			Elapsed:       runElapsed,
 		})
 	}
 	return view, nil
+}
+
+// A run waiting for its directory has no stages yet. An error settling
+// the directory leaves both counts unknown.
+func liveStagesKnown(run shell.StatusRun) bool {
+	return len(run.Stages) > 0 || (run.RunDir == "" && run.Error == "") ||
+		(run.RunDir != "" && run.Stages != nil)
 }
 
 func liveWorkerElapsed(w liveWorker, now time.Time) string {

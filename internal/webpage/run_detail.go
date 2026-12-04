@@ -172,13 +172,14 @@ func describeLiveRun(view *runDetailView, run shell.StatusRun, timingsConfigured
 	view.Title = pullRequestTitle(run.Owner, run.Repo, run.PR, run.Unit)
 	view.Forge, view.Unit, view.Head = run.Forge, run.Unit, run.Head
 	view.StartedAt, view.Stage, view.Stages, view.Error = run.StartedAt, run.Stage, run.Stages, run.Error
-	view.StagesKnown = len(run.Stages) > 0 || (run.RunDir != "" && run.Stages != nil)
+	view.StagesKnown = liveStagesKnown(run)
 	view.Outcome, view.Tone = "In progress", "active"
 	if started := moment(run.StartedAt); !started.IsZero() {
 		view.Duration = duration(time.Since(started)) + " so far"
 	}
 	if !timingsConfigured || len(run.Timings) == 0 || string(run.Timings) == "null" {
-		view.NoTimings = true
+		view.WorkersKnown = timingsConfigured && run.RunDir == "" && run.Error == ""
+		view.NoTimings = !view.WorkersKnown
 		return
 	}
 	var running []runningStage
