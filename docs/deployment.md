@@ -1502,9 +1502,11 @@ it is one bundle older than `BEFORE`, newest first: the bundle's filename,
 a tab, its size in bytes, a tab, and its timing sidecar base64-encoded on
 one line, or nothing where the bundle has none. A bundle's filename has the
 form `<UTC stamp>-<name>.tar.zst`, where the name holds only letters,
-digits, `_`, `.` and `-`. Output without that first line, a line with the
-wrong number of fields, a bundle name of another form or a size that is
-not a whole number fails the whole listing. The call is stopped after 30
+digits, `_`, `.` and `-`. Output without that first line, a line with
+fewer than three fields, a bundle name of another form or a size that is
+not a whole number fails the whole listing. Anything after the second tab
+is read as the sidecar, so a line with extra fields lists its bundle with
+an unreadable sidecar. The call is stopped after 30
 seconds.
 
 ## Repository review briefs
