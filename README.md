@@ -458,6 +458,10 @@ go test ./internal/webpage -run '^TestServeOperatorPreview$' -v -timeout=0 -args
 
 Keep the preview controls open in one tab. Its screen links open in new tabs.
 
+The page's script is tested on the same sample screens, with no browser:
+`node --test internal/webpage/script-tests/*_test.mjs`, which `just verify`
+runs too.
+
 - **Sample** shows the populated screens. In **Repositories**, open
   `warehouse-connector-01` for empty finding, description and walkthrough
   views. The **Failure screen** link opens a missing repository.
