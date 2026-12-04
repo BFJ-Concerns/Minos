@@ -8,14 +8,13 @@ import (
 // where individual repository owners sign in to see and change only their
 // own repositories' settings. Deferred under Later: in the project contract.
 var ownerAccessPage = Page{
-	Path:        "/access",
-	Title:       "Owner access",
-	Description: "Scoped web-page access for individual repository owners.",
-	NavGroup:    NavConfiguration,
-	NavIcon:     "access",
-	Later:       true,
-	Template:    "owner-access.html",
-	Show:        showOwnerAccess,
+	Path:     "/access",
+	Title:    "Owner access",
+	NavGroup: NavConfiguration,
+	NavIcon:  "access",
+	Later:    true,
+	Template: "owner-access.html",
+	Show:     showOwnerAccess,
 }
 
 type ownerAccessView struct {

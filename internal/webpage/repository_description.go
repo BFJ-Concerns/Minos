@@ -8,12 +8,11 @@ import (
 )
 
 var repositoryDescriptionPage = Page{
-	Path:        "/repositories/{forge}/{owner}/{repo}/description",
-	Title:       "Repository description",
-	Description: "Maintained architectural summary handed to reviewers beside guidance sources.",
-	NavKey:      "/repositories",
-	Template:    "repository-description.html",
-	Show:        showRepositoryDescription,
+	Path:     "/repositories/{forge}/{owner}/{repo}/description",
+	Title:    "Repository description",
+	NavKey:   "/repositories",
+	Template: "repository-description.html",
+	Show:     showRepositoryDescription,
 }
 
 type repositoryDescriptionView struct {

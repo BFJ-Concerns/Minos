@@ -11,7 +11,7 @@
 // templates/, and one line in pages. A Page reads through the Readings it is
 // handed and writes through the Settings, and reaches for nothing else, so
 // its test hands it both and needs no systemd, forge or archive host.
-// overview.go is the built example to copy; failures.go is a skeleton example.
+// overview.go is the example to copy.
 package webpage
 
 import (
@@ -51,8 +51,6 @@ type Page struct {
 	Path string
 	// Title names the page in the browser tab, header and navigation.
 	Title string
-	// Description is a concise subtitle shown beneath the page title.
-	Description string
 	// NavGroup places the screen in the sidebar when non-empty. Contextual
 	// screens reached from another screen (repository sub-views, run detail)
 	// leave NavGroup empty and set NavKey to highlight their parent section.
@@ -62,9 +60,6 @@ type Page struct {
 	// NavKey identifies which sidebar entry highlights while this page is
 	// shown. Defaults to Path when empty.
 	NavKey string
-	// Skeleton marks a screen whose visual shape is complete while its
-	// service reading is not yet wired.
-	Skeleton bool
 	// Later marks a screen whose capability is deferred under Later: in the
 	// project contract.
 	Later bool
@@ -172,12 +167,11 @@ func newSite(credentialFile string, read Readings, write Settings, pages []Page)
 		if page.NavGroup != "" {
 			path := strings.TrimSuffix(page.Path, "{$}")
 			grouped[page.NavGroup] = append(grouped[page.NavGroup], navigationEntry{
-				Path:     path,
-				Key:      page.activeNavKey(),
-				Title:    page.Title,
-				Icon:     page.NavIcon,
-				Skeleton: page.Skeleton,
-				Later:    page.Later,
+				Path:  path,
+				Key:   page.activeNavKey(),
+				Title: page.Title,
+				Icon:  page.NavIcon,
+				Later: page.Later,
 			})
 		}
 		mux.Handle("GET "+page.Path, site.signedIn(site.show(page)))

@@ -15,14 +15,13 @@ import (
 const shippedSweepStaleAfter = 15 * time.Minute
 
 var queuePage = Page{
-	Path:        "/queue",
-	Title:       "Queue",
-	Description: "Sweep freshness, items needing attention, concurrency waits, and deferrals.",
-	NavGroup:    NavMonitor,
-	NavIcon:     "queue",
-	Template:    "queue.html",
-	Show:        showQueue,
-	Refresh:     30 * time.Second,
+	Path:     "/queue",
+	Title:    "Queue",
+	NavGroup: NavMonitor,
+	NavIcon:  "queue",
+	Template: "queue.html",
+	Show:     showQueue,
+	Refresh:  30 * time.Second,
 }
 
 type queueEntry struct {

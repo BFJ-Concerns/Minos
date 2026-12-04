@@ -20,12 +20,11 @@ import (
 // A live run is named by its unit and an archived one by its archive's name
 // (the links the live and recent-runs screens make).
 var runDetailPage = Page{
-	Path:        "/runs/{id}",
-	Title:       "Run detail",
-	Description: "Stages, dispatched workers, timing waterfall, and run report for one run.",
-	NavKey:      "/recent",
-	Template:    "run-detail.html",
-	Show:        showRunDetail,
+	Path:     "/runs/{id}",
+	Title:    "Run detail",
+	NavKey:   "/recent",
+	Template: "run-detail.html",
+	Show:     showRunDetail,
 }
 
 type runDetailView struct {

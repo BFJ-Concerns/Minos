@@ -14,14 +14,13 @@ import (
 // needs attention, then live slot capacity, sweep freshness, and every
 // enrolled repository.
 var overviewPage = Page{
-	Path:        "/{$}",
-	Title:       "Overview",
-	Description: "What needs attention, live review capacity, and enrolled repositories.",
-	NavGroup:    NavMonitor,
-	NavIcon:     "overview",
-	Template:    "overview.html",
-	Refresh:     30 * time.Second,
-	Show:        showOverview,
+	Path:     "/{$}",
+	Title:    "Overview",
+	NavGroup: NavMonitor,
+	NavIcon:  "overview",
+	Template: "overview.html",
+	Refresh:  30 * time.Second,
+	Show:     showOverview,
 }
 
 type attentionItem struct {

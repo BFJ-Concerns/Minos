@@ -12,13 +12,12 @@ import (
 const archivePageSize = 100
 
 var archivesPage = Page{
-	Path:        "/archives",
-	Title:       "Archives",
-	Description: "Compressed terminal run bundles and archive retries.",
-	NavGroup:    NavHistory,
-	NavIcon:     "archives",
-	Template:    "archives.html",
-	Show:        showArchives,
+	Path:     "/archives",
+	Title:    "Archives",
+	NavGroup: NavHistory,
+	NavIcon:  "archives",
+	Template: "archives.html",
+	Show:     showArchives,
 }
 
 type archiveBundleView struct {

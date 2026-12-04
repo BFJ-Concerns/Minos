@@ -11,13 +11,12 @@ import (
 // took across them, how each engine and model's workers ran, and each run's
 // slowest worker, with a link into the run's own waterfall.
 var timingsPage = Page{
-	Path:        "/timings",
-	Title:       "Timings",
-	Description: "Stage and worker timing records across runs, engines, and review phases.",
-	NavGroup:    NavHistory,
-	NavIcon:     "timings",
-	Template:    "timings.html",
-	Show:        showTimings,
+	Path:     "/timings",
+	Title:    "Timings",
+	NavGroup: NavHistory,
+	NavIcon:  "timings",
+	Template: "timings.html",
+	Show:     showTimings,
 }
 
 type timingsView struct {

@@ -10,13 +10,12 @@ import (
 // effective review profile, enabled extras, description status and direct
 // links into its findings, description, walkthroughs and settings.
 var repositoriesPage = Page{
-	Path:        "/repositories",
-	Title:       "Repositories",
-	Description: "Enrolled repositories, effective review configuration, and workspace links.",
-	NavGroup:    NavMonitor,
-	NavIcon:     "repositories",
-	Template:    "repositories.html",
-	Show:        showRepositories,
+	Path:     "/repositories",
+	Title:    "Repositories",
+	NavGroup: NavMonitor,
+	NavIcon:  "repositories",
+	Template: "repositories.html",
+	Show:     showRepositories,
 }
 
 type repositoriesView struct {

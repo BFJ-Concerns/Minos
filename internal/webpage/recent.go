@@ -15,13 +15,12 @@ const (
 )
 
 var recentPage = Page{
-	Path:        "/recent",
-	Title:       "Recent runs",
-	Description: "Archived terminal runs, outcomes, durations, and skip or failure reasons.",
-	NavGroup:    NavHistory,
-	NavIcon:     "recent",
-	Template:    "recent.html",
-	Show:        showRecent,
+	Path:     "/recent",
+	Title:    "Recent runs",
+	NavGroup: NavHistory,
+	NavIcon:  "recent",
+	Template: "recent.html",
+	Show:     showRecent,
 }
 
 type recentView struct {

@@ -22,22 +22,19 @@ import (
 var files embed.FS
 
 var failurePage = Page{
-	Title:       "This page could not be shown",
-	Description: "The service could not complete this request.",
-	Template:    "failure.html",
+	Title:    "This page could not be shown",
+	Template: "failure.html",
 }
 
 // frame is what layout.html receives. Most templates define "content" and
 // receive Data directly; templates needing access to Refusal define "page".
 type frame struct {
-	Title       string
-	Description string
-	ActiveNav   string
-	NavGroups   []navGroup
-	Refresh     int
-	LiveFailed  bool
-	Skeleton    bool
-	Later       bool
+	Title      string
+	ActiveNav  string
+	NavGroups  []navGroup
+	Refresh    int
+	LiveFailed bool
+	Later      bool
 	// Refusal is why the form just submitted was not acted on.
 	Refusal string
 	Data    any
@@ -58,12 +55,11 @@ type navGroup struct {
 }
 
 type navigationEntry struct {
-	Path     string
-	Key      string
-	Title    string
-	Icon     string
-	Skeleton bool
-	Later    bool
+	Path  string
+	Key   string
+	Title string
+	Icon  string
+	Later bool
 }
 
 // repoWorkspace is passed to templates/partials/repo-header.html so every
@@ -112,16 +108,14 @@ func (site *site) render(w http.ResponseWriter, status int, page Page, data any,
 		}
 	}
 	shown := frame{
-		Title:       page.Title,
-		Description: page.Description,
-		ActiveNav:   activeNav,
-		Refresh:     int(page.Refresh / time.Second),
-		LiveFailed:  page.Template == failurePage.Template && page.Refresh > 0,
-		Skeleton:    page.Skeleton,
-		Later:       page.Later,
-		Refusal:     refusal,
-		Data:        data,
-		Auth:        page.Template == signInPage.Template,
+		Title:      page.Title,
+		ActiveNav:  activeNav,
+		Refresh:    int(page.Refresh / time.Second),
+		LiveFailed: page.Template == failurePage.Template && page.Refresh > 0,
+		Later:      page.Later,
+		Refusal:    refusal,
+		Data:       data,
+		Auth:       page.Template == signInPage.Template,
 	}
 	// Sign-in is the one page shown to a visitor who is not signed in, and
 	// it names no other page.

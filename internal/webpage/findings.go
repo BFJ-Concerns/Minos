@@ -13,12 +13,11 @@ import (
 )
 
 var findingsPage = Page{
-	Path:        "/repositories/{forge}/{owner}/{repo}/findings",
-	Title:       "Finding responses",
-	Description: "How published inline review findings were answered across pull requests.",
-	NavKey:      "/repositories",
-	Template:    "findings.html",
-	Show:        showFindings,
+	Path:     "/repositories/{forge}/{owner}/{repo}/findings",
+	Title:    "Finding responses",
+	NavKey:   "/repositories",
+	Template: "findings.html",
+	Show:     showFindings,
 }
 
 type findingsView struct {

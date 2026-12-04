@@ -20,24 +20,22 @@ import (
 // the file the deployer edits by hand, and the sweep, a webhook and each run
 // read that file afresh.
 var serviceSettingsPage = Page{
-	Path:        "/settings",
-	Title:       "Settings",
-	Description: "Service-wide configuration in service.toml and per-repository defaults.",
-	NavGroup:    NavConfiguration,
-	NavIcon:     "settings",
-	Template:    "settings.html",
-	Show:        showServiceSettings,
-	Change:      changeServiceSetting,
+	Path:     "/settings",
+	Title:    "Settings",
+	NavGroup: NavConfiguration,
+	NavIcon:  "settings",
+	Template: "settings.html",
+	Show:     showServiceSettings,
+	Change:   changeServiceSetting,
 }
 
 var repositorySettingsPage = Page{
-	Path:        "/repositories/{forge}/{owner}/{repo}/settings",
-	Title:       "Repository settings",
-	Description: "Per-repository overrides written to this repository's configuration file.",
-	NavKey:      "/repositories",
-	Template:    "settings.html",
-	Show:        showRepositorySettings,
-	Change:      changeRepositorySetting,
+	Path:     "/repositories/{forge}/{owner}/{repo}/settings",
+	Title:    "Repository settings",
+	NavKey:   "/repositories",
+	Template: "settings.html",
+	Show:     showRepositorySettings,
+	Change:   changeRepositorySetting,
 }
 
 type settingsView struct {

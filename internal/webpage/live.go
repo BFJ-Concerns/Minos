@@ -9,14 +9,13 @@ import (
 )
 
 var livePage = Page{
-	Path:        "/live",
-	Title:       "Live runs",
-	Description: "Active review units, stage progress, and dispatched agent workers.",
-	NavGroup:    NavMonitor,
-	NavIcon:     "live",
-	Template:    "live.html",
-	Show:        showLive,
-	Refresh:     15 * time.Second,
+	Path:     "/live",
+	Title:    "Live runs",
+	NavGroup: NavMonitor,
+	NavIcon:  "live",
+	Template: "live.html",
+	Show:     showLive,
+	Refresh:  15 * time.Second,
 }
 
 type liveRun struct {

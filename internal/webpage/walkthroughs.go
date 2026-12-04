@@ -16,22 +16,20 @@ import (
 // overview, the groups of what changed and the files each touched, what the
 // review of its head read, and its sequence diagrams as steps.
 var walkthroughsPage = Page{
-	Path:        "/walkthroughs",
-	Title:       "Walkthroughs",
-	Description: "Kept pull-request change summaries, touched files, and sequence diagrams.",
-	NavGroup:    NavHistory,
-	NavIcon:     "walkthroughs",
-	Template:    "walkthroughs.html",
-	Show:        showWalkthroughs,
+	Path:     "/walkthroughs",
+	Title:    "Walkthroughs",
+	NavGroup: NavHistory,
+	NavIcon:  "walkthroughs",
+	Template: "walkthroughs.html",
+	Show:     showWalkthroughs,
 }
 
 var repositoryWalkthroughsPage = Page{
-	Path:        "/repositories/{forge}/{owner}/{repo}/walkthroughs",
-	Title:       "Walkthroughs",
-	Description: "Kept pull-request walkthroughs and sequence diagrams for this repository.",
-	NavKey:      "/repositories",
-	Template:    "walkthroughs.html",
-	Show:        showRepositoryWalkthroughs,
+	Path:     "/repositories/{forge}/{owner}/{repo}/walkthroughs",
+	Title:    "Walkthroughs",
+	NavKey:   "/repositories",
+	Template: "walkthroughs.html",
+	Show:     showRepositoryWalkthroughs,
 }
 
 type walkthroughsView struct {
