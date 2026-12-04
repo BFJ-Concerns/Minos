@@ -157,14 +157,14 @@ func TestSettingsPagesShowEachRoutingRolesOwnDefault(t *testing.T) {
 		response := visit(site, path, session)
 		assertMonitoringPage(t, response.Code, response.Body.String())
 		for role, want := range map[string]string{
-			"exploration":          "Codex · gpt-6.1-sol · high. Claude only · claude-opus-5-5 · high.",
-			"proposer":             "Codex · gpt-6.2-sol · medium. Claude only · claude-opus-5-5 · medium.",
-			"verifier":             "Claude · claude-opus-5-5 · medium. Codex only · gpt-6.1-sol · medium.",
-			"brief-planner":        "Codex · gpt-6.1-sol · high. Claude only · claude-opus-5-5 · high.",
-			"judgement":            "Claude · claude-opus-5-5 · medium. Codex only · gpt-6.1-sol · medium.",
-			"description":          "Claude · claude-opus-5-5 · medium. Codex only · gpt-6.1-sol · medium.",
-			"walkthrough":          "Claude · claude-opus-5-5 · xhigh. Codex only · gpt-6.1-sol · xhigh.",
-			"walkthrough-diagrams": "Codex · gpt-6.1-sol · xhigh. Claude only · claude-opus-5-5 · xhigh.",
+			"exploration":          "Codex · gpt-6.1-sol · high. With only Claude provisioned, this role uses claude-opus-5-5 · high.",
+			"proposer":             "Codex · gpt-6.2-sol · medium. With only Claude provisioned, this role uses claude-opus-5-5 · medium.",
+			"verifier":             "Claude · claude-opus-5-5 · medium. With only Codex provisioned, this role uses gpt-6.1-sol · medium.",
+			"brief-planner":        "Codex · gpt-6.1-sol · high. With only Claude provisioned, this role uses claude-opus-5-5 · high.",
+			"judgement":            "Claude · claude-opus-5-5 · medium. With only Codex provisioned, this role uses gpt-6.1-sol · medium.",
+			"description":          "Claude · claude-opus-5-5 · medium. With only Codex provisioned, this role uses gpt-6.1-sol · medium.",
+			"walkthrough":          "Claude · claude-opus-5-5 · xhigh. With only Codex provisioned, this role uses gpt-6.1-sol · xhigh.",
+			"walkthrough-diagrams": "Codex · gpt-6.1-sol · xhigh. With only Claude provisioned, this role uses claude-opus-5-5 · xhigh.",
 		} {
 			row := settingRowHTML(t, response.Body.String(), "routing."+role)
 			if got := visibleText(enclosing(t, row, `class="setting-value--prose"`, "span")); got != want {

@@ -251,7 +251,7 @@ console.log(JSON.stringify({
 		if paired.Engine == "claude" {
 			other = defaults["codex"][role]
 		}
-		want := fmt.Sprintf("%s · %s · %s. %s only · %s · %s.",
+		want := fmt.Sprintf("%s · %s · %s. With only %s provisioned, this role uses %s · %s.",
 			engineNames[paired.Engine], paired.Model, paired.Effort,
 			engineNames[other.Engine], other.Model, other.Effort)
 		if got := routingRoleDefault(role); got != want {

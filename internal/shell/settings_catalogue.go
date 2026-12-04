@@ -139,7 +139,7 @@ func routingRoleDefault(role string) string {
 	if engine == "Claude" {
 		otherEngine, otherModel = "Codex", codex
 	}
-	return fmt.Sprintf("%s · %s · %s. %s only · %s · %s.", engine, model, effort, otherEngine, otherModel, effort)
+	return fmt.Sprintf("%s · %s · %s. With only %s provisioned, this role uses %s · %s.", engine, model, effort, otherEngine, otherModel, effort)
 }
 
 func settingsCatalogue() []Setting {
