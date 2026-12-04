@@ -169,7 +169,7 @@
 
 .card-title {
   font-size: var(--text-md);
-  font-weight: 650;
+  font-weight: 600;
   color: var(--text-primary);
   display: flex;
   flex-wrap: wrap;
@@ -518,7 +518,7 @@
 }
 
 .banner-title {
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .banner--success {
@@ -600,8 +600,8 @@
 }
 
 .btn--primary:hover {
-  background: var(--accent-hover);
-  border-color: var(--accent-hover);
+  background: var(--accent-solid-hover);
+  border-color: var(--accent-solid-hover);
   color: var(--accent-text);
 }
 
@@ -957,7 +957,7 @@ textarea.input {
 
 .empty-state-title {
   font-size: var(--text-md);
-  font-weight: 650;
+  font-weight: 600;
   color: var(--text-primary);
 }
 
