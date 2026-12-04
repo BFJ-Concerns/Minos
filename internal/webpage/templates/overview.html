@@ -172,7 +172,7 @@
 </td>
 <td data-label="Forge" class="col-nowrap">{{.Forge}}</td>
 <td data-label="Severity threshold" class="col-nowrap">{{if .Review.Threshold}}{{.Review.Threshold}}{{else}}<span class="muted">Default</span>{{end}}</td>
-<td data-label="Reviewer" class="col-nowrap mono">{{.BotLogin}}</td>
+<td data-label="Reviewer" class="col-nowrap"><span class="mono">{{.BotLogin}}</span></td>
 <td class="numeric col-actions">
 <div class="inline-actions">
 <a href="{{repoBasePath .Forge .Owner .Repo}}/findings">Findings</a>
