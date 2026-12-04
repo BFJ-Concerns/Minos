@@ -15,7 +15,7 @@
 <span class="banner-icon">{{template "icon-alert"}}</span>
 <div class="banner-body">
 <span class="banner-title">{{if eq (len .Rejected) 1}}Repository configuration rejected{{else}}Repository configurations rejected{{end}}</span>
-<p>New reviews are blocked for every repository until the rejected configuration is fixed.</p>
+<p>New reviews are blocked for every repository until all rejected repository files are fixed or removed.</p>
 <ul>
 {{- range .Rejected}}
 <li>{{.}}</li>

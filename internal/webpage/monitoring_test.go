@@ -421,7 +421,7 @@ func TestOverviewAgreesWithQueueAboutSweepAttention(t *testing.T) {
 }
 
 func TestOverviewAndDirectoryKeepValidRepositoriesAvailable(t *testing.T) {
-	const blockedReviews = "New reviews are blocked for every repository until the rejected configuration is fixed."
+	const blockedReviews = "New reviews are blocked for every repository until all rejected repository files are fixed or removed."
 	for _, tc := range []struct {
 		name, content, diagnostic string
 	}{
@@ -452,7 +452,7 @@ func TestOverviewAndDirectoryKeepValidRepositoriesAvailable(t *testing.T) {
 			response := visit(site, "/", session)
 			assertMonitoringPage(t, response.Code, response.Body.String(), "Repository configuration rejected", blockedReviews, broken, tc.diagnostic,
 				"Valid configuration 1 repository", "Repositories with valid configuration (1)")
-			if strings.Contains(visibleText(response.Body.String()), "Enrolled") {
+			if strings.Contains(strings.ToLower(visibleText(response.Body.String())), "enrolled") {
 				t.Fatal("overview reported enrolment with a rejected configuration")
 			}
 			row := enclosing(t, response.Body.String(), ">bfj/estate</a>", "tr")
@@ -462,6 +462,9 @@ func TestOverviewAndDirectoryKeepValidRepositoriesAvailable(t *testing.T) {
 			directory := visit(site, "/repositories", session)
 			assertMonitoringPage(t, directory.Code, directory.Body.String(),
 				"1 repository with valid configuration.", "Repository configuration rejected", blockedReviews, broken, tc.diagnostic, "bfj/estate", "quick · thorough")
+			if strings.Contains(strings.ToLower(visibleText(directory.Body.String())), "enrolled") {
+				t.Fatal("directory reported enrolment with a rejected configuration")
+			}
 			const findingsPath = "/repositories/forgejo/bfj/estate/findings"
 			assertMarkup(t, directory.Body.String(), `href="`+findingsPath+`">bfj/estate</a>`)
 			findings := visit(site, findingsPath, session)
@@ -469,17 +472,50 @@ func TestOverviewAndDirectoryKeepValidRepositoriesAvailable(t *testing.T) {
 			if err := os.Remove(repo); err != nil {
 				t.Fatal(err)
 			}
+			otherBroken := filepath.Join(root, "repos", "bbb-broken.toml")
+			if err := os.WriteFile(otherBroken, []byte(tc.content), 0o600); err != nil {
+				t.Fatal(err)
+			}
 			response = visit(site, "/", session)
 			assertMonitoringPage(t, response.Code, response.Body.String(),
-				"Repository configuration rejected", blockedReviews, "No repository configurations accepted", broken)
+				"Repository configuration rejected", blockedReviews, broken, otherBroken,
+				"Valid configuration 0 repositories", "Repositories with valid configuration (0)", "No repository configurations accepted")
 			directory = visit(site, "/repositories", session)
-			assertMonitoringPage(t, directory.Code, directory.Body.String(), "0 repositories with valid configuration.", blockedReviews, broken)
-			if strings.Contains(directory.Body.String(), "No repositories enrolled yet") {
-				t.Fatal("rejected configuration was shown as an empty enrolment")
+			assertMonitoringPage(t, directory.Code, directory.Body.String(),
+				"Repository configurations rejected", "0 repositories with valid configuration.", blockedReviews, broken, otherBroken)
+			for _, screen := range []string{response.Body.String(), directory.Body.String()} {
+				if strings.Contains(strings.ToLower(visibleText(screen)), "enrolled") {
+					t.Fatal("rejected configuration was shown as an empty enrolment")
+				}
 			}
 			findings = visit(site, findingsPath, session)
 			if findings.Code != http.StatusInternalServerError || !strings.Contains(visibleText(findings.Body.String()), broken) {
 				t.Errorf("findings for a repository absent from a partial configuration answered %d without its diagnostic", findings.Code)
+			}
+
+			if err := os.WriteFile(repo, []byte(settings), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Remove(broken); err != nil {
+				t.Fatal(err)
+			}
+			for _, path := range []string{"/", "/repositories"} {
+				page := visit(site, path, session)
+				assertMonitoringPage(t, page.Code, page.Body.String(), blockedReviews, otherBroken)
+			}
+
+			if err := os.Remove(otherBroken); err != nil {
+				t.Fatal(err)
+			}
+			response = visit(site, "/", session)
+			assertMonitoringPage(t, response.Code, response.Body.String(), "Enrolled 1 repository", "Enrolled repositories (1)")
+			directory = visit(site, "/repositories", session)
+			assertMonitoringPage(t, directory.Code, directory.Body.String(), "1 enrolled repository across 1 forge.")
+			for _, screen := range []string{response.Body.String(), directory.Body.String()} {
+				content := strings.ToLower(visibleText(screen))
+				if strings.Contains(content, "new reviews are blocked") || strings.Contains(content, "valid configuration") {
+					t.Fatal("blocked review state remained after every rejected file was removed")
+				}
 			}
 		})
 	}
