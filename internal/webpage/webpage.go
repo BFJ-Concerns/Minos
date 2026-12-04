@@ -215,7 +215,7 @@ func (site *site) show(page Page) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		data, err := page.Show(r, site.read)
 		if err != nil {
-			site.fail(w, r, err)
+			site.fail(w, r, page, err)
 			return
 		}
 		site.render(w, http.StatusOK, page, data, "")
@@ -230,26 +230,68 @@ func (site *site) change(page Page) http.Handler {
 		case errors.As(err, &refusal):
 			data, err := page.Show(r, site.read)
 			if err != nil {
-				site.fail(w, r, err)
+				site.fail(w, r, page, err)
 				return
 			}
 			site.render(w, http.StatusUnprocessableEntity, page, data, string(refusal))
 		case err != nil:
-			site.fail(w, r, err)
+			site.fail(w, r, page, err)
 		default:
 			http.Redirect(w, r, next, http.StatusSeeOther)
 		}
 	})
 }
 
+type failureView struct {
+	PageTitle   string
+	Status      int
+	IsNotFound  bool
+	IsOverview  bool
+	IsSettings  bool
+	IsConfigErr bool
+	LiveRetry   bool
+	RetrySec    int
+	RequestPath string
+	Detail      string
+}
+
 // fail shows a signed-in operator why a page could not be shown, in the
 // error's own words: a configuration file that will not load says which key.
-func (site *site) fail(w http.ResponseWriter, r *http.Request, err error) {
+// It keeps the failing screen's title, navigation highlight and live retry
+// interval (for non-404 failures) so a live screen keeps retrying in place.
+func (site *site) fail(w http.ResponseWriter, r *http.Request, page Page, err error) {
 	status := http.StatusInternalServerError
 	if errors.Is(err, ErrNotFound) {
 		status = http.StatusNotFound
 	} else {
 		log.Printf("web page %s: %v", r.URL.Path, err)
 	}
-	site.render(w, status, failurePage, err.Error(), "")
+	lowerErr := strings.ToLower(err.Error())
+	isConfigErr := strings.Contains(lowerErr, "toml") ||
+		strings.Contains(lowerErr, "config") ||
+		strings.Contains(lowerErr, "setting") ||
+		strings.Contains(lowerErr, "repos/")
+
+	failed := failurePage
+	if page.Title != "" {
+		failed.Title = page.Title
+	}
+	failed.NavKey = page.activeNavKey()
+	liveRetry := page.Refresh > 0 && status != http.StatusNotFound
+	if liveRetry {
+		failed.Refresh = page.Refresh
+	}
+	view := failureView{
+		PageTitle:   page.Title,
+		Status:      status,
+		IsNotFound:  status == http.StatusNotFound,
+		IsOverview:  page.Path == "/{$}",
+		IsSettings:  page.Path == "/settings" || strings.HasSuffix(page.Path, "/settings"),
+		IsConfigErr: isConfigErr,
+		LiveRetry:   liveRetry,
+		RetrySec:    int(page.Refresh / time.Second),
+		RequestPath: r.URL.RequestURI(),
+		Detail:      err.Error(),
+	}
+	site.render(w, status, failed, view, "")
 }

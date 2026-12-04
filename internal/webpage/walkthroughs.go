@@ -88,7 +88,7 @@ func showWalkthroughs(r *http.Request, read Readings) (any, error) {
 			view.Items = append(view.Items, walkthroughItem{
 				KeptWalkthrough: walkthrough,
 				Title:           repo.Owner + "/" + repo.Repo + " #" + strconv.FormatInt(walkthrough.PullRequest, 10),
-				Href:            "/walkthroughs?show=" + url.QueryEscape(key),
+				Href:            "/walkthroughs?show=" + url.QueryEscape(key) + "#walkthrough-detail",
 				Selected:        r.URL.Query().Get("show") == key,
 			})
 		}
@@ -119,7 +119,7 @@ func showRepositoryWalkthroughs(r *http.Request, read Readings) (any, error) {
 		view.Items = append(view.Items, walkthroughItem{
 			KeptWalkthrough: walkthrough,
 			Title:           "#" + number,
-			Href:            ws.BasePath() + "/walkthroughs?show=" + number,
+			Href:            ws.BasePath() + "/walkthroughs?show=" + number + "#walkthrough-detail",
 			Selected:        r.URL.Query().Get("show") == number,
 		})
 	}

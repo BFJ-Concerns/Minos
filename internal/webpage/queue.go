@@ -10,10 +10,14 @@ import (
 	"github.com/BFJ-Concerns/Minos/internal/shell"
 )
 
+// shippedSweepStaleAfter is the age beyond which a sweep stamp looks overdue
+// against the shipped systemd timer (OnUnitActiveSec=10min + 2min jitter).
+const shippedSweepStaleAfter = 15 * time.Minute
+
 var queuePage = Page{
 	Path:        "/queue",
 	Title:       "Queue",
-	Description: "Sweep freshness, pull requests waiting for a slot, and every recorded deferral.",
+	Description: "Sweep freshness, items needing attention, concurrency waits, and deferrals.",
 	NavGroup:    NavMonitor,
 	NavIcon:     "queue",
 	Template:    "queue.html",
@@ -22,20 +26,24 @@ var queuePage = Page{
 }
 
 type queueEntry struct {
-	Name     string
-	Forge    string
-	Category string
-	Tone     string
-	Reason   string
-	Reasons  []string
+	Name      string
+	Forge     string
+	Category  string
+	Tone      string
+	Highlight bool // true when Category merits a status badge rather than plain text
+	Reason    string
+	Reasons   []string
+	Reviewed  bool
 }
 
 type queueView struct {
 	CompletedAt string
+	SweepStale  bool
 	Partial     bool
+	Skipped     []queueEntry
+	Attention   []queueEntry
 	Waiting     []queueEntry
 	Deferred    []queueEntry
-	Skipped     []queueEntry
 	Readied     int
 	Terminal    int
 }
@@ -54,21 +62,35 @@ func showQueue(_ *http.Request, read Readings) (any, error) {
 		Readied:     len(sweep.Readied),
 		Terminal:    len(sweep.Terminal),
 	}
+	if completed := moment(sweep.CompletedAt); !completed.IsZero() && time.Since(completed) > shippedSweepStaleAfter {
+		view.SweepStale = true
+	}
+
+	var routine, reviewed []queueEntry
 	for _, row := range sweep.Deferrals {
-		cat, tone := deferralBadge(row.Reason)
+		cat, tone, highlight, needsAttention := classifyDeferral(row.Reason)
 		entry := queueEntry{
-			Name:     row.Owner + "/" + row.Repo + " #" + row.PR,
-			Forge:    row.Forge,
-			Category: cat,
-			Tone:     tone,
-			Reason:   deferralLabel(row.Reason),
+			Name:      row.Owner + "/" + row.Repo + " #" + row.PR,
+			Forge:     row.Forge,
+			Category:  cat,
+			Tone:      tone,
+			Highlight: highlight,
+			Reason:    deferralLabel(row.Reason),
+			Reviewed:  row.Reason == shell.CompletedMarkerReason,
 		}
 		for _, reason := range row.Reasons {
 			if label := deferralLabel(reason); label != entry.Reason && !slices.Contains(entry.Reasons, label) {
 				entry.Reasons = append(entry.Reasons, label)
 			}
 		}
-		view.Deferred = append(view.Deferred, entry)
+		switch {
+		case needsAttention:
+			view.Attention = append(view.Attention, entry)
+		case entry.Reviewed:
+			reviewed = append(reviewed, entry)
+		default:
+			routine = append(routine, entry)
+		}
 	}
 	for _, row := range sweep.Suppressed {
 		entry := queueEntry{Name: row.Owner + "/" + row.Repo + " #" + row.PR, Forge: row.Forge}
@@ -79,11 +101,14 @@ func showQueue(_ *http.Request, read Readings) (any, error) {
 			view.Waiting = append(view.Waiting, entry)
 		} else {
 			entry.Category = "In flight"
-			entry.Tone = "info"
+			entry.Tone = "active"
+			entry.Highlight = true
 			entry.Reason = "Already running (" + row.BlockingUnit + ")"
-			view.Deferred = append(view.Deferred, entry)
+			routine = append([]queueEntry{entry}, routine...)
 		}
 	}
+	view.Deferred = append(routine, reviewed...)
+
 	for name, reason := range sweep.SkippedRepositories {
 		view.Skipped = append(view.Skipped, queueEntry{
 			Name:     name,
@@ -96,25 +121,25 @@ func showQueue(_ *http.Request, read Readings) (any, error) {
 	return view, nil
 }
 
-func deferralBadge(reason string) (string, string) {
+func classifyDeferral(reason string) (category, tone string, highlight, needsAttention bool) {
 	lower := strings.ToLower(reason)
 	switch {
-	case reason == shell.CompletedMarkerReason:
-		return "Reviewed", "clean"
 	case reason == shell.StoppedHeadReason:
-		return "Stopped", "danger"
-	case lower == "draft":
-		return "Draft", "neutral"
-	case strings.Contains(lower, "dependenc"):
-		return "Dependency", "warning"
-	case strings.Contains(lower, "work-in-progress") || strings.Contains(lower, "wip"):
-		return "WIP branch", "neutral"
-	case strings.Contains(lower, "rule") || strings.Contains(lower, "fork") || strings.Contains(lower, "label"):
-		return "Admission rule", "neutral"
+		return "Stopped", "danger", true, true
 	case strings.Contains(lower, "unavailable") || strings.Contains(lower, "error"):
-		return "Unavailable", "danger"
+		return "Unavailable", "danger", true, true
+	case strings.Contains(lower, "dependenc"):
+		return "Dependency", "warning", true, false
+	case reason == shell.CompletedMarkerReason:
+		return "Reviewed", "neutral", false, false
+	case lower == "draft":
+		return "Draft", "neutral", false, false
+	case strings.Contains(lower, "work-in-progress") || strings.Contains(lower, "wip"):
+		return "WIP branch", "neutral", false, false
+	case strings.Contains(lower, "rule") || strings.Contains(lower, "fork") || strings.Contains(lower, "label"):
+		return "Admission rule", "neutral", false, false
 	default:
-		return "Deferred", "neutral"
+		return "Deferred", "neutral", false, false
 	}
 }
 

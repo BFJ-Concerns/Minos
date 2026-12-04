@@ -1,7 +1,8 @@
 // Progressive enhancement for the Minos operator web page.
-// Every screen remains functional without script; this module adds smooth
-// background live updates, instant client-side filtering, mobile drawer
-// control, theme switching, password reveal, copy chips and live timestamps.
+// Every screen remains functional without script; this module adds accessible
+// mobile drawer management, calm live updates with DOM reconciliation and
+// persistent failure reporting, instant client-side filtering, theme
+// switching, password reveal, HTTP-safe commit-id copy and live durations.
 (function () {
   "use strict";
 
@@ -49,25 +50,112 @@
     applyTheme(next);
   });
 
-  // ---- Mobile navigation drawer --------------------------------------------
-  function setDrawer(open) {
-    document.body.classList.toggle("drawer-open", open);
-    document.querySelectorAll("[data-drawer-open]").forEach(function (btn) {
-      btn.setAttribute("aria-expanded", open ? "true" : "false");
+  // ---- Accessible mobile navigation drawer ---------------------------------
+  var sidebar = document.querySelector(".sidebar");
+  var appMain = document.querySelector(".app-main");
+  var skipLink = document.querySelector(".skip-link");
+  var openTrigger = document.querySelector("[data-drawer-open]");
+  var closeTrigger = document.querySelector("[data-drawer-close]");
+  var narrowMQ = window.matchMedia ? window.matchMedia("(max-width: 60rem)") : null;
+  var FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+  function drawerFocusables() {
+    if (!sidebar) return [];
+    return Array.prototype.filter.call(sidebar.querySelectorAll(FOCUSABLE), function (el) {
+      return !el.hidden && el.offsetParent !== null;
     });
+  }
+
+  function syncDrawer(open, moveFocus) {
+    if (!sidebar) return;
+    var narrow = narrowMQ ? narrowMQ.matches : false;
+    var isOpen = narrow && open;
+
+    document.body.classList.toggle("drawer-open", isOpen);
+    document.querySelectorAll("[data-drawer-open]").forEach(function (btn) {
+      btn.setAttribute("aria-expanded", isOpen ? "true" : "false");
+    });
+
+    if (!narrow) {
+      sidebar.inert = false;
+      sidebar.removeAttribute("aria-hidden");
+      sidebar.removeAttribute("role");
+      sidebar.removeAttribute("aria-modal");
+      if (appMain) {
+        appMain.inert = false;
+        appMain.removeAttribute("aria-hidden");
+      }
+      if (skipLink) skipLink.inert = false;
+      return;
+    }
+
+    if (isOpen) {
+      sidebar.inert = false;
+      sidebar.removeAttribute("aria-hidden");
+      sidebar.setAttribute("role", "dialog");
+      sidebar.setAttribute("aria-modal", "true");
+      if (appMain) {
+        appMain.inert = true;
+        appMain.setAttribute("aria-hidden", "true");
+      }
+      if (skipLink) skipLink.inert = true;
+      if (moveFocus) {
+        var target = closeTrigger || drawerFocusables()[0];
+        if (target) target.focus();
+      }
+    } else {
+      sidebar.inert = true;
+      sidebar.setAttribute("aria-hidden", "true");
+      sidebar.removeAttribute("role");
+      sidebar.removeAttribute("aria-modal");
+      if (appMain) {
+        appMain.inert = false;
+        appMain.removeAttribute("aria-hidden");
+      }
+      if (skipLink) skipLink.inert = false;
+      if (moveFocus && openTrigger) {
+        openTrigger.focus();
+      }
+    }
+  }
+
+  syncDrawer(false, false);
+  if (narrowMQ) {
+    var onBreakpointChange = function () { syncDrawer(false, false); };
+    if (narrowMQ.addEventListener) {
+      narrowMQ.addEventListener("change", onBreakpointChange);
+    } else if (narrowMQ.addListener) {
+      narrowMQ.addListener(onBreakpointChange);
+    }
   }
 
   document.addEventListener("click", function (event) {
     if (event.target.closest("[data-drawer-open]")) {
-      setDrawer(true);
+      syncDrawer(true, true);
     } else if (event.target.closest("[data-drawer-close]") || event.target.classList.contains("drawer-scrim")) {
-      setDrawer(false);
+      syncDrawer(false, true);
     }
   });
 
   document.addEventListener("keydown", function (event) {
-    if (event.key === "Escape" && document.body.classList.contains("drawer-open")) {
-      setDrawer(false);
+    if (!document.body.classList.contains("drawer-open")) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      syncDrawer(false, true);
+      return;
+    }
+    if (event.key === "Tab") {
+      var list = drawerFocusables();
+      if (!list.length) return;
+      var first = list[0];
+      var last = list[list.length - 1];
+      if (event.shiftKey && (document.activeElement === first || !sidebar.contains(document.activeElement))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (document.activeElement === last || !sidebar.contains(document.activeElement))) {
+        event.preventDefault();
+        first.focus();
+      }
     }
   });
 
@@ -81,22 +169,129 @@
     var reveal = input.type === "password";
     input.type = reveal ? "text" : "password";
     toggle.setAttribute("aria-pressed", reveal ? "true" : "false");
-    toggle.setAttribute("aria-label", reveal ? "Hide credential" : "Show credential");
+    var label = reveal ? "Hide credential" : "Show credential";
+    toggle.setAttribute("aria-label", label);
+    toggle.setAttribute("title", label);
+    toggle.querySelectorAll("[data-password-icon]").forEach(function (icon) {
+      icon.hidden = (icon.getAttribute("data-password-icon") === "hide") !== reveal;
+    });
   });
 
-  // ---- Copy to clipboard chips ---------------------------------------------
+  // ---- Copy commit IDs (HTTPS Clipboard API + plain-HTTP fallback) ---------
+  var copyDisabled = false;
+
+  function canAttemptCopy() {
+    if (copyDisabled) return false;
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function" && window.isSecureContext) {
+      return true;
+    }
+    try {
+      return typeof document.queryCommandSupported === "function" && document.queryCommandSupported("copy");
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function revealFullShas(scope) {
+    (scope || document).querySelectorAll("[data-full-sha]").forEach(function (el) {
+      var full = el.getAttribute("data-full-sha");
+      if (full) el.textContent = full;
+    });
+  }
+
+  function initCopyButtons(scope) {
+    var root = scope || document;
+    var allowed = canAttemptCopy();
+    root.querySelectorAll("[data-copy]").forEach(function (btn) {
+      btn.hidden = !allowed;
+    });
+    if (!allowed) {
+      revealFullShas(root);
+    }
+  }
+
+  function execCommandCopy(value) {
+    var prev = document.activeElement;
+    var area = document.createElement("textarea");
+    area.value = value;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.top = "-9999px";
+    area.style.left = "-9999px";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    var ok = false;
+    try {
+      area.focus();
+      area.select();
+      area.setSelectionRange(0, value.length);
+      ok = document.execCommand("copy");
+    } catch (_) {
+      ok = false;
+    }
+    document.body.removeChild(area);
+    if (prev && typeof prev.focus === "function") {
+      try { prev.focus({ preventScroll: true }); } catch (_) {}
+    }
+    return ok;
+  }
+
+  function showCopiedFeedback(btn) {
+    btn.setAttribute("data-copied", "true");
+    btn.setAttribute("aria-label", "Copied commit ID");
+    var idle = btn.querySelector('[data-copy-icon="idle"]');
+    var done = btn.querySelector('[data-copy-icon="done"]');
+    if (idle) idle.hidden = true;
+    if (done) done.hidden = false;
+    clearTimeout(btn._copyTimer);
+    btn._copyTimer = setTimeout(function () {
+      btn.removeAttribute("data-copied");
+      btn.setAttribute("aria-label", "Copy full commit ID");
+      if (idle) idle.hidden = false;
+      if (done) done.hidden = true;
+    }, 1500);
+  }
+
+  function degradeCopyButtons(btn) {
+    copyDisabled = true;
+    initCopyButtons(document);
+    var wrap = btn.closest(".commit-id");
+    var code = wrap ? wrap.querySelector(".commit-sha") : null;
+    if (code && window.getSelection && document.createRange) {
+      var range = document.createRange();
+      range.selectNodeContents(code);
+      var sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+  }
+
+  initCopyButtons(document);
+
   document.addEventListener("click", function (event) {
-    var chip = event.target.closest("[data-copy]");
-    if (!chip || !navigator.clipboard) return;
-    var value = chip.getAttribute("data-copy");
+    var btn = event.target.closest("[data-copy]");
+    if (!btn) return;
+    var value = btn.getAttribute("data-copy");
     if (!value) return;
-    navigator.clipboard.writeText(value).then(function () {
-      var label = chip.querySelector("[data-copy-label]");
-      if (!label) return;
-      var original = label.textContent;
-      label.textContent = "Copied";
-      setTimeout(function () { label.textContent = original; }, 1400);
-    }).catch(function () {});
+
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function" && window.isSecureContext) {
+      navigator.clipboard.writeText(value).then(function () {
+        showCopiedFeedback(btn);
+      }).catch(function () {
+        if (execCommandCopy(value)) {
+          showCopiedFeedback(btn);
+        } else {
+          degradeCopyButtons(btn);
+        }
+      });
+      return;
+    }
+
+    if (execCommandCopy(value)) {
+      showCopiedFeedback(btn);
+    } else {
+      degradeCopyButtons(btn);
+    }
   });
 
   // ---- Declarative search & filter pills -----------------------------------
@@ -161,7 +356,7 @@
 
   initFilters(document);
 
-  // ---- Relative <time datetime="..."> ticker -------------------------------
+  // ---- Relative <time datetime="..."> and elapsed duration ticker ----------
   function formatRelative(date) {
     var diffSec = Math.round((Date.now() - date.getTime()) / 1000);
     if (Math.abs(diffSec) < 60) return "just now";
@@ -182,49 +377,97 @@
     return "just now";
   }
 
+  function formatDurationSec(totalSec) {
+    if (totalSec < 0) totalSec = 0;
+    var hours = Math.floor(totalSec / 3600);
+    var mins = Math.floor((totalSec % 3600) / 60);
+    var secs = totalSec % 60;
+    if (hours > 0) return hours + "h " + (mins < 10 ? "0" : "") + mins + "m";
+    if (mins > 0) return mins + "m " + (secs < 10 ? "0" : "") + secs + "s";
+    return secs + "s";
+  }
+
+  function formatStaleAge(ts) {
+    if (!ts) return "";
+    var diffSec = Math.max(0, Math.round((Date.now() - ts) / 1000));
+    if (diffSec < 60) return diffSec + "s old";
+    if (diffSec < 3600) return Math.floor(diffSec / 60) + "m old";
+    return Math.floor(diffSec / 3600) + "h old";
+  }
+
   function tickTimes(scope) {
-    (scope || document).querySelectorAll("time[datetime]").forEach(function (el) {
+    var root = scope || document;
+    root.querySelectorAll("time[datetime]").forEach(function (el) {
       var parsed = new Date(el.getAttribute("datetime"));
       if (!isNaN(parsed.getTime())) {
         el.textContent = formatRelative(parsed);
       }
     });
+    root.querySelectorAll("[data-elapsed-since]").forEach(function (el) {
+      var parsed = new Date(el.getAttribute("data-elapsed-since"));
+      if (!isNaN(parsed.getTime())) {
+        var secs = Math.max(0, Math.round((Date.now() - parsed.getTime()) / 1000));
+        var suffix = el.textContent.indexOf("so far") !== -1 ? " so far" : "";
+        el.textContent = formatDurationSec(secs) + suffix;
+      }
+    });
   }
 
-  setInterval(function () { tickTimes(document); }, 30000);
+  setInterval(function () { tickTimes(document); }, 15000);
 
-  // ---- Live background refresh without full-page flash ---------------------
+  // ---- One-shot CSS animation trigger --------------------------------------
+  function triggerAnim(el, cls) {
+    if (!el || !el.classList) return;
+    el.classList.remove(cls);
+    void el.offsetWidth;
+    el.classList.add(cls);
+    el.addEventListener("animationend", function cleanup() {
+      el.classList.remove(cls);
+      el.removeEventListener("animationend", cleanup);
+    });
+  }
+
+  // ---- Live background refresh with DOM morphing & focus preservation ------
   var liveRoot = document.querySelector("[data-live-root]");
   var liveIntervalSec = liveRoot ? parseInt(liveRoot.getAttribute("data-refresh"), 10) : 0;
 
   if (liveRoot && liveIntervalSec > 0) {
     var paused = false;
     var inFlight = false;
+    var failed = liveRoot.getAttribute("data-live-failed") === "true";
+    var lastSuccessAt = failed ? 0 : Date.now();
     var remaining = liveIntervalSec;
     var control = document.querySelector("[data-live-control]");
     var labelEl = control ? control.querySelector("[data-live-label]") : null;
     var pauseBtn = control ? control.querySelector("[data-live-pause]") : null;
     var refreshBtn = control ? control.querySelector("[data-live-refresh]") : null;
 
-    function updateControlLabel(text, state) {
-      if (control && state) control.setAttribute("data-state", state);
-      if (labelEl) labelEl.textContent = text;
-    }
-
-    function snapshotOpenDetails(container) {
-      var open = {};
-      container.querySelectorAll("details[open]").forEach(function (el, idx) {
-        var key = el.id || ("idx-" + idx);
-        open[key] = true;
-      });
-      return open;
-    }
-
-    function restoreOpenDetails(container, open) {
-      container.querySelectorAll("details").forEach(function (el, idx) {
-        var key = el.id || ("idx-" + idx);
-        if (open[key]) el.open = true;
-      });
+    function renderControl() {
+      if (!control || !labelEl) return;
+      if (failed) {
+        control.setAttribute("data-state", "error");
+        var age = formatStaleAge(lastSuccessAt);
+        if (inFlight) {
+          labelEl.textContent = age ? "Retrying… · " + age : "Retrying…";
+        } else if (paused) {
+          labelEl.textContent = age ? "Paused · failed (" + age + ")" : "Paused · update failed";
+        } else {
+          labelEl.textContent = age ? "Update failed · " + age : "Update failed · retrying";
+        }
+        control.title = age
+          ? "Last refresh failed; shown data is " + age + ". Retries automatically."
+          : "Last refresh failed. Retries automatically.";
+        return;
+      }
+      if (paused) {
+        control.setAttribute("data-state", "paused");
+        labelEl.textContent = "Paused";
+        control.title = "Live updates paused";
+        return;
+      }
+      control.setAttribute("data-state", "active");
+      labelEl.textContent = inFlight ? "Updating…" : "Live";
+      control.title = "Updates every " + liveIntervalSec + "s · Last updated " + formatRelative(new Date(lastSuccessAt));
     }
 
     function snapshotFilters(container) {
@@ -255,6 +498,146 @@
       });
     }
 
+    function captureFocus(container) {
+      var el = document.activeElement;
+      if (!el || el === document.body || !container.contains(el)) return null;
+      var snap = {
+        tag: el.tagName,
+        id: el.id || "",
+        liveKey: el.getAttribute("data-live-key") || "",
+        copy: el.getAttribute("data-copy") || "",
+        filterInput: el.hasAttribute("data-filter-input"),
+        filterPill: el.getAttribute("data-filter-pill") || "",
+        href: el.tagName === "A" ? el.getAttribute("href") || "" : "",
+        text: (el.textContent || "").trim(),
+        selStart: typeof el.selectionStart === "number" ? el.selectionStart : null,
+        selEnd: typeof el.selectionEnd === "number" ? el.selectionEnd : null
+      };
+      if (snap.href) {
+        var same = container.querySelectorAll('a[href="' + CSS.escape(snap.href) + '"]');
+        snap.hrefIdx = Array.prototype.indexOf.call(same, el);
+      }
+      return snap;
+    }
+
+    function restoreFocus(container, snap) {
+      if (!snap) return;
+      if (document.activeElement && container.contains(document.activeElement)) return;
+      var found = null;
+      if (snap.id) found = container.querySelector("#" + CSS.escape(snap.id));
+      if (!found && snap.liveKey) found = container.querySelector('[data-live-key="' + CSS.escape(snap.liveKey) + '"]');
+      if (!found && snap.filterInput) found = container.querySelector("[data-filter-input]");
+      if (!found && snap.filterPill) found = container.querySelector('[data-filter-pill="' + CSS.escape(snap.filterPill) + '"]');
+      if (!found && snap.copy) found = container.querySelector('[data-copy="' + CSS.escape(snap.copy) + '"]');
+      if (!found && snap.href) {
+        var links = container.querySelectorAll('a[href="' + CSS.escape(snap.href) + '"]');
+        found = links[snap.hrefIdx >= 0 ? snap.hrefIdx : 0] || links[0] || null;
+      }
+      if (found && typeof found.focus === "function") {
+        try { found.focus({ preventScroll: true }); } catch (_) { found.focus(); }
+        if (snap.selStart !== null && typeof found.setSelectionRange === "function") {
+          try { found.setSelectionRange(snap.selStart, snap.selEnd); } catch (_) {}
+        }
+      }
+    }
+
+    function nodeKey(node) {
+      if (!node || node.nodeType !== 1) return "";
+      return node.getAttribute("data-live-key") || node.id || "";
+    }
+
+    function syncAttributes(target, source) {
+      var prevState = target.getAttribute("data-live-state");
+      var nextState = source.getAttribute("data-live-state");
+      var stateChanged = nextState !== null && prevState !== null && prevState !== nextState;
+
+      // Remove attributes absent from source (keep JS-managed state attributes).
+      for (var i = target.attributes.length - 1; i >= 0; i--) {
+        var name = target.attributes[i].name;
+        if (name === "open" && target.tagName === "DETAILS") continue;
+        if (name === "hidden" && (target.hasAttribute("data-filter-item") || target.hasAttribute("data-filter-group") || target.hasAttribute("data-filter-empty") || target.hasAttribute("data-copy"))) continue;
+        if (name === "data-copied") continue;
+        if (!source.hasAttribute(name)) {
+          target.removeAttribute(name);
+        }
+      }
+
+      // Copy attributes from source.
+      for (var j = 0; j < source.attributes.length; j++) {
+        var attr = source.attributes[j];
+        if (attr.name === "open" && target.tagName === "DETAILS") continue;
+        if (attr.name === "hidden" && (target.hasAttribute("data-filter-item") || target.hasAttribute("data-filter-group") || target.hasAttribute("data-filter-empty") || target.hasAttribute("data-copy"))) continue;
+        if (target.getAttribute(attr.name) !== attr.value) {
+          target.setAttribute(attr.name, attr.value);
+        }
+      }
+
+      if (stateChanged) {
+        triggerAnim(target, "is-changed");
+      }
+    }
+
+    function morphChildren(target, source, animateNew) {
+      var keyed = Object.create(null);
+      for (var k = 0; k < target.childNodes.length; k++) {
+        var key = nodeKey(target.childNodes[k]);
+        if (key) keyed[key] = target.childNodes[k];
+      }
+
+      var srcNodes = Array.prototype.slice.call(source.childNodes);
+      for (var i = 0; i < srcNodes.length; i++) {
+        var src = srcNodes[i];
+        var sKey = nodeKey(src);
+        var cur = target.childNodes[i];
+
+        if (sKey) {
+          var existing = keyed[sKey];
+          if (existing) {
+            delete keyed[sKey];
+            if (existing !== cur) {
+              target.insertBefore(existing, cur || null);
+            }
+            syncAttributes(existing, src);
+            morphChildren(existing, src, animateNew);
+          } else {
+            var imported = document.importNode(src, true);
+            target.insertBefore(imported, cur || null);
+            if (animateNew) triggerAnim(imported, "is-entered");
+          }
+          continue;
+        }
+
+        if (cur && !nodeKey(cur) && cur.nodeType === src.nodeType) {
+          if (src.nodeType === 3 || src.nodeType === 8) {
+            if (cur.nodeValue !== src.nodeValue) cur.nodeValue = src.nodeValue;
+            continue;
+          }
+          if (src.nodeType === 1 && cur.tagName === src.tagName) {
+            if (cur.tagName === "INPUT" || cur.tagName === "TEXTAREA" || cur.tagName === "SELECT") {
+              if (cur !== document.activeElement && !cur.hasAttribute("data-filter-input")) {
+                syncAttributes(cur, src);
+              }
+              continue;
+            }
+            syncAttributes(cur, src);
+            morphChildren(cur, src, animateNew);
+            continue;
+          }
+        }
+
+        var fresh = document.importNode(src, true);
+        if (cur && !nodeKey(cur)) {
+          target.replaceChild(fresh, cur);
+        } else {
+          target.insertBefore(fresh, cur || null);
+        }
+      }
+
+      while (target.childNodes.length > srcNodes.length) {
+        target.removeChild(target.lastChild);
+      }
+    }
+
     function refreshLive(manual) {
       if (inFlight) return;
       if (!manual && (paused || document.hidden)) return;
@@ -264,7 +647,7 @@
       }
       inFlight = true;
       if (refreshBtn) refreshBtn.classList.add("is-spinning");
-      updateControlLabel("Updating…", "active");
+      renderControl();
 
       fetch(window.location.href, {
         credentials: "same-origin",
@@ -281,24 +664,41 @@
         if (!html) return;
         var doc = new DOMParser().parseFromString(html, "text/html");
         var incoming = doc.querySelector("[data-live-root]");
-        if (!incoming) return;
-        var openDetails = snapshotOpenDetails(liveRoot);
+        if (!incoming) throw new Error("Missing live root");
+        if (incoming.getAttribute("data-live-failed") === "true") {
+          throw new Error("Server returned failure view");
+        }
+
+        var wasFailed = failed;
+        var focusSnap = captureFocus(liveRoot);
         var filterState = snapshotFilters(liveRoot);
-        liveRoot.innerHTML = incoming.innerHTML;
-        restoreOpenDetails(liveRoot, openDetails);
+
+        if (wasFailed) {
+          liveRoot.removeAttribute("data-live-failed");
+          liveRoot.innerHTML = incoming.innerHTML;
+          if (doc.title) document.title = doc.title;
+        } else {
+          morphChildren(liveRoot, incoming, true);
+        }
+
         restoreFilters(liveRoot, filterState);
+        initCopyButtons(liveRoot);
         tickTimes(liveRoot);
-        liveRoot.classList.remove("live-updated");
-        void liveRoot.offsetWidth;
-        liveRoot.classList.add("live-updated");
+        restoreFocus(liveRoot, focusSnap);
+
+        failed = false;
+        lastSuccessAt = Date.now();
         remaining = liveIntervalSec;
-        updateControlLabel(paused ? "Paused" : "Live · " + remaining + "s", paused ? "paused" : "active");
+        renderControl();
+        if (control) triggerAnim(control, "is-arrived");
       }).catch(function () {
-        updateControlLabel("Reconnecting…", "error");
+        failed = true;
         remaining = liveIntervalSec;
+        renderControl();
       }).finally(function () {
         inFlight = false;
         if (refreshBtn) refreshBtn.classList.remove("is-spinning");
+        renderControl();
       });
     }
 
@@ -311,7 +711,7 @@
         pauseBtn.querySelectorAll("[data-pause-icon]").forEach(function (el) {
           el.hidden = (el.getAttribute("data-pause-icon") === "play") !== paused;
         });
-        updateControlLabel(paused ? "Paused" : "Live · " + remaining + "s", paused ? "paused" : "active");
+        renderControl();
       });
     }
 
@@ -321,13 +721,19 @@
       });
     }
 
+    renderControl();
+
     setInterval(function () {
-      if (paused || document.hidden || inFlight) return;
+      if (paused || document.hidden || inFlight) {
+        if (failed) renderControl();
+        return;
+      }
       remaining--;
       if (remaining <= 0) {
         refreshLive(false);
-      } else {
-        updateControlLabel("Live · " + remaining + "s", "active");
+      } else if (failed) {
+        // Keep stale-data age current while waiting for the next retry.
+        renderControl();
       }
     }, 1000);
   }

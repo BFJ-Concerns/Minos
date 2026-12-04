@@ -1,5 +1,5 @@
 {{define "content"}}
-<div class="stack stagger">
+<div class="stack">
 <div class="page-header">
 <div class="page-header-text">
 <h1>Timings</h1>
@@ -29,39 +29,30 @@
 <p class="empty-state-copy">The timings of runs archived in the last {{.Hours}} hours will appear here.</p>
 </div>
 {{- else}}
-<section class="stat-grid" aria-label="Run timings">
-<article class="stat-card">
-<div class="stat-card-head">
-<span class="stat-label">Median run</span>
-<span class="stat-icon" aria-hidden="true">{{template "icon-timings"}}</span>
+<section class="summary-strip" aria-label="Run timings">
+<div class="summary-item">
+<span class="summary-label">Median run</span>
+<div class="summary-value">{{.MedianRun}}</div>
+<span class="summary-note">Across {{.ListedRuns}} archived {{if eq .ListedRuns 1}}run{{else}}runs{{end}}</span>
 </div>
-<div class="stat-value">{{.MedianRun}}</div>
-<div class="stat-foot">Across {{.ListedRuns}} archived {{if eq .ListedRuns 1}}run{{else}}runs{{end}}</div>
-</article>
-<article class="stat-card">
-<div class="stat-card-head">
-<span class="stat-label">95th percentile</span>
-<span class="stat-icon" aria-hidden="true">{{template "icon-recent"}}</span>
+
+<div class="summary-item">
+<span class="summary-label">95th percentile</span>
+<div class="summary-value">{{.SlowRun}}</div>
+<span class="summary-note">Slowest runs in window</span>
 </div>
-<div class="stat-value">{{.SlowRun}}</div>
-<div class="stat-foot">The slowest runs of the window</div>
-</article>
-<article class="stat-card">
-<div class="stat-card-head">
-<span class="stat-label">Dispatched workers</span>
-<span class="stat-icon" aria-hidden="true">{{template "icon-layers"}}</span>
+
+<div class="summary-item">
+<span class="summary-label">Dispatched workers</span>
+<div class="summary-value">{{.WorkerCount}}</div>
+<span class="summary-note">{{.TimedRuns}} {{if eq .TimedRuns 1}}run{{else}}runs{{end}} with timed steps</span>
 </div>
-<div class="stat-value">{{.WorkerCount}}</div>
-<div class="stat-foot">{{.TimedRuns}} {{if eq .TimedRuns 1}}run{{else}}runs{{end}} with timed steps</div>
-</article>
-<article class="stat-card">
-<div class="stat-card-head">
-<span class="stat-label">Straggling phases</span>
-<span class="stat-icon" aria-hidden="true">{{template "icon-alert"}}</span>
+
+<div class="summary-item">
+<span class="summary-label">Straggling phases</span>
+<div class="summary-value{{if gt .StragglerCount 0}} summary-value--warning{{end}}">{{.StragglerCount}}</div>
+<span class="summary-note">One worker held the phase open</span>
 </div>
-<div class="stat-value">{{.StragglerCount}}</div>
-<div class="stat-foot">One worker held the phase open</div>
-</article>
 </section>
 
 {{- if .Phases}}
@@ -110,12 +101,12 @@
 <tbody>
 {{- range .Engines}}
 <tr>
-<td>{{.Engine}}</td>
-<td class="mono">{{.Model}}</td>
-<td class="numeric mono">{{.Legs}}</td>
-<td class="numeric mono">{{.Median}}</td>
-<td class="numeric mono">{{.Longest}}</td>
-<td class="numeric">{{if .Failed}}<span class="badge badge--danger">{{.Failed}}</span>{{else}}<span class="mono">0</span>{{end}}</td>
+<td class="col-primary cell-primary">{{.Engine}}</td>
+<td data-label="Model" class="col-full mono">{{.Model}}</td>
+<td data-label="Workers" class="numeric mono">{{.Legs}}</td>
+<td data-label="Median" class="numeric mono">{{.Median}}</td>
+<td data-label="Longest" class="numeric mono">{{.Longest}}</td>
+<td data-label="Failed" class="numeric">{{if .Failed}}<span class="badge badge--danger">{{.Failed}}</span>{{else}}<span class="mono">0</span>{{end}}</td>
 </tr>
 {{- end}}
 </tbody>
@@ -128,7 +119,7 @@
 <section class="card">
 <div class="card-header">
 <div class="card-title-group">
-<h2 class="card-title">Runs</h2>
+<h2 class="card-title">Runs <span class="card-count">({{len .Runs}})</span></h2>
 <span class="card-subtitle">Each archived run's total and its slowest worker. Open a run for its full waterfall.</span>
 </div>
 </div>
@@ -147,11 +138,11 @@
 <tbody>
 {{- range .Runs}}
 <tr>
-<td><a href="{{runDetailURL .DetailID}}">{{.DisplayName}}</a></td>
-<td><span class="badge badge--{{.Tone}}">{{.Outcome}}</span></td>
-<td class="numeric mono">{{.Workers}}</td>
-<td>{{.Slowest}}{{if ne .SlowestTime "—"}} <span class="muted mono">{{.SlowestTime}}</span>{{end}}</td>
-<td class="numeric mono">{{.Total}}</td>
+<td class="col-primary"><a href="{{runDetailURL .DetailID}}">{{.DisplayName}}</a></td>
+<td data-label="Outcome"><span class="badge badge--{{.Tone}}">{{.Outcome}}</span></td>
+<td data-label="Workers" class="numeric mono">{{.Workers}}</td>
+<td data-label="Slowest" class="col-full">{{.Slowest}}{{if ne .SlowestTime "—"}} <span class="muted mono">{{.SlowestTime}}</span>{{end}}</td>
+<td data-label="Total" class="numeric mono">{{.Total}}</td>
 </tr>
 {{- end}}
 </tbody>

@@ -35,6 +35,7 @@ type frame struct {
 	ActiveNav   string
 	NavGroups   []navGroup
 	Refresh     int
+	LiveFailed  bool
 	Skeleton    bool
 	Later       bool
 	// Refusal is why the form just submitted was not acted on.
@@ -42,6 +43,13 @@ type frame struct {
 	Data    any
 	// Auth marks the unauthenticated sign-in layout (no app sidebar/topbar).
 	Auth bool
+}
+
+// navOverride lets a contextual screen pick which sidebar entry highlights
+// based on the record it actually loaded (for example, Run detail lighting
+// Live runs for an active run and Recent runs for an archived one).
+type navOverride interface {
+	ActiveNavKey() string
 }
 
 type navGroup struct {
@@ -70,31 +78,23 @@ func (ws repoWorkspace) BasePath() string {
 	return "/repositories/" + url.PathEscape(ws.Repository.Forge) + "/" + url.PathEscape(ws.Repository.Owner) + "/" + url.PathEscape(ws.Repository.Repo)
 }
 
-// skeletonNotice configures templates/partials/skeleton-banner.html.
-type skeletonNotice struct {
-	Title     string
-	Summary   string
-	WaitingOn string
-	Later     bool
-}
-
 // parseView panics on a template that does not parse, which is at start-up
 // and in any test that builds the site, never in front of the operator.
 func parseView(name string) *template.Template {
 	return template.Must(template.New("layout.html").Funcs(template.FuncMap{
-		"ago":           ago,
-		"duration":      duration,
-		"shortSHA":      shortSHA,
-		"pct":           pct,
-		"lower":         strings.ToLower,
-		"join":          strings.Join,
-		"outcomeTone":   outcomeTone,
-		"stageTone":     stageTone,
-		"thresholdTone": thresholdTone,
-		"runDetailURL":  runDetailURL,
-		"repoBasePath":  repoBasePath,
-		"add":           func(a, b int) int { return a + b },
-		"seq":           seq,
+		"ago":          ago,
+		"duration":     duration,
+		"shortSHA":     shortSHA,
+		"pct":          pct,
+		"lower":        strings.ToLower,
+		"join":         strings.Join,
+		"outcomeTone":  outcomeTone,
+		"stageTone":    stageTone,
+		"runDetailURL": runDetailURL,
+		"repoBasePath": repoBasePath,
+		"markdown":     renderMarkdown,
+		"add":          func(a, b int) int { return a + b },
+		"seq":          seq,
 	}).ParseFS(files,
 		"templates/layout.html",
 		"templates/partials/*.html",
@@ -105,11 +105,18 @@ func parseView(name string) *template.Template {
 // render writes a whole page or, when its template fails, a plain error:
 // the template runs into a buffer first, so no half page is ever sent.
 func (site *site) render(w http.ResponseWriter, status int, page Page, data any, refusal string) {
+	activeNav := page.activeNavKey()
+	if override, ok := data.(navOverride); ok {
+		if key := override.ActiveNavKey(); key != "" {
+			activeNav = key
+		}
+	}
 	shown := frame{
 		Title:       page.Title,
 		Description: page.Description,
-		ActiveNav:   page.activeNavKey(),
+		ActiveNav:   activeNav,
 		Refresh:     int(page.Refresh / time.Second),
+		LiveFailed:  page.Template == failurePage.Template && page.Refresh > 0,
 		Skeleton:    page.Skeleton,
 		Later:       page.Later,
 		Refusal:     refusal,
@@ -232,21 +239,6 @@ func stageTone(state string) string {
 		return "danger"
 	case "queued", "waiting", "pending", "starting":
 		return "warning"
-	default:
-		return "neutral"
-	}
-}
-
-func thresholdTone(threshold string) string {
-	switch strings.ToLower(strings.TrimSpace(threshold)) {
-	case "critical":
-		return "danger"
-	case "high":
-		return "warning"
-	case "medium":
-		return "info"
-	case "low":
-		return "clean"
 	default:
 		return "neutral"
 	}

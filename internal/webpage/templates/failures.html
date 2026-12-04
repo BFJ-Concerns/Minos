@@ -1,5 +1,5 @@
 {{define "content"}}
-<div class="stack stagger" data-filter-root>
+<div class="stack" data-filter-root>
 <div class="page-header">
 <div class="page-header-text">
 <h1>Failure ledger</h1>
@@ -19,24 +19,28 @@
 {{- end}}
 
 {{- if .Sources}}
-<section class="stat-grid" aria-label="Failure summary">
-<article class="stat-card">
-<span class="stat-label">Entries in the last 24 hours</span>
-<div class="stat-value">{{if .ReadError}}—{{else}}{{.LastDay}}{{end}}</div>
-</article>
-<article class="stat-card">
-<span class="stat-label">Entries in the last 7 days</span>
-<div class="stat-value">{{if .ReadError}}—{{else}}{{.LastWeek}}{{end}}</div>
-</article>
-<article class="stat-card">
-<span class="stat-label">Most frequent stage (7 days)</span>
-<div class="stat-value">{{if and .Busiest (not .ReadError)}}{{.Busiest}}{{else}}—{{end}}</div>
-</article>
-<article class="stat-card">
-<span class="stat-label">Ledger sources</span>
-<div class="stat-value">{{len .Sources}}</div>
-</article>
+<section class="summary-strip" aria-label="Failure summary">
+<div class="summary-item">
+<span class="summary-label">Last 24 hours</span>
+<div class="summary-value{{if and (not .ReadError) (gt .LastDay 0)}} summary-value--danger{{end}}">{{if .ReadError}}—{{else}}{{.LastDay}}{{end}}</div>
+</div>
+
+<div class="summary-item">
+<span class="summary-label">Last 7 days</span>
+<div class="summary-value">{{if .ReadError}}—{{else}}{{.LastWeek}}{{end}}</div>
+</div>
+
+<div class="summary-item">
+<span class="summary-label">Most frequent stage (7d)</span>
+<div class="summary-value">{{if and .Busiest (not .ReadError)}}<span class="mono">{{.Busiest}}</span>{{else}}—{{end}}</div>
+</div>
+
+<div class="summary-item">
+<span class="summary-label">Ledger sources</span>
+<div class="summary-value">{{len .Sources}}</div>
+</div>
 </section>
+
 <details class="disclosure">
 <summary>Ledger source paths</summary>
 <div class="disclosure-body"><pre>{{join .Sources "\n"}}</pre></div>
@@ -44,7 +48,7 @@
 {{- end}}
 
 {{- if .Entries}}
-<div class="toolbar">
+<div class="toolbar js-only">
 <div class="search-box">
 {{template "icon-search"}}
 <input class="input" type="search" data-filter-input placeholder="Search by repository, PR, head or cause…" aria-label="Search failure records">
@@ -57,16 +61,17 @@
 </div>
 <span class="muted" data-filter-status aria-live="polite"></span>
 </div>
+
 <section class="card" data-filter-group>
 <div class="card-header">
 <div class="card-title-group">
-<h2 class="card-title">Ledger entries</h2>
+<h2 class="card-title">Ledger entries <span class="card-count">({{len .Entries}})</span></h2>
 <span class="card-subtitle">Newest first.</span>
 </div>
 </div>
 <div class="card-body card-body--flush">
-<div class="table-wrap" tabindex="0" role="region" aria-label="Ledger entries">
-<table class="data-table records-table">
+<div class="table-wrap">
+<table class="data-table">
 <thead>
 <tr>
 <th scope="col">Recorded</th>
@@ -79,11 +84,11 @@
 <tbody>
 {{- range .Entries}}
 <tr data-filter-item data-filter-tags="{{.Stage}}" data-filter-text="{{.PullRequest}} {{.Head}} {{.Stage}} {{.Cause}}">
-<td>{{if .RecordedAt.IsZero}}Unknown{{else}}{{ago .RecordedAt}}{{end}}</td>
-<td class="cell-primary record-identity">{{.PullRequest}}</td>
-<td><span class="badge badge--neutral">{{.Stage}}</span></td>
-<td class="record-cause">{{.Cause}}</td>
-<td>{{if eq .Head "unknown"}}—{{else}}<code title="{{.Head}}">{{shortSHA .Head}}</code>{{end}}</td>
+<td data-label="Recorded" class="col-nowrap">{{if .RecordedAt.IsZero}}Unknown{{else}}{{ago .RecordedAt}}{{end}}</td>
+<td class="col-primary cell-primary">{{.PullRequest}}</td>
+<td data-label="Stage" class="col-nowrap mono">{{.Stage}}</td>
+<td data-label="Cause" class="col-full">{{.Cause}}</td>
+<td data-label="Head" class="col-nowrap">{{if eq .Head "unknown"}}—{{else}}<span class="mono" title="{{.Head}}">{{shortSHA .Head}}</span>{{end}}</td>
 </tr>
 {{- end}}
 </tbody>

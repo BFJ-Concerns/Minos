@@ -1,5 +1,6 @@
 /*
- * Base resets, typography defaults, focus styles and accessibility primitives.
+ * Base resets, typography defaults, focus styles, scroll clearances and
+ * progressive-enhancement visibility helpers.
  */
 
 *,
@@ -27,6 +28,11 @@ body {
   font-size: var(--text-base);
 }
 
+/* Keep fragment targets clear of the sticky top bar. */
+[id] {
+  scroll-margin-top: calc(var(--topbar-height) + var(--space-4));
+}
+
 img,
 svg {
   display: block;
@@ -40,13 +46,14 @@ h4 {
   margin: 0;
   color: var(--text-primary);
   font-weight: 600;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.018em;
+  overflow-wrap: break-word;
 }
 
 h1 {
   font-size: var(--text-2xl);
   font-weight: 700;
-  line-height: 1.2;
+  line-height: 1.22;
 }
 
 h2 {
@@ -66,13 +73,13 @@ p {
 a {
   color: var(--accent);
   text-decoration: none;
-  transition: color var(--dur-fast) var(--ease-out);
+  transition: color var(--dur-fast) var(--ease-out), text-decoration-color var(--dur-fast) var(--ease-out);
 }
 
 a:hover {
   color: var(--accent-hover);
   text-decoration: underline;
-  text-underline-offset: 2px;
+  text-underline-offset: 3px;
 }
 
 code,
@@ -82,17 +89,18 @@ kbd {
 }
 
 code {
-  font-size: 0.85em;
-  padding: 0.12em 0.42em;
-  border-radius: 5px;
+  font-size: 0.9em;
+  padding: 0.1em 0.38em;
+  border-radius: 4px;
   background: var(--bg-code);
   border: 1px solid var(--border-subtle);
   color: var(--text-primary);
+  overflow-wrap: anywhere;
 }
 
 pre {
   margin: 0;
-  font-size: 0.84rem;
+  font-size: var(--text-sm);
   line-height: 1.6;
   padding: var(--space-4);
   border-radius: var(--radius-md);
@@ -170,7 +178,7 @@ textarea {
 
 .mono {
   font-family: var(--font-mono);
-  font-size: 0.875em;
+  font-size: 0.9em;
 }
 
 .numeric {
@@ -183,5 +191,15 @@ textarea {
 }
 
 [hidden] {
+  display: none !important;
+}
+
+/* Hide controls that depend on JavaScript when scripts are off, and show
+ * plain fallbacks only when scripts are off. */
+html:not(.scripted) .js-only {
+  display: none !important;
+}
+
+html.scripted .no-js-only {
   display: none !important;
 }

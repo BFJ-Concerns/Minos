@@ -26,14 +26,16 @@ type repositoriesView struct {
 
 type repositoryDirectoryEntry struct {
 	shell.RepoConfig
-	BotLogin          string
-	ReviewMode        string
-	ReviewDepth       string
-	Threshold         string
-	FilingKind        string
-	DescriptionCommit string
-	DescriptionAt     string
-	DescriptionFailed bool
+	BotLogin              string
+	ReviewMode            string
+	ReviewDepth           string
+	Threshold             string
+	FilingKind            string
+	DescriptionCommit     string
+	DescriptionAt         string
+	DescriptionFailed     bool
+	DescriptionUnreadable bool
+	DescriptionError      string
 }
 
 func showRepositories(_ *http.Request, read Readings) (any, error) {
@@ -55,7 +57,10 @@ func showRepositories(_ *http.Request, read Readings) (any, error) {
 		}
 		if read.RepositoryDescription != nil {
 			desc, failure, err := read.RepositoryDescription(repo)
-			if err == nil {
+			if err != nil {
+				entry.DescriptionUnreadable = true
+				entry.DescriptionError = err.Error()
+			} else {
 				if desc != nil {
 					entry.DescriptionCommit = desc.Commit
 					entry.DescriptionAt = desc.WrittenAt

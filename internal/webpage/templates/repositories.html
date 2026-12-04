@@ -1,5 +1,5 @@
 {{define "content"}}
-<div class="stack stagger" data-filter-root>
+<div class="stack" data-filter-root>
 <div class="page-header">
 <div class="page-header-text">
 <h1>Repositories</h1>
@@ -11,7 +11,7 @@
 </div>
 
 {{- if .Repositories}}
-<div class="toolbar">
+<div class="toolbar js-only">
 <div class="search-box">
 {{template "icon-search"}}
 <input class="input" type="search" data-filter-input placeholder="Filter repositories by name, forge, or mode…" aria-label="Filter repositories">
@@ -23,45 +23,57 @@
 {{- range .Repositories}}
 <article class="repo-card" data-filter-item data-filter-text="{{.Owner}}/{{.Repo}} {{.Forge}} {{.BotLogin}} {{.ReviewMode}} {{.Threshold}}">
 <div class="stack-sm">
-<div class="row-between">
+<div class="repo-card-head">
 <div>
-<h2 class="card-title"><a href="{{repoBasePath .Forge .Owner .Repo}}/findings">{{.Owner}}/{{.Repo}}</a></h2>
-<span class="cell-sub">Reviewer <code>{{.BotLogin}}</code></span>
+<h2 class="repo-card-title"><a href="{{repoBasePath .Forge .Owner .Repo}}/findings">{{.Owner}}/{{.Repo}}</a></h2>
+<span class="cell-sub">Reviewer <span class="mono">{{.BotLogin}}</span></span>
 </div>
-<span class="badge badge--neutral">{{.Forge}}</span>
+<span class="repo-forge-label">{{.Forge}}</span>
 </div>
 
-<div class="row">
-<span class="badge badge--{{thresholdTone .Threshold}}">Threshold: {{.Threshold}}</span>
-<span class="badge badge--info">{{.ReviewMode}}</span>
-{{- if .Description.Enabled}}
-{{- if .DescriptionFailed}}
-<span class="badge badge--danger">Description failed</span>
+<dl class="repo-facts">
+<div class="repo-fact">
+<dt>Threshold</dt>
+<dd>{{.Threshold}}</dd>
+</div>
+<div class="repo-fact">
+<dt>Review profile</dt>
+<dd>{{.ReviewMode}} · {{.ReviewDepth}}</dd>
+</div>
+<div class="repo-fact">
+<dt>Filing</dt>
+<dd class="mono">{{.FilingKind}}</dd>
+</div>
+<div class="repo-fact">
+<dt>Description</dt>
+<dd>
+{{- if .DescriptionUnreadable}}
+<span class="badge badge--danger">Unreadable</span>
+{{- else if .DescriptionFailed}}
+<span class="badge badge--danger">Failed</span>
+{{- else if not .Description.Enabled}}
+<span class="muted">Off</span>
 {{- else if .DescriptionCommit}}
-<span class="badge badge--clean">Description · {{shortSHA .DescriptionCommit}}</span>
+<span>At <span class="mono">{{shortSHA .DescriptionCommit}}</span></span>
 {{- else}}
-<span class="badge badge--warning">Description pending</span>
+<span class="secondary">Enabled · awaiting sweep</span>
 {{- end}}
-{{- end}}
-{{- if .Walkthrough.Enabled}}
-<span class="badge badge--neutral">Walkthrough{{if .Walkthrough.Diagrams}} + diagrams{{end}}</span>
-{{- end}}
-{{- if .Review.CommitStatus}}
-<span class="badge badge--neutral">Commit status</span>
-{{- end}}
+</dd>
 </div>
-
-<div class="meta-strip">
-<span class="meta-item">Depth: <strong>{{.ReviewDepth}}</strong></span>
-<span class="meta-item">Filing: <code>{{.FilingKind}}</code></span>
+{{- if or .Walkthrough.Enabled .Review.CommitStatus}}
+<div class="repo-fact repo-fact--full">
+<dt>Extras</dt>
+<dd>{{if .Walkthrough.Enabled}}Walkthrough{{if .Walkthrough.Diagrams}} with diagrams{{end}}{{end}}{{if and .Walkthrough.Enabled .Review.CommitStatus}} · {{end}}{{if .Review.CommitStatus}}Commit status{{end}}</dd>
 </div>
+{{- end}}
+</dl>
 </div>
 
 <div class="repo-card-actions">
-<a class="btn btn--sm" href="{{repoBasePath .Forge .Owner .Repo}}/findings">Findings</a>
-<a class="btn btn--sm" href="{{repoBasePath .Forge .Owner .Repo}}/description">Description</a>
-<a class="btn btn--sm" href="{{repoBasePath .Forge .Owner .Repo}}/walkthroughs">Walkthroughs</a>
-<a class="btn btn--primary btn--sm" href="{{repoBasePath .Forge .Owner .Repo}}/settings">Settings</a>
+<a href="{{repoBasePath .Forge .Owner .Repo}}/findings">Findings</a>
+<a href="{{repoBasePath .Forge .Owner .Repo}}/description">Description</a>
+<a href="{{repoBasePath .Forge .Owner .Repo}}/walkthroughs">Walkthroughs</a>
+<a class="repo-action-primary" href="{{repoBasePath .Forge .Owner .Repo}}/settings">Settings</a>
 </div>
 </article>
 {{- end}}

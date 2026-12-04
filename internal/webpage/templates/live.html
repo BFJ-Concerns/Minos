@@ -1,5 +1,5 @@
 {{define "content"}}
-<div class="stack stagger">
+<div class="stack">
 <div class="page-header">
 <div class="page-header-text">
 <h1>Live runs</h1>
@@ -21,56 +21,50 @@
 </div>
 {{- end}}
 
-<section class="stat-grid" aria-label="Live capacity">
-<article class="stat-card">
-<div class="stat-card-head">
-<span class="stat-label">Occupied slots</span>
-<span class="stat-icon" aria-hidden="true">{{template "icon-live"}}</span>
+<section class="summary-strip" aria-label="Live capacity">
+<div class="summary-item">
+<span class="summary-label">Occupied slots</span>
+<div class="summary-value">
+<span>{{len .Runs}} / {{.Status.MaxConcurrent}}</span>
+<span class="summary-note">({{.SlotPercent}}%)</span>
 </div>
-<div class="stat-value">{{len .Runs}} <span class="muted">/ {{.Status.MaxConcurrent}}</span></div>
-<div class="progress-track{{if .Runs}} progress-track--live{{end}}" aria-hidden="true">
-<svg class="progress-svg" viewBox="0 0 100 7" preserveAspectRatio="none"><rect class="progress-rect" x="0" y="0" width="{{.SlotPercent}}" height="7" rx="3.5"/></svg>
+<div class="progress-track" aria-hidden="true">
+<svg class="progress-svg" viewBox="0 0 100 6" preserveAspectRatio="none"><rect class="progress-rect" x="0" y="0" width="{{.SlotPercent}}" height="6" rx="3"/></svg>
 </div>
-<div class="stat-foot">{{.SlotPercent}}% capacity in use</div>
-</article>
+</div>
 
-<article class="stat-card">
-<div class="stat-card-head">
-<span class="stat-label">Dispatched workers</span>
-<span class="stat-icon" aria-hidden="true">{{template "icon-layers"}}</span>
+<div class="summary-item">
+<span class="summary-label">Dispatched workers</span>
+<div class="summary-value">{{.TotalWorkers}}</div>
+<span class="summary-note">{{if .Status.TimingsConfigured}}Live worker timings enabled{{else}}Live worker timings disabled{{end}}</span>
 </div>
-<div class="stat-value">{{.TotalWorkers}}</div>
-<div class="stat-foot">{{if .Status.TimingsConfigured}}Live worker timings enabled{{else}}Live worker timings disabled{{end}}</div>
-</article>
-
-<article class="stat-card">
-<div class="stat-card-head">
-<span class="stat-label">Last status read</span>
-<span class="stat-icon" aria-hidden="true">{{template "icon-recent"}}</span>
-</div>
-<div class="stat-value">{{ago .Status.GeneratedAt}}</div>
-<div class="stat-foot">Auto-refreshes every 15 seconds</div>
-</article>
 </section>
 
 {{- range .Runs}}
-<section class="card card--interactive">
+{{- $run := .}}
+<section class="card" data-live-key="live-run-{{.Unit}}">
 <div class="card-header">
 <div class="card-title-group">
 <h2 class="card-title">
-<span class="status-dot status-dot--active status-dot--live" aria-hidden="true"></span>
+<span class="title-with-dot">
+<span class="status-dot status-dot--active" aria-hidden="true"></span>
 <span>{{if .PR}}{{.Owner}}/{{.Repo}} #{{.PR}}{{else}}{{.Unit}}{{end}}</span>
-{{- if .Forge}}<span class="badge badge--neutral">{{.Forge}}</span>{{end}}
-<span class="badge badge--active">{{.Stage}}</span>
+</span>
+<span class="badge badge--active" data-live-key="live-stage-{{.Unit}}" data-live-state="{{.Stage}}">{{.Stage}}</span>
+{{- if .Forge}}<span class="card-count">{{.Forge}}</span>{{end}}
 </h2>
 <div class="meta-strip">
-{{- if .StartedAt}}<span class="meta-item">Started {{ago .StartedAt}}</span>{{end}}
+{{- if .StartedAt}}<span class="meta-item">Started {{ago .StartedAt}}{{if .Elapsed}}<span>(<span data-elapsed-since="{{.StartedAt}}">{{.Elapsed}}</span>)</span>{{end}}</span>{{end}}
 {{- if .Head}}
 <span class="meta-item">Head
-<button type="button" class="copy-chip" data-copy="{{.Head}}" title="Copy full commit SHA">
-<span data-copy-label>{{.Head}}</span>
-{{template "icon-copy"}}
+<span class="commit-id">
+<code class="commit-sha">{{.Head}}</code>
+<button type="button" class="copy-btn js-only" data-copy="{{.Head}}" aria-label="Copy full commit ID" title="Copy full commit ID" hidden>
+<span data-copy-icon="idle">{{template "icon-copy"}}</span>
+<span data-copy-icon="done" hidden>{{template "icon-check"}}</span>
+<span data-copy-text class="sr-only">Copy</span>
 </button>
+</span>
 </span>
 {{- end}}
 {{- if .Unit}}<span class="meta-item">Unit <code>{{.Unit}}</code></span>{{end}}
@@ -93,10 +87,10 @@
 <ul class="stage-track">
 {{- range .}}
 {{- $tone := stageTone .State}}
-<li class="stage-node stage-node--{{$tone}}">
-<span class="status-dot status-dot--{{$tone}}{{if eq $tone "active"}} status-dot--live{{end}}" aria-hidden="true"></span>
+<li class="stage-node stage-node--{{$tone}}" data-live-key="stage-{{$run.Unit}}-{{.Name}}-{{.Attempt}}" data-live-state="{{.State}}">
+<span class="status-dot status-dot--{{$tone}}" aria-hidden="true"></span>
 <span class="stage-name">{{.Name}}{{if gt .Attempt 1}} (attempt {{.Attempt}}){{end}}</span>
-<span class="badge badge--{{$tone}}">{{.State}}</span>
+<span class="stage-state">{{.State}}</span>
 {{- if .StartedAt}}<span class="muted">· {{ago .StartedAt}}</span>{{end}}
 </li>
 {{- end}}
@@ -114,30 +108,34 @@
 {{- if not $.Status.TimingsConfigured}}
 <p class="muted">Live worker timings are disabled.</p>
 {{- else if .TimingsError}}
+{{- if .Error}}
+<p class="muted">Worker timing records could not be read. See the error above.</p>
+{{- else}}
 <div class="banner banner--danger" role="alert">
 <span class="banner-icon">{{template "icon-alert"}}</span>
 <div class="banner-body">Worker timing records could not be read.</div>
 </div>
+{{- end}}
 {{- else if .Workers}}
-<ul class="worker-list">
+<ul class="worker-rows">
 {{- range .Workers}}
 {{- $wtone := stageTone .Status}}
-<li class="worker-card">
-<div class="worker-card-head">
+<li class="worker-row" data-live-key="worker-{{$run.Unit}}-{{.Label}}-{{.Phase}}" data-live-state="{{.Status}}">
+<div class="worker-row-main">
 <span class="worker-label">{{if .Label}}{{.Label}}{{else}}Worker{{end}}</span>
 {{- if .Status}}
-<span class="badge badge--{{$wtone}}">
-{{- if eq $wtone "active"}}<span class="status-dot status-dot--active status-dot--live" aria-hidden="true"></span>{{end}}
-{{.Status}}
-</span>
+<span class="badge badge--{{$wtone}}">{{.Status}}</span>
+{{- end}}
+{{- if or .Phase .Engine .Model}}
+<span class="mono muted">{{.Phase}}{{if .Engine}} {{.Engine}}{{end}}{{if .Model}} {{.Model}}{{end}}</span>
 {{- end}}
 </div>
-<div class="meta-strip">
-{{- if or .Phase .Engine .Model}}
-<span class="meta-item">{{.Phase}}{{if .Engine}} {{.Engine}}{{end}}{{if .Model}} {{.Model}}{{end}}</span>
+<div class="worker-row-meta">
+{{- if .Elapsed}}
+<span{{if .Running}} data-elapsed-since="{{.StartedAt}}"{{end}}>{{.Elapsed}}</span>
 {{- end}}
 {{- if .StartedAt}}
-<span class="meta-item">· {{ago .StartedAt}}</span>
+<span class="muted">started {{ago .StartedAt}}</span>
 {{- end}}
 </div>
 </li>

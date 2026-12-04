@@ -1,5 +1,5 @@
 {{define "content"}}
-<div class="stack stagger">
+<div class="stack">
 <div class="page-header">
 <div class="page-header-text">
 <h1>Crash salvage</h1>
@@ -11,23 +11,24 @@
 </div>
 </div>
 
-<section class="stat-grid" aria-label="Salvage summary">
-<article class="stat-card">
-<span class="stat-label">Dead run directories</span>
-<div class="stat-value">{{if .ResidueError}}—{{else}}{{len .Residue}}{{end}}</div>
-</article>
-<article class="stat-card">
-<span class="stat-label">Waiting for archive retry</span>
-<div class="stat-value">{{if .ResidueError}}—{{else}}{{.RetryCount}}{{end}}</div>
-</article>
-<article class="stat-card">
-<span class="stat-label">Recovered digests shown</span>
-<div class="stat-value">{{len .Digests}}</div>
-</article>
-<article class="stat-card">
-<span class="stat-label">Latest recorded digest</span>
-<div class="stat-value">{{if and .Digests (not .DigestError)}}{{ago (index .Digests 0).RecordedAt}}{{else}}—{{end}}</div>
-</article>
+<section class="summary-strip" aria-label="Salvage summary">
+<div class="summary-item">
+<span class="summary-label">Dead run directories</span>
+<div class="summary-value{{if and (not .ResidueError) (gt (len .Residue) 0)}} summary-value--warning{{end}}">{{if .ResidueError}}—{{else}}{{len .Residue}}{{end}}</div>
+</div>
+
+<div class="summary-item">
+<span class="summary-label">Waiting for archive retry</span>
+<div class="summary-value{{if and (not .ResidueError) (gt .RetryCount 0)}} summary-value--warning{{end}}">{{if .ResidueError}}—{{else}}{{.RetryCount}}{{end}}</div>
+</div>
+
+<div class="summary-item">
+<span class="summary-label">Recovered digests shown</span>
+<div class="summary-value">{{len .Digests}}</div>
+{{- if and .Digests (not .DigestError)}}
+<span class="summary-note">Latest {{ago (index .Digests 0).RecordedAt}}</span>
+{{- end}}
+</div>
 </section>
 
 {{- with .ResidueError}}
@@ -39,12 +40,12 @@
 
 <section class="card">
 <div class="card-header">
-<div class="card-title-group"><h2 class="card-title">Pending run directories</h2></div>
+<div class="card-title-group"><h2 class="card-title">Pending run directories <span class="card-count">({{len .Residue}})</span></h2></div>
 </div>
 {{- if .Residue}}
 <div class="card-body card-body--flush">
-<div class="table-wrap" tabindex="0" role="region" aria-label="Pending run directories">
-<table class="data-table records-table">
+<div class="table-wrap">
+<table class="data-table">
 <thead>
 <tr>
 <th scope="col">Run directory</th>
@@ -55,9 +56,9 @@
 <tbody>
 {{- range .Residue}}
 <tr>
-<td class="cell-primary record-identity">{{.Directory}}</td>
-<td class="record-pull-request">{{if .PullRequest}}{{.PullRequest}}{{else}}—{{end}}</td>
-<td>{{if .ArchivePending}}<span class="badge badge--warning">Archive retry</span>{{else if .FailureChecked}}<span class="badge badge--info">Awaiting cleanup</span>{{else}}<span class="badge badge--neutral">Awaiting salvage</span>{{end}}</td>
+<td class="col-primary cell-primary mono">{{.Directory}}</td>
+<td data-label="Pull request">{{if .PullRequest}}{{.PullRequest}}{{else}}—{{end}}</td>
+<td data-label="State">{{if .ArchivePending}}<span class="badge badge--warning">Archive retry</span>{{else if .FailureChecked}}<span class="badge badge--info">Awaiting cleanup</span>{{else}}<span class="badge badge--neutral">Awaiting salvage</span>{{end}}</td>
 </tr>
 {{- end}}
 </tbody>
@@ -79,14 +80,14 @@
 <section class="card">
 <div class="card-header">
 <div class="card-title-group">
-<h2 class="card-title">Recovered failure digests</h2>
+<h2 class="card-title">Recovered failure digests <span class="card-count">({{len .Digests}})</span></h2>
 <span class="card-subtitle">Up to {{.DigestLimit}} of the latest recorded digests, newest first.</span>
 </div>
 </div>
 <div class="card-body stack-sm">
 {{- range .Digests}}
 <details class="disclosure">
-<summary>{{.Directory}} <span class="secondary">· {{ago .RecordedAt}}</span></summary>
+<summary><span class="mono">{{.Directory}}</span> <span class="secondary">· {{ago .RecordedAt}}</span></summary>
 <div class="disclosure-body"><pre>{{.Evidence}}</pre></div>
 </details>
 {{- else}}

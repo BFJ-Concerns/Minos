@@ -25,15 +25,20 @@ type liveRun struct {
 	ActiveWorkers int
 	TimingsError  bool
 	DetailID      string
+	Elapsed       string
 }
 
 type liveWorker struct {
-	Label     string
-	Phase     string
-	Engine    string
-	Model     string
-	Status    string
-	StartedAt string `json:"started_at"`
+	Label       string `json:"label"`
+	Phase       string `json:"phase"`
+	Engine      string `json:"engine"`
+	Model       string `json:"model"`
+	Status      string `json:"status"`
+	StartedAt   string `json:"started_at"`
+	EndedAt     string `json:"ended_at"`
+	ExecutionMs *int64 `json:"execution_ms"`
+	Elapsed     string `json:"-"`
+	Running     bool   `json:"-"`
 }
 
 type liveView struct {
@@ -48,6 +53,7 @@ func showLive(r *http.Request, read Readings) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	now := time.Now()
 	view := liveView{
 		Status:      status,
 		SlotPercent: pct(len(status.Runs), status.MaxConcurrent),
@@ -56,10 +62,18 @@ func showLive(r *http.Request, read Readings) (any, error) {
 		var timing struct{ Workers []liveWorker }
 		err := json.Unmarshal(run.Timings, &timing)
 		active := 0
-		for _, w := range timing.Workers {
-			if stageTone(w.Status) == "active" {
+		for i := range timing.Workers {
+			w := &timing.Workers[i]
+			tone := stageTone(w.Status)
+			if tone == "active" {
 				active++
+				w.Running = true
 			}
+			w.Elapsed = liveWorkerElapsed(*w, now)
+		}
+		runElapsed := ""
+		if started := moment(run.StartedAt); !started.IsZero() && !now.Before(started) {
+			runElapsed = duration(now.Sub(started))
 		}
 		view.TotalWorkers += len(timing.Workers)
 		view.Runs = append(view.Runs, liveRun{
@@ -68,7 +82,23 @@ func showLive(r *http.Request, read Readings) (any, error) {
 			ActiveWorkers: active,
 			TimingsError:  run.RunDir != "" && (err != nil || string(run.Timings) == "null"),
 			DetailID:      liveDetailID(run),
+			Elapsed:       runElapsed,
 		})
 	}
 	return view, nil
+}
+
+func liveWorkerElapsed(w liveWorker, now time.Time) string {
+	if w.ExecutionMs != nil && *w.ExecutionMs >= 0 {
+		return shownDuration(milliseconds(*w.ExecutionMs))
+	}
+	if w.EndedAt != "" {
+		if d := span(w.StartedAt, w.EndedAt); d > 0 {
+			return shownDuration(d)
+		}
+	}
+	if started := moment(w.StartedAt); !started.IsZero() && !now.Before(started) {
+		return duration(now.Sub(started)) + " so far"
+	}
+	return ""
 }

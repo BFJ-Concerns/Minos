@@ -60,6 +60,13 @@ type runDetailView struct {
 	Hours        int
 }
 
+func (v runDetailView) ActiveNavKey() string {
+	if v.Live {
+		return "/live"
+	}
+	return "/recent"
+}
+
 type detailCommand struct {
 	Name     string
 	Tone     string
