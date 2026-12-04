@@ -26,8 +26,7 @@
 <div class="attention-main">
 <div class="attention-title-line">
 <span class="badge badge--{{.Tone}}">{{.Kind}}</span>
-<span class="attention-title">{{.Title}}</span>
-{{- if .When}}<span class="muted">· {{ago .When}}</span>{{end}}
+<span class="attention-title">{{.Title}}{{if .When}}&nbsp;<span class="attention-time muted">{{ago .When}}</span>{{end}}</span>
 </div>
 <div class="attention-detail">{{.Detail}}</div>
 </div>
