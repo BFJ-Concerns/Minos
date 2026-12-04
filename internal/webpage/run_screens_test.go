@@ -67,7 +67,7 @@ func TestRunDetailShowsAnArchivedRunsStagesWorkersAndEnding(t *testing.T) {
 func TestRunDetailShowsALiveRunAndSaysWhenARunIsOutOfView(t *testing.T) {
 	var status shell.StatusDocument
 	if err := json.Unmarshal([]byte(`{"timings_configured":true,"max_concurrent":2,"runs":[
-		{"unit":"","owner":"acme","repo":"widget","pr":"3","head":"abcdef0123","started_at":"2026-11-27T04:00:00Z",
+		{"unit":"","run_dir":"/example","owner":"acme","repo":"widget","pr":"3","head":"abcdef0123","started_at":"2026-11-27T04:00:00Z",
 		 "stage":"review","stages":[{"name":"push-inspection","attempt":1,"state":"passed"},{"name":"review","attempt":1,"state":"running","started_at":"2026-11-27T04:00:30Z"}],
 		 "timings":{"workers":[{"label":"Explore","phase":"explore","engine":"codex","status":"running","started_at":"2026-11-27T04:01:00Z"},
 		   {"label":"Verify finding 2","phase":"verify","engine":"claude","status":"abandoned","started_at":"2026-11-27T04:02:00Z"}]}}
@@ -113,7 +113,9 @@ func TestRunDetailSaysWhichReadingFailed(t *testing.T) {
 
 func TestRunDetailDistinguishesUnknownCountsFromZero(t *testing.T) {
 	status := shell.StatusDocument{TimingsConfigured: true, Runs: []shell.StatusRun{
-		{Unit: "unreadable", Stage: "starting", Error: "Could not read the run directory"},
+		{Unit: "unreadable", Stage: "starting", Stages: []shell.StatusStage{}, Error: "Could not read the run directory"},
+		{Unit: "starting", Stage: "starting", Stages: []shell.StatusStage{}},
+		{Unit: "partial-live", RunDir: "/example", Stage: "starting", Stages: []shell.StatusStage{}, Timings: json.RawMessage(`{"commands":[]}`)},
 		{Unit: "known-empty", RunDir: "/example", Stage: "starting", Stages: []shell.StatusStage{}, Timings: json.RawMessage(`{"workers":[]}`)},
 	}}
 	read := runReadings(status, []shell.RecentRun{
@@ -124,6 +126,8 @@ func TestRunDetailDistinguishesUnknownCountsFromZero(t *testing.T) {
 	session := signIn(t, site)
 	for _, example := range []struct{ id, workers, stages string }{
 		{"unreadable", "Unknown", "Stage count unknown"},
+		{"starting", "0", "0 stages recorded"},
+		{"partial-live", "Unknown", "0 stages recorded"},
 		{"known-empty", "0", "0 stages recorded"},
 		{"partial", "Unknown", "0 stages recorded"},
 		{"no-record", "Unknown", "Stage count unknown"},

@@ -201,6 +201,36 @@ func TestSweepRecordsEachAdmissionDeferralFromACompletedPass(t *testing.T) {
 	}
 }
 
+func TestSweepRecordsAContinuationStopOnThePassThatStopsIt(t *testing.T) {
+	state := newForgejoFixtureState(t)
+	cfg := writeSweepFixtureConfig(t, state)
+	_, _, facts := state.service(t)
+	facts.HeadSHA = state.headSHA()
+	progress := handoffProgress{Stage: "review", Head: facts.HeadSHA, LatestReview: 7}
+	writeProgressHandoff(t, cfg, facts, progress, &progress)
+
+	original := commandCombinedOutput
+	t.Cleanup(func() { commandCombinedOutput = original })
+	commandCombinedOutput = func(_ context.Context, name string, _ ...string) ([]byte, error) {
+		if name == "systemd-run" {
+			t.Fatal("a stalled continuation launched another run")
+		}
+		return nil, nil
+	}
+	if err := SweepCommand(t.Context(), []string{"-config", cfg.Root}); err != nil {
+		t.Fatal(err)
+	}
+	document := readSweepDeferrals(cfg)
+	if document == nil || len(document.Deferrals) != 1 {
+		t.Fatalf("expected one deferral from the sweep that stopped the continuation, got %#v", document)
+	}
+	row := document.Deferrals[0]
+	const cause = `successor made no progress beyond stage "review" and published no new head or review`
+	if row.PR != facts.PR || row.Reason != StoppedHeadReason || !slices.Contains(row.Reasons, cause) {
+		t.Fatalf("stop deferral = %#v, want %s for PR %s with cause %q", row, StoppedHeadReason, facts.PR, cause)
+	}
+}
+
 func TestSweepContinuesWhenDeferralProjectionCannotBePublished(t *testing.T) {
 	state := newForgejoFixtureState(t)
 	cfg := writeSweepFixtureConfig(t, state)

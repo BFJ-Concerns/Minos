@@ -84,7 +84,7 @@ func TestOperatorLiveRunsShowStatusWithoutOpeningRunDirectories(t *testing.T) {
 	response = visit(site, "/live", session)
 	assertMonitoringPage(t, response.Code, response.Body.String())
 	capacity := visibleText(enclosing(t, response.Body.String(), `aria-label="Live capacity"`, "section"))
-	if !strings.Contains(capacity, "Dispatched workers 1 From the live worker timings") {
+	if !strings.Contains(capacity, "Dispatched workers 1 From live run records") {
 		t.Errorf("live capacity did not show the known worker total: %s", capacity)
 	}
 
@@ -92,7 +92,7 @@ func TestOperatorLiveRunsShowStatusWithoutOpeningRunDirectories(t *testing.T) {
 	// nobody can count, though it carries no timings to fail on.
 	unsettled := status
 	unsettled.Runs = []shell.StatusRun{{Unit: "minos-run-forgejo-acme-widget-pr3.service", Stage: "starting",
-		Error: "2 run directories for minos-run-forgejo-acme-widget-pr3"}}
+		Stages: []shell.StatusStage{}, Error: "2 run directories for minos-run-forgejo-acme-widget-pr3"}}
 	status = unsettled
 	response = visit(site, "/live", session)
 	assertMonitoringPage(t, response.Code, response.Body.String(), "Dispatched workers Unknown",
@@ -100,6 +100,17 @@ func TestOperatorLiveRunsShowStatusWithoutOpeningRunDirectories(t *testing.T) {
 	if strings.Contains(response.Body.String(), "No dispatched workers are recorded yet.") {
 		t.Error("a run whose directory could not be settled was shown as having recorded no workers")
 	}
+	status.Runs[0] = shell.StatusRun{Unit: "starting", Stage: "starting", Stages: []shell.StatusStage{}}
+	response = visit(site, "/live", session)
+	assertMonitoringPage(t, response.Code, response.Body.String(), "Dispatched workers 0", "0 stages recorded",
+		"No dispatched workers are recorded yet.")
+
+	status.Runs[0] = shell.StatusRun{Unit: "partial", Stage: "starting", RunDir: "/example",
+		Stages: []shell.StatusStage{}, Timings: json.RawMessage(`{"commands":[]}`)}
+	response = visit(site, "/live", session)
+	assertMonitoringPage(t, response.Code, response.Body.String(), "Dispatched workers Unknown", "0 stages recorded",
+		"Worker timing records could not be read.")
+
 	status.TimingsConfigured = false
 	response = visit(site, "/live", session)
 	assertMonitoringPage(t, response.Code, response.Body.String(), "Live worker timings are disabled.",
@@ -299,17 +310,28 @@ func TestOverviewAllClearSaysWhichRunsItChecked(t *testing.T) {
 
 func TestOverviewAgreesWithQueueAboutSweepAttention(t *testing.T) {
 	for _, tc := range []struct {
-		label, reason, warning string
-		age                    time.Duration
+		label, reason, warning, state string
+		reasons                       []string
+		age                           time.Duration
 	}{
 		{label: "healthy"},
-		{label: "unavailable snapshot", reason: "pull request snapshot unavailable", warning: "pull request snapshot unavailable"},
+		{label: "unavailable snapshot", reason: "pull request snapshot unavailable", warning: "pull request snapshot unavailable", state: "Unavailable"},
+		{label: "unavailable dependency on a WIP branch", reason: `work-in-progress branch "wip/test"`,
+			reasons: []string{`work-in-progress branch "wip/test"`, "dependency state unavailable: forge timed out"},
+			warning: "dependency state unavailable: forge timed out", state: "Unavailable"},
+		{label: "stopped", reason: shell.StoppedHeadReason, warning: deferralLabel(shell.StoppedHeadReason), state: "Stopped"},
+		{label: "stop recorded as a cause", reason: `successor made no progress beyond stage "review" and published no new head or review`,
+			warning: "successor made no progress", state: "Stopped"},
 		{label: "overdue", age: 20 * time.Minute, warning: "Sweep overdue"},
 	} {
 		t.Run(tc.label, func(t *testing.T) {
 			sweep := shell.SweepDeferralDocument{CompletedAt: time.Now().Add(-tc.age).Format(time.RFC3339)}
 			if tc.reason != "" {
-				deferral := fmt.Sprintf(`{"deferrals":[{"owner":"acme","repo":"widget","pr":"3","reason":%q}]}`, tc.reason)
+				reasons, err := json.Marshal(tc.reasons)
+				if err != nil {
+					t.Fatal(err)
+				}
+				deferral := fmt.Sprintf(`{"deferrals":[{"owner":"acme","repo":"widget","pr":"3","reason":%q,"reasons":%s}]}`, tc.reason, reasons)
 				if err := json.Unmarshal([]byte(deferral), &sweep); err != nil {
 					t.Fatal(err)
 				}
@@ -333,18 +355,27 @@ func TestOverviewAgreesWithQueueAboutSweepAttention(t *testing.T) {
 				return
 			}
 			assertMonitoringPage(t, home.Code, home.Body.String(), "Needs attention (1)", tc.warning)
-			assertMonitoringPage(t, queue.Code, queue.Body.String(), tc.warning)
+			assertMonitoringPage(t, queue.Code, queue.Body.String())
+			if tc.state != "" {
+				attention := enclosing(t, queue.Body.String(), `id="attention"`, "section")
+				row := tableRow(t, attention, "acme/widget #3")
+				if row["Status"] != tc.state || !strings.Contains(row["Reason"], tc.warning) {
+					t.Fatalf("Queue attention row = %v, want %q and %q", row, tc.state, tc.warning)
+				}
+			} else if !strings.Contains(visibleText(queue.Body.String()), tc.warning) {
+				t.Errorf("Queue did not show %q", tc.warning)
+			}
 			if strings.Contains(home.Body.String(), "Nothing needs attention") {
 				t.Fatal("overview showed an all-clear beside a warning")
 			}
 			if tc.reason != "" && strings.Contains(visibleText(home.Body.String()), "1 deferred") {
-				t.Fatal("overview counted an unreadable snapshot as a routine deferral")
+				t.Fatal("overview counted a pull request needing attention as a routine deferral")
 			}
 		})
 	}
 }
 
-func TestOverviewShowsResolvedSettingsAlongsideUnreadableRepository(t *testing.T) {
+func TestOverviewAndDirectoryShowReadableRepositoriesAlongsideUnreadableOnes(t *testing.T) {
 	root, read, _ := configurationRoot(t)
 	broken := filepath.Join(root, "repos", "aaa-broken.toml")
 	if err := os.WriteFile(broken, []byte("["), 0o600); err != nil {
@@ -358,11 +389,23 @@ func TestOverviewShowsResolvedSettingsAlongsideUnreadableRepository(t *testing.T
 	// The real configuration reader is exercised without polling live systemd or an archive.
 	read.Status, read.Sweep, read.RecentRuns = nil, nil, nil
 	site, _ := testSite(t, read, Settings{})
-	response := visit(site, "/", signIn(t, site))
+	session := signIn(t, site)
+	response := visit(site, "/", session)
 	assertMonitoringPage(t, response.Code, response.Body.String(), "Unreadable repository file", broken, "Readable repositories")
 	row := enclosing(t, response.Body.String(), ">bfj/estate</a>", "tr")
 	if !strings.Contains(visibleText(row), "quick mode · thorough depth") || tableRow(t, response.Body.String(), ">bfj/estate</a>")["Severity threshold"] != "Low" {
 		t.Fatalf("readable repository lost its configured settings: %s", row)
+	}
+	directory := visit(site, "/repositories", session)
+	assertMonitoringPage(t, directory.Code, directory.Body.String(),
+		"1 readable repository file", "Repository files could not be read", broken, "bfj/estate", "quick · thorough")
+	if err := os.Remove(repo); err != nil {
+		t.Fatal(err)
+	}
+	directory = visit(site, "/repositories", session)
+	assertMonitoringPage(t, directory.Code, directory.Body.String(), "0 readable repository files", broken)
+	if strings.Contains(directory.Body.String(), "No repositories enrolled yet") {
+		t.Fatal("unreadable configuration was shown as an empty enrolment")
 	}
 }
 

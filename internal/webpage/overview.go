@@ -183,14 +183,15 @@ func showOverview(r *http.Request, read Readings) (any, error) {
 		}
 
 		for _, row := range sweep.Deferrals {
-			category, tone, _, needsAttention := classifyDeferral(row.Reason)
+			reason := displayedDeferralReason(row.Reason, row.Reasons)
+			category, tone, _, needsAttention := classifyDeferral(reason)
 			switch {
 			case needsAttention:
 				view.Attention = append(view.Attention, attentionItem{
 					Kind: category, Tone: tone, Title: row.Owner + "/" + row.Repo + " #" + row.PR,
-					Detail: deferralLabel(row.Reason), Href: "/queue#attention", ActionLabel: "View queue",
+					Detail: deferralLabel(reason), Href: "/queue#attention", ActionLabel: "View queue",
 				})
-			case row.Reason != shell.CompletedMarkerReason:
+			case reason != shell.CompletedMarkerReason:
 				view.DeferredCount++
 			}
 		}
