@@ -68,16 +68,32 @@ func TestRunDetailShowsALiveRunAndSaysWhenARunIsOutOfView(t *testing.T) {
 	var status shell.StatusDocument
 	if err := json.Unmarshal([]byte(`{"timings_configured":true,"max_concurrent":2,"runs":[
 		{"unit":"","owner":"acme","repo":"widget","pr":"3","head":"abcdef0123","started_at":"2026-11-27T04:00:00Z",
-		 "stage":"review","stages":[{"name":"push-inspection","attempt":1,"state":"passed"},{"name":"review","attempt":1,"state":"running"}],
-		 "timings":{"workers":[{"label":"Explore","phase":"explore","engine":"codex","status":"running","started_at":"2026-11-27T04:01:00Z"}]}}
+		 "stage":"review","stages":[{"name":"push-inspection","attempt":1,"state":"passed"},{"name":"review","attempt":1,"state":"running","started_at":"2026-11-27T04:00:30Z"}],
+		 "timings":{"workers":[{"label":"Explore","phase":"explore","engine":"codex","status":"running","started_at":"2026-11-27T04:01:00Z"},
+		   {"label":"Verify finding 2","phase":"verify","engine":"claude","status":"abandoned","started_at":"2026-11-27T04:02:00Z"}]}}
 	]}`), &status); err != nil {
 		t.Fatal(err)
 	}
 	site, _ := testSite(t, runReadings(status, nil), Settings{})
 	session := signIn(t, site)
 	response := visit(site, "/runs/acme-widget-pr3", session)
-	assertMonitoringPage(t, response.Code, response.Body.String(),
+	body := response.Body.String()
+	assertMonitoringPage(t, response.Code, body,
 		"acme/widget #3", "In progress", "abcdef0123", "push-inspection", "Current stage", "Explore", "Live runs")
+	// The stage now running is on the waterfall, drawn up to now, though the
+	// timing record holds no stage until one ends.
+	waterfall := visibleText(enclosing(t, body, "Timing waterfall", "section"))
+	if !strings.Contains(waterfall, "review Stage") {
+		t.Errorf("the waterfall does not show the running stage: %s", waterfall)
+	}
+	// A running worker counts up; one the runtime abandoned does not.
+	workers := visibleText(enclosing(t, body, `cell-primary">Verify finding 2<`, "tr"))
+	if strings.Contains(workers, "so far") {
+		t.Errorf("the abandoned worker is still counting: %s", workers)
+	}
+	if explore := visibleText(enclosing(t, body, `cell-primary">Explore<`, "tr")); !strings.Contains(explore, "so far") {
+		t.Errorf("the running worker shows no running time: %s", explore)
+	}
 
 	missing := visit(site, "/runs/minos-run-gone", session)
 	assertMonitoringPage(t, missing.Code, missing.Body.String(), "This run is not in view", "minos-run-gone", "last 24 hours")
