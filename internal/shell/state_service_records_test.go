@@ -119,6 +119,32 @@ func TestStateReaderResidueExcludesLiveAndOwnedDirectories(t *testing.T) {
 	}
 }
 
+func TestStateReaderResidueDoesNotLogRejectedHandoffs(t *testing.T) {
+	cfg := statusTestConfig(t)
+	original := commandCombinedOutput
+	t.Cleanup(func() { commandCombinedOutput = original })
+	commandCombinedOutput = func(context.Context, string, ...string) ([]byte, error) { return nil, nil }
+	handoffs := filepath.Join(cfg.Runs.Dir, ".handoffs")
+	if err := os.MkdirAll(handoffs, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, filepath.Join(handoffs, "minos-run-forgejo-example-Relay-pr98.json"), "not a handoff")
+	output := qualityLog(t)
+	reader := NewStateReader(cfg.Root)
+	for range 2 {
+		if _, err := reader.RunResidue(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if output.Len() != 0 {
+		t.Errorf("reading the residue logged %q; the sweep reports rejected handoffs", output.String())
+	}
+	validHandoffRunDirs(cfg, nil)
+	if !strings.Contains(output.String(), "reject preservation handoff") {
+		t.Errorf("the sweep's reading did not log the rejected handoff: %q", output.String())
+	}
+}
+
 func addRecordConfig(t *testing.T, cfg ServiceConfig, settings string) {
 	t.Helper()
 	path := filepath.Join(cfg.Root, "service.toml")

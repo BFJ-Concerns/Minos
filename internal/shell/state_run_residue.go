@@ -35,7 +35,7 @@ func (reader *StateReader) RunResidue(ctx context.Context) ([]RunResidue, error)
 	if err != nil {
 		return nil, err
 	}
-	preserved := validHandoffRunDirs(cfg, nil)
+	preserved := handoffRunDirs(cfg, nil, nil)
 	var residue []RunResidue
 	var readErrors []error
 	for _, entry := range entries {
