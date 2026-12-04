@@ -439,6 +439,43 @@ Node.js (26.12 or later recommended), jq and [just](https://github.com/casey/jus
 just verify
 ```
 
+### Preview the operator page
+
+From the repository root, run:
+
+```sh
+just preview-webpage
+```
+
+Open the printed loopback URL and sign in with `minos-preview`. The preview
+serves the repository's page with sample data and temporary configuration
+files. It needs only the Go toolchain and a browser. If you do not have
+`just`, run:
+
+```sh
+go test ./internal/webpage -run '^TestServeOperatorPreview$' -v -timeout=0 -args -preview
+```
+
+Keep the preview controls open in one tab. Its screen links open in new tabs.
+
+- **Sample** shows the populated screens. In **Repositories**, open
+  `warehouse-connector-01` for empty finding, description and walkthrough
+  views. The **Failure screen** link opens a missing repository.
+- **Empty** shows the service before any repositories or runs are recorded.
+- **Crowded** adds long names and paths, many rows and enough archives and
+  findings to page through.
+- For live refresh, open **Live runs** in **Sample**. Switch to
+  **Progressed** in the controls tab, then return to **Live runs** and wait
+  for its next refresh or use **Refresh now**. Switch to **Unavailable** to
+  exercise a failed refresh and open **Archives** or **Failure ledger** to
+  see how they present incomplete readings.
+- In **Settings**, search for `runs.max-concurrent` and try saving `64` to
+  see the validation refusal. Save `3` to try an accepted change.
+
+**Sample**, **Progressed** and **Unavailable** share their settings files.
+**Empty** and **Crowded** have their own. Press Ctrl+C to stop the preview.
+Restarting restores the sample settings.
+
 ## Licence
 
 Copyright © 2026 BFJ Concerns.
