@@ -76,14 +76,7 @@ func showQueue(_ *http.Request, read Readings) (any, error) {
 			Reason:    deferralLabel(reason),
 			Reviewed:  reason == shell.CompletedMarkerReason,
 		}
-		if primary := deferralLabel(row.Reason); primary != "" && primary != entry.Reason {
-			entry.Reasons = append(entry.Reasons, primary)
-		}
-		for _, other := range row.Reasons {
-			if label := deferralLabel(other); label != entry.Reason && !slices.Contains(entry.Reasons, label) {
-				entry.Reasons = append(entry.Reasons, label)
-			}
-		}
+		entry.Reasons = otherDeferralLabels(reason, row.Reason, row.Reasons)
 		switch {
 		case needsAttention:
 			view.Attention = append(view.Attention, entry)
@@ -148,6 +141,17 @@ func displayedDeferralReason(primary string, reasons []string) string {
 	return displayed
 }
 
+func otherDeferralLabels(displayed, primary string, reasons []string) []string {
+	mainLabel := deferralLabel(displayed)
+	var labels []string
+	for _, reason := range append([]string{primary}, reasons...) {
+		if label := deferralLabel(reason); label != "" && label != mainLabel && !slices.Contains(labels, label) {
+			labels = append(labels, label)
+		}
+	}
+	return labels
+}
+
 func classifyDeferral(reason string) (category, tone string, highlight, needsAttention bool) {
 	switch {
 	case reason == shell.StoppedHeadReason,
@@ -182,7 +186,7 @@ func deferralLabel(reason string) string {
 	case shell.CompletedMarkerReason:
 		return "Current head already reviewed"
 	case shell.StoppedHeadReason:
-		return "Current head stopped unjudged: its review made no progress; a review command retries it"
+		return "Current head stopped unjudged because its review made no progress. A review command can clear the stop. Other admission rules still apply."
 	case "draft":
 		return "Draft pull request"
 	default:

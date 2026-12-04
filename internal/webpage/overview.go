@@ -187,9 +187,10 @@ func showOverview(r *http.Request, read Readings) (any, error) {
 			category, tone, _, needsAttention := classifyDeferral(reason)
 			switch {
 			case needsAttention:
+				details := append([]string{deferralLabel(reason)}, otherDeferralLabels(reason, row.Reason, row.Reasons)...)
 				view.Attention = append(view.Attention, attentionItem{
 					Kind: category, Tone: tone, Title: row.Owner + "/" + row.Repo + " #" + row.PR,
-					Detail: deferralLabel(reason), Href: "/queue#attention", ActionLabel: "View queue",
+					Detail: strings.Join(details, " · "), Href: "/queue#attention", ActionLabel: "View queue",
 				})
 			case reason != shell.CompletedMarkerReason:
 				view.DeferredCount++

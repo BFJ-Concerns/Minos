@@ -48,7 +48,7 @@ func TestOperatorQueueShowsSweepReasons(t *testing.T) {
 		"acme/widget #2", "pull request snapshot unavailable", "all 2/2 run slots are occupied",
 		"Already running", "acme/offline", "forge unavailable",
 		"forgejo/acme/widget", "Forgejo unavailable", "github/acme/widget", "GitHub unavailable",
-		"Current head already reviewed", "Current head stopped unjudged: its review made no progress; a review command retries it")
+		"Current head already reviewed", "Current head stopped unjudged because its review made no progress")
 	dependency := tableRow(t, response.Body.String(), "acme/widget #8")
 	if dependency["State"] != "Dependency" || dependency["Reason"] != "open dependencies: acme/error-handling#8" {
 		t.Errorf("dependency row = %v", dependency)
@@ -311,7 +311,7 @@ func TestOverviewAllClearSaysWhichRunsItChecked(t *testing.T) {
 func TestOverviewAgreesWithQueueAboutSweepAttention(t *testing.T) {
 	for _, tc := range []struct {
 		label, reason, warning, state, routineReason string
-		reasons                                      []string
+		reasons, attentionReasons                    []string
 		age                                          time.Duration
 	}{
 		{label: "healthy"},
@@ -322,8 +322,17 @@ func TestOverviewAgreesWithQueueAboutSweepAttention(t *testing.T) {
 		{label: "unavailable snapshot", reason: "pull request snapshot unavailable", warning: "pull request snapshot unavailable", state: "Unavailable"},
 		{label: "unavailable dependency on a WIP branch", reason: `work-in-progress branch "wip/test"`,
 			reasons: []string{`work-in-progress branch "wip/test"`, "dependency state unavailable: forge timed out"},
-			warning: "dependency state unavailable: forge timed out", state: "Unavailable"},
-		{label: "stopped", reason: shell.StoppedHeadReason, warning: deferralLabel(shell.StoppedHeadReason), state: "Stopped"},
+			warning: "dependency state unavailable: forge timed out", state: "Unavailable",
+			attentionReasons: []string{`work-in-progress branch "wip/test"`}},
+		{label: "stopped", reason: shell.StoppedHeadReason, warning: "Current head stopped unjudged", state: "Stopped"},
+		{label: "stopped and draft", reason: "draft", reasons: []string{"draft", shell.StoppedHeadReason},
+			warning: "Current head stopped unjudged", state: "Stopped", attentionReasons: []string{"Draft pull request"}},
+		{label: "unavailable state on a newly stopped head", reason: shell.StoppedHeadReason,
+			reasons: []string{shell.StoppedHeadReason, "dependency state unavailable: forge timed out",
+				`successor made no progress beyond stage "review" and published no new head or review`},
+			warning: "dependency state unavailable: forge timed out", state: "Unavailable",
+			attentionReasons: []string{"Current head stopped unjudged",
+				`successor made no progress beyond stage "review" and published no new head or review`}},
 		{label: "stop recorded as a cause", reason: `successor made no progress beyond stage "review" and published no new head or review`,
 			warning: "successor made no progress", state: "Stopped"},
 		{label: "overdue", age: 20 * time.Minute, warning: "Sweep overdue"},
@@ -378,8 +387,20 @@ func TestOverviewAgreesWithQueueAboutSweepAttention(t *testing.T) {
 			if tc.state != "" {
 				attention := enclosing(t, queue.Body.String(), `id="attention"`, "section")
 				row := tableRow(t, attention, "acme/widget #3")
-				if row["Status"] != tc.state || !strings.Contains(row["Reason"], tc.warning) {
-					t.Fatalf("Queue attention row = %v, want %q and %q", row, tc.state, tc.warning)
+				if row["Status"] != tc.state {
+					t.Errorf("Queue attention status = %q, want %q", row["Status"], tc.state)
+				}
+				item := visibleText(enclosing(t, home.Body.String(), `>acme/widget #3`, "li"))
+				for _, reason := range append([]string{tc.warning}, tc.attentionReasons...) {
+					if !strings.Contains(row["Reason"], reason) {
+						t.Errorf("Queue attention row is missing %q: %v", reason, row)
+					}
+					if !strings.Contains(item, reason) {
+						t.Errorf("Overview attention item is missing %q: %s", reason, item)
+					}
+				}
+				if tc.state == "Stopped" && strings.Contains(item, "a review command retries it") {
+					t.Errorf("Overview promised a retry: %s", item)
 				}
 			} else if !strings.Contains(visibleText(queue.Body.String()), tc.warning) {
 				t.Errorf("Queue did not show %q", tc.warning)
