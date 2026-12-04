@@ -95,8 +95,12 @@ func TestOperatorLiveRunsShowStatusWithoutOpeningRunDirectories(t *testing.T) {
 		Stages: []shell.StatusStage{}, Error: "2 run directories for minos-run-forgejo-acme-widget-pr3"}}
 	status = unsettled
 	response = visit(site, "/live", session)
-	assertMonitoringPage(t, response.Code, response.Body.String(), "Dispatched workers Unknown",
-		"Worker timing records could not be read.")
+	assertMonitoringPage(t, response.Code, response.Body.String(), "Dispatched workers Unknown")
+	card := enclosing(t, response.Body.String(), `data-live-key="live-run-`+unsettled.Runs[0].Unit+`"`, "section")
+	assertMonitoringPage(t, response.Code, card, "Stage count unknown", "Worker timing records could not be read.")
+	if strings.Contains(visibleText(card), "0 stages recorded") {
+		t.Error("an unresolved run directory was shown as having recorded no stages")
+	}
 	if strings.Contains(response.Body.String(), "No dispatched workers are recorded yet.") {
 		t.Error("a run whose directory could not be settled was shown as having recorded no workers")
 	}
