@@ -139,10 +139,15 @@ func newPreviewData(t *testing.T, now time.Time, repo string, rows int) previewD
 		}
 		bundle.Run.Archive = bundle.Name
 		data.bundles = append(data.bundles, bundle)
-		data.failures = append(data.failures, shell.FailureEntry{
+		failure := shell.FailureEntry{
 			RecordedAt: ended, PullRequest: previewOwner + "/" + repo + "#" + run.PR,
 			Head: strings.Repeat("e3", 20), Stage: "archive", Cause: "Archive host did not acknowledge the bundle",
-		})
+		}
+		if i%5 == 1 {
+			// A stage spelt with a capital, as the run driver names its steps.
+			failure.Stage, failure.Cause = "inspectPush", "Push inspection gave no usable answer"
+		}
+		data.failures = append(data.failures, failure)
 	}
 	return data
 }
@@ -205,6 +210,13 @@ func (data previewData) progressed() previewData {
 		"started_at": data.now.Format(time.RFC3339),
 	})
 	run.Timings, _ = json.Marshal(timings)
+	// The pull request that waited for a slot has been claimed, so the queue
+	// has nothing waiting.
+	if data.status.Sweep != nil {
+		sweep := *data.status.Sweep
+		sweep.Suppressed = nil
+		data.status.Sweep = &sweep
+	}
 	return data
 }
 

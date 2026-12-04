@@ -435,9 +435,15 @@
   var liveRoot = document.querySelector("[data-live-root]");
   var liveIntervalSec = liveRoot ? parseInt(liveRoot.getAttribute("data-refresh"), 10) : 0;
 
+  // A reading slower than the screen's interval is shown as slow; only one
+  // that has not answered within this deadline counts as failed, so a
+  // deployment whose readings take longer than the interval stays live.
+  var READING_DEADLINE_SEC = 120;
+
   if (liveRoot && liveIntervalSec > 0) {
     var paused = false;
     var inFlight = false;
+    var slow = false;
     var failed = liveRoot.getAttribute("data-live-failed") === "true";
     var lastSuccessAt = failed ? 0 : Date.now();
     var remaining = liveIntervalSec;
@@ -470,6 +476,11 @@
         return;
       }
       control.setAttribute("data-state", "active");
+      if (inFlight && slow) {
+        labelEl.textContent = "Slow reading…";
+        control.title = "This reading is taking longer than the " + liveIntervalSec + "s interval · Last updated " + formatRelative(new Date(lastSuccessAt));
+        return;
+      }
       labelEl.textContent = inFlight ? "Updating…" : "Live";
       control.title = "Updates every " + liveIntervalSec + "s · Last updated " + formatRelative(new Date(lastSuccessAt));
     }
@@ -653,11 +664,14 @@
       if (refreshBtn) refreshBtn.classList.add("is-spinning");
       renderControl();
 
-      // A reading that has not answered within the screen's own interval
-      // counts as failed, so a hung reading never holds the screen at
-      // "Updating…" and polling and "Refresh now" carry on.
+      // A hung reading never holds the screen: past the deadline it counts as
+      // failed, and polling and "Refresh now" carry on.
+      var slowNotice = setTimeout(function () {
+        slow = true;
+        renderControl();
+      }, liveIntervalSec * 1000);
       var abort = typeof AbortController === "function" ? new AbortController() : null;
-      var deadline = abort ? setTimeout(function () { abort.abort(); }, liveIntervalSec * 1000) : null;
+      var deadline = abort ? setTimeout(function () { abort.abort(); }, READING_DEADLINE_SEC * 1000) : null;
       fetch(window.location.href, {
         credentials: "same-origin",
         cache: "no-store",
@@ -706,8 +720,10 @@
         remaining = liveIntervalSec;
         renderControl();
       }).finally(function () {
+        clearTimeout(slowNotice);
         clearTimeout(deadline);
         inFlight = false;
+        slow = false;
         if (refreshBtn) refreshBtn.classList.remove("is-spinning");
         renderControl();
       });

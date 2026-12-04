@@ -134,7 +134,7 @@ func operatorPreview(t *testing.T) http.Handler {
 		scenario("Sample", "Live and archived reviews, queue decisions, findings and settings.", sampleRoot, sample),
 		scenario("Empty", "No enrolled repositories or run records.", emptyRoot, previewData{now: now}),
 		scenario("Crowded", "Long repository names and configuration paths, with paginated archives and findings.", crowdedRoot, crowded),
-		scenario("Progressed", "The sample live run has moved from review to classification.", sampleRoot, sample.progressed()),
+		scenario("Progressed", "The sample live run has moved from review to classification, and nothing waits for a slot.", sampleRoot, sample.progressed()),
 		scenario("Unavailable", "Failed status, sweep, archive and ledger readings, plus an unreadable description.", sampleRoot, sample.unavailable()),
 	}
 

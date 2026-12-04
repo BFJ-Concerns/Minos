@@ -312,3 +312,8 @@ turns it red.
   test.
 - `node --test workflows/review_test.mjs` drives the review workflow's
   decision logic against synthetic run results and fixture briefs.
+- `node --test internal/webpage/script-tests/*_test.mjs` runs the web
+  page's script (`internal/webpage/static/js/app.js`) on screens the
+  sample-data preview renders, in a small document of its own
+  (`page-document.mjs`) with a clock and a network the test drives. It
+  builds the webpage package's test binary, so it needs the Go toolchain.
