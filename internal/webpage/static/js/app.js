@@ -451,17 +451,26 @@
     var pauseBtn = control ? control.querySelector("[data-live-pause]") : null;
     var refreshBtn = control ? control.querySelector("[data-live-refresh]") : null;
 
+    function editingLiveField() {
+      return liveRoot.contains(document.activeElement) &&
+        /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+    }
+
     function renderControl() {
       if (!control || !labelEl) return;
       control.setAttribute("data-state", failed ? "error" : paused ? "paused" : "active");
-      var status = paused ? "Live updates paused." : "Updates every " + liveIntervalSec + "s.";
+      var status = paused ? "Live updates paused." : "Page refreshes every " + liveIntervalSec + "s.";
       var lastReading;
       var age = failed ? formatStaleAge(lastSuccessAt) : "";
       if (failed) {
         lastReading = age ? "Last refresh failed. Shown data is " + age + "." : "Last refresh failed.";
-        if (!paused && !inFlight) status = "Retries automatically.";
+        if (!paused && !inFlight) {
+          if (document.hidden) status = "Automatic retry waits for this tab to be visible.";
+          else if (editingLiveField()) status = "Automatic retry waits while you edit a field.";
+          else status = "Retries automatically.";
+        }
       } else {
-        lastReading = "Last updated " + formatRelative(new Date(lastSuccessAt));
+        lastReading = "Page refreshed " + formatRelative(new Date(lastSuccessAt));
       }
 
       if (inFlight) {
@@ -475,7 +484,7 @@
         labelEl.textContent = age ? failure + " · " + age : failure;
         control.title = lastReading + " " + status;
       } else {
-        labelEl.textContent = paused ? "Paused" : "Live";
+        labelEl.textContent = paused ? "Paused" : "Auto-refresh";
         control.title = status + " · " + lastReading;
       }
     }
@@ -651,10 +660,7 @@
     function refreshLive(manual) {
       if (inFlight) return;
       if (!manual && (paused || document.hidden)) return;
-      if (!manual && liveRoot.contains(document.activeElement) &&
-          /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) {
-        return;
-      }
+      if (!manual && editingLiveField()) return;
       inFlight = true;
       if (refreshBtn) refreshBtn.classList.add("is-spinning");
       renderControl();
@@ -751,10 +757,9 @@
       remaining--;
       if (remaining <= 0) {
         refreshLive(false);
-      } else if (failed) {
-        // Keep stale-data age current while waiting for the next retry.
-        renderControl();
       }
+      // Keep stale-data age current even when editing holds a due retry.
+      if (failed && !inFlight) renderControl();
     }, 1000);
   }
 })();
