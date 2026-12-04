@@ -203,3 +203,23 @@ func TestRefusedChangeShowsThePageAgainAndAnAcceptedOneMovesOn(t *testing.T) {
 		t.Fatalf("a change without a session went to %q", unsigned.Header().Get("Location"))
 	}
 }
+
+func TestAnUnknownAddressShowsTheFailureScreenInTheFrame(t *testing.T) {
+	site, _ := testSite(t, Readings{}, Settings{})
+	if response := visit(site, "/overview", nil); response.Code != http.StatusSeeOther {
+		t.Fatalf("an unknown address without a session answered %d, want the sign-in redirect", response.Code)
+	}
+	response := visit(site, "/overview", signIn(t, site))
+	if response.Code != http.StatusNotFound {
+		t.Fatalf("an unknown address answered %d", response.Code)
+	}
+	shown := visibleText(response.Body.String())
+	for _, want := range []string{"No screen at this address", "The operator page has no screen at /overview", "Back to overview", "Live runs", "Sign out"} {
+		if !strings.Contains(shown, want) {
+			t.Errorf("the unknown address does not show %q: %s", want, shown)
+		}
+	}
+	if strings.Contains(shown, "404 page not found") || strings.Contains(shown, "Diagnostic detail") {
+		t.Errorf("the unknown address shows a bare or diagnostic error: %s", shown)
+	}
+}

@@ -16,6 +16,7 @@ package webpage
 
 import (
 	"errors"
+	"fmt"
 	"html/template"
 	"log"
 	"net/http"
@@ -179,6 +180,9 @@ func newSite(credentialFile string, read Readings, write Settings, pages []Page)
 			mux.Handle("POST "+page.Path, site.signedIn(site.change(page)))
 		}
 	}
+	// Any other address is answered with the page's own failure screen, in
+	// its frame, once the visitor is signed in.
+	mux.Handle("/", site.signedIn(http.HandlerFunc(site.unknownAddress)))
 	for _, group := range navGroupOrder {
 		if entries := grouped[group]; len(entries) > 0 {
 			site.navGroups = append(site.navGroups, navGroup{Label: string(group), Entries: entries})
@@ -237,16 +241,19 @@ func (site *site) change(page Page) http.Handler {
 }
 
 type failureView struct {
-	PageTitle   string
-	Status      int
-	IsNotFound  bool
-	IsOverview  bool
-	IsSettings  bool
-	IsConfigErr bool
-	LiveRetry   bool
-	RetrySec    int
-	RequestPath string
-	Detail      string
+	PageTitle  string
+	Status     int
+	IsNotFound bool
+	// UnknownAddress marks a path no screen is served at, as against a
+	// screen that could not find the record it names.
+	UnknownAddress bool
+	IsOverview     bool
+	IsSettings     bool
+	IsConfigErr    bool
+	LiveRetry      bool
+	RetrySec       int
+	RequestPath    string
+	Detail         string
 }
 
 // fail shows a signed-in operator why a page could not be shown, in the
@@ -266,9 +273,12 @@ func (site *site) fail(w http.ResponseWriter, r *http.Request, page Page, err er
 		strings.Contains(lowerErr, "setting") ||
 		strings.Contains(lowerErr, "repos/")
 
+	unknownAddress := page.Path == "" && status == http.StatusNotFound
 	failed := failurePage
 	if page.Title != "" {
 		failed.Title = page.Title
+	} else if unknownAddress {
+		failed.Title = "No screen at this address"
 	}
 	failed.NavKey = page.activeNavKey()
 	liveRetry := page.Refresh > 0 && status != http.StatusNotFound
@@ -276,16 +286,22 @@ func (site *site) fail(w http.ResponseWriter, r *http.Request, page Page, err er
 		failed.Refresh = page.Refresh
 	}
 	view := failureView{
-		PageTitle:   page.Title,
-		Status:      status,
-		IsNotFound:  status == http.StatusNotFound,
-		IsOverview:  page.Path == "/{$}",
-		IsSettings:  page.Path == "/settings" || strings.HasSuffix(page.Path, "/settings"),
-		IsConfigErr: isConfigErr,
-		LiveRetry:   liveRetry,
-		RetrySec:    int(page.Refresh / time.Second),
-		RequestPath: r.URL.RequestURI(),
-		Detail:      err.Error(),
+		PageTitle:      page.Title,
+		Status:         status,
+		IsNotFound:     status == http.StatusNotFound,
+		UnknownAddress: unknownAddress,
+		IsOverview:     page.Path == "/{$}",
+		IsSettings:     page.Path == "/settings" || strings.HasSuffix(page.Path, "/settings"),
+		IsConfigErr:    isConfigErr,
+		LiveRetry:      liveRetry,
+		RetrySec:       int(page.Refresh / time.Second),
+		RequestPath:    r.URL.RequestURI(),
+		Detail:         err.Error(),
 	}
 	site.render(w, status, failed, view, "")
+}
+
+// unknownAddress answers a path no screen is served at.
+func (site *site) unknownAddress(w http.ResponseWriter, r *http.Request) {
+	site.fail(w, r, Page{}, fmt.Errorf("no screen is served at %s: %w", r.URL.Path, ErrNotFound))
 }
