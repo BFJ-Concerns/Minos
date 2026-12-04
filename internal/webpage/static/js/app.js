@@ -299,7 +299,10 @@
     var input = root.querySelector("[data-filter-input]");
     var query = input ? input.value.trim().toLowerCase() : "";
     var activePill = root.querySelector('[data-filter-pill][aria-pressed="true"]');
-    var category = activePill ? activePill.getAttribute("data-filter-pill") : "all";
+    // Tags are compared in lower case on both sides, so a stage spelled
+    // inspectPush matches its own pill.
+    var category = activePill ? activePill.getAttribute("data-filter-pill").toLowerCase() : "all";
+    var filtering = !!query || category !== "all";
 
     var items = root.querySelectorAll("[data-filter-item]");
     var visible = 0;
@@ -307,15 +310,16 @@
       var text = (item.getAttribute("data-filter-text") || item.textContent || "").toLowerCase();
       var tags = (item.getAttribute("data-filter-tags") || "").toLowerCase().split(/\s+/).filter(Boolean);
       var matchesQuery = !query || text.indexOf(query) !== -1;
-      var matchesCategory = !category || category === "all" || tags.indexOf(category) !== -1;
+      var matchesCategory = category === "all" || tags.indexOf(category) !== -1;
       var show = matchesQuery && matchesCategory;
       item.hidden = !show;
       if (show) visible++;
     });
 
+    // A group with nothing to show keeps its own explanation until a search
+    // or filter is in use; then only groups holding a match stay.
     root.querySelectorAll("[data-filter-group]").forEach(function (group) {
-      var hasVisible = !!group.querySelector("[data-filter-item]:not([hidden])");
-      group.hidden = !hasVisible;
+      group.hidden = filtering && !group.querySelector("[data-filter-item]:not([hidden])");
     });
 
     var empty = root.querySelector("[data-filter-empty]");
@@ -325,7 +329,7 @@
 
     var status = root.querySelector("[data-filter-status]");
     if (status) {
-      status.textContent = query || (category && category !== "all")
+      status.textContent = filtering
         ? "Showing " + visible + " of " + items.length
         : "";
     }
@@ -649,10 +653,16 @@
       if (refreshBtn) refreshBtn.classList.add("is-spinning");
       renderControl();
 
+      // A reading that has not answered within the screen's own interval
+      // counts as failed, so a hung reading never holds the screen at
+      // "Updating…" and polling and "Refresh now" carry on.
+      var abort = typeof AbortController === "function" ? new AbortController() : null;
+      var deadline = abort ? setTimeout(function () { abort.abort(); }, liveIntervalSec * 1000) : null;
       fetch(window.location.href, {
         credentials: "same-origin",
         cache: "no-store",
-        headers: { "X-Requested-With": "minos-live-refresh" }
+        headers: { "X-Requested-With": "minos-live-refresh" },
+        signal: abort ? abort.signal : undefined
       }).then(function (resp) {
         if (resp.redirected && resp.url && resp.url.indexOf("/sign-in") !== -1) {
           window.location.assign(resp.url);
@@ -696,6 +706,7 @@
         remaining = liveIntervalSec;
         renderControl();
       }).finally(function () {
+        clearTimeout(deadline);
         inFlight = false;
         if (refreshBtn) refreshBtn.classList.remove("is-spinning");
         renderControl();
