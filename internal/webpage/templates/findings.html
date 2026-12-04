@@ -1,51 +1,54 @@
 {{define "content"}}
-<div class="stack stagger">
+<div class="stack">
 {{template "repo-header" .Workspace}}
 
-<section class="stat-grid" aria-label="Finding response totals on this page">
-<article class="stat-card">
-<div class="stat-card-head">
-<span class="stat-label">Resolved</span>
+{{- if .Pulls}}
+<section class="summary-strip summary-strip--thirds" aria-label="Finding response totals on this page">
+<div class="summary-item">
+<span class="summary-label">Resolved</span>
+<div class="summary-value">
 <span class="status-dot status-dot--clean" aria-hidden="true"></span>
+<span>{{.TotalResolved}}</span>
 </div>
-<div class="stat-value">{{.TotalResolved}}</div>
-<div class="stat-foot">Threads resolved on page {{.Page}}</div>
-</article>
-
-<article class="stat-card">
-<div class="stat-card-head">
-<span class="stat-label">Marked rejected</span>
-<span class="status-dot status-dot--danger" aria-hidden="true"></span>
 </div>
-<div class="stat-value">{{.TotalRejected}}</div>
-<div class="stat-foot">Explicit author rejections</div>
-</article>
 
-<article class="stat-card">
-<div class="stat-card-head">
-<span class="stat-label">Open</span>
+<div class="summary-item">
+<span class="summary-label">Marked rejected</span>
+<div class="summary-value">
+<span class="status-dot status-dot--rejected" aria-hidden="true"></span>
+<span>{{.TotalRejected}}</span>
+</div>
+</div>
+
+<div class="summary-item">
+<span class="summary-label">Open</span>
+<div class="summary-value">
 <span class="status-dot status-dot--warning" aria-hidden="true"></span>
+<span>{{.TotalOpen}}</span>
 </div>
-<div class="stat-value">{{.TotalOpen}}</div>
-<div class="stat-foot">Unresolved inline threads</div>
-</article>
+</div>
 
-<article class="stat-card">
-<div class="stat-card-head">
-<span class="stat-label">Pull requests shown</span>
-<span class="stat-icon" aria-hidden="true">{{template "icon-findings"}}</span>
+<div class="summary-item summary-item--wide">
+<span class="summary-label">Coverage (page {{.Page}})</span>
+{{- if gt .UnavailableCount 0}}
+<div class="summary-value summary-value--warning">{{.ReadableCount}} of {{len .Pulls}} pull requests read</div>
+<span class="summary-note">{{.UnavailableCount}} {{if eq .UnavailableCount 1}}pull request{{else}}pull requests{{end}} could not be read and {{if eq .UnavailableCount 1}}is{{else}}are{{end}} excluded from the totals above.</span>
+{{- else}}
+<div class="summary-value">All {{len .Pulls}} {{if eq (len .Pulls) 1}}pull request{{else}}pull requests{{end}} read</div>
+<span class="summary-note">{{.TotalThreads}} inline {{if eq .TotalThreads 1}}thread{{else}}threads{{end}} on page {{.Page}}.</span>
+{{- end}}
 </div>
-<div class="stat-value">{{len .Pulls}}</div>
-<div class="stat-foot">Page {{.Page}} of repository history</div>
-</article>
 </section>
 
-{{- if .Pulls}}
 <section class="card">
 <div class="card-header">
 <div class="card-title-group">
 <h2 class="card-title">Finding responses for {{.Repository.Owner}}/{{.Repository.Repo}}</h2>
-<span class="card-subtitle">Inline review threads on open, closed and merged pull requests. Findings posted in review bodies are outside these counts.</span>
+</div>
+<div class="legend" aria-label="Distribution key">
+<span class="legend-item"><span class="status-dot status-dot--clean" aria-hidden="true"></span>Resolved</span>
+<span class="legend-item"><span class="status-dot status-dot--rejected" aria-hidden="true"></span>Marked rejected</span>
+<span class="legend-item"><span class="status-dot status-dot--warning" aria-hidden="true"></span>Open</span>
 </div>
 </div>
 <div class="card-body card-body--flush">
@@ -63,30 +66,30 @@
 <tbody>
 {{- range .Pulls}}
 <tr>
-<th scope="row" class="cell-primary">
+<th scope="row" class="col-primary cell-primary">
 {{- if .URL}}<a href="{{.URL}}">#{{.Number}}</a>{{else}}#{{.Number}}{{end}}
 {{- if .Author}}<span class="cell-sub">{{.Author}}</span>{{end}}
 </th>
 {{- if .Unavailable}}
-<td colspan="4" class="muted">Thread state unavailable</td>
+<td colspan="4" class="col-full muted">Thread state unavailable</td>
 {{- else}}
-<td>
+<td class="col-full">
 {{- if gt .Total 0}}
 {{- $resPct := pct .Resolved .Total}}
 {{- $rejPct := pct .Rejected .Total}}
 {{- $openPct := pct .Open .Total}}
-<svg class="ratio-svg" viewBox="0 0 100 7" preserveAspectRatio="none" role="img" aria-label="{{.Resolved}} resolved, {{.Rejected}} rejected, {{.Open}} open">
-<rect class="ratio-seg--resolved" x="0" y="0" width="{{$resPct}}" height="7"/>
-<rect class="ratio-seg--rejected" x="{{$resPct}}" y="0" width="{{$rejPct}}" height="7"/>
-<rect class="ratio-seg--open" x="{{add $resPct $rejPct}}" y="0" width="{{$openPct}}" height="7"/>
+<svg class="ratio-svg" viewBox="0 0 100 8" preserveAspectRatio="none" role="img" aria-label="{{.Resolved}} resolved, {{.Rejected}} rejected, {{.Open}} open">
+<rect class="ratio-seg--resolved" x="0" y="0" width="{{$resPct}}" height="8"/>
+<rect class="ratio-seg--rejected" x="{{$resPct}}" y="0" width="{{$rejPct}}" height="8"/>
+<rect class="ratio-seg--open" x="{{add $resPct $rejPct}}" y="0" width="{{$openPct}}" height="8"/>
 </svg>
 {{- else}}
 <span class="muted">No inline threads</span>
 {{- end}}
 </td>
-<td class="numeric">{{.Resolved}}</td>
-<td class="numeric">{{.Rejected}}</td>
-<td class="numeric">{{.Open}}</td>
+<td data-label="Resolved" class="numeric">{{.Resolved}}</td>
+<td data-label="Marked rejected" class="numeric">{{.Rejected}}</td>
+<td data-label="Open" class="numeric">{{.Open}}</td>
 {{- end}}
 </tr>
 {{- end}}
@@ -101,8 +104,8 @@ An author reply marks a thread rejected when its first line says <q>Rejected</q>
 {{- else}}
 <div class="empty-state">
 <span class="empty-state-icon" aria-hidden="true">{{template "icon-findings"}}</span>
-<div class="empty-state-title">No pull requests on this page</div>
-<p class="empty-state-copy">There are no pull requests on this page.</p>
+<div class="empty-state-title">No pull requests on page {{.Page}}</div>
+<p class="empty-state-copy">{{if gt .Page 1}}There are no older pull requests beyond this page.{{else}}Inline thread outcomes will appear here once pull requests are opened for {{.Repository.Owner}}/{{.Repository.Repo}}.{{end}}</p>
 </div>
 {{- end}}
 

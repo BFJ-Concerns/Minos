@@ -44,6 +44,7 @@ shell-check:
         esac
     done
 
-# Open the operator page in a browser with sample data.
+# Serve the operator page with sample data on loopback until interrupted; it
+# prints the address to open.
 preview-webpage:
     go test ./internal/webpage -run '^TestServeOperatorPreview$' -v -timeout=0 -args -preview

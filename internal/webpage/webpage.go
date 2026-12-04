@@ -11,11 +11,12 @@
 // templates/, and one line in pages. A Page reads through the Readings it is
 // handed and writes through the Settings, and reaches for nothing else, so
 // its test hands it both and needs no systemd, forge or archive host.
-// overview.go is the built example to copy; failures.go is a skeleton example.
+// overview.go is the example to copy.
 package webpage
 
 import (
 	"errors"
+	"fmt"
 	"html/template"
 	"log"
 	"net/http"
@@ -51,8 +52,6 @@ type Page struct {
 	Path string
 	// Title names the page in the browser tab, header and navigation.
 	Title string
-	// Description is a concise subtitle shown beneath the page title.
-	Description string
 	// NavGroup places the screen in the sidebar when non-empty. Contextual
 	// screens reached from another screen (repository sub-views, run detail)
 	// leave NavGroup empty and set NavKey to highlight their parent section.
@@ -62,9 +61,6 @@ type Page struct {
 	// NavKey identifies which sidebar entry highlights while this page is
 	// shown. Defaults to Path when empty.
 	NavKey string
-	// Skeleton marks a screen whose visual shape is complete while its
-	// service reading is not yet wired.
-	Skeleton bool
 	// Later marks a screen whose capability is deferred under Later: in the
 	// project contract.
 	Later bool
@@ -172,12 +168,11 @@ func newSite(credentialFile string, read Readings, write Settings, pages []Page)
 		if page.NavGroup != "" {
 			path := strings.TrimSuffix(page.Path, "{$}")
 			grouped[page.NavGroup] = append(grouped[page.NavGroup], navigationEntry{
-				Path:     path,
-				Key:      page.activeNavKey(),
-				Title:    page.Title,
-				Icon:     page.NavIcon,
-				Skeleton: page.Skeleton,
-				Later:    page.Later,
+				Path:  path,
+				Key:   page.activeNavKey(),
+				Title: page.Title,
+				Icon:  page.NavIcon,
+				Later: page.Later,
 			})
 		}
 		mux.Handle("GET "+page.Path, site.signedIn(site.show(page)))
@@ -185,6 +180,9 @@ func newSite(credentialFile string, read Readings, write Settings, pages []Page)
 			mux.Handle("POST "+page.Path, site.signedIn(site.change(page)))
 		}
 	}
+	// Any other address is answered with the page's own failure screen, in
+	// its frame, once the visitor is signed in.
+	mux.Handle("/", site.signedIn(http.HandlerFunc(site.unknownAddress)))
 	for _, group := range navGroupOrder {
 		if entries := grouped[group]; len(entries) > 0 {
 			site.navGroups = append(site.navGroups, navGroup{Label: string(group), Entries: entries})
@@ -215,7 +213,7 @@ func (site *site) show(page Page) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		data, err := page.Show(r, site.read)
 		if err != nil {
-			site.fail(w, r, err)
+			site.fail(w, r, page, err)
 			return
 		}
 		site.render(w, http.StatusOK, page, data, "")
@@ -230,26 +228,80 @@ func (site *site) change(page Page) http.Handler {
 		case errors.As(err, &refusal):
 			data, err := page.Show(r, site.read)
 			if err != nil {
-				site.fail(w, r, err)
+				site.fail(w, r, page, err)
 				return
 			}
 			site.render(w, http.StatusUnprocessableEntity, page, data, string(refusal))
 		case err != nil:
-			site.fail(w, r, err)
+			site.fail(w, r, page, err)
 		default:
 			http.Redirect(w, r, next, http.StatusSeeOther)
 		}
 	})
 }
 
+type failureView struct {
+	PageTitle  string
+	Status     int
+	IsNotFound bool
+	// UnknownAddress marks a path no screen is served at, as against a
+	// screen that could not find the record it names.
+	UnknownAddress bool
+	IsOverview     bool
+	IsSettings     bool
+	IsConfigErr    bool
+	LiveRetry      bool
+	RetrySec       int
+	RequestPath    string
+	Detail         string
+}
+
 // fail shows a signed-in operator why a page could not be shown, in the
 // error's own words: a configuration file that will not load says which key.
-func (site *site) fail(w http.ResponseWriter, r *http.Request, err error) {
+// It keeps the failing screen's title, navigation highlight and live retry
+// interval (for non-404 failures) so a live screen keeps retrying in place.
+func (site *site) fail(w http.ResponseWriter, r *http.Request, page Page, err error) {
 	status := http.StatusInternalServerError
 	if errors.Is(err, ErrNotFound) {
 		status = http.StatusNotFound
 	} else {
 		log.Printf("web page %s: %v", r.URL.Path, err)
 	}
-	site.render(w, status, failurePage, err.Error(), "")
+	lowerErr := strings.ToLower(err.Error())
+	isConfigErr := strings.Contains(lowerErr, "toml") ||
+		strings.Contains(lowerErr, "config") ||
+		strings.Contains(lowerErr, "setting") ||
+		strings.Contains(lowerErr, "repos/")
+
+	unknownAddress := page.Path == "" && status == http.StatusNotFound
+	failed := failurePage
+	if page.Title != "" {
+		failed.Title = page.Title
+	} else if unknownAddress {
+		failed.Title = "No screen at this address"
+	}
+	failed.NavKey = page.activeNavKey()
+	liveRetry := page.Refresh > 0 && status != http.StatusNotFound
+	if liveRetry {
+		failed.Refresh = page.Refresh
+	}
+	view := failureView{
+		PageTitle:      page.Title,
+		Status:         status,
+		IsNotFound:     status == http.StatusNotFound,
+		UnknownAddress: unknownAddress,
+		IsOverview:     page.Path == "/{$}",
+		IsSettings:     page.Path == "/settings" || strings.HasSuffix(page.Path, "/settings"),
+		IsConfigErr:    isConfigErr,
+		LiveRetry:      liveRetry,
+		RetrySec:       int(page.Refresh / time.Second),
+		RequestPath:    r.URL.RequestURI(),
+		Detail:         err.Error(),
+	}
+	site.render(w, status, failed, view, "")
+}
+
+// unknownAddress answers a path no screen is served at.
+func (site *site) unknownAddress(w http.ResponseWriter, r *http.Request) {
+	site.fail(w, r, Page{}, fmt.Errorf("no screen is served at %s: %w", r.URL.Path, ErrNotFound))
 }

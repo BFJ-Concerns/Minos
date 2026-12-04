@@ -1,5 +1,5 @@
 {{define "content"}}
-<div class="stack stagger">
+<div class="stack">
 <div class="page-header">
 <div class="page-header-text">
 <h1>Overview</h1>
@@ -11,86 +11,90 @@
 </div>
 </div>
 
-{{- if .StatusError}}
-<div class="banner banner--warning" role="status">
-<span class="banner-icon">{{template "icon-alert"}}</span>
-<div class="banner-body">
-<span class="banner-title">Live status partially unavailable</span>
-<p>{{.StatusError}}</p>
+{{- if .Attention}}
+<section class="attention-card" aria-label="Needs attention">
+<div class="attention-header">
+<h2>
+{{template "icon-alert"}}
+<span>Needs attention ({{len .Attention}})</span>
+</h2>
+<a class="btn btn--sm" href="/failures">Failure ledger</a>
 </div>
+<ul class="attention-list">
+{{- range .Attention}}
+<li class="attention-item" data-live-key="attn-{{.Kind}}-{{.Title}}">
+<div class="attention-main">
+<div class="attention-title-line">
+<span class="badge badge--{{.Tone}}">{{.Kind}}</span>
+<span class="attention-title">{{.Title}}</span>
+{{- if .When}}<span class="muted">· {{ago .When}}</span>{{end}}
+</div>
+<div class="attention-detail">{{.Detail}}</div>
+</div>
+{{- if .Href}}
+<a class="btn btn--sm attention-action" href="{{.Href}}">{{.ActionLabel}}</a>
+{{- end}}
+</li>
+{{- end}}
+</ul>
+</section>
+{{- else}}
+<div class="all-clear-bar" role="status">
+<span class="status-dot status-dot--clean" aria-hidden="true"></span>
+<span class="all-clear-title">Nothing needs attention</span>
+<span>
+{{- if and .RecentChecked .HasSweep}}No stopped heads, all enrolled repositories read, and no failed or incomplete runs {{.RecentRunsCovered}}.
+{{- else if .RecentChecked}}No failed or incomplete runs {{.RecentRunsCovered}}.
+{{- else if .HasSweep}}No stopped heads and all enrolled repositories read in the last sweep.
+{{- else}}Configuration loaded cleanly.{{end}}
+</span>
 </div>
 {{- end}}
 
-<section class="stat-grid" aria-label="Service summary">
-<article class="stat-card">
-<div class="stat-card-head">
-<span class="stat-label">Active runs</span>
-<span class="stat-icon" aria-hidden="true">{{template "icon-live"}}</span>
-</div>
+<section class="summary-strip" aria-label="Service posture">
+<div class="summary-item">
+<span class="summary-label">Run slots</span>
 {{- if .HasStatus}}
-<div class="stat-value">{{len .ActiveRuns}} <span class="muted">/ {{.MaxConcurrent}}</span></div>
-<div class="progress-track{{if .ActiveRuns}} progress-track--live{{end}}" aria-hidden="true">
-<svg class="progress-svg" viewBox="0 0 100 7" preserveAspectRatio="none"><rect class="progress-rect" x="0" y="0" width="{{.SlotPercent}}" height="7" rx="3.5"/></svg>
+<div class="summary-value">
+<span>{{len .ActiveRuns}} / {{.MaxConcurrent}}</span>
+<span class="summary-note">{{if .ActiveRuns}}active{{else}}idle{{end}}</span>
 </div>
-<div class="stat-foot">
-{{- if .ActiveRuns}}
-<span class="status-dot status-dot--active status-dot--live" aria-hidden="true"></span>
-<span>In progress now</span>
-{{- else}}
-<span class="status-dot status-dot--clean" aria-hidden="true"></span>
-<span>All slots ready</span>
-{{- end}}
+<div class="progress-track" aria-hidden="true">
+<svg class="progress-svg" viewBox="0 0 100 6" preserveAspectRatio="none"><rect class="progress-rect" x="0" y="0" width="{{.SlotPercent}}" height="6" rx="3"/></svg>
 </div>
 {{- else}}
-<div class="stat-value">{{.MaxConcurrent}}</div>
-<div class="stat-foot">Max concurrent {{if eq .MaxConcurrent 1}}run{{else}}runs{{end}}</div>
+<div class="summary-value">{{.MaxConcurrent}}</div>
+<span class="summary-note">Max concurrent {{if eq .MaxConcurrent 1}}run{{else}}runs{{end}}</span>
 {{- end}}
-</article>
+</div>
 
-<article class="stat-card">
-<div class="stat-card-head">
-<span class="stat-label">Queue &amp; sweep</span>
-<span class="stat-icon" aria-hidden="true">{{template "icon-queue"}}</span>
-</div>
+<div class="summary-item">
+<span class="summary-label">Queue &amp; sweep</span>
 {{- if .HasSweep}}
-<div class="stat-value">{{.WaitingCount}} <span class="muted">waiting</span></div>
-<div class="stat-foot">
-<span>Sweep {{ago .SweepCompletedAt}}</span>
-{{- if .SweepPartial}}
-<span class="badge badge--warning">Partial</span>
-{{- end}}
+<div class="summary-value">
+<span>{{.WaitingCount}} waiting</span>
+{{- if .SweepPartial}}<span class="badge badge--warning">Partial</span>{{end}}
 </div>
+<span class="summary-note">Swept {{ago .SweepCompletedAt}}{{if gt .DeferredCount 0}} · <a href="/queue">{{.DeferredCount}} deferred</a>{{end}}</span>
 {{- else}}
-<div class="stat-value">—</div>
-<div class="stat-foot">No sweep recorded yet</div>
+<div class="summary-value">—</div>
+<span class="summary-note">No sweep recorded yet</span>
 {{- end}}
-</article>
-
-<article class="stat-card">
-<div class="stat-card-head">
-<span class="stat-label">Enrolled repositories</span>
-<span class="stat-icon" aria-hidden="true">{{template "icon-repositories"}}</span>
 </div>
-<div class="stat-value">{{len .Repositories}}</div>
-<div class="stat-foot"><a href="/repositories">Browse directory</a></div>
-</article>
 
-<article class="stat-card">
-<div class="stat-card-head">
-<span class="stat-label">Receiver heartbeat</span>
-<span class="stat-icon" aria-hidden="true">{{template "icon-shield"}}</span>
+<div class="summary-item">
+<span class="summary-label">Enrolled</span>
+<div class="summary-value">{{len .Repositories}} {{if eq (len .Repositories) 1}}repository{{else}}repositories{{end}}</div>
+<span class="summary-note"><a href="/repositories">Browse directory</a></span>
 </div>
+
 {{- if .ReceiverRecordedAt}}
-<div class="stat-value">{{ago .ReceiverRecordedAt}}</div>
-<div class="stat-foot">
-<span class="status-dot status-dot--clean" aria-hidden="true"></span>
-<span>{{if .ReceiverActivity}}{{.ReceiverActivity}}{{else}}Listening{{end}}{{if .ReceiverBind}} · <code>{{.ReceiverBind}}</code>{{end}}</span>
+<div class="summary-item summary-item--wide">
+<span class="summary-label">Last receiver event</span>
+<div class="summary-value">{{ago .ReceiverRecordedAt}}</div>
+<span class="summary-note">{{if .ReceiverActivity}}{{.ReceiverActivity}}{{else}}recorded{{end}}{{if .ReceiverBind}} · <code>{{.ReceiverBind}}</code>{{end}}</span>
 </div>
-{{- else}}
-<div class="stat-value">—</div>
-<div class="stat-foot">No recent heartbeat</div>
 {{- end}}
-</article>
 </section>
 
 {{- if .ActiveRuns}}
@@ -98,8 +102,11 @@
 <div class="card-header">
 <div class="card-title-group">
 <h2 class="card-title">
-<span class="status-dot status-dot--active status-dot--live" aria-hidden="true"></span>
+<span class="title-with-dot">
+<span class="status-dot status-dot--active" aria-hidden="true"></span>
 <span>Active reviews</span>
+</span>
+<span class="card-count">({{len .ActiveRuns}})</span>
 </h2>
 <span class="card-subtitle">{{len .ActiveRuns}} of {{.MaxConcurrent}} run slots occupied right now.</span>
 </div>
@@ -120,13 +127,13 @@
 </thead>
 <tbody>
 {{- range .ActiveRuns}}
-<tr>
-<td class="cell-primary">{{if .PR}}{{.Owner}}/{{.Repo}} #{{.PR}}{{else}}{{.Unit}}{{end}}</td>
-<td>{{if .Forge}}<span class="badge badge--neutral">{{.Forge}}</span>{{else}}—{{end}}</td>
-<td><span class="badge badge--active"><span class="status-dot status-dot--active status-dot--live" aria-hidden="true"></span>{{.Stage}}</span></td>
-<td>{{if .Head}}<code>{{shortSHA .Head}}</code>{{else}}—{{end}}</td>
-<td>{{ago .StartedAt}}</td>
-<td class="numeric"><a class="btn btn--ghost btn--sm" href="{{runDetailURL .Unit}}">Run detail</a></td>
+<tr data-live-key="active-{{.Unit}}" data-live-state="{{.Stage}}">
+<td class="col-primary cell-primary"><a href="{{runDetailURL .Unit}}">{{if .PR}}{{.Owner}}/{{.Repo}} #{{.PR}}{{else}}{{.Unit}}{{end}}</a></td>
+<td data-label="Forge">{{if .Forge}}{{.Forge}}{{else}}—{{end}}</td>
+<td data-label="Stage"><span class="badge badge--active" data-live-key="active-stage-{{.Unit}}" data-live-state="{{.Stage}}">{{.Stage}}</span></td>
+<td data-label="Head" class="col-nowrap">{{if .Head}}<span class="mono">{{shortSHA .Head}}</span>{{else}}—{{end}}</td>
+<td data-label="Started" class="col-nowrap">{{ago .StartedAt}}</td>
+<td class="numeric col-actions"><a href="{{runDetailURL .Unit}}">Run detail</a></td>
 </tr>
 {{- end}}
 </tbody>
@@ -139,17 +146,10 @@
 <section class="card">
 <div class="card-header">
 <div class="card-title-group">
-<h2 class="card-title">Enrolled repositories</h2>
+<h2 class="card-title">Enrolled repositories <span class="card-count">({{len .Repositories}})</span></h2>
 <span class="card-subtitle">Each enrolled repository is configured by a file under <code>repos/</code>.</span>
 </div>
-<div class="row">
-{{- if .HasSweep}}
-{{- if gt .DeferredCount 0}}
-<a class="btn btn--ghost btn--sm" href="/queue">{{.DeferredCount}} deferred</a>
-{{- end}}
-{{- end}}
 <a class="btn btn--sm" href="/repositories">All repositories</a>
-</div>
 </div>
 {{- if .Repositories}}
 <div class="card-body card-body--flush">
@@ -167,18 +167,18 @@
 <tbody>
 {{- range .Repositories}}
 <tr>
-<td>
+<td class="col-primary">
 <a class="cell-primary" href="{{repoBasePath .Forge .Owner .Repo}}/findings">{{.Owner}}/{{.Repo}}</a>
 <span class="cell-sub">{{.ReviewMode}} mode · {{.ReviewDepth}} depth</span>
 </td>
-<td><span class="badge badge--neutral">{{.Forge}}</span></td>
-<td>{{if .Review.Threshold}}<span class="badge badge--{{thresholdTone .Review.Threshold}}">{{.Review.Threshold}}</span>{{else}}<span class="muted">Default</span>{{end}}</td>
-<td><code>{{.BotLogin}}</code></td>
-<td class="numeric">
-<div class="row row--end">
-<a class="btn btn--ghost btn--sm" href="{{repoBasePath .Forge .Owner .Repo}}/findings">Findings</a>
-<a class="btn btn--ghost btn--sm" href="{{repoBasePath .Forge .Owner .Repo}}/description" aria-label="Description of {{.Owner}}/{{.Repo}} on {{.Forge}}">Description</a>
-<a class="btn btn--ghost btn--sm" href="{{repoBasePath .Forge .Owner .Repo}}/settings">Settings</a>
+<td data-label="Forge" class="col-nowrap">{{.Forge}}</td>
+<td data-label="Severity threshold" class="col-nowrap">{{if .Review.Threshold}}{{.Review.Threshold}}{{else}}<span class="muted">Default</span>{{end}}</td>
+<td data-label="Reviewer" class="col-nowrap mono">{{.BotLogin}}</td>
+<td class="numeric col-actions">
+<div class="inline-actions">
+<a href="{{repoBasePath .Forge .Owner .Repo}}/findings">Findings</a>
+<a href="{{repoBasePath .Forge .Owner .Repo}}/description" aria-label="Description of {{.Owner}}/{{.Repo}} on {{.Forge}}">Description</a>
+<a href="{{repoBasePath .Forge .Owner .Repo}}/settings">Settings</a>
 </div>
 </td>
 </tr>

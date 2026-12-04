@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/BFJ-Concerns/Minos/internal/shell"
 )
@@ -19,24 +20,22 @@ import (
 // the file the deployer edits by hand, and the sweep, a webhook and each run
 // read that file afresh.
 var serviceSettingsPage = Page{
-	Path:        "/settings",
-	Title:       "Settings",
-	Description: "Service-wide configuration in service.toml and per-repository defaults.",
-	NavGroup:    NavConfiguration,
-	NavIcon:     "settings",
-	Template:    "settings.html",
-	Show:        showServiceSettings,
-	Change:      changeServiceSetting,
+	Path:     "/settings",
+	Title:    "Settings",
+	NavGroup: NavConfiguration,
+	NavIcon:  "settings",
+	Template: "settings.html",
+	Show:     showServiceSettings,
+	Change:   changeServiceSetting,
 }
 
 var repositorySettingsPage = Page{
-	Path:        "/repositories/{forge}/{owner}/{repo}/settings",
-	Title:       "Repository settings",
-	Description: "Per-repository overrides written to this repository's configuration file.",
-	NavKey:      "/repositories",
-	Template:    "settings.html",
-	Show:        showRepositorySettings,
-	Change:      changeRepositorySetting,
+	Path:     "/repositories/{forge}/{owner}/{repo}/settings",
+	Title:    "Repository settings",
+	NavKey:   "/repositories",
+	Template: "settings.html",
+	Show:     showRepositorySettings,
+	Change:   changeRepositorySetting,
 }
 
 type settingsView struct {
@@ -81,6 +80,9 @@ type settingRow struct {
 	Field         string
 	InvalidChoice string
 	Refused       bool
+	Saved         bool
+	SavedMessage  string
+	ProseDefault  bool
 }
 
 // Anchor is the row's fragment, which a saved change returns to.
@@ -207,6 +209,7 @@ func (view settingsView) finish(r *http.Request) settingsView {
 		for s := range view.Groups[g].Settings {
 			row := &view.Groups[g].Settings[s]
 			row.Field = row.Typed
+			row.ProseDefault = isProseDefault(row.SettingState)
 			if row.UsesDefault() && len(row.Choices) > 0 {
 				row.Field = row.Default
 			}
@@ -221,10 +224,16 @@ func (view settingsView) finish(r *http.Request) settingsView {
 				continue
 			}
 			if name := r.URL.Query().Get("saved"); name == row.Name() {
-				view.Saved = fmt.Sprintf("Saved %s in %s. %s", name, row.File, takesEffect(row.Setting))
+				msg := fmt.Sprintf("Saved %s in %s. %s", name, row.File, takesEffect(row.Setting))
+				view.Saved = msg
+				row.Saved = true
+				row.SavedMessage = msg
 			}
 			if name := r.URL.Query().Get("removed"); name == row.Name() {
-				view.Saved = fmt.Sprintf("Removed %s from %s, so %s applies. %s", name, row.File, row.Fallback, takesEffect(row.Setting))
+				msg := fmt.Sprintf("Removed %s from %s, so %s applies. %s", name, row.File, row.Fallback, takesEffect(row.Setting))
+				view.Saved = msg
+				row.Saved = true
+				row.SavedMessage = msg
 			}
 		}
 	}
@@ -236,6 +245,26 @@ func takesEffect(setting shell.Setting) string {
 		return setting.TakesEffect
 	}
 	return "It takes effect from the next run."
+}
+
+// isProseDefault reports whether a setting's documented default is descriptive
+// prose rather than a literal value (for example "The proposer's routing." vs
+// "High", "true", "120" or `{kind = "pull-request-comment"}`).
+func isProseDefault(state shell.SettingState) bool {
+	d := strings.TrimSpace(state.Default)
+	if d == "" {
+		return true
+	}
+	if slices.Contains(state.Choices, d) {
+		return false
+	}
+	if strings.HasPrefix(d, "{") || strings.HasPrefix(d, "[") || strings.HasPrefix(d, "/") {
+		return false
+	}
+	if strings.ContainsAny(d, " \t") || strings.HasSuffix(d, ".") {
+		return true
+	}
+	return false
 }
 
 func changeServiceSetting(r *http.Request, read Readings, write Settings) (string, error) {

@@ -1,120 +1,96 @@
 /*
- * Motion system for the Minos operator interface.
+ * Meaningful motion for the Minos operator interface.
  *
- * Every animation is designed to make live operational state feel responsive
- * and alive without ever pulling attention away from reading or editing.
- * Every keyframe and transition collapses cleanly under
- * prefers-reduced-motion: reduce.
+ * Movement signals real operational events — a reading arriving, a run moving
+ * a stage, a new item entering a live list, or a setting just saved — plus
+ * one calm sign in the top bar that a live screen is connected. There are no
+ * entrance delays on navigation or refreshes, no ambient pulses on every dot,
+ * and no sweeping sheens or skeleton shimmers. Every animation collapses
+ * cleanly under prefers-reduced-motion: reduce.
  */
 
-/* Calm view entrance */
-@keyframes view-enter {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
+/* One calm sign that a live screen is connected */
+@keyframes live-breathe {
+  0%, 100% {
+    opacity: 1;
   }
-  to {
+  50% {
+    opacity: 0.42;
+  }
+}
+
+.live-control[data-state="active"] .live-dot {
+  animation: live-breathe 3.6s var(--ease-in-out) infinite;
+}
+
+/* Brief confirmation ripple on the live control when a fresh reading arrives */
+@keyframes live-arrived {
+  0% {
+    box-shadow: 0 0 0 0 var(--tone-clean-border);
+    border-color: var(--tone-clean-dot);
+  }
+  100% {
+    box-shadow: 0 0 0 6px transparent;
+    border-color: var(--border-default);
+  }
+}
+
+.live-control.is-arrived {
+  animation: live-arrived 560ms var(--ease-out) 1;
+}
+
+/* A new row or live run card appearing during a background refresh */
+@keyframes item-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(-4px);
+    background-color: var(--accent-soft);
+  }
+  40% {
     opacity: 1;
     transform: translateY(0);
-  }
-}
-
-.page-enter {
-  animation: view-enter 260ms var(--ease-out) both;
-}
-
-.stagger > * {
-  animation: view-enter 280ms var(--ease-out) both;
-}
-
-.stagger > *:nth-child(1) { animation-delay: 20ms; }
-.stagger > *:nth-child(2) { animation-delay: 55ms; }
-.stagger > *:nth-child(3) { animation-delay: 90ms; }
-.stagger > *:nth-child(4) { animation-delay: 125ms; }
-.stagger > *:nth-child(5) { animation-delay: 160ms; }
-.stagger > *:nth-child(6) { animation-delay: 195ms; }
-
-/* Live ambient sonar pulse on active indicators */
-@keyframes sonar-pulse {
-  0% {
-    transform: scale(1);
-    opacity: 0.65;
-  }
-  70% {
-    transform: scale(2.6);
-    opacity: 0;
+    background-color: var(--accent-soft);
   }
   100% {
-    transform: scale(2.6);
-    opacity: 0;
+    opacity: 1;
+    transform: translateY(0);
+    background-color: transparent;
   }
 }
 
-.status-dot--live::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  background: currentColor;
-  background-color: inherit;
-  animation: sonar-pulse 2.6s var(--ease-out) infinite;
+.is-entered {
+  animation: item-enter 520ms var(--ease-out) 1;
 }
 
-/* Subtle moving light sheen across running stages & active progress bars */
-@keyframes active-sheen {
+/* A stage or status changing value during a background refresh */
+@keyframes state-shift {
   0% {
-    transform: translateX(-110%);
+    box-shadow: 0 0 0 2px var(--accent-border);
   }
   100% {
-    transform: translateX(220%);
+    box-shadow: 0 0 0 0 transparent;
   }
 }
 
-.stage-node--active::after,
-.progress-fill--live::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  width: 45%;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(255, 255, 255, 0.24) 50%,
-    transparent 100%
-  );
-  animation: active-sheen 2.4s linear infinite;
-  pointer-events: none;
+.is-changed {
+  animation: state-shift 750ms var(--ease-out) 1;
 }
 
-.progress-fill--live {
-  position: relative;
-  overflow: hidden;
-}
-
-/* Serene diagonal shimmer on placeholder skeleton blocks */
-@keyframes skeleton-shimmer {
+/* A setting row just saved or removed — calm settle so the operator's eye locks on */
+@keyframes saved-settle {
   0% {
-    transform: translateX(-100%);
+    background-color: var(--tone-clean-bg);
   }
   100% {
-    transform: translateX(100%);
+    background-color: var(--bg-surface);
   }
 }
 
-.sk::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    var(--skeleton-highlight) 50%,
-    transparent 100%
-  );
-  animation: skeleton-shimmer 1.9s var(--ease-in-out) infinite;
+.setting-card--saved {
+  animation: saved-settle 900ms var(--ease-out) 1;
 }
 
-/* Refresh spin feedback when operator clicks manual refresh */
+/* Refresh spin feedback while a fetch is in flight */
 @keyframes spin-once {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
@@ -124,31 +100,7 @@
   animation: spin-once 650ms var(--ease-in-out) infinite;
 }
 
-/* Subtle ambient drift on the sign-in canvas backdrop */
-@keyframes aura-drift {
-  0%, 100% {
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  50% {
-    transform: translate3d(18px, -12px, 0) scale(1.04);
-  }
-}
-
-.auth-aura {
-  animation: aura-drift 14s ease-in-out infinite;
-}
-
-/* Smooth swap highlight when a live region refreshes in place */
-@keyframes live-refresh-flash {
-  0% { opacity: 0.84; }
-  100% { opacity: 1; }
-}
-
-.live-updated {
-  animation: live-refresh-flash 260ms var(--ease-out);
-}
-
-/* Respect reduced motion completely: a still, calm page */
+/* Respect reduced motion completely */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -157,13 +109,5 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
-  }
-
-  .status-dot--live::after,
-  .stage-node--active::after,
-  .progress-track--live::after,
-  .progress-fill--live::after,
-  .sk::after {
-    display: none !important;
   }
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -38,8 +39,9 @@ func TestOperatorQueueShowsSweepReasons(t *testing.T) {
 	}
 	session := signIn(t, site)
 	response := visit(site, "/queue", session)
+	assertMarkup(t, response.Body.String(), `datetime="2026-11-27T04:45:00Z"`)
 	assertMonitoringPage(t, response.Code, response.Body.String(),
-		"2026-11-27T04:45:00Z", "Partial", "Draft pull request", "open dependencies: acme/other#8",
+		"Partial", "Draft pull request", "open dependencies: acme/other#8",
 		"acme/widget #2", "pull request snapshot unavailable", "all 2/2 run slots are occupied",
 		"Already running", "acme/offline", "forge unavailable",
 		"forgejo/acme/widget", "Forgejo unavailable", "github/acme/widget", "GitHub unavailable",
@@ -68,10 +70,25 @@ func TestOperatorLiveRunsShowStatusWithoutOpeningRunDirectories(t *testing.T) {
 	response := visit(site, "/live", session)
 	assertMonitoringPage(t, response.Code, response.Body.String(), "2 of 2 run slots occupied",
 		"acme/widget #3", "abcdef", "review (attempt 2)", "Explore", "explore codex",
-		"run-2", "starting", "timings command failed", "Worker timing records could not be read.")
+		"run-2", "starting", "timings command failed", "Worker timing records could not be read.",
+		// One run's timings could not be read, so the total is not known.
+		"Dispatched workers Unknown")
+	// A run whose directory the service could not settle has workers
+	// nobody can count, though it carries no timings to fail on.
+	unsettled := status
+	unsettled.Runs = []shell.StatusRun{{Unit: "minos-run-forgejo-acme-widget-pr3.service", Stage: "starting",
+		Error: "2 run directories for minos-run-forgejo-acme-widget-pr3"}}
+	status = unsettled
+	response = visit(site, "/live", session)
+	assertMonitoringPage(t, response.Code, response.Body.String(), "Dispatched workers Unknown",
+		"Worker timing records could not be read.")
+	if strings.Contains(response.Body.String(), "No dispatched workers are recorded yet.") {
+		t.Error("a run whose directory could not be settled was shown as having recorded no workers")
+	}
 	status.TimingsConfigured = false
 	response = visit(site, "/live", session)
-	assertMonitoringPage(t, response.Code, response.Body.String(), "Live worker timings are disabled.")
+	assertMonitoringPage(t, response.Code, response.Body.String(), "Live worker timings are disabled.",
+		"Dispatched workers Unknown Live worker timings are disabled")
 	if strings.Contains(response.Body.String(), "No dispatched workers are recorded yet.") {
 		t.Error("disabled worker timings were shown as a pending recording")
 	}
@@ -111,14 +128,18 @@ func TestOperatorRecentRunsShowArchivedEvidenceAndLegacyTimings(t *testing.T) {
 	}}, Settings{})
 	response := visit(site, "/recent", signIn(t, site))
 	body := response.Body.String()
-	assertMonitoringPage(t, response.Code, body, "Last 24 hours", "2026-11-27T04:45:00Z", "acme/widget #4", "Clean",
+	assertMarkup(t, body, `datetime="2026-11-27T04:45:00Z"`, "&lt;script&gt;archive text&lt;/script&gt;")
+	assertMonitoringPage(t, response.Code, body, "Last 24 hours", "acme/widget #4", "Clean",
 		"10s", "Only generated output changed.", "failed-unit", "Failed", "1m 15s", "During setup — failed to clone",
-		"&lt;script&gt;archive text&lt;/script&gt;", "legacy-unit", "Unknown", "45s of recorded activity")
+		"<script>archive text</script>", "legacy-unit", "Unknown", "45s of recorded activity",
+		// The skipped clean run is counted as skipped and not as Clean.
+		"All 7", "Clean 0", "Changes requested 1", "Failed / incomplete 3", "Superseded / other 2", "Review skipped 1")
 	for unit, shows := range map[string][]string{
-		"changes-unit":    {"Outcome Changes requested", "Reason During conclude — blocking findings stand"},
-		"incomplete-unit": {"Outcome Incomplete", "Failure reason During review — model_providers.gateway: provider name must not be empty"},
-		"superseded-unit": {"Outcome Superseded", "Reason During review — the pull request head changed"},
-		"recovered-unit":  {"Outcome Failed", "Duration Unavailable"},
+		"acme/widget #4":  {"Clean", "Review skipped", "10s", "Only generated output changed."},
+		"changes-unit":    {"Changes requested", "Reason: During conclude — blocking findings stand"},
+		"incomplete-unit": {"Incomplete", "Failure: During review — model_providers.gateway: provider name must not be empty"},
+		"superseded-unit": {"Superseded", "Reason: During review — the pull request head changed"},
+		"recovered-unit":  {"Failed", "Duration unavailable", "No failure reason recorded."},
 	} {
 		card := visibleText(enclosing(t, body, unit, "article"))
 		for _, want := range shows {
@@ -160,11 +181,13 @@ func TestOperatorFindingsUseAuthorRepliesAndCurrentThreadState(t *testing.T) {
 	}, Settings{})
 	session := signIn(t, site)
 	home := visit(site, "/", session)
-	assertMonitoringPage(t, home.Code, home.Body.String(), `href="`+url+`"`)
+	assertMonitoringPage(t, home.Code, home.Body.String())
+	assertMarkup(t, home.Body.String(), `href="`+url+`"`)
 	page := visit(site, url+"?page=2", session)
 	assertMonitoringPage(t, page.Code, page.Body.String(), "Finding responses for acme/widget", "#9", "#8",
 		"Findings posted in review bodies are outside these counts.", "Marked rejected",
-		"Thread state unavailable", "Newer pull requests", "Older pull requests", "?page=3")
+		"Thread state unavailable", "Newer pull requests", "Older pull requests")
+	assertMarkup(t, page.Body.String(), "?page=3")
 	counts := tableRow(t, page.Body.String(), ">#9")
 	if counts["Resolved"] != "1" || counts["Marked rejected"] != "1" || counts["Open"] != "2" {
 		t.Errorf("pull request #9 does not count one resolved, one rejected and two open threads: %q", counts)
@@ -179,9 +202,21 @@ func assertMonitoringPage(t *testing.T, code int, body string, want ...string) {
 	if code != http.StatusOK {
 		t.Fatalf("want successful page, got %d\n%s", code, body)
 	}
+	shown := visibleText(body)
+	for _, value := range want {
+		if !strings.Contains(shown, value) {
+			t.Errorf("page does not show %q\n%s", value, shown)
+		}
+	}
+}
+
+// assertMarkup checks the page's markup for what no reader sees as text: a
+// link's target, a form's action, a time's machine-readable value.
+func assertMarkup(t *testing.T, body string, want ...string) {
+	t.Helper()
 	for _, value := range want {
 		if !strings.Contains(body, value) {
-			t.Errorf("page misses %q\n%s", value, body)
+			t.Errorf("page markup lacks %q\n%s", value, body)
 		}
 	}
 }
@@ -208,5 +243,30 @@ func TestOverviewShowsTheReviewerForEachForge(t *testing.T) {
 		if row["Forge"] != want.forge || row["Reviewer"] != want.reviewer {
 			t.Errorf("%s is shown on %q reviewed by %q, want %s reviewed by %s", want.repository, row["Forge"], row["Reviewer"], want.forge, want.reviewer)
 		}
+	}
+}
+
+// The overview's all-clear claims only the runs it checked: where the
+// listing stops at its limit, earlier runs of the day may have failed.
+func TestOverviewAllClearSaysWhichRunsItChecked(t *testing.T) {
+	for _, example := range []struct {
+		runs int
+		want string
+	}{
+		{2, "No failed or incomplete runs in the last 24 hours."},
+		{recentLimit, "No failed or incomplete runs among the newest 60 of the last 24 hours; earlier ones are not checked."},
+	} {
+		clean := make([]shell.RecentRun, example.runs)
+		for i := range clean {
+			clean[i] = shell.RecentRun{Unit: fmt.Sprintf("run-%d", i), Timings: json.RawMessage(`{"run_summary":{"outcome":"clean"}}`)}
+		}
+		site, _ := testSite(t, Readings{
+			Configuration: func() (shell.ServiceConfig, []shell.RepoConfig, error) { return shell.ServiceConfig{}, nil, nil },
+			RecentRuns: func(context.Context, int, int) ([]shell.RecentRun, time.Time, error) {
+				return clean, time.Now(), nil
+			},
+		}, Settings{})
+		response := visit(site, "/", signIn(t, site))
+		assertMonitoringPage(t, response.Code, response.Body.String(), "Nothing needs attention", example.want)
 	}
 }

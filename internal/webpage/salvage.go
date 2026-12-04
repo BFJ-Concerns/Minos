@@ -9,13 +9,12 @@ import (
 const salvageDigestLimit = 20
 
 var salvagePage = Page{
-	Path:        "/salvage",
-	Title:       "Crash salvage",
-	Description: "Dead run directories, recovered evidence, and archive retries.",
-	NavGroup:    NavReliability,
-	NavIcon:     "salvage",
-	Template:    "salvage.html",
-	Show:        showSalvage,
+	Path:     "/salvage",
+	Title:    "Crash salvage",
+	NavGroup: NavReliability,
+	NavIcon:  "salvage",
+	Template: "salvage.html",
+	Show:     showSalvage,
 }
 
 type salvageView struct {

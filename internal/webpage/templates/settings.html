@@ -1,6 +1,6 @@
 {{define "page"}}
 {{- $view := .Data}}
-<div class="stack stagger" data-filter-root>
+<div class="stack" data-filter-root>
 {{- if and .Refusal (not $view.HasRefusedRow)}}
 <div class="banner banner--danger" role="alert">
 <span class="banner-icon">{{template "icon-alert"}}</span>
@@ -35,37 +35,9 @@
 </div>
 {{- end}}
 {{- end}}
-
-{{- if .Repositories}}
-<section class="card">
-<div class="card-header">
-<div class="card-title-group">
-<h2 class="card-title">Repository overrides</h2>
-<span class="card-subtitle">Open any enrolled repository to inspect or override its own TOML settings.</span>
-</div>
-</div>
-<div class="card-body">
-<div class="repo-chip-list">
-{{- range .Repositories}}
-<a class="repo-chip" href="{{repoBasePath .Forge .Owner .Repo}}/settings">
-<span>{{.Owner}}/{{.Repo}}</span>
-<span class="badge badge--neutral">{{.Forge}}</span>
-</a>
-{{- end}}
-</div>
-</div>
-</section>
-{{- end}}
 {{- end}}
 
-{{- if .Saved}}
-<div class="banner banner--success" role="status">
-<span class="banner-icon">{{template "icon-check"}}</span>
-<div class="banner-body">{{.Saved}}</div>
-</div>
-{{- end}}
-
-<div class="toolbar">
+<div class="toolbar js-only">
 <div class="search-box">
 {{template "icon-search"}}
 <input class="input" type="search" data-filter-input placeholder="Search settings by key, value, or description…" aria-label="Search settings">
@@ -80,6 +52,31 @@
 </div>
 </div>
 
+{{- if gt (len .Groups) 1}}
+<nav class="group-jump" aria-label="Jump to setting group">
+<span class="group-jump-label">Groups:</span>
+{{- range .Groups}}
+<a class="group-jump-link" href="#{{.ID}}">{{.Title}} <span class="muted tabular">({{len .Settings}})</span></a>
+{{- end}}
+</nav>
+{{- end}}
+
+{{- if and (not .Workspace) .Repositories}}
+<details class="disclosure">
+<summary>Repository overrides ({{len .Repositories}} {{if eq (len .Repositories) 1}}repository{{else}}repositories{{end}})</summary>
+<div class="disclosure-body">
+<div class="repo-chip-list">
+{{- range .Repositories}}
+<a class="repo-chip" href="{{repoBasePath .Forge .Owner .Repo}}/settings">
+<span>{{.Owner}}/{{.Repo}}</span>
+<span class="repo-chip-forge">{{.Forge}}</span>
+</a>
+{{- end}}
+</div>
+</div>
+</details>
+{{- end}}
+
 {{- range .Groups}}
 <section class="setting-group" id="{{.ID}}" data-filter-group>
 <div class="setting-group-head">
@@ -90,24 +87,40 @@
 {{- range .Settings}}
 {{- $refusal := ""}}
 {{- if .Refused}}{{$refusal = $.Refusal}}{{end}}
-<details class="setting-card" id="{{.Anchor}}" data-filter-item data-filter-tags="{{.ProvenanceKey}}" data-filter-text="{{.Name}} {{.About}} {{.Source}} {{.Spelled}} {{.Default}}"{{if .Refused}} open{{end}}>
+<details class="setting-card{{if .Saved}} setting-card--saved{{end}}" id="{{.Anchor}}" data-filter-item data-filter-tags="{{.ProvenanceKey}}" data-filter-text="{{.Name}} {{.About}} {{.Source}} {{.Spelled}} {{.Default}}"{{if or .Refused .Saved}} open{{end}}>
 <summary class="setting-summary">
-<div class="setting-summary-left">
+<div class="setting-summary-main">
+<div class="setting-summary-head">
 <code class="setting-key">{{.Name}}</code>
-<span class="badge{{if .Own}} badge--clean{{else if eq .ProvenanceKey "service"}} badge--info{{else}} badge--neutral{{end}}">{{.Source}}</span>
-{{- if .Refused}}<span class="badge badge--danger">Needs attention</span>{{end}}
+<span class="setting-source{{if .Own}} setting-source--own{{else if eq .ProvenanceKey "service"}} setting-source--service{{end}}">{{.Source}}</span>
+{{- if .Refused}}<span class="badge badge--danger">Refused</span>{{end}}
+{{- if .Saved}}<span class="badge badge--clean">Saved</span>{{end}}
 </div>
-<div class="setting-summary-right">
+<span class="setting-about-inline">{{.About}}</span>
+<div class="setting-value-line">
 {{- if .UsesDefault}}
-<span class="setting-preview muted">{{if .Default}}{{.Default}}{{else}}not set, and required{{end}}</span>
+{{- if not .Default}}
+<span class="setting-value--prose">Not set (required)</span>
+{{- else if .ProseDefault}}
+<span class="setting-value--prose">Default: {{.Default}}</span>
 {{- else}}
-<span class="setting-preview">{{.Spelled}}</span>
+<code class="setting-value--code">{{.Default}}</code>
 {{- end}}
-<span class="setting-chevron" aria-hidden="true">{{template "icon-chevron"}}</span>
+{{- else}}
+<code class="setting-value--code">{{.Spelled}}</code>
+{{- end}}
 </div>
+</div>
+<span class="setting-chevron" aria-hidden="true">{{template "icon-chevron"}}</span>
 </summary>
 
 <div class="setting-body">
+{{- if .SavedMessage}}
+<div class="banner banner--success" role="status">
+<span class="banner-icon">{{template "icon-check"}}</span>
+<div class="banner-body">{{.SavedMessage}}</div>
+</div>
+{{- end}}
 {{- if $refusal}}
 <div class="banner banner--danger" id="refusal-{{.Name}}" role="alert">
 <span class="banner-icon">{{template "icon-alert"}}</span>
@@ -115,12 +128,10 @@
 </div>
 {{- end}}
 
-<p class="setting-about">{{.About}}</p>
-
 <dl class="kv-grid">
 <div class="kv-pair">
 <dt>Default</dt>
-<dd>{{if .Default}}{{.Default}}{{else}}None: the service does not start without it.{{end}}</dd>
+<dd>{{if not .Default}}None: the service does not start without it.{{else if .ProseDefault}}{{.Default}}{{else}}<code>{{.Default}}</code>{{end}}</dd>
 </div>
 {{- if and .Own .ServiceWide}}
 <div class="kv-pair">
@@ -174,7 +185,7 @@
 <div class="empty-state" data-filter-empty hidden>
 <span class="empty-state-icon" aria-hidden="true">{{template "icon-search"}}</span>
 <div class="empty-state-title">No settings match your filter</div>
-<p class="empty-state-copy">Try another search term or switch the provenance filter back to All.</p>
+<p class="empty-state-copy">Try another search term or switch the source filter back to All.</p>
 </div>
 {{- end}}
 </div>

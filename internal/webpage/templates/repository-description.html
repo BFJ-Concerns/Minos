@@ -1,5 +1,5 @@
 {{define "content"}}
-<div class="stack stagger">
+<div class="stack">
 {{template "repo-header" .Workspace}}
 
 {{- with .Failure}}
@@ -12,6 +12,16 @@
 </div>
 {{- end}}
 
+{{- if .ReadError}}
+<div class="banner banner--danger" role="alert">
+<span class="banner-icon">{{template "icon-alert"}}</span>
+<div class="banner-body">
+<span class="banner-title">Kept description could not be read</span>
+<p>The stored description record for {{.Repository.Owner}}/{{.Repository.Repo}} is unreadable. The next regeneration will replace it.</p>
+<pre>{{.ReadError}}</pre>
+</div>
+</div>
+{{- else if .Description}}
 {{- with .Description}}
 <section class="card">
 <div class="card-header">
@@ -19,26 +29,38 @@
 <h2 class="card-title">Description of {{$.Repository.Owner}}/{{$.Repository.Repo}}</h2>
 <div class="meta-strip">
 <span class="meta-item">Default branch commit
-<button type="button" class="copy-chip" data-copy="{{.Commit}}" title="Copy commit SHA">
-<span data-copy-label>{{.Commit}}</span>
-{{template "icon-copy"}}
+<span class="commit-id">
+<code class="commit-sha">{{.Commit}}</code>
+<button type="button" class="copy-btn js-only" data-copy="{{.Commit}}" aria-label="Copy full commit ID" title="Copy full commit ID" hidden>
+<span data-copy-icon="idle">{{template "icon-copy"}}</span>
+<span data-copy-icon="done" hidden>{{template "icon-check"}}</span>
+<span data-copy-text class="sr-only">Copy</span>
 </button>
+</span>
 </span>
 <span class="meta-item">Recorded {{ago .WrittenAt}}</span>
 </div>
 </div>
-<a class="btn btn--sm" href="{{$.Workspace.BasePath}}/settings">Description setting</a>
+<a class="btn btn--sm" href="{{$.Workspace.BasePath}}/settings#setting-description.enabled">Description setting</a>
 </div>
 <div class="card-body">
-<pre class="description-doc">{{.Description}}</pre>
+<div class="description-doc">{{markdown .Description}}</div>
 </div>
 </section>
+{{- end}}
+{{- else if .Repository.Description.Enabled}}
+<div class="empty-state">
+<span class="empty-state-icon" aria-hidden="true">{{template "icon-description"}}</span>
+<div class="empty-state-title">Description not written yet</div>
+<p class="empty-state-copy"><code>description.enabled</code> is on for {{.Repository.Owner}}/{{.Repository.Repo}}, and no description has been recorded yet. The next sweep will generate one from the default branch.</p>
+<a class="btn btn--sm" href="{{.Workspace.BasePath}}/settings#setting-description.enabled">Description setting</a>
+</div>
 {{- else}}
 <div class="empty-state">
 <span class="empty-state-icon" aria-hidden="true">{{template "icon-description"}}</span>
-<div class="empty-state-title">Description of {{.Repository.Owner}}/{{.Repository.Repo}}</div>
-<p class="empty-state-copy">Minos has no description for this repository. Enable <code>description.enabled</code> in repository settings to generate and maintain one whenever the default branch moves.</p>
-<a class="btn btn--primary btn--sm" href="{{.Workspace.BasePath}}/settings#setting-description.enabled">Configure description</a>
+<div class="empty-state-title">Repository description is off</div>
+<p class="empty-state-copy">Minos has no description for {{.Repository.Owner}}/{{.Repository.Repo}} because <code>description.enabled</code> is off. Enable it in repository settings to generate and maintain one whenever the default branch moves.</p>
+<a class="btn btn--primary btn--sm" href="{{.Workspace.BasePath}}/settings#setting-description.enabled">Enable description</a>
 </div>
 {{- end}}
 </div>

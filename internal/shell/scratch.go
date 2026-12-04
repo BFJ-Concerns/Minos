@@ -235,14 +235,29 @@ func runDirectoryHasActiveUnit(name string, active map[string]bool) bool {
 	return false
 }
 
+// validHandoffRunDirs names the run directories a valid preservation handoff
+// holds, logging each handoff it rejects. The sweep calls it; a reading that
+// only reports state calls handoffRunDirs with no reject, so loading a page
+// does not log the same rejection again.
 func validHandoffRunDirs(cfg ServiceConfig, factsByUnit map[string]Facts) map[string]bool {
+	return handoffRunDirs(cfg, factsByUnit, func(path string, err error) {
+		log.Printf("reject preservation handoff %s: %v", path, err)
+	})
+}
+
+// handoffRunDirs names the run directories a valid preservation handoff
+// holds, and passes each handoff it rejects to reject where one is given.
+func handoffRunDirs(cfg ServiceConfig, factsByUnit map[string]Facts, reject func(path string, err error)) map[string]bool {
+	if reject == nil {
+		reject = func(string, error) {}
+	}
 	preserved := make(map[string]bool)
 	paths, _ := filepath.Glob(filepath.Join(cfg.Runs.Dir, ".handoffs", "*.json"))
 	for _, path := range paths {
 		unit := strings.TrimSuffix(filepath.Base(path), ".json")
 		handoff, err := readRunHandoffStructure(path)
 		if err != nil {
-			log.Printf("reject preservation handoff %s: %v", path, err)
+			reject(path, err)
 			continue
 		}
 		embeddedFacts, recognised := factsForHandoff(cfg, unit, handoff)
@@ -253,7 +268,7 @@ func validHandoffRunDirs(cfg ServiceConfig, factsByUnit map[string]Facts) map[st
 		if found {
 			validated, err := readRunHandoff(path, facts)
 			if err != nil {
-				log.Printf("reject preservation handoff %s: %v", path, err)
+				reject(path, err)
 				continue
 			}
 			handoff = validated
@@ -521,6 +536,16 @@ func archivePullRequest(cfg ServiceConfig, runDir string) (owner, repo, pr strin
 	return owner, repo, pr
 }
 
+// withArchiveConfig adds to env the archive transport configuration an
+// archive command reads: archive.env under the configuration root the
+// service was started on, unless the service's own environment names one.
+func withArchiveConfig(cfg ServiceConfig, env []string) []string {
+	if cfg.Root == "" || os.Getenv("MINOS_ARCHIVE_CONFIG") != "" {
+		return env
+	}
+	return append(env, "MINOS_ARCHIVE_CONFIG="+filepath.Join(cfg.Root, "archive.env"))
+}
+
 func archiveRunEvidence(ctx context.Context, cfg ServiceConfig, runDir, label string) error {
 	if cfg.Runs.ArchiveCommand == "" {
 		return fmt.Errorf("archive command is not configured")
@@ -531,9 +556,7 @@ func archiveRunEvidence(ctx context.Context, cfg ServiceConfig, runDir, label st
 	owner, repo, pr := archivePullRequest(cfg, runDir)
 	cmd.Env = append(os.Environ(),
 		"MINOS_RUN_STARTED_AT=", "MINOS_OWNER="+owner, "MINOS_REPO_NAME="+repo, "MINOS_PR="+pr)
-	if cfg.Root != "" && os.Getenv("MINOS_ARCHIVE_CONFIG") == "" {
-		cmd.Env = append(cmd.Env, "MINOS_ARCHIVE_CONFIG="+filepath.Join(cfg.Root, "archive.env"))
-	}
+	cmd.Env = withArchiveConfig(cfg, cmd.Env)
 	cmd.Stdout = io.Discard
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr

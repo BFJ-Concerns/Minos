@@ -16,22 +16,20 @@ import (
 // overview, the groups of what changed and the files each touched, what the
 // review of its head read, and its sequence diagrams as steps.
 var walkthroughsPage = Page{
-	Path:        "/walkthroughs",
-	Title:       "Walkthroughs",
-	Description: "Kept pull-request change summaries, touched files, and sequence diagrams.",
-	NavGroup:    NavHistory,
-	NavIcon:     "walkthroughs",
-	Template:    "walkthroughs.html",
-	Show:        showWalkthroughs,
+	Path:     "/walkthroughs",
+	Title:    "Walkthroughs",
+	NavGroup: NavHistory,
+	NavIcon:  "walkthroughs",
+	Template: "walkthroughs.html",
+	Show:     showWalkthroughs,
 }
 
 var repositoryWalkthroughsPage = Page{
-	Path:        "/repositories/{forge}/{owner}/{repo}/walkthroughs",
-	Title:       "Walkthroughs",
-	Description: "Kept pull-request walkthroughs and sequence diagrams for this repository.",
-	NavKey:      "/repositories",
-	Template:    "walkthroughs.html",
-	Show:        showRepositoryWalkthroughs,
+	Path:     "/repositories/{forge}/{owner}/{repo}/walkthroughs",
+	Title:    "Walkthroughs",
+	NavKey:   "/repositories",
+	Template: "walkthroughs.html",
+	Show:     showRepositoryWalkthroughs,
 }
 
 type walkthroughsView struct {
@@ -88,7 +86,7 @@ func showWalkthroughs(r *http.Request, read Readings) (any, error) {
 			view.Items = append(view.Items, walkthroughItem{
 				KeptWalkthrough: walkthrough,
 				Title:           repo.Owner + "/" + repo.Repo + " #" + strconv.FormatInt(walkthrough.PullRequest, 10),
-				Href:            "/walkthroughs?show=" + url.QueryEscape(key),
+				Href:            "/walkthroughs?show=" + url.QueryEscape(key) + "#walkthrough-detail",
 				Selected:        r.URL.Query().Get("show") == key,
 			})
 		}
@@ -119,7 +117,7 @@ func showRepositoryWalkthroughs(r *http.Request, read Readings) (any, error) {
 		view.Items = append(view.Items, walkthroughItem{
 			KeptWalkthrough: walkthrough,
 			Title:           "#" + number,
-			Href:            ws.BasePath() + "/walkthroughs?show=" + number,
+			Href:            ws.BasePath() + "/walkthroughs?show=" + number + "#walkthrough-detail",
 			Selected:        r.URL.Query().Get("show") == number,
 		})
 	}

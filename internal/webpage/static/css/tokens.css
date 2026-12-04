@@ -1,10 +1,66 @@
 /*
- * Design tokens for the Minos operator interface.
+ * Design tokens and embedded typefaces for the Minos operator interface.
  *
  * Every colour, elevation, spacing step, radius and motion curve is defined
  * here so light mode, dark mode and explicit operator theme overrides share
  * one consistent vocabulary.
  */
+
+@font-face {
+  font-family: "Public Sans";
+  src: url("/static/fonts/public-sans/PublicSans-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Public Sans";
+  src: url("/static/fonts/public-sans/PublicSans-Italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Public Sans";
+  src: url("/static/fonts/public-sans/PublicSans-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Public Sans";
+  src: url("/static/fonts/public-sans/PublicSans-SemiBold.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Public Sans";
+  src: url("/static/fonts/public-sans/PublicSans-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Atkinson Hyperlegible Mono";
+  src: url("/static/fonts/atkinson-hyperlegible-mono/AtkinsonHyperlegibleMono-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Atkinson Hyperlegible Mono";
+  src: url("/static/fonts/atkinson-hyperlegible-mono/AtkinsonHyperlegibleMono-SemiBold.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
 
 :root {
   color-scheme: light dark;
@@ -19,80 +75,80 @@
   --bg-code: #f3f5f9;
 
   /* Borders */
-  --border-subtle: #e6eaf2;
-  --border-default: #d5dce8;
-  --border-strong: #b6c1d4;
+  --border-subtle: #e4e9f2;
+  --border-default: #d2dae7;
+  --border-strong: #b0bccf;
 
   /* Typography inks */
   --text-primary: #111827;
-  --text-secondary: #434d5e;
-  --text-muted: #647084;
+  --text-secondary: #3e4859;
+  --text-muted: #556073;
 
-  /* Brand accent (warm coral-vermilion) */
-  --accent: #d94816;
-  --accent-solid: #e84c19;
-  --accent-hover: #cf3d0f;
+  /* Brand accent (royal blue — actions, selection and focus) */
+  --accent: #1e42b8;
+  --accent-hover: #163394;
+  --accent-solid: #244ed4;
+  --accent-solid-hover: #1b3eb5;
   --accent-text: #ffffff;
-  --accent-soft: rgba(232, 76, 25, 0.09);
-  --accent-border: rgba(232, 76, 25, 0.26);
-  --accent-glow: rgba(232, 76, 25, 0.16);
+  --accent-soft: rgba(36, 78, 212, 0.09);
+  --accent-border: rgba(36, 78, 212, 0.30);
 
-  /* Semantic statuses */
-  --tone-clean-text: #0b6e44;
-  --tone-clean-bg: #e7f8ef;
-  --tone-clean-border: #bce9d2;
-  --tone-clean-dot: #10b981;
+  /* Semantic statuses: green, amber and red mean outcomes only */
+  --tone-clean-text: #0c693a;
+  --tone-clean-bg: #e7f7ee;
+  --tone-clean-border: #b5e5ca;
+  --tone-clean-dot: #159946;
 
-  --tone-active-text: #c23b0e;
-  --tone-active-bg: #fff1eb;
-  --tone-active-border: #ffcbb8;
-  --tone-active-dot: #f2541e;
+  --tone-active-text: #0a6173;
+  --tone-active-bg: #e6f6fa;
+  --tone-active-border: #a7dfec;
+  --tone-active-dot: #0891b2;
 
-  --tone-warning-text: #8f5404;
-  --tone-warning-bg: #fef4dd;
-  --tone-warning-border: #f8d995;
-  --tone-warning-dot: #f59e0b;
+  --tone-warning-text: #7c4603;
+  --tone-warning-bg: #fef4dc;
+  --tone-warning-border: #f0cc7a;
+  --tone-warning-dot: #cf6e04;
 
   --tone-danger-text: #b42318;
   --tone-danger-bg: #feeceb;
-  --tone-danger-border: #f9c2be;
-  --tone-danger-dot: #ef4444;
+  --tone-danger-border: #f7bdb8;
+  --tone-danger-dot: #dc2626;
 
-  --tone-info-text: #3730a3;
-  --tone-info-bg: #eef2ff;
-  --tone-info-border: #c7d2fe;
-  --tone-info-dot: #6366f1;
+  /* Neutral lifecycle tone (superseded, continued, skipped, in-flight) */
+  --tone-info-text: #334e6e;
+  --tone-info-bg: #edf2f8;
+  --tone-info-border: #c5d4e6;
+  --tone-info-dot: #4b6e99;
 
+  /* Neutral descriptive tone */
   --tone-neutral-text: #475569;
   --tone-neutral-bg: #f1f5f9;
-  --tone-neutral-border: #dbe3ee;
-  --tone-neutral-dot: #94a3b8;
+  --tone-neutral-border: #d8e1ec;
+  --tone-neutral-dot: #64748b;
 
-  /* Skeleton surfaces */
-  --skeleton-base: #e7ebf2;
-  --skeleton-highlight: #f5f7fb;
+  /* Author-rejected findings (explicitly distinct from red failures) */
+  --tone-rejected-dot: #64748b;
 
   /* Shadows */
   --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
   --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
-  --shadow-md: 0 6px 20px rgba(15, 23, 42, 0.07), 0 2px 6px rgba(15, 23, 42, 0.04);
-  --shadow-lg: 0 16px 40px rgba(15, 23, 42, 0.12), 0 4px 12px rgba(15, 23, 42, 0.06);
+  --shadow-md: 0 6px 20px rgba(15, 23, 42, 0.08), 0 2px 6px rgba(15, 23, 42, 0.04);
 
-  /* Typography */
-  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  /* Typography — lifted floor so tables, paths and reasons read as easily as prose */
+  --font-sans: "Public Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "Atkinson Hyperlegible Mono", ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
 
-  --text-xs: 0.75rem;
-  --text-sm: 0.8125rem;
+  --text-xs: 0.8125rem;
+  --text-sm: 0.875rem;
   --text-base: 0.9375rem;
   --text-md: 1rem;
   --text-lg: 1.125rem;
   --text-xl: 1.375rem;
-  --text-2xl: 1.625rem;
+  --text-2xl: 1.5rem;
 
   /* Spacing & Layout */
-  --sidebar-width: 15.75rem;
-  --topbar-height: 3.75rem;
+  --sidebar-width: 15.25rem;
+  --topbar-height: 3.5rem;
   --content-max: 76rem;
 
   --space-1: 0.25rem;
@@ -106,15 +162,15 @@
 
   /* Radii */
   --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
+  --radius-md: 9px;
+  --radius-lg: 12px;
   --radius-full: 999px;
 
   /* Motion */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
-  --dur-fast: 140ms;
-  --dur-base: 220ms;
+  --dur-fast: 130ms;
+  --dur-base: 200ms;
   --dur-slow: 360ms;
 
   /* Layers */
@@ -140,29 +196,29 @@
     --border-strong: #3b4761;
 
     --text-primary: #f3f5f9;
-    --text-secondary: #b7c0d1;
-    --text-muted: #8490a6;
+    --text-secondary: #bcc5d6;
+    --text-muted: #93a0b6;
 
-    --accent: #ff7a4a;
-    --accent-solid: #e84c19;
-    --accent-hover: #ff5f2b;
+    --accent: #7da6ff;
+    --accent-hover: #a3c0ff;
+    --accent-solid: #2d5ae0;
+    --accent-solid-hover: #234ac2;
     --accent-text: #ffffff;
-    --accent-soft: rgba(255, 114, 59, 0.14);
-    --accent-border: rgba(255, 114, 59, 0.32);
-    --accent-glow: rgba(255, 114, 59, 0.22);
+    --accent-soft: rgba(96, 144, 255, 0.16);
+    --accent-border: rgba(125, 166, 255, 0.36);
 
-    --tone-clean-text: #5eead4;
-    --tone-clean-bg: rgba(16, 185, 129, 0.14);
-    --tone-clean-border: rgba(52, 211, 153, 0.26);
-    --tone-clean-dot: #34d399;
+    --tone-clean-text: #74e89e;
+    --tone-clean-bg: rgba(34, 197, 94, 0.14);
+    --tone-clean-border: rgba(74, 222, 128, 0.28);
+    --tone-clean-dot: #4ade80;
 
-    --tone-active-text: #ff946b;
-    --tone-active-bg: rgba(255, 114, 59, 0.15);
-    --tone-active-border: rgba(255, 114, 59, 0.32);
-    --tone-active-dot: #ff7a4a;
+    --tone-active-text: #5ee4f5;
+    --tone-active-bg: rgba(8, 145, 178, 0.18);
+    --tone-active-border: rgba(34, 211, 238, 0.34);
+    --tone-active-dot: #22d3ee;
 
     --tone-warning-text: #fcd34d;
-    --tone-warning-bg: rgba(245, 158, 11, 0.14);
+    --tone-warning-bg: rgba(245, 158, 11, 0.15);
     --tone-warning-border: rgba(251, 191, 36, 0.28);
     --tone-warning-dot: #fbbf24;
 
@@ -171,23 +227,21 @@
     --tone-danger-border: rgba(248, 113, 113, 0.28);
     --tone-danger-dot: #f87171;
 
-    --tone-info-text: #a5b4fc;
-    --tone-info-bg: rgba(99, 102, 241, 0.16);
-    --tone-info-border: rgba(129, 140, 248, 0.30);
-    --tone-info-dot: #818cf8;
+    --tone-info-text: #b5cbe6;
+    --tone-info-bg: rgba(114, 152, 198, 0.16);
+    --tone-info-border: rgba(147, 180, 216, 0.30);
+    --tone-info-dot: #8fb3db;
 
-    --tone-neutral-text: #9aa5b8;
-    --tone-neutral-bg: rgba(148, 163, 184, 0.12);
-    --tone-neutral-border: rgba(148, 163, 184, 0.22);
-    --tone-neutral-dot: #64748b;
+    --tone-neutral-text: #a6b2c6;
+    --tone-neutral-bg: rgba(148, 163, 184, 0.13);
+    --tone-neutral-border: rgba(148, 163, 184, 0.24);
+    --tone-neutral-dot: #94a3b8;
 
-    --skeleton-base: #1c2230;
-    --skeleton-highlight: #273045;
+    --tone-rejected-dot: #94a3b8;
 
     --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.28);
     --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.34);
     --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.42);
-    --shadow-lg: 0 20px 50px rgba(0, 0, 0, 0.56);
   }
 }
 
@@ -206,29 +260,29 @@
   --border-strong: #3b4761;
 
   --text-primary: #f3f5f9;
-  --text-secondary: #b7c0d1;
-  --text-muted: #8490a6;
+  --text-secondary: #bcc5d6;
+  --text-muted: #93a0b6;
 
-  --accent: #ff7a4a;
-  --accent-solid: #e84c19;
-  --accent-hover: #ff5f2b;
+  --accent: #7da6ff;
+  --accent-hover: #a3c0ff;
+  --accent-solid: #2d5ae0;
+  --accent-solid-hover: #234ac2;
   --accent-text: #ffffff;
-  --accent-soft: rgba(255, 114, 59, 0.14);
-  --accent-border: rgba(255, 114, 59, 0.32);
-  --accent-glow: rgba(255, 114, 59, 0.22);
+  --accent-soft: rgba(96, 144, 255, 0.16);
+  --accent-border: rgba(125, 166, 255, 0.36);
 
-  --tone-clean-text: #5eead4;
-  --tone-clean-bg: rgba(16, 185, 129, 0.14);
-  --tone-clean-border: rgba(52, 211, 153, 0.26);
-  --tone-clean-dot: #34d399;
+  --tone-clean-text: #74e89e;
+  --tone-clean-bg: rgba(34, 197, 94, 0.14);
+  --tone-clean-border: rgba(74, 222, 128, 0.28);
+  --tone-clean-dot: #4ade80;
 
-  --tone-active-text: #ff946b;
-  --tone-active-bg: rgba(255, 114, 59, 0.15);
-  --tone-active-border: rgba(255, 114, 59, 0.32);
-  --tone-active-dot: #ff7a4a;
+  --tone-active-text: #5ee4f5;
+  --tone-active-bg: rgba(8, 145, 178, 0.18);
+  --tone-active-border: rgba(34, 211, 238, 0.34);
+  --tone-active-dot: #22d3ee;
 
   --tone-warning-text: #fcd34d;
-  --tone-warning-bg: rgba(245, 158, 11, 0.14);
+  --tone-warning-bg: rgba(245, 158, 11, 0.15);
   --tone-warning-border: rgba(251, 191, 36, 0.28);
   --tone-warning-dot: #fbbf24;
 
@@ -237,23 +291,21 @@
   --tone-danger-border: rgba(248, 113, 113, 0.28);
   --tone-danger-dot: #f87171;
 
-  --tone-info-text: #a5b4fc;
-  --tone-info-bg: rgba(99, 102, 241, 0.16);
-  --tone-info-border: rgba(129, 140, 248, 0.30);
-  --tone-info-dot: #818cf8;
+  --tone-info-text: #b5cbe6;
+  --tone-info-bg: rgba(114, 152, 198, 0.16);
+  --tone-info-border: rgba(147, 180, 216, 0.30);
+  --tone-info-dot: #8fb3db;
 
-  --tone-neutral-text: #9aa5b8;
-  --tone-neutral-bg: rgba(148, 163, 184, 0.12);
-  --tone-neutral-border: rgba(148, 163, 184, 0.22);
-  --tone-neutral-dot: #64748b;
+  --tone-neutral-text: #a6b2c6;
+  --tone-neutral-bg: rgba(148, 163, 184, 0.13);
+  --tone-neutral-border: rgba(148, 163, 184, 0.24);
+  --tone-neutral-dot: #94a3b8;
 
-  --skeleton-base: #1c2230;
-  --skeleton-highlight: #273045;
+  --tone-rejected-dot: #94a3b8;
 
   --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.28);
   --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.34);
   --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.42);
-  --shadow-lg: 0 20px 50px rgba(0, 0, 0, 0.56);
 }
 
 :root[data-theme="light"] {

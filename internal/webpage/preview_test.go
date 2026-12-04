@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"html"
 	"html/template"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -67,6 +69,35 @@ func TestOperatorPreviewChangesReadingsWithinTheSameSession(t *testing.T) {
 		live := visit(handler, "/live", session)
 		if live.Code != example.status || !strings.Contains(live.Body.String(), example.marker) {
 			t.Errorf("%s live page answered %d, want %d and %q", example.scenario, live.Code, example.status, example.marker)
+		}
+	}
+}
+
+// Every screen renders in every scenario of the preview, so a template that
+// names a field a screen no longer has fails here, and the preview's
+// samples cannot go stale as the screens change.
+func TestEveryPreviewScreenRendersInEveryScenario(t *testing.T) {
+	handler := operatorPreview(t)
+	login := submit(handler, "/sign-in", url.Values{"credential": {previewCredential}}, nil)
+	session := login.Result().Cookies()[0]
+	for _, scenario := range []string{"Sample", "Empty", "Crowded", "Progressed", "Unavailable"} {
+		submit(handler, previewPath, url.Values{"scenario": {scenario}}, nil)
+		controls := visit(handler, previewPath, nil).Body.String()
+		links := regexp.MustCompile(`<a href="([^"]+)" target="_blank"`).FindAllStringSubmatch(controls, -1)
+		if len(links) < 10 {
+			t.Fatalf("%s lists only %d screens", scenario, len(links))
+		}
+		for _, link := range links {
+			path := html.UnescapeString(link[1])
+			visitor, frame := session, `id="main-content"`
+			if path == "/sign-in" {
+				visitor, frame = nil, `name="credential"`
+			}
+			response := visit(handler, path, visitor)
+			body := response.Body.String()
+			if !strings.Contains(body, frame) || strings.Contains(body, "this page could not be rendered") {
+				t.Errorf("%s %s answered %d without the page's frame:\n%s", scenario, path, response.Code, body)
+			}
 		}
 	}
 }

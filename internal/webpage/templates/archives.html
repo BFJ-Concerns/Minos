@@ -1,5 +1,5 @@
 {{define "content"}}
-<div class="stack stagger">
+<div class="stack">
 <div class="page-header">
 <div class="page-header-text">
 <h1>Archives</h1>
@@ -11,23 +11,24 @@
 </div>
 </div>
 
-<section class="stat-grid" aria-label="Archive summary">
-<article class="stat-card">
-<span class="stat-label">Archive retry command</span>
-<div class="stat-value">{{if .ArchiveRetryConfigured}}Configured{{else if .InventoryError}}—{{else}}Off{{end}}</div>
-</article>
-<article class="stat-card">
-<span class="stat-label">Stored bundles shown</span>
-<div class="stat-value">{{if and .ListingConfigured (not .InventoryError)}}{{len .Rows}}{{else}}—{{end}}</div>
-</article>
-<article class="stat-card">
-<span class="stat-label">Waiting for archive retry</span>
-<div class="stat-value">{{if .ResidueError}}—{{else}}{{.Pending}}{{end}}</div>
-</article>
-<article class="stat-card">
-<span class="stat-label">Compressed size shown</span>
-<div class="stat-value">{{if and .ListingConfigured (not .InventoryError)}}{{.Footprint}}{{else}}—{{end}}</div>
-</article>
+<section class="summary-strip" aria-label="Archive summary">
+<div class="summary-item">
+<span class="summary-label">Archive retry</span>
+<div class="summary-value">{{if .ArchiveRetryConfigured}}Configured{{else if .InventoryError}}—{{else}}Off{{end}}</div>
+</div>
+
+<div class="summary-item">
+<span class="summary-label">Stored bundles shown</span>
+<div class="summary-value">{{if and .ListingConfigured (not .InventoryError)}}{{len .Rows}}{{else}}—{{end}}</div>
+{{- if and .ListingConfigured (not .InventoryError)}}
+<span class="summary-note">{{.Footprint}} compressed</span>
+{{- end}}
+</div>
+
+<div class="summary-item">
+<span class="summary-label">Waiting for archive retry</span>
+<div class="summary-value{{if and (not .ResidueError) (gt .Pending 0)}} summary-value--warning{{end}}">{{if .ResidueError}}—{{else}}{{.Pending}}{{end}}</div>
+</div>
 </section>
 
 {{- with .InventoryError}}
@@ -47,13 +48,13 @@
 <section class="card">
 <div class="card-header">
 <div class="card-title-group">
-<h2 class="card-title">Archived run bundles</h2>
+<h2 class="card-title">Archived run bundles <span class="card-count">({{len .Rows}})</span></h2>
 <span class="card-subtitle">Newest first.</span>
 </div>
 </div>
 <div class="card-body card-body--flush">
-<div class="table-wrap" tabindex="0" role="region" aria-label="Archived run bundles">
-<table class="data-table records-table">
+<div class="table-wrap">
+<table class="data-table">
 <thead>
 <tr>
 <th scope="col">Pull request / Unit</th>
@@ -66,11 +67,11 @@
 <tbody>
 {{- range .Rows}}
 <tr>
-<td class="record-identity">{{if ne .RunView.DisplayName .Name}}<strong>{{.RunView.DisplayName}}</strong><br>{{end}}<span class="secondary">{{.Name}}</span></td>
-<td><span class="badge badge--{{.RunView.Tone}}">{{.RunView.Outcome}}</span></td>
-<td>{{if .HasSidecar}}{{if .Run.Timings}}Available{{else}}Unreadable{{end}}{{else}}Missing{{end}}</td>
-<td>{{ago .Run.ArchivedAt}}</td>
-<td class="numeric">{{.Size}}</td>
+<td class="col-primary">{{if ne .RunView.DisplayName .Name}}<strong class="cell-primary">{{.RunView.DisplayName}}</strong><span class="cell-sub mono">{{.Name}}</span>{{else}}<span class="cell-primary mono">{{.Name}}</span>{{end}}</td>
+<td data-label="Outcome"><span class="badge badge--{{.RunView.Tone}}">{{.RunView.Outcome}}</span></td>
+<td data-label="Sidecar">{{if .HasSidecar}}{{if .Run.Timings}}Available{{else}}Unreadable{{end}}{{else}}Missing{{end}}</td>
+<td data-label="Archived" class="col-nowrap">{{ago .Run.ArchivedAt}}</td>
+<td data-label="Size" class="numeric mono">{{.Size}}</td>
 </tr>
 {{- end}}
 </tbody>

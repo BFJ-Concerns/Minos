@@ -1,5 +1,5 @@
 {{define "content"}}
-<div class="stack stagger">
+<div class="stack">
 <div>
 <div class="breadcrumb">
 <a href="{{if .Live}}/live{{else}}/recent{{end}}">{{if .Live}}Live runs{{else}}Recent runs{{end}}</a>
@@ -11,9 +11,9 @@
 <div class="page-title-row">
 <h1>{{if .Found}}{{.Title}}{{else}}Run detail{{end}}</h1>
 {{- if .Found}}
-<span class="badge badge--{{.Tone}}">{{if .Live}}<span class="status-dot status-dot--active status-dot--live" aria-hidden="true"></span>{{end}}{{.Outcome}}</span>
-{{- if .Forge}}<span class="badge badge--neutral">{{.Forge}}</span>{{end}}
-{{- if .Skipped}}<span class="badge badge--info">Review skipped</span>{{end}}
+<span class="badge badge--{{.Tone}}">{{.Outcome}}</span>
+{{- if .Forge}}<span class="muted">{{.Forge}}</span>{{end}}
+{{- if .Skipped}}<span class="muted">· Review skipped</span>{{end}}
 {{- end}}
 </div>
 {{- if .Found}}
@@ -78,45 +78,39 @@
 </div>
 {{- end}}
 
-<section class="stat-grid" aria-label="Run summary">
-<article class="stat-card">
-<div class="stat-card-head">
-<span class="stat-label">{{if .Live}}Current stage{{else}}Outcome{{end}}</span>
-<span class="stat-icon" aria-hidden="true">{{template "icon-check"}}</span>
+<section class="summary-strip" aria-label="Run summary">
+<div class="summary-item">
+<span class="summary-label">{{if .Live}}Current stage{{else}}Outcome{{end}}</span>
+<div class="summary-value">{{if .Live}}{{if .Stage}}{{.Stage}}{{else}}—{{end}}{{else}}{{.Outcome}}{{end}}</div>
+<span class="summary-note">{{if .Live}}{{len .Stages}} stages recorded{{else}}{{len .Commands}} stages recorded{{end}}</span>
 </div>
-<div class="stat-value">{{if .Live}}{{if .Stage}}{{.Stage}}{{else}}—{{end}}{{else}}{{.Outcome}}{{end}}</div>
-<div class="stat-foot">{{if .Live}}{{len .Stages}} stages recorded{{else}}{{len .Commands}} stages recorded{{end}}</div>
-</article>
-<article class="stat-card">
-<div class="stat-card-head">
-<span class="stat-label">Duration</span>
-<span class="stat-icon" aria-hidden="true">{{template "icon-timings"}}</span>
+
+<div class="summary-item">
+<span class="summary-label">Duration</span>
+<div class="summary-value">{{if .Duration}}{{.Duration}}{{else}}—{{end}}</div>
+<span class="summary-note">{{if .WindowSpan}}{{.WindowSpan}} of recorded activity{{else}}No recorded activity span{{end}}</span>
 </div>
-<div class="stat-value">{{if .Duration}}{{.Duration}}{{else}}—{{end}}</div>
-<div class="stat-foot">{{if .WindowSpan}}{{.WindowSpan}} of recorded activity{{else}}No recorded activity span{{end}}</div>
-</article>
-<article class="stat-card">
-<div class="stat-card-head">
-<span class="stat-label">Dispatched workers</span>
-<span class="stat-icon" aria-hidden="true">{{template "icon-layers"}}</span>
+
+<div class="summary-item">
+<span class="summary-label">Dispatched workers</span>
+<div class="summary-value">{{len .Workers}}</div>
+<span class="summary-note">{{if .Engines}}{{.Engines}}{{else}}No engine recorded{{end}}</span>
 </div>
-<div class="stat-value">{{len .Workers}}</div>
-<div class="stat-foot">{{if .Engines}}{{.Engines}}{{else}}No engine recorded{{end}}</div>
-</article>
+
 {{- if .Head}}
-<article class="stat-card">
-<div class="stat-card-head">
-<span class="stat-label">Reviewed head</span>
-<span class="stat-icon" aria-hidden="true">{{template "icon-findings"}}</span>
-</div>
-<div class="stat-value">
-<button type="button" class="copy-chip" data-copy="{{.Head}}" title="Copy full commit SHA">
-<span data-copy-label>{{.Head}}</span>
-{{template "icon-copy"}}
+<div class="summary-item summary-item--wide">
+<span class="summary-label">Reviewed head</span>
+<div class="summary-value">
+<span class="commit-id">
+<code class="commit-sha">{{.Head}}</code>
+<button type="button" class="copy-btn js-only" data-copy="{{.Head}}" aria-label="Copy full commit ID" title="Copy full commit ID" hidden>
+<span data-copy-icon="idle">{{template "icon-copy"}}</span>
+<span data-copy-icon="done" hidden>{{template "icon-check"}}</span>
+<span data-copy-text class="sr-only">Copy</span>
 </button>
+</span>
 </div>
-<div class="stat-foot">Head the run serves</div>
-</article>
+</div>
 {{- end}}
 </section>
 
@@ -140,9 +134,9 @@
 {{- range .Stages}}
 {{- $tone := stageTone .State}}
 <li class="stage-node stage-node--{{$tone}}">
-<span class="status-dot status-dot--{{$tone}}{{if eq $tone "active"}} status-dot--live{{end}}" aria-hidden="true"></span>
+<span class="status-dot status-dot--{{$tone}}" aria-hidden="true"></span>
 <span class="stage-name">{{.Name}}{{if gt .Attempt 1}} (attempt {{.Attempt}}){{end}}</span>
-<span class="badge badge--{{$tone}}">{{.State}}</span>
+<span class="stage-state">{{.State}}</span>
 {{- if .StartedAt}}<span class="muted">· {{ago .StartedAt}}</span>{{end}}
 </li>
 {{- end}}
@@ -177,7 +171,7 @@
 <section class="card">
 <div class="card-header">
 <div class="card-title-group">
-<h2 class="card-title">Dispatched workers</h2>
+<h2 class="card-title">Dispatched workers <span class="card-count">({{len .Workers}})</span></h2>
 <span class="card-subtitle">Every worker the run's review workflows dispatched, with the engine and model it ran on.</span>
 </div>
 </div>
@@ -197,12 +191,12 @@
 <tbody>
 {{- range .Workers}}
 <tr>
-<td>{{.Label}}</td>
-<td>{{if .Phase}}{{.Phase}}{{else}}—{{end}}</td>
-<td>{{if .Engine}}{{.Engine}}{{else}}—{{end}}{{if .Model}} <span class="muted mono">{{.Model}}</span>{{end}}</td>
-<td>{{if .Status}}<span class="badge badge--{{.Tone}}">{{.Status}}</span>{{else}}—{{end}}</td>
-<td class="numeric mono">{{.Queued}}</td>
-<td class="numeric mono">{{.Duration}}</td>
+<td class="col-primary cell-primary">{{.Label}}</td>
+<td data-label="Phase">{{if .Phase}}{{.Phase}}{{else}}—{{end}}</td>
+<td data-label="Engine / Model">{{if .Engine}}{{.Engine}}{{else}}—{{end}}{{if .Model}} <span class="muted mono">{{.Model}}</span>{{end}}</td>
+<td data-label="Status">{{if .Status}}<span class="badge badge--{{.Tone}}">{{.Status}}</span>{{else}}—{{end}}</td>
+<td data-label="Queued" class="numeric mono">{{.Queued}}</td>
+<td data-label="Duration" class="numeric mono">{{.Duration}}</td>
 </tr>
 {{- end}}
 </tbody>
@@ -235,11 +229,11 @@
 <tbody>
 {{- range .Phases}}
 <tr>
-<td>{{.Phase}}{{if .Straggler}} <span class="badge badge--warning">Straggler</span>{{end}}</td>
-<td class="numeric mono">{{.Arms}}</td>
-<td class="numeric mono">{{.Wall}}</td>
-<td class="numeric mono">{{.Median}}</td>
-<td>{{.Longest}}</td>
+<td class="col-primary cell-primary">{{.Phase}}{{if .Straggler}} <span class="badge badge--warning">Straggler</span>{{end}}</td>
+<td data-label="Workers" class="numeric mono">{{.Arms}}</td>
+<td data-label="Wall time" class="numeric mono">{{.Wall}}</td>
+<td data-label="Median" class="numeric mono">{{.Median}}</td>
+<td data-label="Longest" class="col-full">{{.Longest}}</td>
 </tr>
 {{- end}}
 </tbody>
@@ -271,10 +265,10 @@
 <tbody>
 {{- range .Commands}}
 <tr>
-<td>{{.Name}}</td>
-<td><span class="badge badge--{{.Tone}}">{{.State}}</span></td>
-<td>{{ago .Started}}</td>
-<td class="numeric mono">{{.Duration}}</td>
+<td class="col-primary cell-primary">{{.Name}}</td>
+<td data-label="Exit"><span class="badge badge--{{.Tone}}">{{.State}}</span></td>
+<td data-label="Started" class="col-nowrap">{{ago .Started}}</td>
+<td data-label="Duration" class="numeric mono">{{.Duration}}</td>
 </tr>
 {{- end}}
 </tbody>

@@ -1,5 +1,5 @@
 {{define "content"}}
-<div class="stack stagger">
+<div class="stack">
 {{- if .Workspace}}
 {{template "repo-header" .Workspace}}
 {{- else}}
@@ -30,24 +30,23 @@
 {{- if .Workspace}}A run keeps a walkthrough of each head it reviews and finishes while this repository has <code>walkthrough.enabled</code> on.
 {{- else if .Repositories}}A run keeps a walkthrough of each head it reviews and finishes in a repository with <code>walkthrough.enabled</code> on: {{.Enabled}} of {{.Repositories}} enrolled {{if eq .Repositories 1}}repository has{{else}}repositories have{{end}} it on.
 {{- else}}No repository is enrolled.{{end}}</p>
-<a class="btn btn--sm" href="{{if .Workspace}}{{.Workspace.BasePath}}/settings{{else}}/settings{{end}}">Open settings</a>
+<a class="btn btn--sm" href="{{if .Workspace}}{{.Workspace.BasePath}}/settings#setting-walkthrough.enabled{{else}}/settings{{end}}">Open settings</a>
 </div>
 {{- else}}
 <div class="split-grid">
 <section class="card">
 <div class="card-header">
 <div class="card-title-group">
-<h2 class="card-title">Pull requests</h2>
+<h2 class="card-title">Pull requests <span class="card-count">({{len .Items}})</span></h2>
 <span class="card-subtitle">Newest walkthrough first.</span>
 </div>
-<span class="badge badge--neutral">{{len .Items}}</span>
 </div>
-<nav class="card-body stack-sm" aria-label="Kept walkthroughs">
+<nav class="walkthrough-nav" aria-label="Kept walkthroughs">
 {{- range .Items}}
-<a class="worker-card walkthrough-link" href="{{.Href}}"{{if .Selected}} aria-current="true"{{end}}>
-<div class="worker-card-head">
-<span class="worker-label">{{.Title}}</span>
-{{- if .Problem}}<span class="badge badge--danger">Unreadable</span>{{else}}<span class="badge badge--neutral mono">{{shortSHA .Record.Head}}</span>{{end}}
+<a class="walkthrough-link" href="{{.Href}}"{{if .Selected}} aria-current="true"{{end}}>
+<div class="walkthrough-link-head">
+<span class="walkthrough-link-title">{{.Title}}</span>
+{{- if .Problem}}<span class="badge badge--danger">Unreadable</span>{{else}}<span class="mono muted">{{shortSHA .Record.Head}}</span>{{end}}
 </div>
 <div class="meta-strip">
 <span class="meta-item">Kept {{ago .KeptAt}}</span>
@@ -59,16 +58,33 @@
 </section>
 
 {{- with .Selected}}
-<section class="card" aria-labelledby="walkthrough-title">
+<section class="card" id="walkthrough-detail" aria-labelledby="walkthrough-title">
 <div class="card-header">
 <div class="card-title-group">
 <h2 class="card-title" id="walkthrough-title">{{.Title}}</h2>
 {{- if not .Problem}}
-<span class="card-subtitle">Walkthrough of
-<button type="button" class="copy-chip" data-copy="{{.Record.Head}}" title="Copy full commit SHA"><span data-copy-label>{{shortSHA .Record.Head}}</span>{{template "icon-copy"}}</button>
-against
-<button type="button" class="copy-chip" data-copy="{{.Record.Target}}" title="Copy full commit SHA"><span data-copy-label>{{shortSHA .Record.Target}}</span>{{template "icon-copy"}}</button>
+<div class="meta-strip">
+<span class="meta-item">Head
+<span class="commit-id">
+<code class="commit-sha" data-full-sha="{{.Record.Head}}" title="{{.Record.Head}}">{{shortSHA .Record.Head}}</code>
+<button type="button" class="copy-btn js-only" data-copy="{{.Record.Head}}" aria-label="Copy full head commit ID" title="Copy full commit ID" hidden>
+<span data-copy-icon="idle">{{template "icon-copy"}}</span>
+<span data-copy-icon="done" hidden>{{template "icon-check"}}</span>
+<span data-copy-text class="sr-only">Copy</span>
+</button>
 </span>
+</span>
+<span class="meta-item">against
+<span class="commit-id">
+<code class="commit-sha" data-full-sha="{{.Record.Target}}" title="{{.Record.Target}}">{{shortSHA .Record.Target}}</code>
+<button type="button" class="copy-btn js-only" data-copy="{{.Record.Target}}" aria-label="Copy full target commit ID" title="Copy full commit ID" hidden>
+<span data-copy-icon="idle">{{template "icon-copy"}}</span>
+<span data-copy-icon="done" hidden>{{template "icon-check"}}</span>
+<span data-copy-text class="sr-only">Copy</span>
+</button>
+</span>
+</span>
+</div>
 {{- end}}
 </div>
 </div>
@@ -80,7 +96,7 @@ against
 </div>
 {{- else}}
 <p>{{.Record.Overview}}</p>
-<p class="muted">{{if .WholeChange}}The review of this head read the whole change against <code>{{shortSHA .Record.Target}}</code>.{{else}}The review of this head read what changed since <code>{{shortSHA .Record.ReviewBase}}</code>; the walkthrough covers the whole pull request.{{end}}</p>
+<p class="muted">{{if or .WholeChange (not .Record.ReviewBase)}}The review of this head read the whole change against <code>{{shortSHA .Record.Target}}</code>.{{else}}The review of this head read what changed since <code>{{shortSHA .Record.ReviewBase}}</code>; the walkthrough covers the whole pull request.{{end}}</p>
 
 {{- $item := .}}
 {{- range .Record.Groups}}
@@ -103,10 +119,12 @@ against
 {{- range .Record.Diagrams}}
 <div class="stack-sm">
 <h3>{{.Title}}</h3>
-<div class="row">{{range .Participants}}<span class="badge badge--neutral">{{.}}</span>{{end}}</div>
+{{- if .Participants}}
+<p class="participants-line">Participants: {{join .Participants " · "}}</p>
+{{- end}}
 <ol class="diagram-canvas sequence-steps">
 {{- range .Steps}}
-<li{{if .Reply}} class="sequence-step--reply"{{end}}><span class="sequence-ends"><strong>{{.From}}</strong> → <strong>{{.To}}</strong>{{if .Reply}} <span class="badge badge--neutral">reply</span>{{end}}</span> <span>{{.Message}}</span></li>
+<li{{if .Reply}} class="sequence-step--reply"{{end}}><span class="sequence-ends"><strong>{{.From}}</strong> → <strong>{{.To}}</strong>{{if .Reply}} <span class="muted">(reply)</span>{{end}}</span> <span>{{.Message}}</span></li>
 {{- end}}
 </ol>
 </div>

@@ -10,13 +10,12 @@ import (
 // effective review profile, enabled extras, description status and direct
 // links into its findings, description, walkthroughs and settings.
 var repositoriesPage = Page{
-	Path:        "/repositories",
-	Title:       "Repositories",
-	Description: "Enrolled repositories, effective review configuration, and workspace links.",
-	NavGroup:    NavMonitor,
-	NavIcon:     "repositories",
-	Template:    "repositories.html",
-	Show:        showRepositories,
+	Path:     "/repositories",
+	Title:    "Repositories",
+	NavGroup: NavMonitor,
+	NavIcon:  "repositories",
+	Template: "repositories.html",
+	Show:     showRepositories,
 }
 
 type repositoriesView struct {
@@ -26,14 +25,16 @@ type repositoriesView struct {
 
 type repositoryDirectoryEntry struct {
 	shell.RepoConfig
-	BotLogin          string
-	ReviewMode        string
-	ReviewDepth       string
-	Threshold         string
-	FilingKind        string
-	DescriptionCommit string
-	DescriptionAt     string
-	DescriptionFailed bool
+	BotLogin              string
+	ReviewMode            string
+	ReviewDepth           string
+	Threshold             string
+	FilingKind            string
+	DescriptionCommit     string
+	DescriptionAt         string
+	DescriptionFailed     bool
+	DescriptionUnreadable bool
+	DescriptionError      string
 }
 
 func showRepositories(_ *http.Request, read Readings) (any, error) {
@@ -55,7 +56,10 @@ func showRepositories(_ *http.Request, read Readings) (any, error) {
 		}
 		if read.RepositoryDescription != nil {
 			desc, failure, err := read.RepositoryDescription(repo)
-			if err == nil {
+			if err != nil {
+				entry.DescriptionUnreadable = true
+				entry.DescriptionError = err.Error()
+			} else {
 				if desc != nil {
 					entry.DescriptionCommit = desc.Commit
 					entry.DescriptionAt = desc.WrittenAt

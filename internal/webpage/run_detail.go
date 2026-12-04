@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -20,12 +21,11 @@ import (
 // A live run is named by its unit and an archived one by its archive's name
 // (the links the live and recent-runs screens make).
 var runDetailPage = Page{
-	Path:        "/runs/{id}",
-	Title:       "Run detail",
-	Description: "Stages, dispatched workers, timing waterfall, and run report for one run.",
-	NavKey:      "/recent",
-	Template:    "run-detail.html",
-	Show:        showRunDetail,
+	Path:     "/runs/{id}",
+	Title:    "Run detail",
+	NavKey:   "/recent",
+	Template: "run-detail.html",
+	Show:     showRunDetail,
 }
 
 type runDetailView struct {
@@ -58,6 +58,13 @@ type runDetailView struct {
 	WindowSpan   string
 	ReadProblems []string
 	Hours        int
+}
+
+func (v runDetailView) ActiveNavKey() string {
+	if v.Live {
+		return "/live"
+	}
+	return "/recent"
 }
 
 type detailCommand struct {
@@ -167,7 +174,22 @@ func describeLiveRun(view *runDetailView, run shell.StatusRun, timingsConfigured
 		view.NoTimings = true
 		return
 	}
-	describeTimings(view, decodeTimingRecord(run.Timings), time.Now())
+	var running []runningStage
+	for _, stage := range run.Stages {
+		if stage.EndedAt == "" && stageTone(stage.State) == "active" {
+			running = append(running, runningStage{Name: stage.Name, Attempt: stage.Attempt, StartedAt: stage.StartedAt})
+		}
+	}
+	describeTimings(view, decodeTimingRecord(run.Timings), time.Now(), running...)
+}
+
+// runningStage is a stage of a live run that has started and not ended. The
+// timing record holds a stage once it ends, so the waterfall draws a
+// running one from the run directory's own record of it.
+type runningStage struct {
+	Name      string
+	Attempt   int
+	StartedAt string
 }
 
 func describeArchivedRunDetail(view *runDetailView, run shell.RecentRun) {
@@ -189,9 +211,10 @@ func describeArchivedRunDetail(view *runDetailView, run shell.RecentRun) {
 }
 
 // describeTimings lays a timing record out for the screen. now closes the
-// bar of anything still running on a live run; an archived run passes the
-// zero time, and a step without an end is drawn without a bar.
-func describeTimings(view *runDetailView, record timingRecord, now time.Time) {
+// bar of anything still running on a live run, running among them; an
+// archived run passes the zero time, and a step without an end is drawn
+// without a bar.
+func describeTimings(view *runDetailView, record timingRecord, now time.Time, running ...runningStage) {
 	for _, command := range record.Commands {
 		name := command.Name
 		if command.Attempt > 1 {
@@ -206,8 +229,9 @@ func describeTimings(view *runDetailView, record timingRecord, now time.Time) {
 			Label: worker.Label, Phase: worker.Phase, Engine: worker.Engine, Model: worker.Model,
 			Status: worker.Status, Tone: stageTone(worker.Status), Duration: shownDuration(worker.duration()), Queued: "—",
 		}
-		// A worker still running on a live run has run since it started.
-		if started := moment(worker.StartedAt); worker.duration() == 0 && worker.EndedAt == "" && !now.IsZero() && !started.IsZero() {
+		// A worker still running on a live run has run since it started; one
+		// the runtime abandoned without an end has no duration to show.
+		if started := moment(worker.StartedAt); worker.duration() == 0 && worker.EndedAt == "" && row.Tone == "active" && !now.IsZero() && !started.IsZero() {
 			row.Duration = duration(now.Sub(started)) + " so far"
 		}
 		if row.Label == "" {
@@ -235,7 +259,7 @@ func describeTimings(view *runDetailView, record timingRecord, now time.Time) {
 		}
 		view.Phases = append(view.Phases, row)
 	}
-	view.Waterfall, view.WindowSpan = waterfall(record, now)
+	view.Waterfall, view.WindowSpan = waterfall(record, now, running)
 }
 
 // outcome is a command's tone and the words for how it exited.
@@ -270,9 +294,10 @@ func engineCounts(engines map[string]int) string {
 	return strings.Join(parts, " · ")
 }
 
-// waterfall places the run's commands and workers on one track, in the
-// order they started, and says how long the track spans.
-func waterfall(record timingRecord, now time.Time) ([]waterfallRow, string) {
+// waterfall places the run's commands, its running stages and its workers on
+// one track, in the order they started, and says how long the track spans.
+// Only what is still running is drawn up to now.
+func waterfall(record timingRecord, now time.Time, running []runningStage) ([]waterfallRow, string) {
 	type bar struct {
 		row        waterfallRow
 		start, end time.Time
@@ -280,7 +305,7 @@ func waterfall(record timingRecord, now time.Time) ([]waterfallRow, string) {
 	var bars []bar
 	add := func(label, kind, tone, startedAt, endedAt string, recorded time.Duration) {
 		start, end := moment(startedAt), moment(endedAt)
-		if end.IsZero() && !start.IsZero() && !now.IsZero() {
+		if end.IsZero() && !start.IsZero() && !now.IsZero() && tone == "active" {
 			end = now
 		}
 		if start.IsZero() || end.Before(start) {
@@ -293,7 +318,22 @@ func waterfall(record timingRecord, now time.Time) ([]waterfallRow, string) {
 	}
 	for _, command := range record.Commands {
 		tone, _ := command.outcome()
+		if command.EndedAt == "" && command.ExitStatus == nil {
+			tone = "active"
+		}
 		add(command.Name, "Stage", tone, command.StartedAt, command.EndedAt, command.duration())
+	}
+	for _, stage := range running {
+		recorded := slices.ContainsFunc(record.Commands, func(command timingCommand) bool {
+			return command.Name == stage.Name && max(command.Attempt, 1) == max(stage.Attempt, 1)
+		})
+		if !recorded {
+			label := stage.Name
+			if stage.Attempt > 1 {
+				label = fmt.Sprintf("%s (attempt %d)", label, stage.Attempt)
+			}
+			add(label, "Stage", "active", stage.StartedAt, "", 0)
+		}
 	}
 	for _, worker := range record.Workers {
 		label := worker.Label

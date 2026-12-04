@@ -13,25 +13,26 @@ import (
 )
 
 var findingsPage = Page{
-	Path:        "/repositories/{forge}/{owner}/{repo}/findings",
-	Title:       "Finding responses",
-	Description: "How published inline review findings were answered across pull requests.",
-	NavKey:      "/repositories",
-	Template:    "findings.html",
-	Show:        showFindings,
+	Path:     "/repositories/{forge}/{owner}/{repo}/findings",
+	Title:    "Finding responses",
+	NavKey:   "/repositories",
+	Template: "findings.html",
+	Show:     showFindings,
 }
 
 type findingsView struct {
-	Workspace     repoWorkspace
-	Repository    shell.RepoConfig
-	Page          int
-	Next          int
-	Previous      int
-	Pulls         []pullFindings
-	TotalResolved int
-	TotalRejected int
-	TotalOpen     int
-	TotalThreads  int
+	Workspace        repoWorkspace
+	Repository       shell.RepoConfig
+	Page             int
+	Next             int
+	Previous         int
+	Pulls            []pullFindings
+	ReadableCount    int
+	UnavailableCount int
+	TotalResolved    int
+	TotalRejected    int
+	TotalOpen        int
+	TotalThreads     int
 }
 
 type pullFindings struct {
@@ -91,10 +92,13 @@ func readFindings(r *http.Request, read Readings, repo shell.RepoConfig) (findin
 		row := countFindingResponses(pull, threads)
 		row.Unavailable = err != nil
 		if !row.Unavailable {
+			view.ReadableCount++
 			view.TotalResolved += row.Resolved
 			view.TotalRejected += row.Rejected
 			view.TotalOpen += row.Open
 			view.TotalThreads += row.Total
+		} else {
+			view.UnavailableCount++
 		}
 		view.Pulls = append(view.Pulls, row)
 	}

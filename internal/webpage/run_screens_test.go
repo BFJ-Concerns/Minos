@@ -68,16 +68,32 @@ func TestRunDetailShowsALiveRunAndSaysWhenARunIsOutOfView(t *testing.T) {
 	var status shell.StatusDocument
 	if err := json.Unmarshal([]byte(`{"timings_configured":true,"max_concurrent":2,"runs":[
 		{"unit":"","owner":"acme","repo":"widget","pr":"3","head":"abcdef0123","started_at":"2026-11-27T04:00:00Z",
-		 "stage":"review","stages":[{"name":"push-inspection","attempt":1,"state":"passed"},{"name":"review","attempt":1,"state":"running"}],
-		 "timings":{"workers":[{"label":"Explore","phase":"explore","engine":"codex","status":"running","started_at":"2026-11-27T04:01:00Z"}]}}
+		 "stage":"review","stages":[{"name":"push-inspection","attempt":1,"state":"passed"},{"name":"review","attempt":1,"state":"running","started_at":"2026-11-27T04:00:30Z"}],
+		 "timings":{"workers":[{"label":"Explore","phase":"explore","engine":"codex","status":"running","started_at":"2026-11-27T04:01:00Z"},
+		   {"label":"Verify finding 2","phase":"verify","engine":"claude","status":"abandoned","started_at":"2026-11-27T04:02:00Z"}]}}
 	]}`), &status); err != nil {
 		t.Fatal(err)
 	}
 	site, _ := testSite(t, runReadings(status, nil), Settings{})
 	session := signIn(t, site)
 	response := visit(site, "/runs/acme-widget-pr3", session)
-	assertMonitoringPage(t, response.Code, response.Body.String(),
+	body := response.Body.String()
+	assertMonitoringPage(t, response.Code, body,
 		"acme/widget #3", "In progress", "abcdef0123", "push-inspection", "Current stage", "Explore", "Live runs")
+	// The stage now running is on the waterfall, drawn up to now, though the
+	// timing record holds no stage until one ends.
+	waterfall := visibleText(enclosing(t, body, "Timing waterfall", "section"))
+	if !strings.Contains(waterfall, "review Stage") {
+		t.Errorf("the waterfall does not show the running stage: %s", waterfall)
+	}
+	// A running worker counts up; one the runtime abandoned does not.
+	workers := visibleText(enclosing(t, body, `cell-primary">Verify finding 2<`, "tr"))
+	if strings.Contains(workers, "so far") {
+		t.Errorf("the abandoned worker is still counting: %s", workers)
+	}
+	if explore := visibleText(enclosing(t, body, `cell-primary">Explore<`, "tr")); !strings.Contains(explore, "so far") {
+		t.Errorf("the running worker shows no running time: %s", explore)
+	}
 
 	missing := visit(site, "/runs/minos-run-gone", session)
 	assertMonitoringPage(t, missing.Code, missing.Body.String(), "This run is not in view", "minos-run-gone", "last 24 hours")
@@ -101,6 +117,9 @@ func TestTimingsCompareTheWindowsRunsByPhaseAndEngine(t *testing.T) {
 	site, _ := testSite(t, runReadings(shell.StatusDocument{}, []shell.RecentRun{
 		{Archive: "minos-run-widget-4-first.tar.zst", Unit: "minos-run-widget-4", Owner: "acme", Repo: "widget", PR: "4", Timings: json.RawMessage(archivedTimings)},
 		{Unit: "minos-run-widget-5", Owner: "acme", Repo: "widget", PR: "5", Timings: json.RawMessage(quick)},
+		// No recorded duration: its five hours of activity are no run's length.
+		{Unit: "minos-run-widget-6", Owner: "acme", Repo: "widget", PR: "6", Timings: json.RawMessage(`{"commands":[
+			{"name":"review","started_at":"2026-11-27T00:00:00Z","ended_at":"2026-11-27T05:00:00Z"}]}`)},
 	}), Settings{})
 	session := signIn(t, site)
 	response := visit(site, "/timings", session)
@@ -108,7 +127,10 @@ func TestTimingsCompareTheWindowsRunsByPhaseAndEngine(t *testing.T) {
 	assertMonitoringPage(t, response.Code, body,
 		"Median run", "1m 30s", "10m 00s", "Straggling phases",
 		"verify", "explore", "1 straggling",
-		"gpt-6.2-sol", "claude-opus-5-5", "/runs/minos-run-widget-4-first.tar.zst", "acme/widget #5", "Verify finding 1")
+		"gpt-6.2-sol", "claude-opus-5-5", "acme/widget #5", "Verify finding 1",
+		"Median run 1m 30s From 2 of 3 archived runs recording a duration",
+		"95th percentile 10m 00s From the same 2 runs", "5h 00m of recorded activity")
+	assertMarkup(t, body, `href="/runs/minos-run-widget-4-first.tar.zst"`)
 	if strings.Index(body, ">verify<") > strings.Index(body, ">explore<") {
 		t.Error("phases were not listed slowest first")
 	}

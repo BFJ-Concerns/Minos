@@ -10,10 +10,15 @@ import (
 )
 
 type RunResidue struct {
-	Directory      string
-	PullRequest    string
-	ArchivePending bool
-	FailureChecked bool
+	Directory   string
+	PullRequest string
+	// PullRequestFromUnit marks a PullRequest read from the unit's name,
+	// where neither the run's records nor an enrolled repository name it.
+	// The name joins owner and repository with a hyphen, as it spells them,
+	// so the two are shown as one.
+	PullRequestFromUnit bool
+	ArchivePending      bool
+	FailureChecked      bool
 }
 
 // RunResidue reports the directories a salvage pass could pick up, using
@@ -35,7 +40,7 @@ func (reader *StateReader) RunResidue(ctx context.Context) ([]RunResidue, error)
 	if err != nil {
 		return nil, err
 	}
-	preserved := validHandoffRunDirs(cfg, nil)
+	preserved := handoffRunDirs(cfg, nil, nil)
 	var residue []RunResidue
 	var readErrors []error
 	for _, entry := range entries {
@@ -67,6 +72,8 @@ func (reader *StateReader) RunResidue(ctx context.Context) ([]RunResidue, error)
 		record := RunResidue{Directory: name, ArchivePending: pending, FailureChecked: checked}
 		if owner, repo, pr := archivePullRequest(cfg, dir); validPullRequestIdentity(owner, repo, pr) {
 			record.PullRequest = owner + "/" + repo + " #" + pr
+		} else if named, ok := unitPullRequest(cfg, name); ok {
+			record.PullRequest, record.PullRequestFromUnit = named, true
 		}
 		residue = append(residue, record)
 	}
@@ -79,4 +86,29 @@ func residueMarker(dir, marker string) (bool, error) {
 		return err == nil, err
 	}
 	return false, nil
+}
+
+// unitPullRequest reads the repository and number from a run directory's
+// unit name, minos-run-<forge>-<owner>-<repo>-pr<number>, leaving out a
+// configured forge's name. A name shortened by a hash still reads, with the
+// hash in place of the repository's end.
+func unitPullRequest(cfg ServiceConfig, directory string) (string, bool) {
+	for _, unit := range []string{directory, unitFromRunDirectory(directory)} {
+		cut := strings.LastIndex(unit, "-pr")
+		number := unit[cut+len("-pr"):]
+		if cut < 0 || number == "" || strings.Trim(number, "0123456789") != "" {
+			continue
+		}
+		repository := strings.TrimPrefix(unit[:cut], "minos-run-")
+		for forge := range cfg.Forges {
+			if trimmed, found := strings.CutPrefix(repository, forge+"-"); found {
+				repository = trimmed
+				break
+			}
+		}
+		if repository != "" {
+			return repository + " #" + number, true
+		}
+	}
+	return "", false
 }

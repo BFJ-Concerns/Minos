@@ -1,15 +1,18 @@
 {{define "content"}}
-<div class="stack stagger" data-filter-root>
+<div class="stack" data-filter-root>
 <div class="page-header">
 <div class="page-header-text">
 <div class="page-title-row">
 <h1>Queue</h1>
 {{- if and . .Partial}}
-<span class="badge badge--warning">Partial</span>
+<span class="badge badge--warning">Partial sweep</span>
+{{- end}}
+{{- if and . .SweepStale}}
+<span class="badge badge--warning">Sweep overdue</span>
 {{- end}}
 </div>
 {{- if .}}
-<p class="page-subtitle">Last completed sweep {{ago .CompletedAt}}. An ageing stamp indicates the sweep timer has stalled.</p>
+<p class="page-subtitle">Last completed sweep {{ago .CompletedAt}} (the shipped sweep timer runs every 10–12 minutes).</p>
 {{- else}}
 <p class="page-subtitle">Sweep deferrals, concurrency waits, and unreadable repositories.</p>
 {{- end}}
@@ -20,45 +23,36 @@
 </div>
 
 {{- if .}}
-<section class="stat-grid" aria-label="Sweep summary">
-<article class="stat-card">
-<div class="stat-card-head">
-<span class="stat-label">Last completed sweep</span>
-<span class="stat-icon" aria-hidden="true">{{template "icon-recent"}}</span>
+<section class="summary-strip" aria-label="Sweep summary">
+<div class="summary-item">
+<span class="summary-label">Last sweep</span>
+<div class="summary-value{{if .SweepStale}} summary-value--warning{{end}}">{{ago .CompletedAt}}</div>
+<span class="summary-note">{{if .Partial}}Partial pass (some repositories skipped){{else if .SweepStale}}Older than the 10–12 min timer{{else}}Complete pass · every 10–12 min{{end}}</span>
 </div>
-<div class="stat-value">{{ago .CompletedAt}}</div>
-<div class="stat-foot">{{if .Partial}}Partial pass (some repositories skipped){{else}}Complete pass{{end}}</div>
-</article>
 
-<article class="stat-card">
-<div class="stat-card-head">
-<span class="stat-label">Waiting for a slot</span>
-<span class="stat-icon" aria-hidden="true">{{template "icon-queue"}}</span>
+{{- $issues := add (len .Skipped) (len .Attention)}}
+{{- if gt $issues 0}}
+<div class="summary-item">
+<span class="summary-label">Needs attention</span>
+<div class="summary-value summary-value--danger">{{$issues}}</div>
+<span class="summary-note">{{if .Skipped}}{{len .Skipped}} unreadable{{end}}{{if and .Skipped .Attention}} · {{end}}{{if .Attention}}{{len .Attention}} stopped or unavailable{{end}}</span>
 </div>
-<div class="stat-value">{{len .Waiting}}</div>
-<div class="stat-foot">Held back by concurrency cap</div>
-</article>
+{{- end}}
 
-<article class="stat-card">
-<div class="stat-card-head">
-<span class="stat-label">Other deferrals</span>
-<span class="stat-icon" aria-hidden="true">{{template "icon-layers"}}</span>
+<div class="summary-item">
+<span class="summary-label">Waiting for slot</span>
+<div class="summary-value">{{len .Waiting}}</div>
+<span class="summary-note">Held back by concurrency cap</span>
 </div>
-<div class="stat-value">{{len .Deferred}}</div>
-<div class="stat-foot">Unclaimed pull requests this pass</div>
-</article>
 
-<article class="stat-card">
-<div class="stat-card-head">
-<span class="stat-label">Skipped repositories</span>
-<span class="stat-icon" aria-hidden="true">{{template "icon-alert"}}</span>
+<div class="summary-item">
+<span class="summary-label">Other deferrals</span>
+<div class="summary-value">{{len .Deferred}}</div>
+<span class="summary-note">Unclaimed pull requests this pass</span>
 </div>
-<div class="stat-value">{{len .Skipped}}</div>
-<div class="stat-foot">{{if .Skipped}}Could not be read during sweep{{else}}All enrolled repositories read{{end}}</div>
-</article>
 </section>
 
-<div class="toolbar">
+<div class="toolbar js-only">
 <div class="search-box">
 {{template "icon-search"}}
 <input class="input" type="search" data-filter-input placeholder="Filter by repository, PR, forge, or reason…" aria-label="Filter queue entries">
@@ -66,10 +60,76 @@
 <span class="muted" data-filter-status aria-live="polite"></span>
 </div>
 
-<section class="card" data-filter-group>
+{{- with .Skipped}}
+<section class="card" id="unreadable" data-filter-group>
 <div class="card-header">
 <div class="card-title-group">
-<h2 class="card-title">Waiting for a slot <span class="badge badge--warning">{{len .Waiting}}</span></h2>
+<h2 class="card-title">Repositories the sweep could not read <span class="card-count">({{len .}})</span></h2>
+<span class="card-subtitle">Forge or snapshot errors prevented these repositories from being swept.</span>
+</div>
+</div>
+<div class="card-body card-body--flush">
+<div class="table-wrap">
+<table class="data-table">
+<thead>
+<tr>
+<th scope="col">Repository</th>
+<th scope="col">Error</th>
+</tr>
+</thead>
+<tbody>
+{{- range .}}
+<tr data-filter-item data-filter-text="{{.Name}} {{.Reason}}" data-live-key="skip-{{.Name}}">
+<td class="col-primary cell-primary">{{.Name}}</td>
+<td data-label="Error" class="col-full">{{.Reason}}</td>
+</tr>
+{{- end}}
+</tbody>
+</table>
+</div>
+</div>
+</section>
+{{- end}}
+
+{{- with .Attention}}
+<section class="card" id="attention" data-filter-group>
+<div class="card-header">
+<div class="card-title-group">
+<h2 class="card-title">Pull requests needing attention <span class="card-count">({{len .}})</span></h2>
+<span class="card-subtitle">Stopped heads and pull requests whose forge state could not be read.</span>
+</div>
+</div>
+<div class="card-body card-body--flush">
+<div class="table-wrap">
+<table class="data-table">
+<thead>
+<tr>
+<th scope="col">Pull request</th>
+<th scope="col">Forge</th>
+<th scope="col">Status</th>
+<th scope="col">Reason</th>
+</tr>
+</thead>
+<tbody>
+{{- range .}}
+<tr data-filter-item data-filter-text="{{.Name}} {{.Forge}} {{.Category}} {{.Reason}} {{join .Reasons " "}}" data-live-key="attn-{{.Forge}}-{{.Name}}">
+<td class="col-primary cell-primary">{{.Name}}</td>
+<td data-label="Forge" class="col-nowrap">{{if .Forge}}{{.Forge}}{{else}}—{{end}}</td>
+<td data-label="Status"><span class="badge badge--{{.Tone}}">{{.Category}}</span></td>
+<td data-label="Reason" class="col-full">{{.Reason}}{{range .Reasons}}<br><span class="secondary">{{.}}</span>{{end}}</td>
+</tr>
+{{- end}}
+</tbody>
+</table>
+</div>
+</div>
+</section>
+{{- end}}
+
+<section class="card" id="waiting" data-filter-group>
+<div class="card-header">
+<div class="card-title-group">
+<h2 class="card-title">Waiting for a slot <span class="card-count">({{len .Waiting}})</span></h2>
 <span class="card-subtitle">Eligible pull requests queued behind the concurrency cap.</span>
 </div>
 </div>
@@ -81,17 +141,15 @@
 <tr>
 <th scope="col">Pull request</th>
 <th scope="col">Forge</th>
-<th scope="col">Status</th>
-<th scope="col">Detail</th>
+<th scope="col">Reason</th>
 </tr>
 </thead>
 <tbody>
 {{- range .Waiting}}
-<tr data-filter-item data-filter-text="{{.Name}} {{.Forge}} {{.Reason}} {{join .Reasons " "}}">
-<td class="cell-primary">{{.Name}}</td>
-<td>{{if .Forge}}<span class="badge badge--neutral">{{.Forge}}</span>{{else}}—{{end}}</td>
-<td><span class="badge badge--{{.Tone}}">{{.Category}}</span></td>
-<td>{{.Reason}}{{range .Reasons}}<br>{{.}}{{end}}</td>
+<tr data-filter-item data-filter-text="{{.Name}} {{.Forge}} {{.Reason}} {{join .Reasons " "}}" data-live-key="wait-{{.Forge}}-{{.Name}}">
+<td class="col-primary cell-primary">{{.Name}}</td>
+<td data-label="Forge" class="col-nowrap">{{if .Forge}}{{.Forge}}{{else}}—{{end}}</td>
+<td data-label="Reason" class="col-full">{{.Reason}}{{range .Reasons}}<br>{{.}}{{end}}</td>
 </tr>
 {{- end}}
 </tbody>
@@ -105,11 +163,11 @@
 {{- end}}
 </section>
 
-<section class="card" data-filter-group>
+<section class="card" id="deferrals" data-filter-group>
 <div class="card-header">
 <div class="card-title-group">
-<h2 class="card-title">Other deferrals <span class="badge badge--neutral">{{len .Deferred}}</span></h2>
-<span class="card-subtitle">Pull requests inspected on the last pass and left unclaimed with recorded reasons.</span>
+<h2 class="card-title">Other deferrals <span class="card-count">({{len .Deferred}})</span></h2>
+<span class="card-subtitle">Pull requests inspected on the last pass and left unclaimed.</span>
 </div>
 </div>
 {{- if .Deferred}}
@@ -120,17 +178,17 @@
 <tr>
 <th scope="col">Pull request</th>
 <th scope="col">Forge</th>
-<th scope="col">Category</th>
+<th scope="col">State</th>
 <th scope="col">Reason</th>
 </tr>
 </thead>
 <tbody>
 {{- range .Deferred}}
-<tr data-filter-item data-filter-text="{{.Name}} {{.Forge}} {{.Category}} {{.Reason}} {{join .Reasons " "}}">
-<td class="cell-primary">{{.Name}}</td>
-<td>{{if .Forge}}<span class="badge badge--neutral">{{.Forge}}</span>{{else}}—{{end}}</td>
-<td><span class="badge badge--{{.Tone}}">{{.Category}}</span></td>
-<td>{{.Reason}}{{range .Reasons}}<br><span class="secondary">{{.}}</span>{{end}}</td>
+<tr data-filter-item data-filter-text="{{.Name}} {{.Forge}} {{.Category}} {{.Reason}} {{join .Reasons " "}}" data-live-key="def-{{.Forge}}-{{.Name}}">
+<td class="col-primary cell-primary">{{.Name}}</td>
+<td data-label="Forge" class="col-nowrap">{{if .Forge}}{{.Forge}}{{else}}—{{end}}</td>
+<td data-label="State" class="col-nowrap">{{if .Highlight}}<span class="badge badge--{{.Tone}}">{{.Category}}</span>{{else}}<span class="secondary">{{.Category}}</span>{{end}}</td>
+<td data-label="Reason" class="col-full">{{.Reason}}{{range .Reasons}}<br><span class="secondary">{{.}}</span>{{end}}</td>
 </tr>
 {{- end}}
 </tbody>
@@ -143,39 +201,6 @@
 </div>
 {{- end}}
 </section>
-
-{{- with .Skipped}}
-<section class="card" data-filter-group>
-<div class="card-header">
-<div class="card-title-group">
-<h2 class="card-title">Repositories the sweep could not read <span class="badge badge--danger">{{len .}}</span></h2>
-<span class="card-subtitle">Forge or snapshot errors prevented these repositories from being swept.</span>
-</div>
-</div>
-<div class="card-body card-body--flush">
-<div class="table-wrap">
-<table class="data-table">
-<thead>
-<tr>
-<th scope="col">Repository</th>
-<th scope="col">Status</th>
-<th scope="col">Error</th>
-</tr>
-</thead>
-<tbody>
-{{- range .}}
-<tr data-filter-item data-filter-text="{{.Name}} {{.Reason}}">
-<td class="cell-primary">{{.Name}}</td>
-<td><span class="badge badge--danger">{{.Category}}</span></td>
-<td>{{.Reason}}</td>
-</tr>
-{{- end}}
-</tbody>
-</table>
-</div>
-</div>
-</section>
-{{- end}}
 
 <div class="empty-state" data-filter-empty hidden>
 <span class="empty-state-icon" aria-hidden="true">{{template "icon-search"}}</span>

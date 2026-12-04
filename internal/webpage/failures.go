@@ -9,13 +9,12 @@ import (
 )
 
 var failuresPage = Page{
-	Path:        "/failures",
-	Title:       "Failure ledger",
-	Description: "Recorded run failures and stopped-head status faults.",
-	NavGroup:    NavReliability,
-	NavIcon:     "failures",
-	Template:    "failures.html",
-	Show:        showFailures,
+	Path:     "/failures",
+	Title:    "Failure ledger",
+	NavGroup: NavReliability,
+	NavIcon:  "failures",
+	Template: "failures.html",
+	Show:     showFailures,
 }
 
 type failureStage struct {

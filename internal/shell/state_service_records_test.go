@@ -119,6 +119,46 @@ func TestStateReaderResidueExcludesLiveAndOwnedDirectories(t *testing.T) {
 	}
 }
 
+func TestStateReaderResidueNamesAPullRequestFromItsUnit(t *testing.T) {
+	cfg := statusTestConfig(t)
+	original := commandCombinedOutput
+	t.Cleanup(func() { commandCombinedOutput = original })
+	commandCombinedOutput = func(context.Context, string, ...string) ([]byte, error) { return nil, nil }
+	// No record of the run and no enrolled repository names it.
+	dead := filepath.Join(cfg.Runs.Dir, "minos-run-forgejo-harbour-works-parcel-router-pr12-dead")
+	writeTestFile(t, filepath.Join(dead, archivePendingFile), "archive")
+	residue, err := NewStateReader(cfg.Root).RunResidue(t.Context())
+	if err != nil || len(residue) != 1 || residue[0].PullRequest != "harbour-works-parcel-router #12" || !residue[0].PullRequestFromUnit {
+		t.Fatalf("residue = %+v, %v", residue, err)
+	}
+}
+
+func TestStateReaderResidueDoesNotLogRejectedHandoffs(t *testing.T) {
+	cfg := statusTestConfig(t)
+	original := commandCombinedOutput
+	t.Cleanup(func() { commandCombinedOutput = original })
+	commandCombinedOutput = func(context.Context, string, ...string) ([]byte, error) { return nil, nil }
+	handoffs := filepath.Join(cfg.Runs.Dir, ".handoffs")
+	if err := os.MkdirAll(handoffs, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, filepath.Join(handoffs, "minos-run-forgejo-example-Relay-pr98.json"), "not a handoff")
+	output := qualityLog(t)
+	reader := NewStateReader(cfg.Root)
+	for range 2 {
+		if _, err := reader.RunResidue(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if output.Len() != 0 {
+		t.Errorf("reading the residue logged %q; the sweep reports rejected handoffs", output.String())
+	}
+	validHandoffRunDirs(cfg, nil)
+	if !strings.Contains(output.String(), "reject preservation handoff") {
+		t.Errorf("the sweep's reading did not log the rejected handoff: %q", output.String())
+	}
+}
+
 func addRecordConfig(t *testing.T, cfg ServiceConfig, settings string) {
 	t.Helper()
 	path := filepath.Join(cfg.Root, "service.toml")
@@ -127,4 +167,21 @@ func addRecordConfig(t *testing.T, cfg ServiceConfig, settings string) {
 		t.Fatal(err)
 	}
 	writeTestFile(t, path, strings.Replace(string(data), "[runs]\n", "[runs]\n"+settings, 1))
+}
+
+// Recent runs, like the archive inventory, reads the archive through the
+// transport configuration under the root the service was started on.
+func TestStateReaderRecentRunsUseTheConfigurationRootsArchiveSettings(t *testing.T) {
+	cfg := statusTestConfig(t)
+	t.Setenv("MINOS_ARCHIVE_CONFIG", "")
+	t.Setenv("EXPECTED_ARCHIVE_CONFIG", filepath.Join(cfg.Root, "archive.env"))
+	listing := filepath.Join(t.TempDir(), "list")
+	writeScript(t, listing, `#!/bin/sh
+test "$MINOS_ARCHIVE_CONFIG" = "$EXPECTED_ARCHIVE_CONFIG" || { echo "read $MINOS_ARCHIVE_CONFIG" >&2; exit 1; }
+`)
+	cfg.Runs.RecentTimingsCommand = listing
+	writeMonitoringConfig(t, cfg)
+	if runs, _, err := NewStateReader(cfg.Root).RecentRuns(t.Context(), 24, 60); err != nil || len(runs) != 0 {
+		t.Fatalf("recent runs = %+v, %v", runs, err)
+	}
 }

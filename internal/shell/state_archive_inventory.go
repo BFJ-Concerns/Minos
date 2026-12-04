@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -51,10 +50,7 @@ func (reader *StateReader) ArchiveInventory(ctx context.Context, before string, 
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	cmd := processGroupCommandContext(ctx, cfg.Runs.RecentTimingsCommand, before, strconv.Itoa(limit), "inventory")
-	if cfg.Root != "" && os.Getenv("MINOS_ARCHIVE_CONFIG") == "" {
-		// Respect an explicit transport configuration, as archiveRunEvidence does.
-		cmd.Env = append(os.Environ(), "MINOS_ARCHIVE_CONFIG="+filepath.Join(cfg.Root, "archive.env"))
-	}
+	cmd.Env = withArchiveConfig(cfg, os.Environ())
 	out, err := cmd.Output()
 	if err != nil {
 		var exit *exec.ExitError
