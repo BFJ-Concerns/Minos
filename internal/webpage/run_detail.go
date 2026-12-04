@@ -17,8 +17,8 @@ import (
 // engine and model, a waterfall of those across the run's span, the phases
 // the workers fall into, and how the run ended where it has.
 //
-// A run is named by its unit, or by an archive's name where its record
-// names no unit (the links the live and recent-runs screens make).
+// A live run is named by its unit and an archived one by its archive's name
+// (the links the live and recent-runs screens make).
 var runDetailPage = Page{
 	Path:        "/runs/{id}",
 	Title:       "Run detail",
@@ -137,12 +137,14 @@ func liveDetailID(run shell.StatusRun) string {
 	return run.Unit
 }
 
-// archivedDetailID is the name the recent-runs screen links a run by.
+// archivedDetailID is the name the recent-runs screen links a run by: its
+// archive's, which is the run's own, where a unit name is shared by every
+// run of one pull request.
 func archivedDetailID(run shell.RecentRun) string {
-	if run.Unit == "" {
-		return run.Archive
+	if run.Archive == "" {
+		return run.Unit
 	}
-	return run.Unit
+	return run.Archive
 }
 
 func pullRequestTitle(owner, repo, pr, fallback string) string {

@@ -43,11 +43,13 @@ func runReadings(status shell.StatusDocument, archived []shell.RecentRun) Readin
 
 func TestRunDetailShowsAnArchivedRunsStagesWorkersAndEnding(t *testing.T) {
 	site, _ := testSite(t, runReadings(shell.StatusDocument{}, []shell.RecentRun{
-		{Archive: "elsewhere.tar.zst", Unit: "minos-run-other"},
-		{Archive: "widget-4.tar.zst", Unit: "minos-run-widget-4", Owner: "acme", Repo: "widget", PR: "4", Timings: json.RawMessage(archivedTimings)},
+		{Archive: "minos-run-widget-4-later.tar.zst", Unit: "minos-run-widget-4", Owner: "acme", Repo: "widget", PR: "4",
+			Timings: json.RawMessage(`{"run_summary":{"outcome":"clean"}}`)},
+		{Archive: "minos-run-widget-4-first.tar.zst", Unit: "minos-run-widget-4", Owner: "acme", Repo: "widget", PR: "4", Timings: json.RawMessage(archivedTimings)},
 	}), Settings{})
 	session := signIn(t, site)
-	response := visit(site, "/runs/minos-run-widget-4", session)
+	// Every run of one pull request shares its unit; the archive names the run.
+	response := visit(site, "/runs/minos-run-widget-4-first.tar.zst", session)
 	body := response.Body.String()
 	assertMonitoringPage(t, response.Code, body,
 		"acme/widget #4", "Incomplete", "During review — verifier stopped", "10m 00s",
@@ -82,13 +84,13 @@ func TestRunDetailShowsALiveRunAndSaysWhenARunIsOutOfView(t *testing.T) {
 }
 
 func TestRunDetailSaysWhichReadingFailed(t *testing.T) {
-	read := runReadings(shell.StatusDocument{}, []shell.RecentRun{{Unit: "minos-run-widget-4", Timings: json.RawMessage(archivedTimings)}})
+	read := runReadings(shell.StatusDocument{}, []shell.RecentRun{{Archive: "minos-run-widget-4-first.tar.zst", Unit: "minos-run-widget-4", Timings: json.RawMessage(archivedTimings)}})
 	read.Status = func(context.Context) (shell.StatusDocument, error) {
 		return shell.StatusDocument{}, errors.New("service.toml unreadable")
 	}
 	site, _ := testSite(t, read, Settings{})
 	session := signIn(t, site)
-	response := visit(site, "/runs/minos-run-widget-4", session)
+	response := visit(site, "/runs/minos-run-widget-4-first.tar.zst", session)
 	assertMonitoringPage(t, response.Code, response.Body.String(),
 		"Live runs could not be read: service.toml unreadable", "Verify finding 1")
 }
@@ -97,7 +99,7 @@ func TestTimingsCompareTheWindowsRunsByPhaseAndEngine(t *testing.T) {
 	quick := `{"workers":[{"label":"Explore","phase":"explore","engine":"codex","model":"gpt-6.2-sol","status":"completed","execution_ms":60000}],
 		"phases":[{"phase":"explore","arms":1,"wall_ms":60000}],"run_summary":{"outcome":"clean","duration_seconds":90}}`
 	site, _ := testSite(t, runReadings(shell.StatusDocument{}, []shell.RecentRun{
-		{Unit: "minos-run-widget-4", Owner: "acme", Repo: "widget", PR: "4", Timings: json.RawMessage(archivedTimings)},
+		{Archive: "minos-run-widget-4-first.tar.zst", Unit: "minos-run-widget-4", Owner: "acme", Repo: "widget", PR: "4", Timings: json.RawMessage(archivedTimings)},
 		{Unit: "minos-run-widget-5", Owner: "acme", Repo: "widget", PR: "5", Timings: json.RawMessage(quick)},
 	}), Settings{})
 	session := signIn(t, site)
@@ -106,7 +108,7 @@ func TestTimingsCompareTheWindowsRunsByPhaseAndEngine(t *testing.T) {
 	assertMonitoringPage(t, response.Code, body,
 		"Median run", "1m 30s", "10m 00s", "Straggling phases",
 		"verify", "explore", "1 straggling",
-		"gpt-6.2-sol", "claude-opus-5-5", "/runs/minos-run-widget-4", "acme/widget #5", "Verify finding 1")
+		"gpt-6.2-sol", "claude-opus-5-5", "/runs/minos-run-widget-4-first.tar.zst", "acme/widget #5", "Verify finding 1")
 	if strings.Index(body, ">verify<") > strings.Index(body, ">explore<") {
 		t.Error("phases were not listed slowest first")
 	}
