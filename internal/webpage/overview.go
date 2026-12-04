@@ -81,7 +81,7 @@ func showOverview(r *http.Request, read Readings) (any, error) {
 				Kind:        "Configuration",
 				Tone:        "danger",
 				Title:       "Repository configuration rejected",
-				Detail:      fileErr.Error(),
+				Detail:      "New reviews are blocked for every repository until all rejected repository files are fixed or removed. " + fileErr.Error(),
 				Href:        "/settings",
 				ActionLabel: "Open settings",
 			})

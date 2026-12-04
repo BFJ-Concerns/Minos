@@ -183,7 +183,9 @@ describe("live refresh", () => {
     page.document.hidden = true;
     await page.respond(pages.queueUnreadable.html, pages.queueUnreadable.status);
     assert.match(liveTooltip(page), /Automatic retry waits for this tab to be visible/);
-    assert.ok(shown(rowFor(page, "#51")), "the last reading stays on screen");
+    const waiting = rowFor(page, "#51");
+    assert.ok(waiting, "the last reading still contains the waiting pull request");
+    assert.ok(shown(waiting), "the last reading stays on screen");
     await page.advance(QUEUE_INTERVAL * 2);
     assert.equal(page.requests.length, 1, "a hidden tab does not retry");
     assert.match(liveTooltip(page), /Automatic retry waits for this tab to be visible/);

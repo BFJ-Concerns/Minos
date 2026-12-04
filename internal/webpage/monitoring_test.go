@@ -48,7 +48,7 @@ func TestOperatorQueueShowsSweepReasons(t *testing.T) {
 		"acme/widget #2", "pull request snapshot unavailable", "all 2/2 run slots are occupied",
 		"Already running", "acme/offline", "forge unavailable",
 		"forgejo/acme/widget", "Forgejo unavailable", "github/acme/widget", "GitHub unavailable",
-		"Current head already reviewed", "A review continuation made no progress beyond the previous run, so this head remains unjudged.")
+		"Current head already reviewed", "A review continuation made no progress beyond the previous run and stopped without a new verdict.")
 	dependency := tableRow(t, response.Body.String(), "acme/widget #8")
 	if dependency["State"] != "Dependency" || dependency["Reason"] != "open dependencies: acme/error-handling#8" {
 		t.Errorf("dependency row = %v", dependency)
@@ -328,10 +328,10 @@ func TestOverviewAgreesWithQueueAboutSweepAttention(t *testing.T) {
 			reasons: []string{`work-in-progress branch "wip/test"`, "dependency state unavailable: forge timed out"},
 			warning: "dependency state unavailable: forge timed out", state: "Unavailable",
 			attentionReasons: []string{`work-in-progress branch "wip/test"`}},
-		{label: "stopped", reason: shell.StoppedHeadReason, warning: "A review continuation made no progress beyond the previous run", state: "Stopped",
+		{label: "stopped", reason: shell.StoppedHeadReason, warning: "A review continuation made no progress beyond the previous run and stopped without a new verdict.", state: "Stopped",
 			attentionReasons: []string{"A review command can clear the stop.", "Other admission rules still apply."}},
 		{label: "stopped and draft", reason: "draft", reasons: []string{"draft", shell.StoppedHeadReason},
-			warning: "A review continuation made no progress beyond the previous run", state: "Stopped", attentionReasons: []string{"Draft pull request"}},
+			warning: "A review continuation made no progress beyond the previous run and stopped without a new verdict.", state: "Stopped", attentionReasons: []string{"Draft pull request"}},
 		{label: "unavailable state on a newly stopped head", reason: shell.StoppedHeadReason,
 			reasons: []string{shell.StoppedHeadReason, "dependency state unavailable: forge timed out",
 				`successor made no progress beyond stage "review" and published no new head or review`},
@@ -421,6 +421,7 @@ func TestOverviewAgreesWithQueueAboutSweepAttention(t *testing.T) {
 }
 
 func TestOverviewAndDirectoryKeepValidRepositoriesAvailable(t *testing.T) {
+	const blockedReviews = "New reviews are blocked for every repository until all rejected repository files are fixed or removed."
 	for _, tc := range []struct {
 		name, content, diagnostic string
 	}{
@@ -449,14 +450,21 @@ func TestOverviewAndDirectoryKeepValidRepositoriesAvailable(t *testing.T) {
 			site, _ := testSite(t, read, Settings{})
 			session := signIn(t, site)
 			response := visit(site, "/", session)
-			assertMonitoringPage(t, response.Code, response.Body.String(), "Repository configuration rejected", broken, tc.diagnostic, "Enrolled repositories")
+			assertMonitoringPage(t, response.Code, response.Body.String(), "Repository configuration rejected", blockedReviews, broken, tc.diagnostic,
+				"Valid configuration 1 repository", "Repositories with valid configuration (1)")
+			if strings.Contains(strings.ToLower(visibleText(response.Body.String())), "enrolled") {
+				t.Fatal("overview reported enrolment with a rejected configuration")
+			}
 			row := enclosing(t, response.Body.String(), ">bfj/estate</a>", "tr")
 			if !strings.Contains(visibleText(row), "quick mode · thorough depth") || tableRow(t, response.Body.String(), ">bfj/estate</a>")["Severity threshold"] != "Low" {
 				t.Fatalf("valid repository lost its configured settings: %s", row)
 			}
 			directory := visit(site, "/repositories", session)
 			assertMonitoringPage(t, directory.Code, directory.Body.String(),
-				"1 enrolled repository.", "Repository configurations rejected", broken, tc.diagnostic, "bfj/estate", "quick · thorough")
+				"1 repository with valid configuration.", "Repository configuration rejected", blockedReviews, broken, tc.diagnostic, "bfj/estate", "quick · thorough")
+			if strings.Contains(strings.ToLower(visibleText(directory.Body.String())), "enrolled") {
+				t.Fatal("directory reported enrolment with a rejected configuration")
+			}
 			const findingsPath = "/repositories/forgejo/bfj/estate/findings"
 			assertMarkup(t, directory.Body.String(), `href="`+findingsPath+`">bfj/estate</a>`)
 			findings := visit(site, findingsPath, session)
@@ -464,17 +472,50 @@ func TestOverviewAndDirectoryKeepValidRepositoriesAvailable(t *testing.T) {
 			if err := os.Remove(repo); err != nil {
 				t.Fatal(err)
 			}
+			otherBroken := filepath.Join(root, "repos", "bbb-broken.toml")
+			if err := os.WriteFile(otherBroken, []byte(tc.content), 0o600); err != nil {
+				t.Fatal(err)
+			}
 			response = visit(site, "/", session)
 			assertMonitoringPage(t, response.Code, response.Body.String(),
-				"Repository configuration rejected", "No repository configurations accepted", broken)
+				"Repository configuration rejected", blockedReviews, broken, otherBroken,
+				"Valid configuration 0 repositories", "Repositories with valid configuration (0)", "No repository configurations accepted")
 			directory = visit(site, "/repositories", session)
-			assertMonitoringPage(t, directory.Code, directory.Body.String(), "0 enrolled repositories.", broken)
-			if strings.Contains(directory.Body.String(), "No repositories enrolled yet") {
-				t.Fatal("rejected configuration was shown as an empty enrolment")
+			assertMonitoringPage(t, directory.Code, directory.Body.String(),
+				"Repository configurations rejected", "0 repositories with valid configuration.", blockedReviews, broken, otherBroken)
+			for _, screen := range []string{response.Body.String(), directory.Body.String()} {
+				if strings.Contains(strings.ToLower(visibleText(screen)), "enrolled") {
+					t.Fatal("rejected configuration was shown as an empty enrolment")
+				}
 			}
 			findings = visit(site, findingsPath, session)
 			if findings.Code != http.StatusInternalServerError || !strings.Contains(visibleText(findings.Body.String()), broken) {
 				t.Errorf("findings for a repository absent from a partial configuration answered %d without its diagnostic", findings.Code)
+			}
+
+			if err := os.WriteFile(repo, []byte(settings), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Remove(broken); err != nil {
+				t.Fatal(err)
+			}
+			for _, path := range []string{"/", "/repositories"} {
+				page := visit(site, path, session)
+				assertMonitoringPage(t, page.Code, page.Body.String(), blockedReviews, otherBroken)
+			}
+
+			if err := os.Remove(otherBroken); err != nil {
+				t.Fatal(err)
+			}
+			response = visit(site, "/", session)
+			assertMonitoringPage(t, response.Code, response.Body.String(), "Enrolled 1 repository", "Enrolled repositories (1)")
+			directory = visit(site, "/repositories", session)
+			assertMonitoringPage(t, directory.Code, directory.Body.String(), "1 enrolled repository across 1 forge.")
+			for _, screen := range []string{response.Body.String(), directory.Body.String()} {
+				content := strings.ToLower(visibleText(screen))
+				if strings.Contains(content, "new reviews are blocked") || strings.Contains(content, "valid configuration") {
+					t.Fatal("blocked review state remained after every rejected file was removed")
+				}
 			}
 		})
 	}

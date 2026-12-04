@@ -86,7 +86,7 @@
 </div>
 
 <div class="summary-item">
-<span class="summary-label">Enrolled</span>
+<span class="summary-label">{{if .RejectedRepositories}}Valid configuration{{else}}Enrolled{{end}}</span>
 <div class="summary-value">{{len .Repositories}} {{if eq (len .Repositories) 1}}repository{{else}}repositories{{end}}</div>
 <span class="summary-note"><a href="/repositories">Browse directory</a></span>
 </div>
@@ -149,8 +149,10 @@
 <section class="card">
 <div class="card-header">
 <div class="card-title-group">
-<h2 class="card-title">Enrolled repositories <span class="card-count">({{len .Repositories}})</span></h2>
+<h2 class="card-title">{{if .RejectedRepositories}}Repositories with valid configuration{{else}}Enrolled repositories{{end}} <span class="card-count">({{len .Repositories}})</span></h2>
+{{- if not .RejectedRepositories}}
 <span class="card-subtitle">Each enrolled repository is configured by a file under <code>repos/</code>.</span>
+{{- end}}
 </div>
 <a class="btn btn--sm" href="/repositories">All repositories</a>
 </div>
@@ -195,7 +197,9 @@
 <div class="empty-state">
 <span class="empty-state-icon" aria-hidden="true">{{template "icon-repositories"}}</span>
 <div class="empty-state-title">{{if .RejectedRepositories}}No repository configurations accepted{{else}}No repositories enrolled yet{{end}}</div>
+{{- if not .RejectedRepositories}}
 <p class="empty-state-copy">Each enrolled repository is one TOML file under <code>repos/</code> in the configuration directory.</p>
+{{- end}}
 <a class="btn btn--sm" href="/settings">Review service settings</a>
 </div>
 </div>
