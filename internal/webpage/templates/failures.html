@@ -1,0 +1,84 @@
+{{define "content"}}
+<div class="stack skeleton-frame">
+<div class="page-header">
+<div class="page-header-text">
+<h1>Failure ledger</h1>
+<p class="page-subtitle">One-line records written for every non-clean run ending, stopped-head status fault, and unrecorded driver exit.</p>
+</div>
+<div class="page-actions">
+<a class="btn btn--sm" href="/salvage">Crash salvage</a>
+<a class="btn btn--sm" href="/recent">Recent runs</a>
+</div>
+</div>
+
+{{template "skeleton-banner" .Notice}}
+
+<section class="stat-grid skeleton-surface" aria-hidden="true">
+<article class="stat-card">
+<span class="stat-label">Entries (last 24h)</span>
+<span class="sk sk--metric"></span>
+<span class="sk sk--text sk-w-60"></span>
+</article>
+<article class="stat-card">
+<span class="stat-label">Entries (last 7d)</span>
+<span class="sk sk--metric"></span>
+<span class="sk sk--text sk-w-50"></span>
+</article>
+<article class="stat-card">
+<span class="stat-label">Most frequent stage</span>
+<span class="sk sk--pill"></span>
+<span class="sk sk--text sk-w-70"></span>
+</article>
+<article class="stat-card">
+<span class="stat-label">Ledger source</span>
+<span class="sk sk--title sk-w-70"></span>
+<span class="sk sk--text sk-w-60"></span>
+</article>
+</section>
+
+<div class="toolbar skeleton-surface" aria-hidden="true">
+<span class="sk sk--bar sk-w-40"></span>
+<div class="row">
+<span class="sk sk--pill"></span>
+<span class="sk sk--pill"></span>
+<span class="sk sk--pill"></span>
+<span class="sk sk--pill"></span>
+</div>
+</div>
+
+<section class="card skeleton-surface" aria-hidden="true">
+<div class="card-header">
+<div class="card-title-group">
+<h2 class="card-title">Ledger entries</h2>
+<span class="card-subtitle">Newest first from the configured failure-ledger repository or local failure log.</span>
+</div>
+</div>
+<div class="card-body card-body--flush">
+<div class="table-wrap">
+<table class="data-table">
+<thead>
+<tr>
+<th scope="col">Recorded</th>
+<th scope="col">Repository &amp; PR</th>
+<th scope="col">Stage</th>
+<th scope="col">Cause</th>
+<th scope="col" class="numeric">Run</th>
+</tr>
+</thead>
+<tbody>
+{{- range seq 6}}
+<tr>
+<td><span class="sk sk--text sk-w-70"></span></td>
+<td><span class="sk sk--text sk-w-80"></span></td>
+<td><span class="sk sk--pill"></span></td>
+<td><span class="sk sk--text sk-w-90"></span></td>
+<td class="numeric"><span class="sk sk--text sk-w-50"></span></td>
+</tr>
+{{- end}}
+</tbody>
+</table>
+</div>
+</div>
+</section>
+</div>
+{{end}}

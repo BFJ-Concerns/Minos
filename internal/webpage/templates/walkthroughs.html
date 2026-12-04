@@ -1,0 +1,76 @@
+{{define "content"}}
+<div class="stack skeleton-frame">
+{{- if .Workspace}}
+{{template "repo-header" .Workspace}}
+{{- else}}
+<div class="page-header">
+<div class="page-header-text">
+<h1>Walkthroughs</h1>
+<p class="page-subtitle">Kept pull-request change summaries, touched files, review scope, and sequence diagrams.</p>
+</div>
+<div class="page-actions">
+<a class="btn btn--sm" href="/repositories">Repositories</a>
+<a class="btn btn--sm" href="/settings">Walkthrough setting</a>
+</div>
+</div>
+{{- end}}
+
+{{template "skeleton-banner" .Notice}}
+
+<div class="split-grid skeleton-surface" aria-hidden="true">
+<section class="card">
+<div class="card-header">
+<div class="card-title-group">
+<h2 class="card-title">Reviewed pull requests</h2>
+<span class="card-subtitle">Most recent kept walkthrough per pull request.</span>
+</div>
+</div>
+<div class="card-body stack-sm">
+{{- range seq 5}}
+<div class="worker-card">
+<span class="sk sk--text sk-w-70"></span>
+<div class="row">
+<span class="sk sk--pill"></span>
+<span class="sk sk--text sk-w-40"></span>
+</div>
+</div>
+{{- end}}
+</div>
+</section>
+
+<section class="card">
+<div class="card-header">
+<div class="card-title-group">
+<h2 class="card-title">Walkthrough detail</h2>
+<span class="card-subtitle">Grouped changes, touched files, what the review read, and sequence diagrams.</span>
+</div>
+<span class="sk sk--pill"></span>
+</div>
+<div class="card-body stack">
+<div class="stack-sm">
+<span class="sk sk--title sk-w-50"></span>
+<span class="sk sk--text sk-w-100"></span>
+<span class="sk sk--text sk-w-90"></span>
+<span class="sk sk--text sk-w-70"></span>
+</div>
+
+<div class="stack-sm">
+<span class="sk sk--text sk-w-30"></span>
+<div class="diagram-canvas">
+<div class="stack-sm sk-w-70">
+<span class="sk sk--text sk-w-50"></span>
+<span class="sk sk--block sk-w-100"></span>
+</div>
+</div>
+</div>
+
+<div class="stack-sm">
+<span class="sk sk--text sk-w-40"></span>
+<span class="sk sk--text sk-w-80"></span>
+<span class="sk sk--text sk-w-60"></span>
+</div>
+</div>
+</section>
+</div>
+</div>
+{{end}}

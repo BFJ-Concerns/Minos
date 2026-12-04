@@ -1,0 +1,79 @@
+package webpage
+
+import (
+	"net/http"
+
+	"github.com/BFJ-Concerns/Minos/internal/shell"
+)
+
+// The repositories directory lists every enrolled repository with its
+// effective review profile, enabled extras, description status and direct
+// links into its findings, description, walkthroughs and settings.
+var repositoriesPage = Page{
+	Path:        "/repositories",
+	Title:       "Repositories",
+	Description: "Enrolled repositories, effective review configuration, and workspace links.",
+	NavGroup:    NavMonitor,
+	NavIcon:     "repositories",
+	Template:    "repositories.html",
+	Show:        showRepositories,
+}
+
+type repositoriesView struct {
+	Repositories []repositoryDirectoryEntry
+	ForgeCount   int
+}
+
+type repositoryDirectoryEntry struct {
+	shell.RepoConfig
+	BotLogin          string
+	ReviewMode        string
+	ReviewDepth       string
+	Threshold         string
+	FilingKind        string
+	DescriptionCommit string
+	DescriptionAt     string
+	DescriptionFailed bool
+}
+
+func showRepositories(_ *http.Request, read Readings) (any, error) {
+	cfg, repos, err := read.Configuration()
+	if err != nil {
+		return nil, err
+	}
+	forges := map[string]struct{}{}
+	view := repositoriesView{}
+	for _, repo := range repos {
+		forges[repo.Forge] = struct{}{}
+		entry := repositoryDirectoryEntry{
+			RepoConfig:  repo,
+			BotLogin:    cfg.BotLogin(repo.Forge),
+			ReviewMode:  defaultString(repo.Review.Mode, "specialist"),
+			ReviewDepth: defaultString(repo.Review.Depth, "standard"),
+			Threshold:   defaultString(repo.Review.Threshold, "High"),
+			FilingKind:  defaultString(repo.FilingDestination.Kind, shell.FilingKindPullRequestComment),
+		}
+		if read.RepositoryDescription != nil {
+			desc, failure, err := read.RepositoryDescription(repo)
+			if err == nil {
+				if desc != nil {
+					entry.DescriptionCommit = desc.Commit
+					entry.DescriptionAt = desc.WrittenAt
+				}
+				if failure != nil {
+					entry.DescriptionFailed = true
+				}
+			}
+		}
+		view.Repositories = append(view.Repositories, entry)
+	}
+	view.ForgeCount = len(forges)
+	return view, nil
+}
+
+func defaultString(value, fallback string) string {
+	if value == "" {
+		return fallback
+	}
+	return value
+}

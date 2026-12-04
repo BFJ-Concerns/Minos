@@ -13,18 +13,25 @@ import (
 )
 
 var findingsPage = Page{
-	Path:     "/repositories/{forge}/{owner}/{repo}/findings",
-	Title:    "Finding responses",
-	Template: "findings.html",
-	Show:     showFindings,
+	Path:        "/repositories/{forge}/{owner}/{repo}/findings",
+	Title:       "Finding responses",
+	Description: "How published inline review findings were answered across pull requests.",
+	NavKey:      "/repositories",
+	Template:    "findings.html",
+	Show:        showFindings,
 }
 
 type findingsView struct {
-	Repository shell.RepoConfig
-	Page       int
-	Next       int
-	Previous   int
-	Pulls      []pullFindings
+	Workspace     repoWorkspace
+	Repository    shell.RepoConfig
+	Page          int
+	Next          int
+	Previous      int
+	Pulls         []pullFindings
+	TotalResolved int
+	TotalRejected int
+	TotalOpen     int
+	TotalThreads  int
 }
 
 type pullFindings struct {
@@ -32,6 +39,7 @@ type pullFindings struct {
 	Resolved    int
 	Rejected    int
 	Open        int
+	Total       int
 	Unavailable bool
 }
 
@@ -63,7 +71,15 @@ func readFindings(r *http.Request, read Readings, repo shell.RepoConfig) (findin
 	if err != nil {
 		return findingsView{}, fmt.Errorf("read pull requests for %s/%s: %w", repo.Owner, repo.Repo, err)
 	}
-	view := findingsView{Repository: repo, Page: page}
+	view := findingsView{
+		Workspace: repoWorkspace{
+			Repository: repo,
+			ActiveTab:  "findings",
+			Subtitle:   "Inline review threads on open, closed and merged pull requests. Findings posted in review bodies are outside these counts.",
+		},
+		Repository: repo,
+		Page:       page,
+	}
 	if page > 1 {
 		view.Previous = page - 1
 	}
@@ -74,6 +90,12 @@ func readFindings(r *http.Request, read Readings, repo shell.RepoConfig) (findin
 		threads, err := read.ReviewThreads(ctx, repo, pull.Number)
 		row := countFindingResponses(pull, threads)
 		row.Unavailable = err != nil
+		if !row.Unavailable {
+			view.TotalResolved += row.Resolved
+			view.TotalRejected += row.Rejected
+			view.TotalOpen += row.Open
+			view.TotalThreads += row.Total
+		}
 		view.Pulls = append(view.Pulls, row)
 	}
 	return view, nil
@@ -91,6 +113,7 @@ func countFindingResponses(pull shell.FindingHistoryPullRequest, threads []forge
 			counts.Open++
 		}
 	}
+	counts.Total = counts.Resolved + counts.Rejected + counts.Open
 	return counts
 }
 

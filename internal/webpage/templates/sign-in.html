@@ -1,11 +1,25 @@
-{{define "content"}}
-<section class="sign-in">
-<h1>Sign in</h1>
-<form method="post" action="/sign-in">
+{{define "auth-body"}}
+<div class="auth-head">
+<span class="auth-mark" aria-hidden="true">{{template "icon-brand"}}</span>
+<div>
+<h1>Sign in to Minos</h1>
+<p class="page-subtitle">Enter the operator credential to inspect runs and manage configuration.</p>
+</div>
+</div>
+<form class="auth-form" method="post" action="/sign-in">
 <input type="hidden" name="next" value="{{.Next}}">
+<div class="field">
 <label for="credential">Operator credential</label>
-<input id="credential" name="credential" type="password" autocomplete="current-password" required autofocus>
-<button>Sign in</button>
+<div class="password-wrap">
+<input class="input" id="credential" name="credential" type="password" autocomplete="current-password" placeholder="Paste operator credential" required autofocus>
+<button type="button" class="password-toggle" data-password-toggle="credential" aria-pressed="false" aria-label="Show credential">
+{{template "icon-eye"}}
+</button>
+</div>
+</div>
+<button type="submit" class="btn btn--primary auth-submit">Sign in</button>
 </form>
-</section>
+<div class="auth-foot">
+Single operator credential · Signed HttpOnly session cookie
+</div>
 {{end}}

@@ -1,4 +1,21 @@
 {{define "content"}}
+<div class="stack">
+<div class="page-header">
+<div class="page-header-text">
 <h1>This page could not be shown</h1>
-<pre class="refusal">{{.}}</pre>
+<p class="page-subtitle">The service encountered a problem loading the requested state.</p>
+</div>
+<div class="page-actions">
+<a class="btn" href="/">Back to overview</a>
+<a class="btn btn--primary" href="/settings">Open settings</a>
+</div>
+</div>
+<div class="banner banner--danger" role="alert">
+<span class="banner-icon">{{template "icon-alert"}}</span>
+<div class="banner-body">
+<span class="banner-title">Diagnostic detail</span>
+<pre>{{.}}</pre>
+</div>
+</div>
+</div>
 {{end}}

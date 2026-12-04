@@ -1,0 +1,90 @@
+{{define "content"}}
+<div class="stack skeleton-frame">
+<div class="page-header">
+<div class="page-header-text">
+<h1>Timings</h1>
+<p class="page-subtitle">Structured timing records across stages, dispatched workers, engines, and review phases.</p>
+</div>
+<div class="page-actions">
+<a class="btn btn--sm" href="/live">Live runs</a>
+<a class="btn btn--sm" href="/recent">Recent runs</a>
+</div>
+</div>
+
+{{template "skeleton-banner" .Notice}}
+
+<section class="stat-grid skeleton-surface" aria-hidden="true">
+<article class="stat-card">
+<span class="stat-label">Median run duration</span>
+<span class="sk sk--metric"></span>
+<span class="sk sk--text sk-w-60"></span>
+</article>
+<article class="stat-card">
+<span class="stat-label">95th percentile</span>
+<span class="sk sk--metric"></span>
+<span class="sk sk--text sk-w-50"></span>
+</article>
+<article class="stat-card">
+<span class="stat-label">Avg proposer leg</span>
+<span class="sk sk--metric"></span>
+<span class="sk sk--text sk-w-70"></span>
+</article>
+<article class="stat-card">
+<span class="stat-label">Avg verifier leg</span>
+<span class="sk sk--metric"></span>
+<span class="sk sk--text sk-w-70"></span>
+</article>
+</section>
+
+<section class="card skeleton-surface" aria-hidden="true">
+<div class="card-header">
+<div class="card-title-group">
+<h2 class="card-title">Phase duration breakdown</h2>
+<span class="card-subtitle">Relative share of wall-clock time spent across setup, push inspection, exploration, specialists, verification, and publication.</span>
+</div>
+</div>
+<div class="card-body gantt-grid">
+<div class="gantt-row"><span class="sk sk--text sk-w-70"></span><div class="gantt-track"><span class="sk gantt-span gantt-span--1"></span></div><span class="sk sk--text sk-w-60"></span></div>
+<div class="gantt-row"><span class="sk sk--text sk-w-80"></span><div class="gantt-track"><span class="sk gantt-span gantt-span--2"></span></div><span class="sk sk--text sk-w-70"></span></div>
+<div class="gantt-row"><span class="sk sk--text sk-w-90"></span><div class="gantt-track"><span class="sk gantt-span gantt-span--3"></span></div><span class="sk sk--text sk-w-80"></span></div>
+<div class="gantt-row"><span class="sk sk--text sk-w-70"></span><div class="gantt-track"><span class="sk gantt-span gantt-span--5"></span></div><span class="sk sk--text sk-w-60"></span></div>
+<div class="gantt-row"><span class="sk sk--text sk-w-60"></span><div class="gantt-track"><span class="sk gantt-span gantt-span--6"></span></div><span class="sk sk--text sk-w-50"></span></div>
+</div>
+</section>
+
+<section class="card skeleton-surface" aria-hidden="true">
+<div class="card-header">
+<div class="card-title-group">
+<h2 class="card-title">Recorded run spans</h2>
+<span class="card-subtitle">Click any run to inspect its full stage and worker waterfall.</span>
+</div>
+</div>
+<div class="card-body card-body--flush">
+<div class="table-wrap">
+<table class="data-table">
+<thead>
+<tr>
+<th scope="col">Pull request</th>
+<th scope="col">Mode</th>
+<th scope="col">Workers</th>
+<th scope="col">Slowest leg</th>
+<th scope="col" class="numeric">Total</th>
+</tr>
+</thead>
+<tbody>
+{{- range seq 5}}
+<tr>
+<td><span class="sk sk--text sk-w-80"></span></td>
+<td><span class="sk sk--pill"></span></td>
+<td><span class="sk sk--text sk-w-40"></span></td>
+<td><span class="sk sk--text sk-w-70"></span></td>
+<td class="numeric"><span class="sk sk--text sk-w-50"></span></td>
+</tr>
+{{- end}}
+</tbody>
+</table>
+</div>
+</div>
+</section>
+</div>
+{{end}}

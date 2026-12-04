@@ -1,0 +1,83 @@
+{{define "content"}}
+<div class="stack stagger" data-filter-root>
+<div class="page-header">
+<div class="page-header-text">
+<h1>Repositories</h1>
+<p class="page-subtitle">{{len .Repositories}} enrolled {{if eq (len .Repositories) 1}}repository{{else}}repositories{{end}} across {{.ForgeCount}} {{if eq .ForgeCount 1}}forge{{else}}forges{{end}}.</p>
+</div>
+<div class="page-actions">
+<a class="btn" href="/settings">{{template "icon-settings"}}<span>Service defaults</span></a>
+</div>
+</div>
+
+{{- if .Repositories}}
+<div class="toolbar">
+<div class="search-box">
+{{template "icon-search"}}
+<input class="input" type="search" data-filter-input placeholder="Filter repositories by name, forge, or mode…" aria-label="Filter repositories">
+</div>
+<span class="muted" data-filter-status aria-live="polite"></span>
+</div>
+
+<div class="repo-grid">
+{{- range .Repositories}}
+<article class="repo-card" data-filter-item data-filter-text="{{.Owner}}/{{.Repo}} {{.Forge}} {{.BotLogin}} {{.ReviewMode}} {{.Threshold}}">
+<div class="stack-sm">
+<div class="row-between">
+<div>
+<h2 class="card-title"><a href="{{repoBasePath .Forge .Owner .Repo}}/findings">{{.Owner}}/{{.Repo}}</a></h2>
+<span class="cell-sub">Reviewer <code>{{.BotLogin}}</code></span>
+</div>
+<span class="badge badge--neutral">{{.Forge}}</span>
+</div>
+
+<div class="row">
+<span class="badge badge--{{thresholdTone .Threshold}}">Threshold: {{.Threshold}}</span>
+<span class="badge badge--info">{{.ReviewMode}}</span>
+{{- if .Description.Enabled}}
+{{- if .DescriptionFailed}}
+<span class="badge badge--danger">Description failed</span>
+{{- else if .DescriptionCommit}}
+<span class="badge badge--clean">Description · {{shortSHA .DescriptionCommit}}</span>
+{{- else}}
+<span class="badge badge--warning">Description pending</span>
+{{- end}}
+{{- end}}
+{{- if .Walkthrough.Enabled}}
+<span class="badge badge--neutral">Walkthrough{{if .Walkthrough.Diagrams}} + diagrams{{end}}</span>
+{{- end}}
+{{- if .Review.CommitStatus}}
+<span class="badge badge--neutral">Commit status</span>
+{{- end}}
+</div>
+
+<div class="meta-strip">
+<span class="meta-item">Depth: <strong>{{.ReviewDepth}}</strong></span>
+<span class="meta-item">Filing: <code>{{.FilingKind}}</code></span>
+</div>
+</div>
+
+<div class="repo-card-actions">
+<a class="btn btn--sm" href="{{repoBasePath .Forge .Owner .Repo}}/findings">Findings</a>
+<a class="btn btn--sm" href="{{repoBasePath .Forge .Owner .Repo}}/description">Description</a>
+<a class="btn btn--sm" href="{{repoBasePath .Forge .Owner .Repo}}/walkthroughs">Walkthroughs</a>
+<a class="btn btn--primary btn--sm" href="{{repoBasePath .Forge .Owner .Repo}}/settings">Settings</a>
+</div>
+</article>
+{{- end}}
+</div>
+
+<div class="empty-state" data-filter-empty hidden>
+<span class="empty-state-icon" aria-hidden="true">{{template "icon-search"}}</span>
+<div class="empty-state-title">No matching repositories</div>
+<p class="empty-state-copy">Try clearing your search filter to see all enrolled repositories.</p>
+</div>
+{{- else}}
+<div class="empty-state">
+<span class="empty-state-icon" aria-hidden="true">{{template "icon-repositories"}}</span>
+<div class="empty-state-title">No repositories enrolled yet</div>
+<p class="empty-state-copy">Add a repository TOML file under <code>repos/</code> in the configuration directory and Minos will pick it up on the next pass.</p>
+</div>
+{{- end}}
+</div>
+{{end}}
