@@ -81,8 +81,14 @@ func TestEveryPreviewScreenRendersInEveryScenario(t *testing.T) {
 	login := submit(handler, "/sign-in", url.Values{"credential": {previewCredential}}, nil)
 	session := login.Result().Cookies()[0]
 	for _, scenario := range []string{"Sample", "Empty", "Crowded", "Progressed", "Unavailable"} {
-		submit(handler, previewPath, url.Values{"scenario": {scenario}}, nil)
+		set := submit(handler, previewPath, url.Values{"scenario": {scenario}}, nil)
+		if set.Code != http.StatusSeeOther || set.Header().Get("Location") != previewPath {
+			t.Fatalf("switch to %s answered %d and redirected to %q", scenario, set.Code, set.Header().Get("Location"))
+		}
 		controls := visit(handler, previewPath, nil).Body.String()
+		if !strings.Contains(controls, `value="`+scenario+`" disabled>`) {
+			t.Fatalf("%s is not the active preview scenario", scenario)
+		}
 		links := regexp.MustCompile(`<a href="([^"]+)" target="_blank"`).FindAllStringSubmatch(controls, -1)
 		if len(links) < 10 {
 			t.Fatalf("%s lists only %d screens", scenario, len(links))
@@ -93,10 +99,29 @@ func TestEveryPreviewScreenRendersInEveryScenario(t *testing.T) {
 			if path == "/sign-in" {
 				visitor, frame = nil, `name="credential"`
 			}
+			status, diagnostic := http.StatusOK, ""
+			if path == "/repositories/forgejo/harbour-works/unknown/settings" {
+				status, diagnostic = http.StatusNotFound, "repository is not enrolled"
+			} else if scenario == "Unavailable" {
+				switch {
+				case path == "/live", strings.HasPrefix(path, "/runs/"):
+					status, diagnostic = http.StatusInternalServerError, "preview: live status could not be read"
+				case path == "/queue":
+					status, diagnostic = http.StatusInternalServerError, "preview: sweep record is unreadable"
+				case path == "/recent", path == "/timings":
+					status, diagnostic = http.StatusInternalServerError, "preview: archive host did not respond"
+				case strings.HasSuffix(path, "/findings"):
+					status, diagnostic = http.StatusInternalServerError, "preview: forge did not list pull requests"
+				case strings.HasPrefix(path, "/repositories/") && strings.HasSuffix(path, "/walkthroughs"):
+					status, diagnostic = http.StatusInternalServerError, "preview: kept walkthrough is unreadable"
+				}
+			}
 			response := visit(handler, path, visitor)
 			body := response.Body.String()
-			if !strings.Contains(body, frame) || strings.Contains(body, "this page could not be rendered") {
-				t.Errorf("%s %s answered %d without the page's frame:\n%s", scenario, path, response.Code, body)
+			if response.Code != status || !strings.Contains(body, frame) ||
+				(diagnostic != "" && !strings.Contains(visibleText(body), diagnostic)) {
+				t.Errorf("%s %s answered %d, want %d and %q in the page frame:\n%s",
+					scenario, path, response.Code, status, diagnostic, visibleText(body))
 			}
 		}
 	}

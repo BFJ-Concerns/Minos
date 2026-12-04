@@ -58,6 +58,9 @@ type runDetailView struct {
 	WindowSpan   string
 	ReadProblems []string
 	Hours        int
+	Limit        int
+	StagesKnown  bool
+	WorkersKnown bool
 }
 
 func (v runDetailView) ActiveNavKey() string {
@@ -107,7 +110,7 @@ type waterfallRow struct {
 }
 
 func showRunDetail(r *http.Request, read Readings) (any, error) {
-	view := runDetailView{RunID: r.PathValue("id"), Hours: recentHours}
+	view := runDetailView{RunID: r.PathValue("id"), Hours: recentHours, Limit: recentLimit}
 	status, statusErr := read.Status(r.Context())
 	if statusErr == nil {
 		for _, run := range status.Runs {
@@ -119,16 +122,19 @@ func showRunDetail(r *http.Request, read Readings) (any, error) {
 	} else {
 		view.ReadProblems = append(view.ReadProblems, "Live runs could not be read: "+statusErr.Error())
 	}
-	runs, _, archiveErr := read.RecentRuns(r.Context(), recentHours, recentLimit)
-	if archiveErr == nil {
+	runs, takenAt, archiveErr := read.RecentRuns(r.Context(), recentHours, recentLimit)
+	switch {
+	case archiveErr != nil:
+		view.ReadProblems = append(view.ReadProblems, "Archived runs could not be read: "+archiveErr.Error())
+	case takenAt.IsZero():
+		view.ReadProblems = append(view.ReadProblems, "Archived run listings are disabled.")
+	default:
 		for _, run := range runs {
 			if archivedDetailID(run) == view.RunID {
 				describeArchivedRunDetail(&view, run)
 				return view, nil
 			}
 		}
-	} else {
-		view.ReadProblems = append(view.ReadProblems, "Archived runs could not be read: "+archiveErr.Error())
 	}
 	if statusErr != nil && archiveErr != nil {
 		return nil, errors.Join(statusErr, archiveErr)
@@ -166,6 +172,7 @@ func describeLiveRun(view *runDetailView, run shell.StatusRun, timingsConfigured
 	view.Title = pullRequestTitle(run.Owner, run.Repo, run.PR, run.Unit)
 	view.Forge, view.Unit, view.Head = run.Forge, run.Unit, run.Head
 	view.StartedAt, view.Stage, view.Stages, view.Error = run.StartedAt, run.Stage, run.Stages, run.Error
+	view.StagesKnown = len(run.Stages) > 0 || (run.RunDir != "" && run.Stages != nil)
 	view.Outcome, view.Tone = "In progress", "active"
 	if started := moment(run.StartedAt); !started.IsZero() {
 		view.Duration = duration(time.Since(started)) + " so far"
@@ -207,7 +214,9 @@ func describeArchivedRunDetail(view *runDetailView, run shell.RecentRun) {
 		view.NoTimings = true
 		return
 	}
-	describeTimings(view, decodeTimingRecord(run.Timings), time.Time{})
+	record := decodeTimingRecord(run.Timings)
+	view.StagesKnown = record.Commands != nil
+	describeTimings(view, record, time.Time{})
 }
 
 // describeTimings lays a timing record out for the screen. now closes the
@@ -215,6 +224,7 @@ func describeArchivedRunDetail(view *runDetailView, run shell.RecentRun) {
 // archived run passes the zero time, and a step without an end is drawn
 // without a bar.
 func describeTimings(view *runDetailView, record timingRecord, now time.Time, running ...runningStage) {
+	view.WorkersKnown = record.Workers != nil
 	for _, command := range record.Commands {
 		name := command.Name
 		if command.Attempt > 1 {

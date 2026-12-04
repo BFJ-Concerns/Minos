@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -21,6 +23,7 @@ func TestOperatorQueueShowsSweepReasons(t *testing.T) {
 		"deferrals":[
 			{"forge":"forgejo","owner":"acme","repo":"widget","pr":"1","reason":"draft","reasons":["draft","open dependencies: acme/other#8"]},
 			{"forge":"forgejo","owner":"acme","repo":"widget","pr":"2","reason":"pull request snapshot unavailable"},
+			{"forge":"forgejo","owner":"acme","repo":"widget","pr":"8","reason":"open dependencies: acme/error-handling#8"},
 			{"forge":"forgejo","owner":"acme","repo":"widget","pr":"5","reason":"completed-marker"},
 			{"forge":"forgejo","owner":"acme","repo":"widget","pr":"6","reason":"stopped-head"}
 		],
@@ -46,6 +49,10 @@ func TestOperatorQueueShowsSweepReasons(t *testing.T) {
 		"Already running", "acme/offline", "forge unavailable",
 		"forgejo/acme/widget", "Forgejo unavailable", "github/acme/widget", "GitHub unavailable",
 		"Current head already reviewed", "Current head stopped unjudged: its review made no progress; a review command retries it")
+	dependency := tableRow(t, response.Body.String(), "acme/widget #8")
+	if dependency["State"] != "Dependency" || dependency["Reason"] != "open dependencies: acme/error-handling#8" {
+		t.Errorf("dependency row = %v", dependency)
+	}
 	reading = nil
 	response = visit(site, "/queue", session)
 	assertMonitoringPage(t, response.Code, response.Body.String(), "No completed sweep record is available")
@@ -73,6 +80,14 @@ func TestOperatorLiveRunsShowStatusWithoutOpeningRunDirectories(t *testing.T) {
 		"run-2", "starting", "timings command failed", "Worker timing records could not be read.",
 		// One run's timings could not be read, so the total is not known.
 		"Dispatched workers Unknown")
+	status.Runs = status.Runs[:1]
+	response = visit(site, "/live", session)
+	assertMonitoringPage(t, response.Code, response.Body.String())
+	capacity := visibleText(enclosing(t, response.Body.String(), `aria-label="Live capacity"`, "section"))
+	if !strings.Contains(capacity, "Dispatched workers 1 From the live worker timings") {
+		t.Errorf("live capacity did not show the known worker total: %s", capacity)
+	}
+
 	// A run whose directory the service could not settle has workers
 	// nobody can count, though it carries no timings to fail on.
 	unsettled := status
@@ -134,6 +149,13 @@ func TestOperatorRecentRunsShowArchivedEvidenceAndLegacyTimings(t *testing.T) {
 		"<script>archive text</script>", "legacy-unit", "Unknown", "45s of recorded activity",
 		// The skipped clean run is counted as skipped and not as Clean.
 		"All 7", "Clean 0", "Changes requested 1", "Failed / incomplete 3", "Superseded / other 2", "Review skipped 1")
+	summary := visibleText(enclosing(t, body, `aria-label="Recent run outcomes"`, "section"))
+	for _, want := range []string{"Total 7", "Clean 0", "Changes requested 1", "Failed / incomplete 3", "Superseded / other 2", "Review skipped 1"} {
+		if !strings.Contains(summary, want) {
+			t.Errorf("the summary for scripts-off readers omits %q: %s", want, summary)
+		}
+	}
+
 	for unit, shows := range map[string][]string{
 		"acme/widget #4":  {"Clean", "Review skipped", "10s", "Only generated output changed."},
 		"changes-unit":    {"Changes requested", "Reason: During conclude — blocking findings stand"},
@@ -253,14 +275,18 @@ func TestOverviewAllClearSaysWhichRunsItChecked(t *testing.T) {
 		runs int
 		want string
 	}{
-		{2, "No failed or incomplete runs in the last 24 hours."},
-		{recentLimit, "No failed or incomplete runs among the newest 60 of the last 24 hours; earlier ones are not checked."},
+		{2, "no failed or incomplete runs in the last 24 hours."},
+		{recentLimit, "no failed or incomplete runs among the newest 60 of the last 24 hours; earlier ones are not checked."},
 	} {
 		clean := make([]shell.RecentRun, example.runs)
 		for i := range clean {
 			clean[i] = shell.RecentRun{Unit: fmt.Sprintf("run-%d", i), Timings: json.RawMessage(`{"run_summary":{"outcome":"clean"}}`)}
 		}
 		site, _ := testSite(t, Readings{
+			Status: func(context.Context) (shell.StatusDocument, error) { return shell.StatusDocument{}, nil },
+			Sweep: func() (*shell.SweepDeferralDocument, error) {
+				return &shell.SweepDeferralDocument{CompletedAt: time.Now().Format(time.RFC3339)}, nil
+			},
 			Configuration: func() (shell.ServiceConfig, []shell.RepoConfig, error) { return shell.ServiceConfig{}, nil, nil },
 			RecentRuns: func(context.Context, int, int) ([]shell.RecentRun, time.Time, error) {
 				return clean, time.Now(), nil
@@ -268,5 +294,105 @@ func TestOverviewAllClearSaysWhichRunsItChecked(t *testing.T) {
 		}, Settings{})
 		response := visit(site, "/", signIn(t, site))
 		assertMonitoringPage(t, response.Code, response.Body.String(), "Nothing needs attention", example.want)
+	}
+}
+
+func TestOverviewAgreesWithQueueAboutSweepAttention(t *testing.T) {
+	for _, tc := range []struct {
+		label, reason, warning string
+		age                    time.Duration
+	}{
+		{label: "healthy"},
+		{label: "unavailable snapshot", reason: "pull request snapshot unavailable", warning: "pull request snapshot unavailable"},
+		{label: "overdue", age: 20 * time.Minute, warning: "Sweep overdue"},
+	} {
+		t.Run(tc.label, func(t *testing.T) {
+			sweep := shell.SweepDeferralDocument{CompletedAt: time.Now().Add(-tc.age).Format(time.RFC3339)}
+			if tc.reason != "" {
+				deferral := fmt.Sprintf(`{"deferrals":[{"owner":"acme","repo":"widget","pr":"3","reason":%q}]}`, tc.reason)
+				if err := json.Unmarshal([]byte(deferral), &sweep); err != nil {
+					t.Fatal(err)
+				}
+			}
+			read := enrolled()
+			read.Status = func(context.Context) (shell.StatusDocument, error) {
+				return shell.StatusDocument{Sweep: &sweep}, nil
+			}
+			read.Sweep = func() (*shell.SweepDeferralDocument, error) { return &sweep, nil }
+			read.RecentRuns = func(context.Context, int, int) ([]shell.RecentRun, time.Time, error) {
+				return nil, time.Now(), nil
+			}
+			site, _ := testSite(t, read, Settings{})
+			session := signIn(t, site)
+			home, queue := visit(site, "/", session), visit(site, "/queue", session)
+			if tc.warning == "" {
+				assertMonitoringPage(t, home.Code, home.Body.String(), "Nothing needs attention")
+				if strings.Contains(home.Body.String(), `aria-label="Needs attention"`) {
+					t.Fatal("healthy overview showed an attention card")
+				}
+				return
+			}
+			assertMonitoringPage(t, home.Code, home.Body.String(), "Needs attention (1)", tc.warning)
+			assertMonitoringPage(t, queue.Code, queue.Body.String(), tc.warning)
+			if strings.Contains(home.Body.String(), "Nothing needs attention") {
+				t.Fatal("overview showed an all-clear beside a warning")
+			}
+			if tc.reason != "" && strings.Contains(visibleText(home.Body.String()), "1 deferred") {
+				t.Fatal("overview counted an unreadable snapshot as a routine deferral")
+			}
+		})
+	}
+}
+
+func TestOverviewShowsResolvedSettingsAlongsideUnreadableRepository(t *testing.T) {
+	root, read, _ := configurationRoot(t)
+	broken := filepath.Join(root, "repos", "aaa-broken.toml")
+	if err := os.WriteFile(broken, []byte("["), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	repo := filepath.Join(root, "repos", "estate.toml")
+	settings := strings.Replace(fileText(t, repo), "[review]", "[review]\nmode = \"quick\"\ndepth = \"thorough\"", 1)
+	if err := os.WriteFile(repo, []byte(settings), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// The real configuration reader is exercised without polling live systemd or an archive.
+	read.Status, read.Sweep, read.RecentRuns = nil, nil, nil
+	site, _ := testSite(t, read, Settings{})
+	response := visit(site, "/", signIn(t, site))
+	assertMonitoringPage(t, response.Code, response.Body.String(), "Unreadable repository file", broken, "Readable repositories")
+	row := enclosing(t, response.Body.String(), ">bfj/estate</a>", "tr")
+	if !strings.Contains(visibleText(row), "quick mode · thorough depth") || tableRow(t, response.Body.String(), ">bfj/estate</a>")["Severity threshold"] != "Low" {
+		t.Fatalf("readable repository lost its configured settings: %s", row)
+	}
+}
+
+func TestOverviewReportsUnavailableReadingsWithoutAnAllClear(t *testing.T) {
+	read := enrolled()
+	read.Status = func(context.Context) (shell.StatusDocument, error) { return shell.StatusDocument{}, nil }
+	read.Sweep = func() (*shell.SweepDeferralDocument, error) { return nil, nil }
+	read.RecentRuns = func(context.Context, int, int) ([]shell.RecentRun, time.Time, error) { return nil, time.Time{}, nil }
+	site, _ := testSite(t, read, Settings{})
+	response := visit(site, "/", signIn(t, site))
+	assertMonitoringPage(t, response.Code, response.Body.String(), "Some checks could not be completed",
+		"No completed sweep record is available.", "No recent archive listing is available.")
+	if strings.Contains(response.Body.String(), "Nothing needs attention") {
+		t.Fatal("overview reported an all-clear without a sweep or archive reading")
+	}
+}
+
+func TestOverviewReportsUnknownArchivedOutcome(t *testing.T) {
+	read := enrolled()
+	read.Status = func(context.Context) (shell.StatusDocument, error) { return shell.StatusDocument{}, nil }
+	read.Sweep = func() (*shell.SweepDeferralDocument, error) {
+		return &shell.SweepDeferralDocument{CompletedAt: time.Now().Format(time.RFC3339)}, nil
+	}
+	read.RecentRuns = func(context.Context, int, int) ([]shell.RecentRun, time.Time, error) {
+		return []shell.RecentRun{{Unit: "older-run", Timings: json.RawMessage(`{"commands":[]}`)}}, time.Now(), nil
+	}
+	site, _ := testSite(t, read, Settings{})
+	response := visit(site, "/", signIn(t, site))
+	assertMonitoringPage(t, response.Code, response.Body.String(), "Outcome unknown for 1 recent run.")
+	if strings.Contains(response.Body.String(), "Nothing needs attention") {
+		t.Fatal("overview reported an all-clear without knowing every listed run's outcome")
 	}
 }

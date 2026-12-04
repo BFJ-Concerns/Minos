@@ -96,7 +96,7 @@ func TestRunDetailShowsALiveRunAndSaysWhenARunIsOutOfView(t *testing.T) {
 	}
 
 	missing := visit(site, "/runs/minos-run-gone", session)
-	assertMonitoringPage(t, missing.Code, missing.Body.String(), "This run is not in view", "minos-run-gone", "last 24 hours")
+	assertMonitoringPage(t, missing.Code, missing.Body.String(), "This run is not in view", "minos-run-gone", "last 24 hours, up to 60 runs")
 }
 
 func TestRunDetailSaysWhichReadingFailed(t *testing.T) {
@@ -109,6 +109,59 @@ func TestRunDetailSaysWhichReadingFailed(t *testing.T) {
 	response := visit(site, "/runs/minos-run-widget-4-first.tar.zst", session)
 	assertMonitoringPage(t, response.Code, response.Body.String(),
 		"Live runs could not be read: service.toml unreadable", "Verify finding 1")
+}
+
+func TestRunDetailDistinguishesUnknownCountsFromZero(t *testing.T) {
+	status := shell.StatusDocument{TimingsConfigured: true, Runs: []shell.StatusRun{
+		{Unit: "unreadable", Stage: "starting", Error: "Could not read the run directory"},
+		{Unit: "known-empty", RunDir: "/example", Stage: "starting", Stages: []shell.StatusStage{}, Timings: json.RawMessage(`{"workers":[]}`)},
+	}}
+	read := runReadings(status, []shell.RecentRun{
+		{Archive: "partial", Timings: json.RawMessage(`{"commands":[],"workers":null}`)},
+		{Archive: "no-record"},
+	})
+	site, _ := testSite(t, read, Settings{})
+	session := signIn(t, site)
+	for _, example := range []struct{ id, workers, stages string }{
+		{"unreadable", "Unknown", "Stage count unknown"},
+		{"known-empty", "0", "0 stages recorded"},
+		{"partial", "Unknown", "0 stages recorded"},
+		{"no-record", "Unknown", "Stage count unknown"},
+	} {
+		response := visit(site, "/runs/"+example.id, session)
+		assertMonitoringPage(t, response.Code, response.Body.String(), "Dispatched workers "+example.workers, example.stages)
+	}
+}
+
+func TestRunDetailDoesNotClaimAbsenceFromAReadingItCouldNotTake(t *testing.T) {
+	for _, source := range []string{"live", "archive", "disabled archive"} {
+		t.Run(source, func(t *testing.T) {
+			read := runReadings(shell.StatusDocument{}, nil)
+			want := "Archived run listings are disabled."
+			switch source {
+			case "live":
+				read.Status = func(context.Context) (shell.StatusDocument, error) {
+					return shell.StatusDocument{}, errors.New("no status connection")
+				}
+				want = "Live runs could not be read: no status connection"
+			case "archive":
+				read.RecentRuns = func(context.Context, int, int) ([]shell.RecentRun, time.Time, error) {
+					return nil, time.Time{}, errors.New("no archive connection")
+				}
+				want = "Archived runs could not be read: no archive connection"
+			default:
+				read.RecentRuns = func(context.Context, int, int) ([]shell.RecentRun, time.Time, error) {
+					return nil, time.Time{}, nil
+				}
+			}
+			site, _ := testSite(t, read, Settings{})
+			response := visit(site, "/runs/run-to-find", signIn(t, site))
+			assertMonitoringPage(t, response.Code, response.Body.String(), "Run location unknown", "The available readings did not show run-to-find", want)
+			if strings.Contains(visibleText(response.Body.String()), "No run named") {
+				t.Fatal("run detail claimed absence from an unread source")
+			}
+		})
+	}
 }
 
 func TestTimingsCompareTheWindowsRunsByPhaseAndEngine(t *testing.T) {

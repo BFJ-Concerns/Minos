@@ -44,17 +44,38 @@ func NewStateReader(root string) *StateReader {
 	return &StateReader{root: root, recent: newRecentRunsCache()}
 }
 
+// ConfigurationReadError identifies a failure to read the service or
+// repository settings and preserves the underlying diagnostic.
+type ConfigurationReadError struct {
+	Err error
+}
+
+func (err *ConfigurationReadError) Error() string { return err.Err.Error() }
+func (err *ConfigurationReadError) Unwrap() error { return err.Err }
+
+func (reader *StateReader) serviceConfig() (ServiceConfig, error) {
+	cfg, err := LoadServiceConfig(reader.root)
+	if err != nil {
+		return cfg, &ConfigurationReadError{Err: err}
+	}
+	return cfg, nil
+}
+
 // Configuration reads service.toml and every repository file as they stand
 // on disk now, each repository's settings resolved as the next run will
 // honour them. It is read afresh on every call, so a change saved a moment
-// ago, by hand or from a surface, is what comes back.
+// ago, by hand or from a surface, is what comes back. A partial reading
+// returns the valid repositories alongside RepositoryConfigurationErrors.
 func (reader *StateReader) Configuration() (ServiceConfig, []RepoConfig, error) {
-	cfg, err := LoadServiceConfig(reader.root)
+	cfg, err := reader.serviceConfig()
 	if err != nil {
 		return ServiceConfig{}, nil, err
 	}
-	repos, err := LoadRepoConfigs(cfg)
-	return cfg, repos, err
+	repos, err := readRepoConfigs(cfg, true)
+	if err != nil {
+		return cfg, repos, &ConfigurationReadError{Err: err}
+	}
+	return cfg, repos, nil
 }
 
 // SettingsRepositories lists the identities needed for settings links.
@@ -62,7 +83,7 @@ func (reader *StateReader) Configuration() (ServiceConfig, []RepoConfig, error) 
 func (reader *StateReader) SettingsRepositories() ([]RepoConfig, []string, error) {
 	paths, err := repoConfigPaths(reader.root)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, &ConfigurationReadError{Err: err}
 	}
 	var repos []RepoConfig
 	var unavailable []string
@@ -87,14 +108,22 @@ func (reader *StateReader) SettingsRepositories() ([]RepoConfig, []string, error
 // ServiceSettings reads every setting of service.toml, as it stands on disk
 // now, with where each value comes from (ServiceSettings).
 func (reader *StateReader) ServiceSettings() ([]SettingState, error) {
-	return ServiceSettings(reader.root)
+	states, err := ServiceSettings(reader.root)
+	if err != nil {
+		return nil, &ConfigurationReadError{Err: err}
+	}
+	return states, nil
 }
 
 // RepositorySettings reads every setting of one enrolled repository, as its
 // file and service.toml stand on disk now, with where each value comes from
 // (RepositorySettings).
 func (reader *StateReader) RepositorySettings(repo RepoConfig) ([]SettingState, error) {
-	return RepositorySettings(reader.root, repo)
+	states, err := RepositorySettings(reader.root, repo)
+	if err != nil {
+		return nil, &ConfigurationReadError{Err: err}
+	}
+	return states, nil
 }
 
 // Status reads what /status serves: every live run with the pull request and
@@ -106,7 +135,7 @@ func (reader *StateReader) RepositorySettings(repo RepoConfig) ([]SettingState, 
 // stage it is at; a surface takes the stage from here and never opens a run
 // directory itself, so the record can change form without a surface changing.
 func (reader *StateReader) Status(ctx context.Context) (StatusDocument, error) {
-	cfg, err := LoadServiceConfig(reader.root)
+	cfg, err := reader.serviceConfig()
 	if err != nil {
 		return StatusDocument{}, err
 	}
@@ -120,7 +149,7 @@ func (reader *StateReader) Status(ctx context.Context) (StatusDocument, error) {
 // stamp: a sweep that has stopped running shows as that stamp ageing. Nil
 // means no whole record is there to read.
 func (reader *StateReader) Sweep() (*SweepDeferralDocument, error) {
-	cfg, err := LoadServiceConfig(reader.root)
+	cfg, err := reader.serviceConfig()
 	if err != nil {
 		return nil, err
 	}
@@ -132,7 +161,7 @@ func (reader *StateReader) Sweep() (*SweepDeferralDocument, error) {
 // window. The listing is cached as /runs/recent's is, and shares its cache.
 // A deployment with no recent-timings-command has none to report.
 func (reader *StateReader) RecentRuns(ctx context.Context, hours, limit int) ([]RecentRun, time.Time, error) {
-	cfg, err := LoadServiceConfig(reader.root)
+	cfg, err := reader.serviceConfig()
 	if err != nil {
 		return nil, time.Time{}, err
 	}
@@ -141,7 +170,7 @@ func (reader *StateReader) RecentRuns(ctx context.Context, hours, limit int) ([]
 
 // RepositoryDescription reads the kept description and the last failure, if either exists.
 func (reader *StateReader) RepositoryDescription(repo RepoConfig) (*RepositoryDescription, *DescriptionFailure, error) {
-	cfg, err := LoadServiceConfig(reader.root)
+	cfg, err := reader.serviceConfig()
 	if err != nil {
 		return nil, nil, err
 	}
@@ -158,7 +187,7 @@ func (reader *StateReader) RepositoryDescription(repo RepoConfig) (*RepositoryDe
 // comments. It is a read through the service's own forge adaptation and
 // credential, and each call reaches the forge.
 func (reader *StateReader) ReviewThreads(ctx context.Context, repo RepoConfig, pullRequest int64) ([]forge.ReviewThread, error) {
-	cfg, err := LoadServiceConfig(reader.root)
+	cfg, err := reader.serviceConfig()
 	if err != nil {
 		return nil, err
 	}

@@ -243,6 +243,11 @@
   overflow-wrap: anywhere;
 }
 
+.attention-time {
+  font-weight: 400;
+  white-space: nowrap;
+}
+
 .attention-detail {
   font-size: var(--text-sm);
   color: var(--text-secondary);

@@ -102,7 +102,7 @@
 {{- if not .Default}}
 <span class="setting-value--prose">Not set (required)</span>
 {{- else if .ProseDefault}}
-<span class="setting-value--prose">Default: {{.Default}}</span>
+<span class="setting-value--prose">{{.Default}}</span>
 {{- else}}
 <code class="setting-value--code">{{.Default}}</code>
 {{- end}}

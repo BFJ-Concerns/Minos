@@ -3,7 +3,7 @@
 <div class="page-header">
 <div class="page-header-text">
 <h1>Overview</h1>
-<p class="page-subtitle">Up to {{.MaxConcurrent}} {{if eq .MaxConcurrent 1}}run{{else}}runs{{end}} at a time across {{len .Repositories}} enrolled {{if eq (len .Repositories) 1}}repository{{else}}repositories{{end}}.</p>
+<p class="page-subtitle">Up to {{.MaxConcurrent}} {{if eq .MaxConcurrent 1}}run{{else}}runs{{end}} at a time{{if not .UnreadableRepositories}} across {{len .Repositories}} enrolled {{if eq (len .Repositories) 1}}repository{{else}}repositories{{end}}{{end}}.</p>
 </div>
 <div class="page-actions">
 <a class="btn" href="/live">{{template "icon-live"}}<span>Live runs</span></a>
@@ -26,8 +26,7 @@
 <div class="attention-main">
 <div class="attention-title-line">
 <span class="badge badge--{{.Tone}}">{{.Kind}}</span>
-<span class="attention-title">{{.Title}}</span>
-{{- if .When}}<span class="muted">· {{ago .When}}</span>{{end}}
+<span class="attention-title">{{.Title}}{{if .When}}&nbsp;<span class="attention-time muted">{{ago .When}}</span>{{end}}</span>
 </div>
 <div class="attention-detail">{{.Detail}}</div>
 </div>
@@ -38,16 +37,20 @@
 {{- end}}
 </ul>
 </section>
-{{- else}}
+{{- else if not .Unchecked}}
 <div class="all-clear-bar" role="status">
 <span class="status-dot status-dot--clean" aria-hidden="true"></span>
 <span class="all-clear-title">Nothing needs attention</span>
-<span>
-{{- if and .RecentChecked .HasSweep}}No stopped heads, all enrolled repositories read, and no failed or incomplete runs {{.RecentRunsCovered}}.
-{{- else if .RecentChecked}}No failed or incomplete runs {{.RecentRunsCovered}}.
-{{- else if .HasSweep}}No stopped heads and all enrolled repositories read in the last sweep.
-{{- else}}Configuration loaded cleanly.{{end}}
-</span>
+<span>No stopped heads, no unavailable pull requests, and no failed or incomplete runs {{.RecentRunsCovered}}.</span>
+</div>
+{{- end}}
+{{- if .Unchecked}}
+<div class="banner banner--info" role="status">
+<span class="banner-icon">{{template "icon-eye"}}</span>
+<div class="banner-body">
+<span class="banner-title">Some checks could not be completed</span>
+<p>{{range .Unchecked}}{{.}} {{end}}</p>
+</div>
 </div>
 {{- end}}
 
@@ -78,12 +81,12 @@
 <span class="summary-note">Swept {{ago .SweepCompletedAt}}{{if gt .DeferredCount 0}} · <a href="/queue">{{.DeferredCount}} deferred</a>{{end}}</span>
 {{- else}}
 <div class="summary-value">—</div>
-<span class="summary-note">No sweep recorded yet</span>
+<span class="summary-note">No completed sweep record available</span>
 {{- end}}
 </div>
 
 <div class="summary-item">
-<span class="summary-label">Enrolled</span>
+<span class="summary-label">{{if .UnreadableRepositories}}Readable repository files{{else}}Enrolled{{end}}</span>
 <div class="summary-value">{{len .Repositories}} {{if eq (len .Repositories) 1}}repository{{else}}repositories{{end}}</div>
 <span class="summary-note"><a href="/repositories">Browse directory</a></span>
 </div>
@@ -146,7 +149,7 @@
 <section class="card">
 <div class="card-header">
 <div class="card-title-group">
-<h2 class="card-title">Enrolled repositories <span class="card-count">({{len .Repositories}})</span></h2>
+<h2 class="card-title">{{if .UnreadableRepositories}}Readable repositories{{else}}Enrolled repositories{{end}} <span class="card-count">({{len .Repositories}})</span></h2>
 <span class="card-subtitle">Each enrolled repository is configured by a file under <code>repos/</code>.</span>
 </div>
 <a class="btn btn--sm" href="/repositories">All repositories</a>
@@ -169,11 +172,11 @@
 <tr>
 <td class="col-primary">
 <a class="cell-primary" href="{{repoBasePath .Forge .Owner .Repo}}/findings">{{.Owner}}/{{.Repo}}</a>
-<span class="cell-sub">{{.ReviewMode}} mode · {{.ReviewDepth}} depth</span>
+<span class="cell-sub">{{if .Review.Mode}}{{.Review.Mode}} mode{{else}}Mode unknown{{end}} · {{if .Review.Depth}}{{.Review.Depth}} depth{{else}}Depth unknown{{end}}</span>
 </td>
 <td data-label="Forge" class="col-nowrap">{{.Forge}}</td>
-<td data-label="Severity threshold" class="col-nowrap">{{if .Review.Threshold}}{{.Review.Threshold}}{{else}}<span class="muted">Default</span>{{end}}</td>
-<td data-label="Reviewer" class="col-nowrap mono">{{.BotLogin}}</td>
+<td data-label="Severity threshold" class="col-nowrap">{{if .Review.Threshold}}{{.Review.Threshold}}{{else}}<span class="muted">Unknown</span>{{end}}</td>
+<td data-label="Reviewer" class="col-nowrap"><span class="mono">{{.BotLogin}}</span></td>
 <td class="numeric col-actions">
 <div class="inline-actions">
 <a href="{{repoBasePath .Forge .Owner .Repo}}/findings">Findings</a>
@@ -191,7 +194,7 @@
 <div class="card-body">
 <div class="empty-state">
 <span class="empty-state-icon" aria-hidden="true">{{template "icon-repositories"}}</span>
-<div class="empty-state-title">No repositories enrolled yet</div>
+<div class="empty-state-title">{{if .UnreadableRepositories}}No repository settings could be read{{else}}No repositories enrolled yet{{end}}</div>
 <p class="empty-state-copy">Each enrolled repository is one TOML file under <code>repos/</code> in the configuration directory.</p>
 <a class="btn btn--sm" href="/settings">Review service settings</a>
 </div>

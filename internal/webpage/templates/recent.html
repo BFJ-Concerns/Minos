@@ -44,6 +44,12 @@
 <span class="summary-label">Superseded / other</span>
 <div class="summary-value">{{.OtherCount}}</div>
 </div>
+{{- if .SkippedCount}}
+<div class="summary-item">
+<span class="summary-label">Review skipped</span>
+<div class="summary-value">{{.SkippedCount}}</div>
+</div>
+{{- end}}
 </section>
 
 <div class="toolbar js-only">

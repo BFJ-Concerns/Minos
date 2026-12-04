@@ -81,7 +81,7 @@ func showLive(r *http.Request, read Readings) (any, error) {
 		// A run with no directory has recorded no workers yet, unless the
 		// service could not settle its directory, which it reports as an
 		// error; then its workers, like unreadable timings, are not known.
-		timingsError := run.RunDir != "" && (err != nil || string(run.Timings) == "null") ||
+		timingsError := run.RunDir != "" && (err != nil || timing.Workers == nil) ||
 			run.RunDir == "" && run.Error != ""
 		if timingsError {
 			view.UnreadTimings++

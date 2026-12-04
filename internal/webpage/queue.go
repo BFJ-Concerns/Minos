@@ -61,9 +61,7 @@ func showQueue(_ *http.Request, read Readings) (any, error) {
 		Readied:     len(sweep.Readied),
 		Terminal:    len(sweep.Terminal),
 	}
-	if completed := moment(sweep.CompletedAt); !completed.IsZero() && time.Since(completed) > shippedSweepStaleAfter {
-		view.SweepStale = true
-	}
+	view.SweepStale = sweepOverdue(sweep.CompletedAt)
 
 	var routine, reviewed []queueEntry
 	for _, row := range sweep.Deferrals {
@@ -120,26 +118,36 @@ func showQueue(_ *http.Request, read Readings) (any, error) {
 	return view, nil
 }
 
+func sweepOverdue(stamp string) bool {
+	completed := moment(stamp)
+	return !completed.IsZero() && time.Since(completed) > shippedSweepStaleAfter
+}
+
 func classifyDeferral(reason string) (category, tone string, highlight, needsAttention bool) {
-	lower := strings.ToLower(reason)
 	switch {
 	case reason == shell.StoppedHeadReason:
 		return "Stopped", "danger", true, true
-	case strings.Contains(lower, "unavailable") || strings.Contains(lower, "error"):
+	case strings.HasPrefix(reason, "dependency state unavailable: "):
 		return "Unavailable", "danger", true, true
-	case strings.Contains(lower, "dependenc"):
+	case strings.HasPrefix(reason, "open dependencies: "):
 		return "Dependency", "warning", true, false
 	case reason == shell.CompletedMarkerReason:
 		return "Reviewed", "neutral", false, false
-	case lower == "draft":
+	case reason == "draft":
 		return "Draft", "neutral", false, false
-	case strings.Contains(lower, "work-in-progress") || strings.Contains(lower, "wip"):
+	case strings.HasPrefix(reason, "work-in-progress branch "):
 		return "WIP branch", "neutral", false, false
-	case strings.Contains(lower, "rule") || strings.Contains(lower, "fork") || strings.Contains(lower, "label"):
-		return "Admission rule", "neutral", false, false
-	default:
-		return "Deferred", "neutral", false, false
 	}
+	switch reason {
+	case "pull request snapshot unavailable", "comment commands unavailable",
+		"admission source repository unavailable", "admission changed paths unavailable",
+		"pull request reconciliation failed":
+		return "Unavailable", "danger", true, true
+	}
+	if strings.HasPrefix(reason, "admission ") {
+		return "Admission rule", "neutral", false, false
+	}
+	return "Deferred", "neutral", false, false
 }
 
 func deferralLabel(reason string) string {
