@@ -10,32 +10,45 @@
 # The archive host's receiver owns the listing: archive names begin with a
 # UTC timestamp in ISO basic form, which sorts lexically in time order, so
 # the cutoff travels as a string and no date arithmetic happens anywhere.
+# The Archives screen requests inventory instead, with "latest" or the
+# filename to page before in place of a timing cutoff.
 set -eu
 
-cutoff="${1:-}"
+boundary="${1:-}"
 limit="${2:-60}"
+operation="${3:-list}"
 config="${MINOS_ARCHIVE_CONFIG:-/etc/minos/archive.env}"
 
 fail() {
-  printf 'minos: could not list archived timing records: %s\n' "$1" >&2
+  printf 'minos: could not list archived records: %s\n' "$1" >&2
   exit 1
 }
 
-[ -n "$cutoff" ] || fail "no cutoff given"
+[ -n "$boundary" ] || fail "no listing boundary given"
+case "$operation" in
+  list)
+    case "$boundary" in
+      *[!0-9A-Za-z]*) fail "cutoff must be alphanumeric" ;;
+    esac
+    ;;
+  inventory)
+    case "$boundary" in
+      *[!0-9A-Za-z_.-]*) fail "invalid bundle cursor" ;;
+    esac
+    ;;
+  *) fail "unknown listing operation" ;;
+esac
 # shellcheck source=scripts/run-body/archive-transport.sh
 . "$(CDPATH= cd -- "$(dirname "$0")" && pwd)/archive-transport.sh"
 archive_configuration_load "$config" || fail "$archive_configuration_problem"
 
-# The cutoff and limit travel as words of the receiver's request, which
-# admits alphanumerics only; anything else is refused here before a call.
-case "$cutoff$limit" in
-  *[!0-9A-Za-z]*) fail "cutoff and limit must be alphanumeric" ;;
+case "$limit" in
+  *[!0-9]*) fail "limit must be a whole number" ;;
 esac
-
 
 # A listing is short and repeats: the operator surface asks again every few
 # minutes. Persistence outlasts that gap, so a steady caller holds one session
 # open instead of announcing itself to the archive host on every poll.
 archive_transport_open listing 600
 
-archive_ssh "list $cutoff $limit" || fail "the archive host could not be reached"
+archive_ssh "$operation $boundary $limit" || fail "the archive host did not return a listing"

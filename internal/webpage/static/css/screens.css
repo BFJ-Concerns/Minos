@@ -357,3 +357,25 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Operator records can contain long file names and diagnostics. */
+.records-table td {
+  overflow-wrap: anywhere;
+}
+
+.records-table td:has(> time, > code),
+.records-table td.numeric {
+  white-space: nowrap;
+}
+
+.records-table .record-identity {
+  min-width: 11rem;
+}
+
+.records-table .record-cause {
+  min-width: 18rem;
+}
+
+.records-table .record-pull-request {
+  min-width: 8rem;
+}

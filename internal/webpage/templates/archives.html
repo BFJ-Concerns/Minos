@@ -1,9 +1,9 @@
 {{define "content"}}
-<div class="stack skeleton-frame">
+<div class="stack stagger">
 <div class="page-header">
 <div class="page-header-text">
 <h1>Archives</h1>
-<p class="page-subtitle">Compressed terminal run bundles: agent transcripts, rollouts, Ensemble run records, run reports, and timing records.</p>
+<p class="page-subtitle">Compressed terminal run bundles and archive retries.</p>
 </div>
 <div class="page-actions">
 <a class="btn btn--sm" href="/recent">Recent runs</a>
@@ -11,64 +11,66 @@
 </div>
 </div>
 
-{{template "skeleton-banner" .Notice}}
-
-<section class="stat-grid skeleton-surface" aria-hidden="true">
+<section class="stat-grid" aria-label="Archive summary">
 <article class="stat-card">
-<span class="stat-label">Archive destination</span>
-<span class="sk sk--title sk-w-80"></span>
-<span class="sk sk--text sk-w-60"></span>
+<span class="stat-label">Archive retry command</span>
+<div class="stat-value">{{if .ArchiveRetryConfigured}}Configured{{else if .InventoryError}}—{{else}}Off{{end}}</div>
 </article>
 <article class="stat-card">
-<span class="stat-label">Stored bundles</span>
-<span class="sk sk--metric"></span>
-<span class="sk sk--text sk-w-50"></span>
+<span class="stat-label">Stored bundles shown</span>
+<div class="stat-value">{{if and .ListingConfigured (not .InventoryError)}}{{len .Rows}}{{else}}—{{end}}</div>
 </article>
 <article class="stat-card">
-<span class="stat-label">Refused / pending</span>
-<span class="sk sk--metric"></span>
-<span class="sk sk--text sk-w-70"></span>
+<span class="stat-label">Waiting for archive retry</span>
+<div class="stat-value">{{if .ResidueError}}—{{else}}{{.Pending}}{{end}}</div>
 </article>
 <article class="stat-card">
-<span class="stat-label">Compressed footprint</span>
-<span class="sk sk--metric"></span>
-<span class="sk sk--text sk-w-60"></span>
+<span class="stat-label">Compressed size shown</span>
+<div class="stat-value">{{if and .ListingConfigured (not .InventoryError)}}{{.Footprint}}{{else}}—{{end}}</div>
 </article>
 </section>
 
-<section class="card skeleton-surface" aria-hidden="true">
+{{- with .InventoryError}}
+<div class="banner banner--warning" role="status">
+<span class="banner-icon">{{template "icon-alert"}}</span>
+<div class="banner-body"><span class="banner-title">Bundle listing could not be read in full</span><pre>{{.}}</pre></div>
+</div>
+{{- end}}
+{{- with .ResidueError}}
+<div class="banner banner--warning" role="status">
+<span class="banner-icon">{{template "icon-alert"}}</span>
+<div class="banner-body"><span class="banner-title">Archive retries could not be counted</span><pre>{{.}}</pre></div>
+</div>
+{{- end}}
+
+{{- if .Rows}}
+<section class="card">
 <div class="card-header">
 <div class="card-title-group">
 <h2 class="card-title">Archived run bundles</h2>
-<span class="card-subtitle">Each terminal run compressed before scratch deletion, with its timing record beside it.</span>
+<span class="card-subtitle">Newest first.</span>
 </div>
-<span class="sk sk--pill"></span>
 </div>
 <div class="card-body card-body--flush">
-<div class="table-wrap">
-<table class="data-table">
+<div class="table-wrap" tabindex="0" role="region" aria-label="Archived run bundles">
+<table class="data-table records-table">
 <thead>
 <tr>
 <th scope="col">Pull request / Unit</th>
 <th scope="col">Outcome</th>
-<th scope="col">Contents</th>
+<th scope="col">Timing sidecar</th>
 <th scope="col">Archived</th>
 <th scope="col" class="numeric">Size</th>
 </tr>
 </thead>
 <tbody>
-{{- range seq 6}}
+{{- range .Rows}}
 <tr>
-<td><span class="sk sk--text sk-w-80"></span></td>
-<td><span class="sk sk--pill"></span></td>
-<td>
-<div class="row">
-<span class="sk sk--pill"></span>
-<span class="sk sk--pill"></span>
-</div>
-</td>
-<td><span class="sk sk--text sk-w-60"></span></td>
-<td class="numeric"><span class="sk sk--text sk-w-50"></span></td>
+<td class="record-identity">{{if ne .RunView.DisplayName .Name}}<strong>{{.RunView.DisplayName}}</strong><br>{{end}}<span class="secondary">{{.Name}}</span></td>
+<td><span class="badge badge--{{.RunView.Tone}}">{{.RunView.Outcome}}</span></td>
+<td>{{if .HasSidecar}}{{if .Run.Timings}}Available{{else}}Unreadable{{end}}{{else}}Missing{{end}}</td>
+<td>{{ago .Run.ArchivedAt}}</td>
+<td class="numeric">{{.Size}}</td>
 </tr>
 {{- end}}
 </tbody>
@@ -76,5 +78,23 @@
 </div>
 </div>
 </section>
+{{- else if not .InventoryError}}
+<div class="empty-state">
+<span class="empty-state-icon" aria-hidden="true">{{template "icon-archives"}}</span>
+{{- if .ListingConfigured}}
+<div class="empty-state-title">{{if .Paged}}No older bundles are available{{else}}No bundles have been archived{{end}}</div>
+{{- else}}
+<div class="empty-state-title">Archive listing is disabled</div>
+<p class="empty-state-copy">Set <code>runs.recent-timings-command</code> to the archive listing command to see stored bundles.</p>
+<a class="btn btn--sm" href="/settings">Open service settings</a>
+{{- end}}
+</div>
+{{- end}}
+{{- if or .Older .Paged}}
+<nav class="row-between" aria-label="Archive pages">
+{{- if .Paged}}<a class="btn btn--sm" href="/archives">Newest bundles</a>{{end}}
+{{- if .Older}}<a class="btn btn--sm" href="{{.Older}}">Older bundles</a>{{end}}
+</nav>
+{{- end}}
 </div>
 {{end}}

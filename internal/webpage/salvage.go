@@ -2,35 +2,42 @@ package webpage
 
 import (
 	"net/http"
+
+	"github.com/BFJ-Concerns/Minos/internal/shell"
 )
 
-// Crash salvage shows dead predecessor run directories awaiting sweep,
-// refused archives held for retry, and digests of crashed runs recovered by
-// recent salvage passes.
-//
-// Skeleton: waiting on shell.StateReader to expose dead-residue directory
-// inspection under runs.dir and recorded salvage digests.
+const salvageDigestLimit = 20
+
 var salvagePage = Page{
 	Path:        "/salvage",
 	Title:       "Crash salvage",
-	Description: "Dead predecessor residue sweeps, failure digests, and refused archives.",
+	Description: "Dead run directories, recovered evidence, and archive retries.",
 	NavGroup:    NavReliability,
 	NavIcon:     "salvage",
-	Skeleton:    true,
 	Template:    "salvage.html",
 	Show:        showSalvage,
 }
 
 type salvageView struct {
-	Notice skeletonNotice
+	Residue      []shell.RunResidue
+	Digests      []shell.SalvageDigest
+	RetryCount   int
+	DigestLimit  int
+	ResidueError error
+	DigestError  error
 }
 
-func showSalvage(_ *http.Request, _ Readings) (any, error) {
-	return salvageView{
-		Notice: skeletonNotice{
-			Title:     "Crash salvage view is not built yet",
-			Summary:   "This screen will show dead predecessor run directories awaiting sweep, refused archives retained for retry, and the failure digests salvaged before cleanup.",
-			WaitingOn: "a StateReader reading for pending run residue under runs.dir and recent salvage recovery records",
-		},
-	}, nil
+func showSalvage(r *http.Request, read Readings) (any, error) {
+	residue, residueErr := read.RunResidue(r.Context())
+	digests, digestErr := read.SalvageDigests(salvageDigestLimit)
+	view := salvageView{
+		Residue: residue, Digests: digests, DigestLimit: salvageDigestLimit,
+		ResidueError: residueErr, DigestError: digestErr,
+	}
+	for _, run := range residue {
+		if run.ArchivePending {
+			view.RetryCount++
+		}
+	}
+	return view, nil
 }
