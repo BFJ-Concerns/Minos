@@ -41,7 +41,7 @@ var (
 // FailureLedger reads the driver's local log and the local ledger checkout
 // when configured. A deployment can use both at once.
 func (reader *StateReader) FailureLedger() (FailureLedger, error) {
-	cfg, err := LoadServiceConfig(reader.root)
+	cfg, err := reader.serviceConfig()
 	if err != nil {
 		return FailureLedger{}, err
 	}
@@ -64,7 +64,7 @@ func (reader *StateReader) FailureLedger() (FailureLedger, error) {
 // log or ledger checkout, up to limit. It reads the checkout as it stands,
 // including digests which could not be published to the forge.
 func (reader *StateReader) SalvageDigests(limit int) ([]SalvageDigest, error) {
-	cfg, err := LoadServiceConfig(reader.root)
+	cfg, err := reader.serviceConfig()
 	if err != nil {
 		return nil, err
 	}

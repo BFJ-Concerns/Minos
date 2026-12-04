@@ -1,6 +1,8 @@
 package webpage
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -221,5 +223,40 @@ func TestAnUnknownAddressShowsTheFailureScreenInTheFrame(t *testing.T) {
 	}
 	if strings.Contains(shown, "404 page not found") || strings.Contains(shown, "Diagnostic detail") {
 		t.Errorf("the unknown address shows a bare or diagnostic error: %s", shown)
+	}
+}
+
+func TestFailureOffersSettingsOnlyForConfigurationReadErrors(t *testing.T) {
+	for _, example := range []struct {
+		label string
+		err   error
+		link  bool
+	}{
+		{"settings reading", &shell.ConfigurationReadError{Err: errors.New("bad input")}, true},
+		{"other reading", errors.New("timings command could not open repos/report.toml"), false},
+	} {
+		t.Run(example.label, func(t *testing.T) {
+			site, _ := testSite(t, Readings{Status: func(context.Context) (shell.StatusDocument, error) {
+				return shell.StatusDocument{}, example.err
+			}}, Settings{})
+			response := visit(site, "/live", signIn(t, site))
+			body := visibleText(response.Body.String())
+			if response.Code != http.StatusInternalServerError || !strings.Contains(body, example.err.Error()) {
+				t.Fatalf("live reading failure was not shown: %d %s", response.Code, body)
+			}
+			if strings.Contains(body, "Open settings") != example.link {
+				t.Fatalf("unexpected settings action after %q: %s", example.err, body)
+			}
+		})
+	}
+	// A failure from the real StateReader reaches the page with its origin.
+	root, read, _ := configurationRoot(t)
+	if err := os.Remove(filepath.Join(root, "service.toml")); err != nil {
+		t.Fatal(err)
+	}
+	site, _ := testSite(t, read, Settings{})
+	response := visit(site, "/queue", signIn(t, site))
+	if response.Code != http.StatusInternalServerError || !strings.Contains(response.Body.String(), `href="/settings">Open settings</a>`) {
+		t.Fatalf("configuration read failure did not offer settings: %d %s", response.Code, visibleText(response.Body.String()))
 	}
 }

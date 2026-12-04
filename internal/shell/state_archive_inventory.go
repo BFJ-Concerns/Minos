@@ -31,7 +31,7 @@ type ArchiveBundle struct {
 // timing sidecars. Older listing commands are identified by the missing
 // protocol marker, so their sidecar listings cannot be mistaken for bundles.
 func (reader *StateReader) ArchiveInventory(ctx context.Context, before string, limit int) (ArchiveInventory, error) {
-	cfg, err := LoadServiceConfig(reader.root)
+	cfg, err := reader.serviceConfig()
 	if err != nil {
 		return ArchiveInventory{}, err
 	}

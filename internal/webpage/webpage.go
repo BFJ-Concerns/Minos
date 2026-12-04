@@ -267,11 +267,7 @@ func (site *site) fail(w http.ResponseWriter, r *http.Request, page Page, err er
 	} else {
 		log.Printf("web page %s: %v", r.URL.Path, err)
 	}
-	lowerErr := strings.ToLower(err.Error())
-	isConfigErr := strings.Contains(lowerErr, "toml") ||
-		strings.Contains(lowerErr, "config") ||
-		strings.Contains(lowerErr, "setting") ||
-		strings.Contains(lowerErr, "repos/")
+	var configErr *shell.ConfigurationReadError
 
 	unknownAddress := page.Path == "" && status == http.StatusNotFound
 	failed := failurePage
@@ -292,7 +288,7 @@ func (site *site) fail(w http.ResponseWriter, r *http.Request, page Page, err er
 		UnknownAddress: unknownAddress,
 		IsOverview:     page.Path == "/{$}",
 		IsSettings:     page.Path == "/settings" || strings.HasSuffix(page.Path, "/settings"),
-		IsConfigErr:    isConfigErr,
+		IsConfigErr:    errors.As(err, &configErr),
 		LiveRetry:      liveRetry,
 		RetrySec:       int(page.Refresh / time.Second),
 		RequestPath:    r.URL.RequestURI(),

@@ -25,7 +25,7 @@ type RunResidue struct {
 // the sweep's liveness and handoff rules without taking the admission lock
 // or changing run state. The reading can age as soon as a sweep starts.
 func (reader *StateReader) RunResidue(ctx context.Context) ([]RunResidue, error) {
-	cfg, err := LoadServiceConfig(reader.root)
+	cfg, err := reader.serviceConfig()
 	if err != nil {
 		return nil, err
 	}

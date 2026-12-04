@@ -14,7 +14,7 @@
 {{- end}}
 {{- if and .IsNotFound (not .UnknownAddress)}}
 <a class="btn" href="/repositories">Repositories</a>
-{{- else if and (not .IsNotFound) (not .IsSettings) (or .IsConfigErr .IsOverview)}}
+{{- else if and (not .IsNotFound) (not .IsSettings) .IsConfigErr}}
 <a class="btn" href="/settings">Open settings</a>
 {{- end}}
 </div>
