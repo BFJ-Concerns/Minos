@@ -161,9 +161,11 @@
   --space-10: 2.5rem;
 
   /* Radii */
-  --radius-sm: 6px;
-  --radius-md: 9px;
-  --radius-lg: 12px;
+  --radius-xs: 3px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-pill: 6px;
   --radius-full: 999px;
 
   /* Motion */

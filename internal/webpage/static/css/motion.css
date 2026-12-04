@@ -324,7 +324,7 @@
 
 .wt-file {
   display: inline-flex;
-  border-radius: 5px;
+  border-radius: var(--radius-xs);
   cursor: pointer;
   transition: opacity var(--dur-fast) var(--ease-out);
 }

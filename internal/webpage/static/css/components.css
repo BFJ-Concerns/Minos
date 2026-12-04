@@ -335,7 +335,7 @@
   align-items: center;
   gap: 0.35rem;
   padding: 0.14rem 0.55rem;
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-pill);
   font-size: 0.8125rem;
   font-weight: 600;
   line-height: 1.35;
@@ -1026,7 +1026,7 @@ textarea.input {
   align-items: center;
   gap: 0.4rem;
   padding: 0.36rem 0.78rem;
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-pill);
   border: 1px solid var(--border-default);
   background: var(--bg-surface);
   color: var(--text-secondary);
@@ -1216,7 +1216,7 @@ textarea.input {
   color: var(--text-primary);
   background: var(--bg-code);
   border: 1px solid var(--border-subtle);
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   padding: 0.08rem 0.42rem;
   overflow-wrap: anywhere;
 }
@@ -1347,7 +1347,7 @@ textarea.input {
   align-items: center;
   gap: 0.25rem;
   padding: 0.16rem 0.42rem;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   border: 1px solid var(--border-default);
   background: var(--bg-surface);
   color: var(--text-secondary);
