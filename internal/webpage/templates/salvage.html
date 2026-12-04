@@ -57,7 +57,7 @@
 {{- range .Residue}}
 <tr>
 <td class="col-primary cell-primary mono">{{.Directory}}</td>
-<td data-label="Pull request">{{if .PullRequest}}{{.PullRequest}}{{else}}—{{end}}</td>
+<td data-label="Pull request">{{if .PullRequest}}{{.PullRequest}}{{if .PullRequestFromUnit}} <span class="muted">(from the unit name)</span>{{end}}{{else}}—{{end}}</td>
 <td data-label="State">{{if .ArchivePending}}<span class="badge badge--warning">Archive retry</span>{{else if .FailureChecked}}<span class="badge badge--info">Awaiting cleanup</span>{{else}}<span class="badge badge--neutral">Awaiting salvage</span>{{end}}</td>
 </tr>
 {{- end}}

@@ -119,6 +119,20 @@ func TestStateReaderResidueExcludesLiveAndOwnedDirectories(t *testing.T) {
 	}
 }
 
+func TestStateReaderResidueNamesAPullRequestFromItsUnit(t *testing.T) {
+	cfg := statusTestConfig(t)
+	original := commandCombinedOutput
+	t.Cleanup(func() { commandCombinedOutput = original })
+	commandCombinedOutput = func(context.Context, string, ...string) ([]byte, error) { return nil, nil }
+	// No record of the run and no enrolled repository names it.
+	dead := filepath.Join(cfg.Runs.Dir, "minos-run-forgejo-harbour-works-parcel-router-pr12-dead")
+	writeTestFile(t, filepath.Join(dead, archivePendingFile), "archive")
+	residue, err := NewStateReader(cfg.Root).RunResidue(t.Context())
+	if err != nil || len(residue) != 1 || residue[0].PullRequest != "harbour-works-parcel-router #12" || !residue[0].PullRequestFromUnit {
+		t.Fatalf("residue = %+v, %v", residue, err)
+	}
+}
+
 func TestStateReaderResidueDoesNotLogRejectedHandoffs(t *testing.T) {
 	cfg := statusTestConfig(t)
 	original := commandCombinedOutput

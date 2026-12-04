@@ -28,7 +28,10 @@ func TestOperatorServiceRecords(t *testing.T) {
 			}}, nil
 		},
 		RunResidue: func(context.Context) ([]shell.RunResidue, error) {
-			return []shell.RunResidue{{Directory: "minos-run-widget-dead", ArchivePending: true, PullRequest: "acme/widget #7"}}, nil
+			return []shell.RunResidue{
+				{Directory: "minos-run-widget-dead", ArchivePending: true, PullRequest: "acme/widget #7"},
+				{Directory: "minos-run-forgejo-gone-repo-pr9-dead", PullRequest: "gone-repo #9", PullRequestFromUnit: true},
+			}, nil
 		},
 		SalvageDigests: func(int) ([]shell.SalvageDigest, error) {
 			return []shell.SalvageDigest{{RecordedAt: now, Directory: "minos-run-widget-crashed", Evidence: "<script>plain text</script>"}}, nil
@@ -42,7 +45,7 @@ func TestOperatorServiceRecords(t *testing.T) {
 	}{
 		{"/archives", []string{"terminal.tar.zst", "legacy.tar.zst", "acme/widget #7", "Clean", "2.5 KiB", "Missing", "Waiting for archive retry"}},
 		{"/failures", []string{"acme/widget#7", "stop-status", "forge returned <error>", "Ledger source paths", "/records/failure.log"}},
-		{"/salvage", []string{"minos-run-widget-dead", "Archive retry", "minos-run-widget-crashed", "<script>plain text</script>"}},
+		{"/salvage", []string{"minos-run-widget-dead", "Archive retry", "gone-repo #9 (from the unit name)", "minos-run-widget-crashed", "<script>plain text</script>"}},
 	} {
 		t.Run(test.path, func(t *testing.T) {
 			reply := visit(site, test.path, session)
