@@ -165,7 +165,7 @@ func settingsCatalogue() []Setting {
 		repositorySetting("markers", "The marks Minos sets on a pull request (in-flight, clean, attention), each a reaction or a label.", `👀 in flight, 👍 clean and no attention marker.`, TOMLForm),
 	}
 	for _, role := range routingRoles {
-		settings = append(settings, repositorySetting("routing."+role, "The engine, model and effort the "+role+" role runs on, as {engine, model, effort}; the whole role is one setting.", "The shipped pairing: proposing and planning roles and the walkthrough's diagrams on Codex, the verifier, judgement, description and walkthrough on Claude, where both engines are provisioned; the one provisioned engine otherwise.", TOMLForm))
+		settings = append(settings, repositorySetting("routing."+role, "The engine, model and effort the "+role+" role runs on, as {engine, model, effort}; the whole role is one setting.", "With both engines provisioned, the shipped pairing proposes on Codex (gpt-6.2-sol) and verifies on Claude (claude-opus-5-5), both at medium effort. Planning and walkthrough diagrams use Codex. Judgement, description and walkthrough use Claude. With one engine provisioned, every role uses it.", TOMLForm))
 	}
 	for _, concern := range specialistConcerns {
 		settings = append(settings, repositorySetting("routing.concerns."+concern, "The engine, model and effort the "+concern+" specialist proposes on, as {engine, model, effort}.", "The proposer's routing.", TOMLForm))

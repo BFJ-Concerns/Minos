@@ -156,7 +156,8 @@ signature-header = "X-Forgejo-Signature"
 # Roles: exploration, proposer, verifier, brief-planner, judgement,
 # description, walkthrough and walkthrough-diagrams.
 # With both engines provisioned, proposing and planning roles default to
-# Codex. The proposer uses gpt-6.2-astra and the planning roles gpt-6.1-sol.
+# Codex. The proposer uses gpt-6.2-sol at medium effort. Planning roles
+# use gpt-6.1-sol at high effort.
 # The verifier, the judgement stages and the description stage default to
 # Claude at medium effort (claude-opus-5-5). The walkthrough defaults to
 # Claude and its diagrams to Codex (gpt-6.1-sol), both at xhigh effort.

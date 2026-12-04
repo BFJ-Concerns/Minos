@@ -188,8 +188,8 @@ test("the script emits an envelope with every routed leg and raw verifier output
     result.requiredModelEvidence.map(({ role, pinnedModel }) => ({ role, pinnedModel })),
     [
       { role: "exploration", pinnedModel: "gpt-6.1-sol" },
-      { role: "specialist", pinnedModel: "gpt-6.2-astra" },
-      { role: "specialist", pinnedModel: "gpt-6.2-astra" },
+      { role: "specialist", pinnedModel: "gpt-6.2-sol" },
+      { role: "specialist", pinnedModel: "gpt-6.2-sol" },
       { role: "merge", pinnedModel: "claude-opus-5-5" },
       { role: "verifier", pinnedModel: "claude-opus-5-5" },
     ],
@@ -297,14 +297,14 @@ test("a specialist may omit an empty observation array", async () => {
   assert.equal(calls.filter((call) => call.opts.label?.startsWith("verify-")).length, 0);
 });
 
-test("all findings are proposed on Astra and verified cross-family on Claude", async () => {
+test("all findings are proposed on GPT Sol and verified cross-family on Claude Opus", async () => {
   const plan = [unit("correct", "logic"), unit("secure", "security")];
   const { calls } = await runScript(ARGS, responder({ exploration: explorationFixture({ plan }) }));
   const correctness = calls.find((call) => call.opts.label === "specialist-1-logic-codex");
   const security = calls.find((call) => call.opts.label === "specialist-2-security-codex");
   const verifiers = calls.filter((call) => call.opts.label?.startsWith("verify-"));
-  assert.deepEqual([correctness.opts.engine, correctness.opts.model], ["codex", "gpt-6.2-astra"]);
-  assert.deepEqual([security.opts.engine, security.opts.model], ["codex", "gpt-6.2-astra"]);
+  assert.deepEqual([correctness.opts.engine, correctness.opts.model], ["codex", "gpt-6.2-sol"]);
+  assert.deepEqual([security.opts.engine, security.opts.model], ["codex", "gpt-6.2-sol"]);
   assert.ok(verifiers.length > 0);
   assert.ok(verifiers.every((call) => call.opts.engine === "claude" && call.opts.model === "claude-opus-5-5"));
   assert.ok(specialistCalls(calls).every((call) => call.opts.engine !== "claude"));
@@ -375,21 +375,21 @@ test("a routed concern's specialists propose on its own routing and the other co
     concernRouting: { security: { engine: "claude", effort: "high" }, tests: { effort: "low" } },
   });
   assert.deepEqual(args.concernRouting.security, { engine: "claude", model: "claude-opus-5-5", effort: "high" });
-  assert.deepEqual(args.concernRouting.tests, { engine: "codex", model: "gpt-6.2-astra", effort: "low" });
+  assert.deepEqual(args.concernRouting.tests, { engine: "codex", model: "gpt-6.2-sol", effort: "low" });
   assert.deepEqual(args.concernRouting.logic, args.routing.proposer);
   const plan = [unit("correct", "logic"), unit("secure", "security"), unit("tested", "tests")];
   const { result, calls } = await runScript(args, responder({ exploration: explorationFixture({ plan }) }));
   assert.deepEqual(
     specialistCalls(calls).map((call) => [call.opts.label, call.opts.engine, call.opts.model, call.opts.effort]),
     [
-      ["specialist-1-logic-codex", "codex", "gpt-6.2-astra", "medium"],
+      ["specialist-1-logic-codex", "codex", "gpt-6.2-sol", "medium"],
       ["specialist-2-security-claude", "claude", "claude-opus-5-5", "high"],
-      ["specialist-3-tests-codex", "codex", "gpt-6.2-astra", "low"],
+      ["specialist-3-tests-codex", "codex", "gpt-6.2-sol", "low"],
     ],
   );
   assert.deepEqual(
     result.requiredModelEvidence.filter((leg) => leg.role === "specialist").map((leg) => leg.pinnedModel),
-    ["gpt-6.2-astra", "claude-opus-5-5", "gpt-6.2-astra"],
+    ["gpt-6.2-sol", "claude-opus-5-5", "gpt-6.2-sol"],
   );
   assert.deepEqual(result.dispatches.map((dispatch) => dispatch.family), ["codex", "claude", "codex"]);
 });
@@ -403,7 +403,7 @@ test("a finding from a concern routed to the verifier's engine is verified by th
     .map((call) => [call.opts.label, [call.opts.engine, call.opts.model, findingsFromVerifierPrompt(call.prompt).map((entry) => entry.id)]]));
   assert.deepEqual(verified, {
     "verify-1-claude": ["claude", "claude-opus-5-5", ["specialist-1-logic-codex:1"]],
-    "verify-1-codex": ["codex", "gpt-6.2-astra", ["specialist-2-security-claude:1"]],
+    "verify-1-codex": ["codex", "gpt-6.2-sol", ["specialist-2-security-claude:1"]],
   });
 });
 
@@ -1140,7 +1140,7 @@ test("a finding a verifier raises is verified by a later leg, and one the last r
   assert.deepEqual(verifierLabels, ["verify-1-claude", "verify-round-2-1-codex", "verify-round-3-1-claude"]);
   assert.deepEqual(
     calls.filter((call) => call.opts.label?.startsWith("verify-")).map((call) => [call.opts.engine, call.opts.model]),
-    [["claude", "claude-opus-5-5"], ["codex", "gpt-6.2-astra"], ["claude", "claude-opus-5-5"]],
+    [["claude", "claude-opus-5-5"], ["codex", "gpt-6.2-sol"], ["claude", "claude-opus-5-5"]],
     "each round is verified by the family that did not raise its findings",
   );
   assert.deepEqual(result.proposedFindings.map(({ id, proposingLabel, verifyLabel }) => ({ id, proposingLabel, verifyLabel })), [

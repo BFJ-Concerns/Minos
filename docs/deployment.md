@@ -18,7 +18,7 @@ to reach a Node of that version too. `scripts/expected-tool-versions`
 records recommended minimum version ranges, Node 26.12.0 among them.
 Newer stable versions satisfy those ranges without a warning. The
 default routing uses both engines: `claude-opus-5-5` on Claude Code, and
-`gpt-6.2-astra` and `gpt-6.1-sol` on Codex. That takes a Claude Code
+`gpt-6.2-sol` and `gpt-6.1-sol` on Codex. That takes a Claude Code
 subscription or gateway credential for the Claude engine, and a Codex
 (ChatGPT) account or a model provider Codex can reach, such as a gateway,
 for the Codex engine. A host with only one engine
@@ -330,8 +330,8 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    Claude. With one engine provisioned, every
    role runs on it. A role on
    Claude defaults to `claude-opus-5-5`; on Codex the `proposer` defaults to
-   `gpt-6.2-astra` and every other role to `gpt-6.1-sol`. Default effort is `high` for
-   `exploration` and `brief-planner`, `xhigh` for `walkthrough` and
+   `gpt-6.2-sol` and every other role to `gpt-6.1-sol`. Default effort is
+   `high` for `exploration` and `brief-planner`, `xhigh` for `walkthrough` and
    `walkthrough-diagrams`, and `medium` for `proposer`,
    `verifier`, `judgement` and `description`. `judgement` is the role
    of the run driver's one-shot judgement stages
