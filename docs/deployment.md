@@ -850,10 +850,9 @@ writing the incomplete summary and status; writing the walkthrough; and
 writing the run report. A continuation withdraws nothing, since its
 successor inherits the marker, and a superseded run withdraws the marker
 from the pull request's new head. A failed duty is reported and the rest still run.
-The driver writes the ending to the run directory's `lead-complete` file
-after recording the failure and withdrawing the marker and before the
-walkthrough, under the condition the table's last column gives. A
-run stopped after that write keeps a `clean` or `changes-requested`
+The ending is written to the run directory's `lead-complete` file under
+the condition the table's last column gives, before the walkthrough is
+written. A run stopped after that write keeps a `clean` or `changes-requested`
 verdict and, in the usual case, exits as a successful run, and a run whose
 ending was never written exits as unfinished; `on_exit` in
 `scripts/run-body/run-body` decides the exit and the failure-log entry in
@@ -1297,8 +1296,10 @@ Recognised fields:
 ### Engagement rules
 
 A root brief with no `relevance`, no `occasion`, and no path scope is
-deterministically skipped — it has no trigger to engage on. Add at least one
-of those to make it run.
+deterministically skipped — it has no trigger to engage on. To make it run
+in a Minos deployment, give it a `relevance` or move it into a directory
+under `.review/` so it takes that path scope; an `occasion` does not help,
+since the runs Minos starts name none.
 
 A brief engages when any of its triggers is satisfied: changed files within
 its path scope, a matched `occasion`, or a `relevance` the change matches.

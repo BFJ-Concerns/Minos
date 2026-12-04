@@ -59,7 +59,10 @@ The sidebar groups the screens under **Monitor**, **History & Insights**,
 **Reliability** and **Configuration**. A screen holds no state of its own:
 it reads what it shows each time it is opened, from the configuration, the
 runs directory, the archive host or the forge, so it shows what those say
-at that moment. Several screens have nothing to show until the deployment
+at that moment. The one exception is the listing of timing sidecars on the
+archive host, behind **Recent runs**, **Timings**, **Run detail** and the
+overview's check of recent runs: it is cached for two minutes by default,
+and **Recent runs** says when the archive host was last listed. Several screens have nothing to show until the deployment
 sets the setting or reaches the host they read:
 
 | Screen | Address | What it reads | What it needs to show anything |
@@ -334,7 +337,17 @@ where each per-repository setting shows whether the repository's file, the
 service-wide value in `service.toml` or the default sets it. Open a setting
 to change it, or to remove it from that file so the next level out applies
 again; a list or table is typed as the file would hold it after the key's
-equals sign.
+equals sign. For `push-inspection.outcomes`, a list:
+
+```toml
+["increment", "full"]
+```
+
+For `admission`, a table, written inline:
+
+```toml
+{ labels = ["minos"], exclude-labels = ["do-not-review"] }
+```
 
 - A change is written to the same file you would edit by hand, `service.toml`
   or the repository's file under `repos/`. The surrounding comments and
