@@ -3,7 +3,7 @@
 <div class="page-header">
 <div class="page-header-text">
 <h1>Repositories</h1>
-<p class="page-subtitle">{{len .Repositories}} enrolled {{if eq (len .Repositories) 1}}repository{{else}}repositories{{end}}{{if not .Rejected}} across {{.ForgeCount}} {{if eq .ForgeCount 1}}forge{{else}}forges{{end}}{{end}}.</p>
+<p class="page-subtitle">{{len .Repositories}} {{if not .Rejected}}enrolled {{end}}{{if eq (len .Repositories) 1}}repository{{else}}repositories{{end}}{{if .Rejected}} with valid configuration{{else}} across {{.ForgeCount}} {{if eq .ForgeCount 1}}forge{{else}}forges{{end}}{{end}}.</p>
 </div>
 <div class="page-actions">
 <a class="btn" href="/settings">{{template "icon-settings"}}<span>Service defaults</span></a>
@@ -14,7 +14,8 @@
 <div class="banner banner--danger" role="alert">
 <span class="banner-icon">{{template "icon-alert"}}</span>
 <div class="banner-body">
-<span class="banner-title">Repository configurations rejected</span>
+<span class="banner-title">{{if eq (len .Rejected) 1}}Repository configuration rejected{{else}}Repository configurations rejected{{end}}</span>
+<p>New reviews are blocked for every repository until the rejected configuration is fixed.</p>
 <ul>
 {{- range .Rejected}}
 <li>{{.}}</li>
@@ -96,7 +97,7 @@
 <div class="empty-state" data-filter-empty hidden>
 <span class="empty-state-icon" aria-hidden="true">{{template "icon-search"}}</span>
 <div class="empty-state-title">No matching repositories</div>
-<p class="empty-state-copy">Try clearing your search filter to see all enrolled repositories.</p>
+<p class="empty-state-copy">Clear your search filter to see all listed repositories.</p>
 </div>
 {{- else if not .Rejected}}
 <div class="empty-state">

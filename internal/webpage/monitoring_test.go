@@ -421,6 +421,7 @@ func TestOverviewAgreesWithQueueAboutSweepAttention(t *testing.T) {
 }
 
 func TestOverviewAndDirectoryKeepValidRepositoriesAvailable(t *testing.T) {
+	const blockedReviews = "New reviews are blocked for every repository until the rejected configuration is fixed."
 	for _, tc := range []struct {
 		name, content, diagnostic string
 	}{
@@ -449,14 +450,18 @@ func TestOverviewAndDirectoryKeepValidRepositoriesAvailable(t *testing.T) {
 			site, _ := testSite(t, read, Settings{})
 			session := signIn(t, site)
 			response := visit(site, "/", session)
-			assertMonitoringPage(t, response.Code, response.Body.String(), "Repository configuration rejected", broken, tc.diagnostic, "Enrolled repositories")
+			assertMonitoringPage(t, response.Code, response.Body.String(), "Repository configuration rejected", blockedReviews, broken, tc.diagnostic,
+				"Valid configuration 1 repository", "Repositories with valid configuration (1)")
+			if strings.Contains(visibleText(response.Body.String()), "Enrolled") {
+				t.Fatal("overview reported enrolment with a rejected configuration")
+			}
 			row := enclosing(t, response.Body.String(), ">bfj/estate</a>", "tr")
 			if !strings.Contains(visibleText(row), "quick mode · thorough depth") || tableRow(t, response.Body.String(), ">bfj/estate</a>")["Severity threshold"] != "Low" {
 				t.Fatalf("valid repository lost its configured settings: %s", row)
 			}
 			directory := visit(site, "/repositories", session)
 			assertMonitoringPage(t, directory.Code, directory.Body.String(),
-				"1 enrolled repository.", "Repository configurations rejected", broken, tc.diagnostic, "bfj/estate", "quick · thorough")
+				"1 repository with valid configuration.", "Repository configuration rejected", blockedReviews, broken, tc.diagnostic, "bfj/estate", "quick · thorough")
 			const findingsPath = "/repositories/forgejo/bfj/estate/findings"
 			assertMarkup(t, directory.Body.String(), `href="`+findingsPath+`">bfj/estate</a>`)
 			findings := visit(site, findingsPath, session)
@@ -466,9 +471,9 @@ func TestOverviewAndDirectoryKeepValidRepositoriesAvailable(t *testing.T) {
 			}
 			response = visit(site, "/", session)
 			assertMonitoringPage(t, response.Code, response.Body.String(),
-				"Repository configuration rejected", "No repository configurations accepted", broken)
+				"Repository configuration rejected", blockedReviews, "No repository configurations accepted", broken)
 			directory = visit(site, "/repositories", session)
-			assertMonitoringPage(t, directory.Code, directory.Body.String(), "0 enrolled repositories.", broken)
+			assertMonitoringPage(t, directory.Code, directory.Body.String(), "0 repositories with valid configuration.", blockedReviews, broken)
 			if strings.Contains(directory.Body.String(), "No repositories enrolled yet") {
 				t.Fatal("rejected configuration was shown as an empty enrolment")
 			}
