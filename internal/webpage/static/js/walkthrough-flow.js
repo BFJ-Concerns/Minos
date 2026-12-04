@@ -633,46 +633,102 @@
     return { width: W, height: H, nodes: placed, narrow: narrow, originId: originId };
   }
 
-  // Exit point on a capsule/stadium node perimeter toward target (tx, ty)
-  function capsuleEdgePoint(node, tx, ty, pad) {
+  // Read the shared pill/node corner radius from CSS (--radius-pill in tokens.css),
+  // clamped to half the node height so setting --radius-pill: 999px draws full capsules.
+  function readNodeCornerRadius(nodeH) {
+    var maxR = nodeH * 0.5;
+    try {
+      var cs = window.getComputedStyle(document.documentElement);
+      var raw = cs.getPropertyValue("--radius-pill").trim();
+      if (raw) {
+        var val = parseFloat(raw);
+        if (isFinite(val) && val >= 0) {
+          if (raw.endsWith("rem")) {
+            val *= parseFloat(cs.fontSize) || 16;
+          }
+          return Math.min(maxR, val);
+        }
+      }
+    } catch (_) {}
+    return Math.min(maxR, 6);
+  }
+
+  // Exact exit point on a rounded-rectangle node perimeter (offset outward by pad)
+  // along the ray from node centre toward (tx, ty). Works for any corner radius
+  // from 0 up to h / 2 (full capsule) without ever hitting an interior circle arc.
+  function roundedRectEdgePoint(node, tx, ty, pad, cornerR) {
     var dx = tx - node.cx;
     var dy = ty - node.cy;
-    var hw = node.w * 0.5 + (pad || 0);
-    var hh = node.h * 0.5 + (pad || 0);
+    var p = pad || 0;
+    var hw = node.w * 0.5 + p;
+    var hh = node.h * 0.5 + p;
     if (Math.abs(dx) < 0.001 && Math.abs(dy) < 0.001) {
       return { x: node.cx + hw, y: node.cy };
     }
-    var r = hh;
-    var straightHalf = Math.max(0, hw - r);
-    // Ray vs rounded capsule: test top/bottom flat segments first, then end caps
-    var bestT = Infinity;
-    if (Math.abs(dy) > 0.0001) {
-      var tyHit = hh / Math.abs(dy);
-      var xAtY = dx * tyHit;
-      if (Math.abs(xAtY) <= straightHalf) {
-        bestT = Math.min(bestT, tyHit);
+    var baseR = Math.max(0, Math.min(cornerR, node.w * 0.5, node.h * 0.5));
+    var r = Math.min(baseR + p, hw, hh);
+    var ix = Math.max(0, hw - r);
+    var iy = Math.max(0, hh - r);
+    var ax = Math.abs(dx);
+    var ay = Math.abs(dy);
+    var t = Infinity;
+
+    if (ay > 1e-6) {
+      var tyHit = hh / ay;
+      if (ax * tyHit <= ix + 1e-6) {
+        t = tyHit;
       }
     }
-    // Check both semicircular end caps at (±straightHalf, 0)
-    var caps = [-straightHalf, straightHalf];
-    var len2 = dx * dx + dy * dy;
-    for (var ci = 0; ci < 2; ci++) {
-      var cx0 = caps[ci];
-      var b = -2 * (dx * cx0);
-      var c = cx0 * cx0 - r * r;
-      var disc = b * b - 4 * len2 * c;
-      if (disc >= 0) {
-        var sq = Math.sqrt(disc);
-        var t1 = (-b + sq) / (2 * len2);
-        if (t1 > 0) bestT = Math.min(bestT, t1);
+    if (!isFinite(t) && ax > 1e-6) {
+      var txHit = hw / ax;
+      if (ay * txHit <= iy + 1e-6) {
+        t = txHit;
       }
     }
-    if (!isFinite(bestT)) {
-      var sx = Math.abs(dx) > 0.001 ? hw / Math.abs(dx) : 1e9;
-      var sy = Math.abs(dy) > 0.001 ? hh / Math.abs(dy) : 1e9;
-      bestT = Math.min(sx, sy);
+    if (!isFinite(t) && r > 1e-6) {
+      var a = ax * ax + ay * ay;
+      var dot = ax * ix + ay * iy;
+      var c = ix * ix + iy * iy - r * r;
+      var disc = Math.max(0, dot * dot - a * c);
+      t = (dot + Math.sqrt(disc)) / a;
     }
-    return { x: node.cx + dx * bestT, y: node.cy + dy * bestT };
+    if (!isFinite(t)) {
+      var sx = ax > 1e-6 ? hw / ax : 1e9;
+      var sy = ay > 1e-6 ? hh / ay : 1e9;
+      t = Math.min(sx, sy);
+    }
+    return { x: node.cx + dx * t, y: node.cy + dy * t };
+  }
+
+  // Exact De Casteljau prefix of a cubic Bezier stopping trimPx before p3 so the
+  // stroke terminates cleanly inside the arrowhead body without blunting its tip.
+  function trimCubicEnd(p0, p1, p2, p3, trimPx) {
+    var chord = Math.hypot(p3.x - p0.x, p3.y - p0.y);
+    if (chord <= trimPx * 2) {
+      return { p0: p0, p1: p1, p2: p2, p3: p3 };
+    }
+    var lo = 0.5;
+    var hi = 1.0;
+    for (var k = 0; k < 10; k++) {
+      var mid = (lo + hi) * 0.5;
+      var pt = cubicPoint(p0, p1, p2, p3, mid);
+      if (Math.hypot(p3.x - pt.x, p3.y - pt.y) > trimPx) {
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+    var t = (lo + hi) * 0.5;
+    function lerp(a, b, u) {
+      return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u };
+    }
+    var q0 = lerp(p0, p1, t);
+    var q1 = lerp(p1, p2, t);
+    var q2 = lerp(p2, p3, t);
+    var r0 = lerp(q0, q1, t);
+    var r1 = lerp(q1, q2, t);
+    var s0 = lerp(r0, r1, t);
+    return { p0: p0, p1: q0, p2: r0, p3: s0 };
   }
 
   function cubicPoint(p0, p1, p2, p3, t) {
@@ -868,6 +924,7 @@
       var containerW = svgWrap.clientWidth || host.clientWidth || 680;
       var layout = computeNetworkLayout(nodes, edges, containerW);
       state.layout = layout;
+      var nodeRadius = readNodeCornerRadius(layout.nodes.length ? layout.nodes[0].h : 38);
 
       var nodeById = Object.create(null);
       var graphCx = 0, graphCy = 0;
@@ -927,16 +984,21 @@
         var slot = bucket.indexOf(ej);
         var spread = slot - (bucket.length - 1) * 0.5;
 
-        var p0, p1, p2, p3, dStr;
+        var p0, p1, p2, p3, dStr, hitStr;
         if (fromNode === toNode) {
-          p0 = { x: fromNode.cx + fromNode.w * 0.30, y: fromNode.cy - fromNode.h * 0.5 - 2 };
-          p3 = { x: fromNode.cx + fromNode.w * 0.5 + 3, y: fromNode.cy + fromNode.h * 0.14 };
+          p0 = { x: fromNode.cx + fromNode.w * 0.30, y: fromNode.cy - fromNode.h * 0.5 - 0.5 };
+          p3 = { x: fromNode.cx + fromNode.w * 0.5 + 0.8, y: fromNode.cy + fromNode.h * 0.14 };
           p1 = { x: p0.x + 42, y: p0.y - 44 };
           p2 = { x: p3.x + 54, y: p3.y - 10 };
-          dStr = "M " + p0.x.toFixed(1) + " " + p0.y.toFixed(1) +
-                 " C " + p1.x.toFixed(1) + " " + p1.y.toFixed(1) + ", " +
-                 p2.x.toFixed(1) + " " + p2.y.toFixed(1) + ", " +
-                 p3.x.toFixed(1) + " " + p3.y.toFixed(1);
+          var trimmedSelf = trimCubicEnd(p0, p1, p2, p3, 6.0);
+          hitStr = "M " + p0.x.toFixed(1) + " " + p0.y.toFixed(1) +
+                   " C " + p1.x.toFixed(1) + " " + p1.y.toFixed(1) + ", " +
+                   p2.x.toFixed(1) + " " + p2.y.toFixed(1) + ", " +
+                   p3.x.toFixed(1) + " " + p3.y.toFixed(1);
+          dStr = "M " + trimmedSelf.p0.x.toFixed(1) + " " + trimmedSelf.p0.y.toFixed(1) +
+                 " C " + trimmedSelf.p1.x.toFixed(1) + " " + trimmedSelf.p1.y.toFixed(1) + ", " +
+                 trimmedSelf.p2.x.toFixed(1) + " " + trimmedSelf.p2.y.toFixed(1) + ", " +
+                 trimmedSelf.p3.x.toFixed(1) + " " + trimmedSelf.p3.y.toFixed(1);
         } else {
           var dx = toNode.cx - fromNode.cx;
           var dy = toNode.cy - fromNode.cy;
@@ -978,8 +1040,8 @@
             h2x = Math.max(16, Math.min(layout.width - 16, h2x));
             h1y = Math.max(18, Math.min(layout.height - 18, h1y));
             h2y = Math.max(18, Math.min(layout.height - 18, h2y));
-            var sp0 = capsuleEdgePoint(fromNode, h1x, h1y, 3);
-            var sp3 = capsuleEdgePoint(toNode, h2x, h2y, 5);
+            var sp0 = roundedRectEdgePoint(fromNode, h1x, h1y, 0.5, nodeRadius);
+            var sp3 = roundedRectEdgePoint(toNode, h2x, h2y, 0.8, nodeRadius);
             return { p0: sp0, p1: { x: h1x, y: h1y }, p2: { x: h2x, y: h2y }, p3: sp3 };
           }
 
@@ -1021,10 +1083,15 @@
           p2 = chosen.p2;
           p3 = chosen.p3;
 
-          dStr = "M " + p0.x.toFixed(1) + " " + p0.y.toFixed(1) +
-                 " C " + p1.x.toFixed(1) + " " + p1.y.toFixed(1) + ", " +
-                 p2.x.toFixed(1) + " " + p2.y.toFixed(1) + ", " +
-                 p3.x.toFixed(1) + " " + p3.y.toFixed(1);
+          var trimmed = trimCubicEnd(p0, p1, p2, p3, 6.0);
+          hitStr = "M " + p0.x.toFixed(1) + " " + p0.y.toFixed(1) +
+                   " C " + p1.x.toFixed(1) + " " + p1.y.toFixed(1) + ", " +
+                   p2.x.toFixed(1) + " " + p2.y.toFixed(1) + ", " +
+                   p3.x.toFixed(1) + " " + p3.y.toFixed(1);
+          dStr = "M " + trimmed.p0.x.toFixed(1) + " " + trimmed.p0.y.toFixed(1) +
+                 " C " + trimmed.p1.x.toFixed(1) + " " + trimmed.p1.y.toFixed(1) + ", " +
+                 trimmed.p2.x.toFixed(1) + " " + trimmed.p2.y.toFixed(1) + ", " +
+                 trimmed.p3.x.toFixed(1) + " " + trimmed.p3.y.toFixed(1);
         }
 
         // Pre-sample points along the curve for collision-free badge placement
@@ -1039,6 +1106,7 @@
           toNode: toNode,
           p0: p0, p1: p1, p2: p2, p3: p3,
           dStr: dStr,
+          hitStr: hitStr,
           samples: samples,
           arrowAngle: Math.atan2(p3.y - p2.y, p3.x - p2.x)
         });
@@ -1095,7 +1163,7 @@
           "aria-label": (eData.index + 1) + ". " + rEdge.fromNode.label + " to " + rEdge.toNode.label + ": " + (eData.message || "")
         });
 
-        var hitPath = svgEl("path", { d: rEdge.dStr, class: "flow-edge-hit" });
+        var hitPath = svgEl("path", { d: rEdge.hitStr, class: "flow-edge-hit" });
         var visPath = svgEl("path", { d: rEdge.dStr, class: "flow-edge-path" });
         var arrowPath = svgEl("path", {
           d: buildArrowPath(rEdge.p3.x, rEdge.p3.y, rEdge.arrowAngle),
@@ -1177,11 +1245,12 @@
         })(edgeObj);
       }
 
-      // Render organic capsule participant / component nodes
+      // Render participant / component nodes using the shared pill/node corner radius
       for (var nk = 0; nk < layout.nodes.length; nk++) {
         var nd = layout.nodes[nk];
         var isOrigin = nd.id === layout.originId;
-        var radius = (nd.h * 0.5).toFixed(1);
+        var rEff = Math.min(nodeRadius, nd.w * 0.5, nd.h * 0.5);
+        var radius = rEff.toFixed(1);
         var gNode = svgEl("g", {
           class: "flow-node" + (isOrigin ? " flow-node--origin" : ""),
           tabindex: "0",
@@ -1236,7 +1305,7 @@
         gNode.appendChild(labelTxt);
         nodeLayer.appendChild(gNode);
 
-        var perimeter = 2 * (nd.w - nd.h) + Math.PI * nd.h;
+        var perimeter = 2 * ((nd.w - 2 * rEff) + (nd.h - 2 * rEff)) + 2 * Math.PI * rEff;
         state.nodeEls[nd.id] = { id: nd.id, el: gNode, trace: trace, perimeter: perimeter };
 
         (function (nodeId) {
