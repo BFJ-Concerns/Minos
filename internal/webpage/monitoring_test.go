@@ -72,6 +72,18 @@ func TestOperatorLiveRunsShowStatusWithoutOpeningRunDirectories(t *testing.T) {
 		"run-2", "starting", "timings command failed", "Worker timing records could not be read.",
 		// One run's timings could not be read, so the total is not known.
 		"Dispatched workers Unknown")
+	// A run whose directory the service could not settle has workers
+	// nobody can count, though it carries no timings to fail on.
+	unsettled := status
+	unsettled.Runs = []shell.StatusRun{{Unit: "minos-run-forgejo-acme-widget-pr3.service", Stage: "starting",
+		Error: "2 run directories for minos-run-forgejo-acme-widget-pr3"}}
+	status = unsettled
+	response = visit(site, "/live", session)
+	assertMonitoringPage(t, response.Code, response.Body.String(), "Dispatched workers Unknown",
+		"Worker timing records could not be read.")
+	if strings.Contains(response.Body.String(), "No dispatched workers are recorded yet.") {
+		t.Error("a run whose directory could not be settled was shown as having recorded no workers")
+	}
 	status.TimingsConfigured = false
 	response = visit(site, "/live", session)
 	assertMonitoringPage(t, response.Code, response.Body.String(), "Live worker timings are disabled.",
