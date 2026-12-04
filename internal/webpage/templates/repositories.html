@@ -3,20 +3,20 @@
 <div class="page-header">
 <div class="page-header-text">
 <h1>Repositories</h1>
-<p class="page-subtitle">{{if .Unreadable}}{{len .Repositories}} readable {{if eq (len .Repositories) 1}}repository file{{else}}repository files{{end}}.{{else}}{{len .Repositories}} enrolled {{if eq (len .Repositories) 1}}repository{{else}}repositories{{end}} across {{.ForgeCount}} {{if eq .ForgeCount 1}}forge{{else}}forges{{end}}.{{end}}</p>
+<p class="page-subtitle">{{len .Repositories}} enrolled {{if eq (len .Repositories) 1}}repository{{else}}repositories{{end}}{{if not .Rejected}} across {{.ForgeCount}} {{if eq .ForgeCount 1}}forge{{else}}forges{{end}}{{end}}.</p>
 </div>
 <div class="page-actions">
 <a class="btn" href="/settings">{{template "icon-settings"}}<span>Service defaults</span></a>
 </div>
 </div>
 
-{{- if .Unreadable}}
+{{- if .Rejected}}
 <div class="banner banner--danger" role="alert">
 <span class="banner-icon">{{template "icon-alert"}}</span>
 <div class="banner-body">
 <span class="banner-title">Repository configurations rejected</span>
 <ul>
-{{- range .Unreadable}}
+{{- range .Rejected}}
 <li>{{.}}</li>
 {{- end}}
 </ul>
@@ -98,7 +98,7 @@
 <div class="empty-state-title">No matching repositories</div>
 <p class="empty-state-copy">Try clearing your search filter to see all enrolled repositories.</p>
 </div>
-{{- else if not .Unreadable}}
+{{- else if not .Rejected}}
 <div class="empty-state">
 <span class="empty-state-icon" aria-hidden="true">{{template "icon-repositories"}}</span>
 <div class="empty-state-title">No repositories enrolled yet</div>

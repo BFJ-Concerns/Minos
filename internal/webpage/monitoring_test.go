@@ -48,7 +48,7 @@ func TestOperatorQueueShowsSweepReasons(t *testing.T) {
 		"acme/widget #2", "pull request snapshot unavailable", "all 2/2 run slots are occupied",
 		"Already running", "acme/offline", "forge unavailable",
 		"forgejo/acme/widget", "Forgejo unavailable", "github/acme/widget", "GitHub unavailable",
-		"Current head already reviewed", "Current head stopped unjudged because its review made no progress")
+		"Current head already reviewed", "A review continuation made no progress beyond the previous run, so this head remains unjudged.")
 	dependency := tableRow(t, response.Body.String(), "acme/widget #8")
 	if dependency["State"] != "Dependency" || dependency["Reason"] != "open dependencies: acme/error-handling#8" {
 		t.Errorf("dependency row = %v", dependency)
@@ -328,14 +328,15 @@ func TestOverviewAgreesWithQueueAboutSweepAttention(t *testing.T) {
 			reasons: []string{`work-in-progress branch "wip/test"`, "dependency state unavailable: forge timed out"},
 			warning: "dependency state unavailable: forge timed out", state: "Unavailable",
 			attentionReasons: []string{`work-in-progress branch "wip/test"`}},
-		{label: "stopped", reason: shell.StoppedHeadReason, warning: "Current head stopped unjudged", state: "Stopped"},
+		{label: "stopped", reason: shell.StoppedHeadReason, warning: "A review continuation made no progress beyond the previous run", state: "Stopped",
+			attentionReasons: []string{"A review command can clear the stop.", "Other admission rules still apply."}},
 		{label: "stopped and draft", reason: "draft", reasons: []string{"draft", shell.StoppedHeadReason},
-			warning: "Current head stopped unjudged", state: "Stopped", attentionReasons: []string{"Draft pull request"}},
+			warning: "A review continuation made no progress beyond the previous run", state: "Stopped", attentionReasons: []string{"Draft pull request"}},
 		{label: "unavailable state on a newly stopped head", reason: shell.StoppedHeadReason,
 			reasons: []string{shell.StoppedHeadReason, "dependency state unavailable: forge timed out",
 				`successor made no progress beyond stage "review" and published no new head or review`},
 			warning: "dependency state unavailable: forge timed out", state: "Unavailable",
-			attentionReasons: []string{"Current head stopped unjudged",
+			attentionReasons: []string{"A review continuation made no progress beyond the previous run",
 				`successor made no progress beyond stage "review" and published no new head or review`}},
 		{label: "stop recorded as a cause", reason: `successor made no progress beyond stage "review" and published no new head or review`,
 			warning: "successor made no progress", state: "Stopped"},
@@ -420,50 +421,62 @@ func TestOverviewAgreesWithQueueAboutSweepAttention(t *testing.T) {
 }
 
 func TestOverviewAndDirectoryKeepValidRepositoriesAvailable(t *testing.T) {
-	root, read, _ := configurationRoot(t)
-	broken := filepath.Join(root, "repos", "aaa-broken.toml")
-	if err := os.WriteFile(broken, []byte("unknown-key = true\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	repo := filepath.Join(root, "repos", "estate.toml")
-	settings := strings.Replace(fileText(t, repo), "[review]", "[review]\nmode = \"quick\"\ndepth = \"thorough\"", 1)
-	if err := os.WriteFile(repo, []byte(settings), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	// The real configuration reader is exercised without polling live systemd or an archive.
-	read.Status, read.Sweep, read.RecentRuns = nil, nil, nil
-	read.FindingHistoryPullRequests = func(_ context.Context, selected shell.RepoConfig, _ int) ([]shell.FindingHistoryPullRequest, bool, error) {
-		if selected.Path != repo || selected.Review.Mode != "quick" {
-			t.Fatalf("findings used the wrong repository configuration: %+v", selected)
-		}
-		return nil, false, nil
-	}
-	site, _ := testSite(t, read, Settings{})
-	session := signIn(t, site)
-	response := visit(site, "/", session)
-	assertMonitoringPage(t, response.Code, response.Body.String(), "Unreadable repository file", broken, "Readable repositories")
-	row := enclosing(t, response.Body.String(), ">bfj/estate</a>", "tr")
-	if !strings.Contains(visibleText(row), "quick mode · thorough depth") || tableRow(t, response.Body.String(), ">bfj/estate</a>")["Severity threshold"] != "Low" {
-		t.Fatalf("readable repository lost its configured settings: %s", row)
-	}
-	directory := visit(site, "/repositories", session)
-	assertMonitoringPage(t, directory.Code, directory.Body.String(),
-		"1 readable repository file", "Repository configurations rejected", broken, "unknown TOML keys: unknown-key", "bfj/estate", "quick · thorough")
-	const findingsPath = "/repositories/forgejo/bfj/estate/findings"
-	assertMarkup(t, directory.Body.String(), `href="`+findingsPath+`">bfj/estate</a>`)
-	findings := visit(site, findingsPath, session)
-	assertMonitoringPage(t, findings.Code, findings.Body.String(), "No pull requests on page 1", "Inline thread outcomes will appear here once pull requests are opened for bfj/estate.")
-	if err := os.Remove(repo); err != nil {
-		t.Fatal(err)
-	}
-	directory = visit(site, "/repositories", session)
-	assertMonitoringPage(t, directory.Code, directory.Body.String(), "0 readable repository files", broken)
-	if strings.Contains(directory.Body.String(), "No repositories enrolled yet") {
-		t.Fatal("rejected configuration was shown as an empty enrolment")
-	}
-	findings = visit(site, findingsPath, session)
-	if findings.Code != http.StatusInternalServerError || !strings.Contains(visibleText(findings.Body.String()), broken) {
-		t.Errorf("findings for a repository absent from a partial configuration answered %d without its diagnostic", findings.Code)
+	for _, tc := range []struct {
+		name, content, diagnostic string
+	}{
+		{"unknown key", "unknown-key = true\n", "unknown TOML keys: unknown-key"},
+		{"malformed TOML", "[review\n", "toml: line"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root, read, _ := configurationRoot(t)
+			broken := filepath.Join(root, "repos", "aaa-broken.toml")
+			if err := os.WriteFile(broken, []byte(tc.content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			repo := filepath.Join(root, "repos", "estate.toml")
+			settings := strings.Replace(fileText(t, repo), "[review]", "[review]\nmode = \"quick\"\ndepth = \"thorough\"", 1)
+			if err := os.WriteFile(repo, []byte(settings), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			// The real configuration reader is exercised without polling live systemd or an archive.
+			read.Status, read.Sweep, read.RecentRuns = nil, nil, nil
+			read.FindingHistoryPullRequests = func(_ context.Context, selected shell.RepoConfig, _ int) ([]shell.FindingHistoryPullRequest, bool, error) {
+				if selected.Path != repo || selected.Review.Mode != "quick" {
+					t.Fatalf("findings used the wrong repository configuration: %+v", selected)
+				}
+				return nil, false, nil
+			}
+			site, _ := testSite(t, read, Settings{})
+			session := signIn(t, site)
+			response := visit(site, "/", session)
+			assertMonitoringPage(t, response.Code, response.Body.String(), "Repository configuration rejected", broken, tc.diagnostic, "Enrolled repositories")
+			row := enclosing(t, response.Body.String(), ">bfj/estate</a>", "tr")
+			if !strings.Contains(visibleText(row), "quick mode · thorough depth") || tableRow(t, response.Body.String(), ">bfj/estate</a>")["Severity threshold"] != "Low" {
+				t.Fatalf("valid repository lost its configured settings: %s", row)
+			}
+			directory := visit(site, "/repositories", session)
+			assertMonitoringPage(t, directory.Code, directory.Body.String(),
+				"1 enrolled repository.", "Repository configurations rejected", broken, tc.diagnostic, "bfj/estate", "quick · thorough")
+			const findingsPath = "/repositories/forgejo/bfj/estate/findings"
+			assertMarkup(t, directory.Body.String(), `href="`+findingsPath+`">bfj/estate</a>`)
+			findings := visit(site, findingsPath, session)
+			assertMonitoringPage(t, findings.Code, findings.Body.String(), "No pull requests on page 1", "Inline thread outcomes will appear here once pull requests are opened for bfj/estate.")
+			if err := os.Remove(repo); err != nil {
+				t.Fatal(err)
+			}
+			response = visit(site, "/", session)
+			assertMonitoringPage(t, response.Code, response.Body.String(),
+				"Repository configuration rejected", "No repository configurations accepted", broken)
+			directory = visit(site, "/repositories", session)
+			assertMonitoringPage(t, directory.Code, directory.Body.String(), "0 enrolled repositories.", broken)
+			if strings.Contains(directory.Body.String(), "No repositories enrolled yet") {
+				t.Fatal("rejected configuration was shown as an empty enrolment")
+			}
+			findings = visit(site, findingsPath, session)
+			if findings.Code != http.StatusInternalServerError || !strings.Contains(visibleText(findings.Body.String()), broken) {
+				t.Errorf("findings for a repository absent from a partial configuration answered %d without its diagnostic", findings.Code)
+			}
+		})
 	}
 }
 

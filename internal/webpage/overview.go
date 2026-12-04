@@ -40,9 +40,9 @@ type overview struct {
 	// Attention holds everything needing the operator right now: unreadable
 	// repository files, sweep skips, stopped heads and failed or incomplete
 	// runs of the last 24 hours.
-	Attention              []attentionItem
-	UnreadableRepositories int
-	Unchecked              []string
+	Attention            []attentionItem
+	RejectedRepositories int
+	Unchecked            []string
 	// RecentRunsCovered says which runs the all-clear checked: every run of
 	// the window, or only the newest recentLimit where the listing stopped
 	// at its limit and earlier runs of the window may have failed.
@@ -75,12 +75,12 @@ func showOverview(r *http.Request, read Readings) (any, error) {
 		if !errors.As(err, &partial) {
 			return nil, err
 		}
-		view.UnreadableRepositories = len(partial.Files)
+		view.RejectedRepositories = len(partial.Files)
 		for _, fileErr := range partial.Files {
 			view.Attention = append(view.Attention, attentionItem{
 				Kind:        "Configuration",
 				Tone:        "danger",
-				Title:       "Unreadable repository file",
+				Title:       "Repository configuration rejected",
 				Detail:      fileErr.Error(),
 				Href:        "/settings",
 				ActionLabel: "Open settings",
@@ -116,7 +116,7 @@ func showOverview(r *http.Request, read Readings) (any, error) {
 			}
 			view.ActiveRuns = status.Runs
 			view.SlotPercent = pct(len(status.Runs), view.MaxConcurrent)
-			if status.Error != "" && view.UnreadableRepositories == 0 {
+			if status.Error != "" && view.RejectedRepositories == 0 {
 				view.Attention = append(view.Attention, attentionItem{
 					Kind:        "Live status",
 					Tone:        "warning",
