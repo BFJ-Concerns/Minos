@@ -1,82 +1,264 @@
 /*
- * Meaningful motion for the Minos operator interface.
+ * Movement, procedural presence, tactile surfaces, network-propagation flow
+ * diagrams and the planned Owner access preview layout for the Minos operator
+ * interface.
  *
- * Movement signals real operational events — a reading arriving, a run moving
- * a stage, a new item entering a live list, or a setting just saved — plus
- * one calm sign in the top bar that a live screen is connected. There are no
- * entrance delays on navigation or refreshes, no ambient pulses on every dot,
- * and no sweeping sheens or skeleton shimmers. Every animation collapses
- * cleanly under prefers-reduced-motion: reduce.
+ * Everything here obeys spatial stability: layout never shifts, reflows or
+ * enters from off-screen. Text contrast stays intact in both light and dark
+ * themes. Every motion collapses cleanly under prefers-reduced-motion: reduce,
+ * leaving figures and diagrams drawn and at rest.
  */
 
-/* One calm sign that a live screen is connected */
+:root {
+  --surface-glint: rgba(30, 66, 184, 0.042);
+  --surface-row-glint: rgba(30, 66, 184, 0.055);
+  --surface-btn-glint: rgba(30, 66, 184, 0.08);
+  --surface-primary-glint: rgba(255, 255, 255, 0.18);
+  --flow-edge-idle: #9aa7bd;
+  --flow-bg-dot: rgba(96, 112, 142, 0.28);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --surface-glint: rgba(125, 166, 255, 0.068);
+    --surface-row-glint: rgba(125, 166, 255, 0.085);
+    --surface-btn-glint: rgba(125, 166, 255, 0.12);
+    --surface-primary-glint: rgba(255, 255, 255, 0.16);
+    --flow-edge-idle: #51607d;
+    --flow-bg-dot: rgba(148, 166, 198, 0.22);
+  }
+}
+
+:root[data-theme="dark"] {
+  --surface-glint: rgba(125, 166, 255, 0.068);
+  --surface-row-glint: rgba(125, 166, 255, 0.085);
+  --surface-btn-glint: rgba(125, 166, 255, 0.12);
+  --surface-primary-glint: rgba(255, 255, 255, 0.16);
+  --flow-edge-idle: #51607d;
+  --flow-bg-dot: rgba(148, 166, 198, 0.22);
+}
+
+/* ---- Procedural backdrop layers ----------------------------------------- */
+
+/* Working-screen reactive glyph field behind the opaque shell surfaces */
+.ambient-field-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.app-shell {
+  position: relative;
+  z-index: 1;
+}
+
+/* Sign-in 3D faceted Minotaur canvas behind the frosted sign-in card */
+.auth-page {
+  overflow: hidden;
+}
+
+.signin-minotaur-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.auth-page .auth-topbar {
+  z-index: 3;
+}
+
+.auth-page .auth-card {
+  position: relative;
+  z-index: 2;
+  background: color-mix(in srgb, var(--bg-surface) 90%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: var(--shadow-md);
+}
+
+/* ---- Localised, physics-tracked surface catchlights (spatially stable) -- */
+
+.card,
+.repo-card,
+.attention-card,
+.auth-card,
+.summary-item,
+.run-row,
+.worker-row,
+.walkthrough-link,
+.setting-summary {
+  position: relative;
+}
+
+/* Cards answer the cursor with a quiet overhead surface catchlight */
+.scripted .card::after,
+.scripted .repo-card::after,
+.scripted .attention-card::after,
+.scripted .auth-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: var(--mi, 0);
+  background: radial-gradient(
+    360px circle at var(--mx, 50%) var(--my, 50%),
+    var(--surface-glint) 0%,
+    transparent 68%
+  );
+}
+
+/* Compact rows, summary cells, and navigation answer locally in place */
+.scripted .summary-item::after,
+.scripted .run-row::after,
+.scripted .worker-row::after,
+.scripted .walkthrough-link::after,
+.scripted .setting-summary::after,
+.scripted .nav-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: var(--mi, 0);
+  background: radial-gradient(
+    260px circle at var(--mx, 50%) var(--my, 50%),
+    var(--surface-row-glint) 0%,
+    transparent 70%
+  );
+}
+
+/* Data-table rows apply radial surface illumination directly (table-safe) */
+.scripted .data-table tbody tr {
+  background-image: radial-gradient(
+    340px circle at var(--mx, 50%) var(--my, 50%),
+    color-mix(in srgb, var(--accent-soft) calc(var(--mi, 0) * 85%), transparent) 0%,
+    transparent 70%
+  );
+}
+
+/* Weighted spring press physics on buttons and interactive pills */
+.scripted .btn:not([disabled]):not([aria-disabled="true"]),
+.scripted .filter-pill:not([disabled]),
+.scripted .repo-chip,
+.scripted .group-jump-link,
+.scripted .live-control-btn:not([disabled]),
+.scripted .copy-btn:not([disabled]) {
+  position: relative;
+  overflow: hidden;
+  transform: scale(var(--press-scale, 1));
+  will-change: transform;
+}
+
+/* Preserve absolute positioning of the sign-in password reveal toggle */
+.scripted .password-toggle:not([disabled]) {
+  transform: translateY(-50%) scale(var(--press-scale, 1));
+  will-change: transform;
+}
+
+.scripted .btn:active {
+  transform: scale(var(--press-scale, 0.976));
+}
+
+.scripted .btn:not([disabled]):not([aria-disabled="true"])::after,
+.scripted .filter-pill:not([disabled])::after,
+.scripted .repo-chip::after,
+.scripted .group-jump-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: var(--mi, 0);
+  background: radial-gradient(
+    140px circle at var(--mx, 50%) var(--my, 50%),
+    var(--surface-btn-glint) 0%,
+    transparent 72%
+  );
+}
+
+.scripted .btn--primary:not([disabled]):not([aria-disabled="true"])::after {
+  background: radial-gradient(
+    150px circle at var(--mx, 50%) var(--my, 50%),
+    var(--surface-primary-glint) 0%,
+    transparent 72%
+  );
+}
+
+/* ---- Operational event marks (live refresh & saved settings) ------------ */
+
+/* Calm breathing cadence on the single Live indicator dot */
 @keyframes live-breathe {
   0%, 100% {
     opacity: 1;
   }
   50% {
-    opacity: 0.42;
+    opacity: 0.44;
   }
 }
 
 .live-control[data-state="active"] .live-dot {
-  animation: live-breathe 3.6s var(--ease-in-out) infinite;
+  animation: live-breathe 4.2s var(--ease-in-out) infinite;
 }
 
-/* Brief confirmation ripple on the live control when a fresh reading arrives */
+/* Calm in-place border & surface settle when a fresh reading arrives (no pulse ring) */
 @keyframes live-arrived {
   0% {
-    box-shadow: 0 0 0 0 var(--tone-clean-border);
     border-color: var(--tone-clean-dot);
+    background-color: var(--tone-clean-bg);
   }
   100% {
-    box-shadow: 0 0 0 6px transparent;
     border-color: var(--border-default);
+    background-color: var(--bg-subtle);
   }
 }
 
 .live-control.is-arrived {
-  animation: live-arrived 560ms var(--ease-out) 1;
+  animation: live-arrived 680ms var(--ease-out) 1;
 }
 
-/* A new row or live run card appearing during a background refresh */
+/* A new row or live run card appearing during a background refresh — in place, zero slide */
 @keyframes item-enter {
   0% {
-    opacity: 0;
-    transform: translateY(-4px);
+    opacity: 0.25;
     background-color: var(--accent-soft);
   }
-  40% {
+  38% {
     opacity: 1;
-    transform: translateY(0);
     background-color: var(--accent-soft);
   }
   100% {
     opacity: 1;
-    transform: translateY(0);
     background-color: transparent;
   }
 }
 
 .is-entered {
-  animation: item-enter 520ms var(--ease-out) 1;
+  animation: item-enter 640ms var(--ease-out) 1;
 }
 
-/* A stage or status changing value during a background refresh */
+/* A stage or status changing value during a background refresh — calm outline settle */
 @keyframes state-shift {
   0% {
-    box-shadow: 0 0 0 2px var(--accent-border);
+    box-shadow: inset 0 0 0 1.5px var(--accent-solid);
+    background-color: var(--accent-soft);
   }
   100% {
-    box-shadow: 0 0 0 0 transparent;
+    box-shadow: inset 0 0 0 0 transparent;
   }
 }
 
 .is-changed {
-  animation: state-shift 750ms var(--ease-out) 1;
+  animation: state-shift 820ms var(--ease-out) 1;
 }
 
-/* A setting row just saved or removed — calm settle so the operator's eye locks on */
+/* A setting row just saved or removed — calm settle */
 @keyframes saved-settle {
   0% {
     background-color: var(--tone-clean-bg);
@@ -90,7 +272,7 @@
   animation: saved-settle 900ms var(--ease-out) 1;
 }
 
-/* Refresh spin feedback while a fetch is in flight */
+/* Refresh spin feedback while a manual or periodic fetch is in flight */
 @keyframes spin-once {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
@@ -100,7 +282,362 @@
   animation: spin-once 650ms var(--ease-in-out) infinite;
 }
 
-/* Respect reduced motion completely */
+/* ---- Walkthrough & Repository Description flow diagrams ----------------- */
+
+.wt-parts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.wt-part {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  border-left: 3px solid var(--border-subtle);
+  background: var(--bg-surface);
+  transition: border-color var(--dur-base) var(--ease-out),
+              background-color var(--dur-base) var(--ease-out),
+              opacity var(--dur-base) var(--ease-out);
+}
+
+.wt-part:hover,
+.wt-part.is-linked {
+  border-color: var(--accent-border);
+  border-left-color: var(--accent-solid);
+  background: color-mix(in srgb, var(--accent-soft) 55%, var(--bg-surface));
+}
+
+.wt-file {
+  display: inline-flex;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.wt-file code {
+  transition: border-color var(--dur-fast) var(--ease-out),
+              background-color var(--dur-fast) var(--ease-out),
+              color var(--dur-fast) var(--ease-out);
+}
+
+.wt-file:hover code,
+.wt-file.is-linked code {
+  border-color: var(--accent-solid);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* Self-drawing network-propagation SVG shell */
+.flow-diagram-shell {
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+  overflow: hidden;
+}
+
+.flow-diagram-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 0.45rem var(--space-4);
+  border-bottom: 1px solid var(--border-subtle);
+  background: color-mix(in srgb, var(--bg-surface) 72%, var(--bg-subtle));
+}
+
+.flow-diagram-caption {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.flow-diagram-svg-wrap {
+  padding: var(--space-2) var(--space-3);
+}
+
+.flow-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.flow-bg-dots circle {
+  fill: var(--flow-bg-dot);
+}
+
+.flow-node {
+  cursor: pointer;
+  outline: none;
+  transition: opacity var(--dur-base) var(--ease-out);
+}
+
+.flow-node-box {
+  fill: var(--bg-surface);
+  stroke: var(--border-default);
+  stroke-width: 1.25;
+  transition: fill var(--dur-fast) var(--ease-out), stroke var(--dur-fast) var(--ease-out);
+}
+
+.flow-node-trace {
+  fill: none;
+  stroke: var(--accent-solid);
+  stroke-width: 1.8;
+  opacity: 0;
+  transition: stroke-dashoffset 280ms var(--ease-out), opacity 300ms var(--ease-out);
+}
+
+.flow-node.is-igniting .flow-node-trace,
+.flow-node.is-linked .flow-node-trace,
+.flow-node:focus-visible .flow-node-trace {
+  opacity: 1;
+}
+
+.flow-node.is-drawn:not(.is-igniting):not(.is-linked) .flow-node-trace {
+  opacity: 0;
+}
+
+.flow-node:hover .flow-node-box,
+.flow-node.is-linked .flow-node-box,
+.flow-node.is-igniting .flow-node-box {
+  fill: color-mix(in srgb, var(--accent-soft) 72%, var(--bg-surface));
+  stroke: var(--accent-solid);
+}
+
+.flow-node-dot {
+  fill: var(--border-strong);
+  transition: fill var(--dur-fast) var(--ease-out);
+}
+
+.flow-node.is-drawn .flow-node-dot {
+  fill: var(--accent-solid);
+}
+
+.flow-node-label {
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  fill: var(--text-primary);
+  pointer-events: none;
+}
+
+.flow-edge {
+  cursor: pointer;
+  outline: none;
+  transition: opacity var(--dur-base) var(--ease-out);
+}
+
+.flow-edge-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 18;
+}
+
+.flow-edge-path {
+  fill: none;
+  stroke: var(--flow-edge-idle);
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  transition: stroke var(--dur-fast) var(--ease-out), stroke-width var(--dur-fast) var(--ease-out);
+}
+
+.flow-edge--reply .flow-edge-path {
+  stroke: var(--border-strong);
+}
+
+.flow-edge:hover .flow-edge-path,
+.flow-edge.is-linked .flow-edge-path,
+.flow-edge.is-igniting .flow-edge-path,
+.flow-edge:focus-visible .flow-edge-path {
+  stroke: var(--accent-solid);
+  stroke-width: 2.3;
+}
+
+.flow-arrow-fill {
+  fill: var(--flow-edge-idle);
+}
+
+.flow-arrow-fill--active {
+  fill: var(--accent-solid);
+}
+
+.flow-badge {
+  opacity: 0;
+  transition: opacity 240ms var(--ease-out);
+}
+
+.flow-edge.is-drawn .flow-badge {
+  opacity: 1;
+}
+
+.flow-badge-bg {
+  fill: var(--bg-surface);
+  stroke: var(--border-strong);
+  stroke-width: 1.25;
+  transition: fill var(--dur-fast) var(--ease-out), stroke var(--dur-fast) var(--ease-out);
+}
+
+.flow-badge-num {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  fill: var(--text-secondary);
+  pointer-events: none;
+}
+
+.flow-edge:hover .flow-badge-bg,
+.flow-edge.is-linked .flow-badge-bg,
+.flow-edge.is-igniting .flow-badge-bg {
+  fill: var(--accent-solid);
+  stroke: var(--accent-solid);
+}
+
+.flow-edge:hover .flow-badge-num,
+.flow-edge.is-linked .flow-badge-num,
+.flow-edge.is-igniting .flow-badge-num {
+  fill: var(--accent-text);
+}
+
+.flow-pulse {
+  fill: var(--accent-solid);
+  stroke: var(--bg-surface);
+  stroke-width: 1.5;
+  pointer-events: none;
+}
+
+/* Interactive numbered step rows stay completely legible at all times */
+.wt-step {
+  padding: 0.3rem 0.55rem;
+  margin: 0 -0.55rem;
+  border-radius: var(--radius-sm);
+  border-left: 2px solid transparent;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out),
+              border-color var(--dur-fast) var(--ease-out),
+              opacity var(--dur-base) var(--ease-out);
+}
+
+.wt-step:hover,
+.wt-step.is-linked,
+.wt-step.is-propagating {
+  background: var(--accent-soft);
+  border-left-color: var(--accent-solid);
+  color: var(--text-primary);
+}
+
+/* Gentle contrast-preserving dimming of non-selected items while tracing */
+[data-wt-highlighting="true"] .wt-part:not(.is-linked),
+[data-wt-highlighting="true"] .wt-step:not(.is-linked) {
+  opacity: 0.64;
+}
+
+[data-wt-highlighting="true"] .flow-diagram-shell.is-highlighting .flow-node:not(.is-linked),
+[data-wt-highlighting="true"] .flow-diagram-shell.is-highlighting .flow-edge:not(.is-linked),
+[data-desc-highlighting="true"] .flow-diagram-shell.is-highlighting .flow-node:not(.is-linked),
+[data-desc-highlighting="true"] .flow-diagram-shell.is-highlighting .flow-edge:not(.is-linked) {
+  opacity: 0.36;
+}
+
+/* Repository description cross-highlighted blocks & component code spans */
+.desc-linked-block {
+  padding: 0.25rem 0.55rem;
+  margin-left: -0.55rem;
+  margin-right: -0.55rem;
+  border-radius: var(--radius-sm);
+  border-left: 2px solid transparent;
+  transition: background-color var(--dur-fast) var(--ease-out),
+              border-color var(--dur-fast) var(--ease-out),
+              opacity var(--dur-base) var(--ease-out);
+}
+
+.desc-linked-block.is-linked,
+.desc-linked-block.is-propagating {
+  background: color-mix(in srgb, var(--accent-soft) 68%, transparent);
+  border-left-color: var(--accent-solid);
+}
+
+[data-desc-highlighting="true"] .desc-linked-block:not(.is-linked) {
+  opacity: 0.66;
+}
+
+.description-doc code.is-linked {
+  border-color: var(--accent-solid);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* ---- Planned Owner access screen preview layout ------------------------- */
+
+.access-preview-grid {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.preview-surface {
+  border: 1px dashed var(--border-strong);
+  background: color-mix(in srgb, var(--bg-surface) 94%, var(--bg-subtle));
+}
+
+.preview-surface .card-header {
+  background: color-mix(in srgb, var(--bg-subtle) 65%, var(--bg-surface));
+}
+
+.preview-surface .data-table tbody tr:hover {
+  background: transparent;
+}
+
+.preview-surface .input[disabled] {
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
+.access-fieldset {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-4);
+  margin: 0;
+  background: var(--bg-subtle);
+  max-width: 34rem;
+}
+
+.access-fieldset legend {
+  padding: 0 var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.access-repo-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.access-repo-option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.25rem 0.55rem;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  cursor: not-allowed;
+}
+
+.access-repo-option .mono {
+  overflow-wrap: anywhere;
+}
+
+.access-repo-option input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  margin-top: 0.2rem;
+  accent-color: var(--accent-solid);
+  cursor: not-allowed;
+}
+
+/* ---- Reduced motion: completely still, finished, and at rest ------------ */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -109,5 +646,26 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+
+  .flow-replay-btn {
+    display: none;
+  }
+
+  .scripted .card::after,
+  .scripted .repo-card::after,
+  .scripted .attention-card::after,
+  .scripted .auth-card::after,
+  .scripted .summary-item::after,
+  .scripted .run-row::after,
+  .scripted .worker-row::after,
+  .scripted .walkthrough-link::after,
+  .scripted .setting-summary::after,
+  .scripted .nav-link::after,
+  .scripted .btn::after,
+  .scripted .filter-pill::after,
+  .scripted .repo-chip::after,
+  .scripted .group-jump-link::after {
+    display: none;
   }
 }

@@ -299,8 +299,25 @@ func (data previewData) readings(root string) Readings {
 			}
 			return &shell.RepositoryDescription{
 				Commit: strings.Repeat("d6", 20), WrittenAt: data.now.Add(-time.Hour).Format(time.RFC3339),
-				Description: "## Parcel routing\n\nThe router assigns parcels to depots from destination and capacity.\n\n" +
-					"`routes/` owns depot rules. `dispatch/` prepares labels and sends the resulting manifests.",
+				Description: "Parcel Router is a Go service that accepts incoming parcel manifests, assigns each parcel to a regional depot by destination and live capacity, persists the assignment and prints dispatch labels.\n\n" +
+					"## Layout\n\n" +
+					"- `intake/` receives signed webhook manifests and validates parcel weights and postcodes.\n" +
+					"- `routes/` resolves destination zones and checks live depot capacity before picking a fallback hub.\n" +
+					"- `manifests/` owns the append-only assignment log and idempotent lookup by parcel identifier.\n" +
+					"- `dispatch/` renders carrier labels, preserves accepted depot codes on reprint and queues printer jobs.\n" +
+					"- `customs/` attaches declaration fields for cross-border destinations.\n\n" +
+					"## Components\n\n" +
+					"- **Intake receiver** (`intake/`): verifies incoming manifest payloads and normalises destination postcodes before handing parcels to `routes/`.\n" +
+					"- **Route table** (`routes/`): maps normalised zones to primary and overflow depots, consulting capacity snapshots before returning an assignment.\n" +
+					"- **Manifest store** (`manifests/`): records each accepted depot assignment so reprints and retries read the committed depot instead of re-routing.\n" +
+					"- **Label dispatcher** (`dispatch/`): builds printable ZPL labels from the stored assignment and submits them to the warehouse printer queue.\n" +
+					"- **Customs enricher** (`customs/`): supplies tariff and origin codes whenever a parcel crosses a customs boundary.\n\n" +
+					"## How the components connect\n\n" +
+					"- `intake/` validates each incoming parcel and calls `routes/` to choose a primary or overflow depot.\n" +
+					"- `routes/` writes the accepted depot assignment into `manifests/` so later retries remain idempotent.\n" +
+					"- `manifests/` supplies the committed depot record to `dispatch/` whenever a label is printed or reprinted.\n" +
+					"- `dispatch/` requests cross-border declaration lines from `customs/` before submitting the final label payload.\n" +
+					"- `customs/` reads destination zone codes defined in `routes/` so tariff tables and routing rules stay aligned.",
 			}, nil, nil
 		},
 		Walkthroughs: data.walkthroughs,
@@ -347,20 +364,93 @@ func (data previewData) walkthroughs(repo shell.RepoConfig) ([]shell.KeptWalkthr
 	if data.readError {
 		return nil, errors.New("preview: kept walkthrough is unreadable")
 	}
-	return []shell.KeptWalkthrough{{
+	first := shell.KeptWalkthrough{
 		PullRequest: 59, KeptAt: data.now.Add(-30 * time.Minute),
 		Record: shell.WalkthroughRecord{
 			Head: strings.Repeat("b8", 20), Target: strings.Repeat("c7", 20), ReviewBase: strings.Repeat("c7", 20),
-			Overview: "The dispatcher keeps the last accepted depot assignment when reprinting a label.",
-			Groups: []shell.WalkthroughGroup{{Title: "Label preparation", Summary: "Reuse the depot already recorded on the manifest.",
-				Files: []string{"dispatch/labels.go", "dispatch/labels_test.go"}}},
+			Overview: "Preserves the last accepted depot assignment when reprinting a parcel label, falls back to an overflow hub only when the primary route is saturated, and records each reprint in the manifest audit log.",
+			Groups: []shell.WalkthroughGroup{
+				{
+					Title:   "Label reprint preservation",
+					Summary: "Read the accepted depot already committed on the manifest before rendering a reprinted ZPL label, instead of re-evaluating route rules.",
+					Files:   []string{"dispatch/labels.go", "dispatch/labels_test.go", "dispatch/printer_queue.go"},
+				},
+				{
+					Title:   "Route capacity guard",
+					Summary: "Check live depot capacity in the route table before assigning new parcels, diverting saturated hubs to the regional overflow depot.",
+					Files:   []string{"routes/lookup.go", "routes/capacity.go", "routes/capacity_test.go"},
+				},
+				{
+					Title:   "Manifest audit logging",
+					Summary: "Append an immutable reprint entry to the manifest store whenever the dispatcher reuses a previously accepted depot code.",
+					Files:   []string{"manifests/store.go", "manifests/audit.go"},
+				},
+			},
+			Diagrams: []shell.WalkthroughDiagram{
+				{
+					Title:        "Reprint a parcel label",
+					Participants: []string{"Operator API", "Dispatcher", "ManifestStore", "RouteTable", "LabelPrinter"},
+					Steps: []shell.WalkthroughStep{
+						{From: "Operator API", To: "Dispatcher", Message: "Request label reprint for parcel ID"},
+						{From: "Dispatcher", To: "ManifestStore", Message: "Load committed depot assignment from manifest"},
+						{From: "ManifestStore", To: "Dispatcher", Message: "Return accepted depot code and version", Reply: true},
+						{From: "Dispatcher", To: "RouteTable", Message: "Verify depot formatting metadata without re-routing"},
+						{From: "Dispatcher", To: "ManifestStore", Message: "Append reprint entry to manifest audit log"},
+						{From: "Dispatcher", To: "LabelPrinter", Message: "Enqueue rendered ZPL label with preserved depot"},
+					},
+				},
+				{
+					Title:        "Capacity fallback on depot saturation",
+					Participants: []string{"Intake", "RouteTable", "CapacitySnapshot", "ManifestStore"},
+					Steps: []shell.WalkthroughStep{
+						{From: "Intake", To: "RouteTable", Message: "Resolve destination depot for validated parcel"},
+						{From: "RouteTable", To: "CapacitySnapshot", Message: "Check primary hub remaining capacity"},
+						{From: "CapacitySnapshot", To: "RouteTable", Message: "Report primary hub saturated; overflow available", Reply: true},
+						{From: "RouteTable", To: "ManifestStore", Message: "Commit overflow depot assignment to manifest"},
+						{From: "ManifestStore", To: "Intake", Message: "Confirm persisted depot assignment", Reply: true},
+					},
+				},
+			},
+		},
+	}
+	first.Record.Models.Walkthrough = "claude-opus-4-6"
+	first.Record.Models.Diagrams = "gpt-5.4"
+
+	second := shell.KeptWalkthrough{
+		PullRequest: 58, KeptAt: data.now.Add(-3 * time.Hour),
+		Record: shell.WalkthroughRecord{
+			Head: strings.Repeat("d4", 20), Target: strings.Repeat("a1", 20), ReviewBase: strings.Repeat("e9", 20),
+			Overview: "Adds cross-border tariff code validation during intake so incomplete customs declarations fail before label dispatch.",
+			Groups: []shell.WalkthroughGroup{
+				{
+					Title:   "Customs tariff validation",
+					Summary: "Validate HS tariff prefixes and origin country codes against the regional table at intake.",
+					Files:   []string{"customs/tariff.go", "customs/tariff_test.go", "customs/origin.go"},
+				},
+				{
+					Title:   "Intake rejection handling",
+					Summary: "Reject manifests missing declaration fields with structured error codes before routing begins.",
+					Files: []string{
+						"intake/webhook.go", "intake/validate.go", "intake/validate_test.go",
+						"intake/errors.go", "intake/postcode.go", "intake/schema.go",
+						"intake/metrics.go", "intake/replay.go", "intake/replay_test.go",
+					},
+				},
+			},
 			Diagrams: []shell.WalkthroughDiagram{{
-				Title: "Reprint a label", Participants: []string{"Dispatcher", "Manifest"},
+				Title:        "Validate cross-border intake",
+				Participants: []string{"Webhook", "IntakeValidator", "CustomsTable", "RouteTable"},
 				Steps: []shell.WalkthroughStep{
-					{From: "Dispatcher", To: "Manifest", Message: "Read the accepted depot"},
-					{From: "Manifest", To: "Dispatcher", Message: "Return the depot code", Reply: true},
+					{From: "Webhook", To: "IntakeValidator", Message: "Submit signed cross-border parcel manifest"},
+					{From: "IntakeValidator", To: "CustomsTable", Message: "Validate HS tariff code and country of origin"},
+					{From: "CustomsTable", To: "IntakeValidator", Message: "Return validated tariff schedule", Reply: true},
+					{From: "IntakeValidator", To: "RouteTable", Message: "Forward validated parcel for depot assignment"},
 				},
 			}},
 		},
-	}}, nil
+	}
+	second.Record.Models.Walkthrough = "claude-opus-4-6"
+	second.Record.Models.Diagrams = "gpt-5.4"
+
+	return []shell.KeptWalkthrough{first, second}, nil
 }

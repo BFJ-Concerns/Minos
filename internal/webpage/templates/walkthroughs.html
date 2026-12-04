@@ -88,7 +88,7 @@
 {{- end}}
 </div>
 </div>
-<div class="card-body stack">
+<div class="card-body stack" data-wt-root>
 {{- if .Problem}}
 <div class="banner banner--danger" role="alert">
 <span class="banner-icon">{{template "icon-alert"}}</span>
@@ -99,32 +99,37 @@
 <p class="muted">{{if or .WholeChange (not .Record.ReviewBase)}}The review of this head read the whole change against <code>{{shortSHA .Record.Target}}</code>.{{else}}The review of this head read what changed since <code>{{shortSHA .Record.ReviewBase}}</code>; the walkthrough covers the whole pull request.{{end}}</p>
 
 {{- $item := .}}
-{{- range .Record.Groups}}
-<div class="stack-sm">
-<h3>{{.Title}}</h3>
-<p>{{.Summary}}</p>
-{{- if $item.Folded .}}
+{{- if .Record.Groups}}
+<div class="wt-parts">
+{{- range $gIdx, $group := .Record.Groups}}
+<div class="wt-part stack-sm" data-wt-part="{{$gIdx}}" data-wt-part-title="{{$group.Title}}" data-wt-part-summary="{{$group.Summary}}">
+<h3>{{$group.Title}}</h3>
+<p>{{$group.Summary}}</p>
+{{- if $item.Folded $group}}
 <details class="disclosure">
-<summary>{{len .Files}} files</summary>
+<summary>{{len $group.Files}} files</summary>
 <div class="disclosure-body">
-<ul class="file-list">{{range .Files}}<li><code>{{.}}</code></li>{{end}}</ul>
+<ul class="file-list">{{range $group.Files}}<li class="wt-file" data-wt-file="{{.}}"><code>{{.}}</code></li>{{end}}</ul>
 </div>
 </details>
 {{- else}}
-<ul class="file-list">{{range .Files}}<li><code>{{.}}</code></li>{{end}}</ul>
+<ul class="file-list">{{range $group.Files}}<li class="wt-file" data-wt-file="{{.}}"><code>{{.}}</code></li>{{end}}</ul>
+{{- end}}
+</div>
 {{- end}}
 </div>
 {{- end}}
 
-{{- range .Record.Diagrams}}
-<div class="stack-sm">
-<h3>{{.Title}}</h3>
-{{- if .Participants}}
-<p class="participants-line">Participants: {{join .Participants " · "}}</p>
+{{- range $dIdx, $diag := .Record.Diagrams}}
+<div class="wt-diagram stack-sm" data-wt-diagram="{{$dIdx}}" data-wt-diagram-title="{{$diag.Title}}" data-wt-participants="{{join $diag.Participants "||"}}">
+<h3>{{$diag.Title}}</h3>
+{{- if $diag.Participants}}
+<p class="participants-line">Participants: {{join $diag.Participants " · "}}</p>
 {{- end}}
+<div class="flow-diagram-shell js-only" data-flow-stage></div>
 <ol class="diagram-canvas sequence-steps">
-{{- range .Steps}}
-<li{{if .Reply}} class="sequence-step--reply"{{end}}><span class="sequence-ends"><strong>{{.From}}</strong> → <strong>{{.To}}</strong>{{if .Reply}} <span class="muted">(reply)</span>{{end}}</span> <span>{{.Message}}</span></li>
+{{- range $sIdx, $step := $diag.Steps}}
+<li class="wt-step{{if $step.Reply}} sequence-step--reply{{end}}" data-step-index="{{$sIdx}}" data-step-from="{{$step.From}}" data-step-to="{{$step.To}}" data-step-message="{{$step.Message}}" data-step-reply="{{if $step.Reply}}true{{else}}false{{end}}"><span class="sequence-ends"><strong>{{$step.From}}</strong> → <strong>{{$step.To}}</strong>{{if $step.Reply}} <span class="muted">(reply)</span>{{end}}</span> <span>{{$step.Message}}</span></li>
 {{- end}}
 </ol>
 </div>
@@ -143,3 +148,4 @@
 {{- end}}
 </div>
 {{end}}
+{{define "scripts"}}<script src="/static/js/walkthrough-flow.js" defer></script>{{end}}
