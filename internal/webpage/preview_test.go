@@ -73,9 +73,6 @@ func TestOperatorPreviewChangesReadingsWithinTheSameSession(t *testing.T) {
 	}
 }
 
-// Every screen renders in every scenario of the preview, so a template that
-// names a field a screen no longer has fails here, and the preview's
-// samples cannot go stale as the screens change.
 func TestPreviewOverviewNamesTheUnavailableReadings(t *testing.T) {
 	handler := operatorPreview(t)
 	login := submit(handler, "/sign-in", url.Values{"credential": {previewCredential}}, nil)
@@ -91,6 +88,8 @@ func TestPreviewOverviewNamesTheUnavailableReadings(t *testing.T) {
 		"Recent run records could not be read", "preview: archive host did not respond")
 }
 
+// Every screen renders in every scenario of the preview, so a template with
+// fields missing from the sample data fails here.
 func TestEveryPreviewScreenRendersInEveryScenario(t *testing.T) {
 	handler := operatorPreview(t)
 	login := submit(handler, "/sign-in", url.Values{"credential": {previewCredential}}, nil)
