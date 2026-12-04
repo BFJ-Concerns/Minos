@@ -1,5 +1,5 @@
 ---
-description: Install, configure and operate a Minos deployment, from host prerequisites and forge credentials to run liveness, status serving and review briefs
+description: Install, configure and operate a Minos deployment, from host prerequisites and forge credentials to run liveness, the operator's web page, status serving and review briefs
 ---
 # Deployment
 
@@ -90,7 +90,8 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    Install `scripts/provision-archive-transport` and
    `scripts/provision-failure-checkout` under `/opt/minos`, with executable
    mode; they are used only with an archive host and a failure-ledger
-   repository respectively. Only where runs are archived: on the archive
+   repository respectively. Only where runs are archived
+   ([the whole procedure](#set-up-run-archiving)): on the archive
    host, install `scripts/archive-receiver` where the
    archive account can run it and provision the account with
    `provision-archive-transport destination PUBLIC_KEY DESTINATION
@@ -99,7 +100,10 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    the key opens no shell and works only from the box's address. The command
    accepts an archive artefact under `DESTINATION`, commits it once the box's
    pipeline succeeds, and lists timing sidecars or stored bundles.
-   Re-running provisioning replaces an earlier line for the same key. Copy
+   Re-running provisioning replaces an earlier line for the same key. When
+   you upgrade Minos, install that release's `archive-receiver` on the
+   archive host too: an older copy refuses the bundle listing the web page's
+   **Archives** screen asks for. Copy
    `docs/` to `/opt/minos/docs` so the installed systemd units can link to the
    guide. Install
    `deploy/environment.d/50-minos-path.conf` as
@@ -165,7 +169,8 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    - check that `MINOS_REVIEW_WORKFLOW`, `MINOS_SETUP_WORKSPACE`,
    `MINOS_ARCHIVE_RUN` and the
    other installed paths match the deployment. Configure `archive.env` with
-   the archive SSH host, identity and pinned known-hosts file; the
+   the archive SSH host, identity and pinned known-hosts file
+   ([setting up run archiving](#set-up-run-archiving)); the
    destination lives on the archive host, bound into the key's forced
    command below, so the box never names it.
 
@@ -615,6 +620,61 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    `ignored`, a comment on a plain issue included, so a wider
    subscription costs only the deliveries.
 
+## Set up run archiving
+
+Archiving sends each finished run's bundle and timing sidecar to an account
+on another host over SSH. The box holds its own SSH key, and the archive
+account accepts that key only from the box's address and only to run
+`archive-receiver` over one destination directory. In order:
+
+1. On the box, put the archive host's public host key in a file in
+   `known_hosts` form, and check it against the host before trusting it.
+2. On the box, as root or as the user the Minos units run as, run:
+
+   ```sh
+   /opt/minos/provision-archive-transport client KNOWN_HOSTS_SOURCE CONFIG_DIR OWNER
+   ```
+
+   It creates `CONFIG_DIR` (mode 0700), copies the host key there as
+   `known_hosts`, creates the key pair `id_ed25519` and `id_ed25519.pub`
+   with no passphrase unless one is already there, and gives the directory
+   to `OWNER`, the user the Minos units run as.
+3. Copy `CONFIG_DIR/id_ed25519.pub` to the archive host. There, install
+   `scripts/archive-receiver` where the archive account can run it, and as
+   that account run:
+
+   ```sh
+   provision-archive-transport destination PUBLIC_KEY DESTINATION AUTHORIZED_KEYS BOX_ADDRESS RECEIVER_PATH
+   ```
+
+   It writes one restricted line for the key into `AUTHORIZED_KEYS` (the
+   account's `~/.ssh/authorized_keys`), replacing any earlier line for the
+   same key, and creates `DESTINATION` (mode 0700). `BOX_ADDRESS` is the
+   box's address as the archive host sees it, and `RECEIVER_PATH` the
+   installed `archive-receiver`.
+4. On the box, set the three values in `/etc/minos/archive.env`:
+
+   ```sh
+   MINOS_ARCHIVE_HOST="ACCOUNT@ARCHIVE_HOST"
+   MINOS_ARCHIVE_IDENTITY_FILE="CONFIG_DIR/id_ed25519"
+   MINOS_ARCHIVE_KNOWN_HOSTS="CONFIG_DIR/known_hosts"
+   ```
+
+5. Check the connection as the user the Minos units run as. These list
+   what the destination holds and change nothing:
+
+   ```sh
+   /opt/minos/run-body/list-recent-timings 20000101T000000Z 5
+   /opt/minos/run-body/list-recent-timings latest 5 inventory
+   ```
+
+   The first prints up to five timing sidecars, or nothing on an empty
+   destination. The second prints `minos-archive-inventory-v1` and up to
+   five bundles; a refusal there means the host's `archive-receiver` is
+   older than the box's scripts. Where the transport fails, each exits
+   non-zero with `minos: could not list archived records:` and the reason.
+   The first run's bundle appears in both once a run has finished.
+
 ## Pull request admission
 
 Set fleet defaults in `[repositories.admission]` in `service.toml`. A
@@ -983,12 +1043,15 @@ rather than stopping it by hand.
 ## The web page
 
 The receiver serves a web page for the operator at the root of its listener
-(`http://BOX:8919/` with the shipped `bind`), behind one sign-in. It opens on
-an overview of the enrolled repositories. Each repository's Description
-link opens the account Minos keeps of its structure, with the default-branch
-commit it describes and when Minos recorded it. The settings pages show and
-change the configuration. Nothing Minos does depends on the
-page: a deployment that never opens it reviews exactly the same.
+(`http://BOX:8919/` with the shipped `bind`), behind one sign-in. It shows
+what needs the operator's attention, the runs in progress and those that
+have finished, what the sweep left waiting and why, the failures and
+crash evidence the service recorded, and each repository's findings,
+walkthroughs and description; and it shows and changes the configuration.
+Nothing Minos does depends on the page: a deployment that never opens it
+reviews exactly the same.
+
+### Turning the page on
 
 The page is served once the deployment holds an operator credential. Create
 one, or write a passphrase of your own into the file:
@@ -1007,7 +1070,10 @@ page-credential-file = "/etc/minos/page.credential"
 ```
 
 Open the listener's address in a browser and sign in with the file's content.
-The credential is the whole gate, so keep it as you would the forge token.
+The credential is the whole gate, so keep it as you would the forge token: it
+opens every screen and every enrolled repository's settings. The sidebar's
+**Owner access** entry only says that sign-in for individual repository
+owners is not yet available.
 
 - A browser stays signed in for 30 days, and each visit in the second half
   of that time renews it. **Sign out** ends the session in that browser.
@@ -1024,9 +1090,221 @@ The credential is the whole gate, so keep it as you would the forge token.
   the listener from the internet, have the proxy forward `/hooks/` alone
   unless you mean the sign-in page to be public too.
 
+Without the key the receiver serves no page, and its root answers 404.
+
+### The screens
+
+The sidebar groups the screens under **Monitor**, **History & Insights**,
+**Reliability** and **Configuration**. A screen holds no state of its own:
+it reads what it shows each time it is opened, from the configuration, the
+runs directory, the archive host or the forge, so it shows what those say
+at that moment. Several screens have nothing to show until the deployment
+sets the setting or reaches the host they read:
+
+| Screen | Address | What it reads | What it needs to show anything |
+|---|---|---|---|
+| Overview | `/` | The configuration, the live runs, the sweep's record, the recent-runs listing | Nothing; its check of recent runs needs `runs.recent-timings-command` |
+| Live runs | `/live` | The `minos-run-*` units of the receiver's systemd user manager and their directories under `runs.dir` | A run in progress; `runs.timings-command` for its dispatched workers |
+| Queue | `/queue` | `.sweep-deferrals.json` under `runs.dir` | One completed sweep pass |
+| Repositories | `/repositories` | The files under `repos/` and the kept descriptions | An enrolled repository |
+| Recent runs | `/recent` | The timing sidecars on the archive host | `runs.recent-timings-command` and an archive host |
+| Walkthroughs | `/walkthroughs` | The walkthrough records under `<runs.dir>/.walkthroughs/` | A repository with `walkthrough.enabled` on |
+| Archives | `/archives` | The bundles on the archive host, and `runs.dir` for retries | `runs.recent-timings-command`, an archive host and a current `archive-receiver` on it |
+| Timings | `/timings` | The timing sidecars on the archive host | `runs.recent-timings-command` and an archive host |
+| Failure ledger | `/failures` | `runs.failure-log` and `FAILURES.md` in the `runs.failures-repo` checkout | Either of those set |
+| Crash salvage | `/salvage` | `runs.dir`, the run units, and the same two failure records | Nothing |
+| Settings | `/settings` | `service.toml` and `repos/` | Nothing; changes need write access |
+
+The shipped `service.toml` sets neither `runs.timings-command` nor
+`runs.recent-timings-command`; [serving run
+status](#serving-run-status-to-an-operator-surface) shows how to set both.
+The listing behind **Recent runs**, **Timings** and **Archives** reaches the
+archive host over SSH through the command `runs.recent-timings-command`
+names, and [the archive listing command](#the-archive-listing-command) says
+what that command is called with and must print.
+
+When a screen cannot read what it is built on, it shows the page's failure
+screen in its place, with the error as the service reported it: **Live
+runs** when the live runs cannot be read, **Recent runs** and **Timings**
+when the archive listing fails, and **Queue**, **Repositories**,
+**Walkthroughs** and a repository's **Findings** when the configuration
+cannot be loaded. Where the error is the configuration's, the failure
+screen links to **Settings**. A
+screen built on several readings keeps the ones it has and says which one
+failed.
+
+**Overview**, **Live runs** and **Queue** keep themselves current while the
+browser tab is visible: **Live runs** every 15 seconds, the other two every
+30 seconds. A control in the page header pauses the updates or asks for
+one at once, and a failed update leaves the last reading on the screen. A
+reading still unanswered after two minutes counts as failed. Without
+scripts, the browser reloads those screens at the same intervals.
+
+#### Overview
+
+The page opens here. **Needs attention** lists what the operator should
+act on, each item with a link to the screen that has the detail:
+
+- a repository file that cannot be read;
+- live runs that could not be read, or that the service read with a
+  warning;
+- a sweep record with no completion time, or a last completed sweep more
+  than 15 minutes old, which is overdue against the shipped timer;
+- a repository the last sweep could not read;
+- a pull request whose head admission stopped, or whose state the sweep
+  could not read;
+- a run archived in the last 24 hours that failed, ended incomplete or
+  ended non-clean. Six are listed and the rest are counted.
+
+With nothing to list, the overview says so and names which runs that
+covers: every run archived in the last 24 hours, or only the newest 60
+where the listing stopped at its limit. Where a check could not be made
+it does not say all is clear: a notice lists what went unchecked, such as
+no completed sweep record yet, a partial sweep, no archive listing
+configured, or recent runs whose outcome is unknown.
+
+Below that are the run slots in use against `runs.max-concurrent`, how
+many pull requests wait for a slot and when the sweep last completed, the
+receiver's last recorded event, the reviews in progress, and the enrolled
+repositories.
+
+#### Live runs
+
+One card for each run in progress: its pull request, the head it reviews,
+how long it has run, every stage with its state, and the workers it has
+dispatched with their engine, model, status and time taken. A running
+worker's time counts up. Each card links to the run in detail.
+
+The workers come from the run's timing record, which `runs.timings-command`
+assembles. Without that setting the card says live worker timings are
+disabled. Where a run's record cannot be read, or the service cannot
+settle which directory is the run's, its card says so and the screen's
+worker total says how many runs it could not count. With no run in
+progress the screen says every slot is idle.
+
+#### Queue
+
+What the last completed sweep pass decided about each open pull request it
+did not start, and when it completed. The screen lists the repositories
+the sweep could not read, the pull requests that need the operator (a
+stopped head, or a pull request whose state could not be read), those
+waiting for a run slot, and every other deferral with its reason: already
+reviewed, a draft, a work-in-progress branch, an admission rule, open
+dependencies, or a run already in flight. A search box filters the lists.
+Until a pass completes, the screen says the queue will appear then; a
+sweep record that is unreadable or malformed reads the same way.
+
+#### Repositories and a repository's screens
+
+**Repositories** lists every enrolled repository with its review mode,
+depth, threshold and filing destination, whether walkthroughs and commit
+statuses are on, and the state of its description: off, awaiting the
+sweep, written at a commit, failed or unreadable. Each has four tabs:
+
+- **Findings**: the inline review threads Minos opened on each pull
+  request, open, closed and merged alike, ten pull requests to a page, each
+  counted as open, resolved, or rejected by the author. A reply counts as
+  a rejection by the rule in the [README](../README.md#how-a-review-runs).
+  Findings carried in a review body have no thread and are not counted.
+  The screen asks the forge on each visit, through the repository's
+  adaptation, and marks a pull request whose threads it could not read.
+- **Description**: the [description](#repository-descriptions) Minos keeps
+  of the repository, with the default-branch commit it describes and when
+  it was recorded. It says where `description.enabled` is off, where no
+  description has been written yet, where the last attempt failed, and
+  where the kept record cannot be read.
+- **Walkthroughs**: the repository's part of the **Walkthroughs** screen.
+- **Settings**: the repository's settings, as under
+  [Changing settings](#changing-settings).
+
+#### Recent runs
+
+Every run archived in the last 24 hours, up to 60, newest first, with its
+outcome, how long it took and, where the run recorded one, why its review
+was skipped or why it failed, with an excerpt of its report. Buttons filter
+by outcome: clean, changes requested, failed or incomplete, superseded or
+other, and review skipped. A run whose review push inspection skipped
+counts as skipped whether it ended clean or with changes requested. A
+sidecar written without a duration shows the span of the activity it
+recorded instead. The screen says when the archive host was last listed:
+the listing is cached as `/runs/recent`'s is. Without
+`runs.recent-timings-command`, the screen says archived run listings are
+disabled.
+
+#### Run detail
+
+Reached from a live or recent run, at `/runs/<unit or archive name>`. It
+shows the run's stages, every worker it dispatched with engine and model,
+a waterfall of those across the run, the phases the workers fall into,
+and, for a finished run, how it ended and its report. It finds a run only
+while it is live or among the newest 60 archived in the last 24 hours; an
+older one is out of view, and the screen says so. Where one of the two
+readings failed, it says the run could not be located and why; where both
+failed, the failure screen shows both errors.
+
+#### Kept walkthroughs
+
+The walkthrough kept for each pull request of every enrolled repository,
+the newest first: its overview, the groups of what changed with the files
+each touched, the range the review read, and its sequence diagrams as
+steps. A walkthrough is kept only while the pull request is open (see
+[Walkthroughs](#walkthroughs)). With none kept, the screen says how many
+enrolled repositories have `walkthrough.enabled` on. A repository whose
+records cannot be read is named and the rest are shown.
+
+#### Archives
+
+The run bundles the archive host holds, 100 to a page, newest first, each
+with its pull request where the timing sidecar names it, its outcome,
+whether its sidecar is there, when it was archived and its size; older
+pages follow. Beside them, whether an archive command is configured and
+how many run directories under `runs.dir` wait for an archive retry.
+
+The bundles are listed by the `inventory` request of
+`scripts/archive-receiver` on the archive host. A host holding an
+`archive-receiver` older than the one in this release refuses that
+request, and the screen then says the bundle listing could not be read;
+[install the current one](#install-and-configure) on the host. Its
+`inventory` request uses GNU `find -printf` and `stat -c`. Without
+`runs.recent-timings-command`, the screen says the archive listing is
+disabled.
+
+#### Timings
+
+The timing records of the runs **Recent runs** lists, compared: the median
+and 95th-percentile run length (of runs that recorded one), each phase's
+median and longest wall time and how often it straggled, each engine and
+model's worker count, median and longest time and failures, and each
+run's slowest worker with a link to its waterfall. It reads the same
+listing as **Recent runs** and says the same when it is disabled.
+
+#### Failure ledger
+
+The failure entries recorded as `timestamp=… pull_request=… head=…
+stage=… cause=…` lines in `runs.failure-log` and in `FAILURES.md` of the
+`runs.failures-repo` checkout, newest first, with counts for the last day
+and week and the stage that failed most this week. Filters narrow by stage
+and a search box by text. The run body writes its entries to the file
+`MINOS_FAILURE_LOG` names, so the screen shows them only while that and
+`runs.failure-log` are the same file, as shipped. With neither setting,
+the screen says no failure ledger is configured.
+
+#### Crash salvage
+
+The run directories under `runs.dir` that no live unit or pending
+continuation holds, which the next sweep will pick up: each with its pull
+request and whether it waits for an archive retry, for salvage, or for
+cleanup after salvage. A pull request read from the unit's name is marked
+so. Below them, the 20 newest crash digests the sweep recorded in the
+failure log or the ledger checkout, including any not yet pushed. The
+reading can be out of date as soon as a sweep starts.
+
+### Changing settings
+
 **Settings** lists every setting of `service.toml`, with the value that
 applies and where it comes from: the file, or the documented default. Each
-enrolled repository has a settings page of its own, reached from there,
+enrolled repository has a settings page of its own, reached from
+**Repositories** or from the list of repository overrides on **Settings**,
 where each per-repository setting shows whether the repository's file, the
 service-wide value in `service.toml` or the default sets it. Open a setting
 to change it, or to remove it from that file so the next level out applies
@@ -1062,25 +1340,6 @@ equals sign.
   and each run read the files afresh. The page says where a setting is read
   only when the receiver starts, or sizes the runs slice and needs
   `minos install-units` again.
-
-**Queue** shows the last completed sweep's own timestamp, pull requests
-waiting for a run slot, and the reasons the sweep deferred or could not
-read the others. **Live runs** shows what the service can currently read
-about active pull requests, stages and dispatched workers.
-
-**Recent runs** uses the same archive listing as `/runs/recent`. The
-shipped archive command includes the outcome, elapsed time and available
-skip or failure evidence in its timing sidecars. Sidecars written without
-those details still appear with the recorded timing span where available.
-The operator page and the authenticated recent-runs endpoint both have
-access to that evidence.
-
-Open a repository from **Overview** to see its inline finding responses
-per pull request, including closed and merged requests. The page reads the
-forge on demand and shows when a pull request's thread state is
-unavailable.
-
-Without the key the receiver serves no page, and its root answers 404.
 
 ## Serving run status to an operator surface
 
@@ -1167,10 +1426,9 @@ delivered within the window — the same per-step and per-agent detail a live ru
 shows, for runs whose directories have already been swept. Without the key the
 route answers with no runs rather than failing.
 
-The operator's Archives screen uses the same command to page through
-committed bundles, including those without a timing sidecar. Install the
-matching `archive-receiver` on the archive host so it supports the
-`inventory` request.
+The web page's **Recent runs**, **Timings** and **Archives** screens use
+the same command; **Archives** also lists bundles that have no timing
+sidecar ([the archive listing command](#the-archive-listing-command)).
 
 A response carries at most `limit` runs: 60 unless the query sets `limit`,
 which is held at 500. The window, `hours`, is 24 unless the query sets it,
@@ -1182,7 +1440,9 @@ was applied.
 Listing the sidecars means reaching the archive host over SSH, so the route
 holds each window's answer in memory and asks again only once it has aged out.
 Two minutes is the default; `recent-timings-cache-seconds` in the same `[runs]`
-block sets it. A cancelled request leaves the cached listing alone. The document's `generated_at` is when the archive host was last
+block sets it. A listing that failed is held as long, so the route and the
+web page show the same error until it ages out. A cancelled request leaves
+the cached listing alone. The document's `generated_at` is when the archive host was last
 listed, not when the response was built, so a reader can see how old the answer
 is. Runs end minutes to hours apart, so an operator surface can poll this route
 as often as it likes without the archive host hearing about it.
@@ -1193,6 +1453,61 @@ The calls that do reach the archive host share a connection where they can.
 login between them and a steady listing caller holds one session open rather
 than authenticating on each poll. Neither directory being available costs only
 the sharing: each call falls back to its own connection.
+
+### The archive listing command
+
+The shipped `list-recent-timings` lists through `archive-receiver` on the
+archive host. A command of your own in `runs.recent-timings-command` takes
+its place; the receiver runs it as its own user, with
+`MINOS_ARCHIVE_CONFIG` set to `archive.env` in the configuration directory
+unless the receiver's environment already sets that variable. The command
+is called in two ways.
+
+To list timing sidecars, for `/runs/recent`, **Recent runs** and
+**Timings**, it is called with two arguments:
+
+```sh
+list-recent-timings CUTOFF LIMIT
+```
+
+- `CUTOFF` is the start of the window in UTC, as `YYYYMMDDTHHMMSSZ`
+  (`20261203T182202Z`).
+- `LIMIT` is the most records to print.
+
+It prints one line per sidecar archived at or after the cutoff, newest
+first: the sidecar's filename, a tab, and the sidecar's content
+base64-encoded on one line. The filename has the form
+`<UTC stamp>-<name>.timings.json`, with the stamp in the same form as the
+cutoff. The run's unit is the part of the name from `minos-run-` up to its
+last `-`, which drops the random suffix a run directory's name ends in, so
+a name must keep that suffix (`…-minos-run-forgejo-owner-repo-pr12-3141592653`)
+or it loses `-pr12` instead. The pull request is read from the sidecar's
+own record. Lines without a tab, with a filename of another form or
+with content that does not decode to JSON are skipped. A non-zero exit
+fails the listing, and the error carries what the command printed.
+
+To list stored bundles, for **Archives**, it is called with three:
+
+```sh
+list-recent-timings BEFORE LIMIT inventory
+```
+
+- `BEFORE` is `latest` for the first page, or the name of the last bundle
+  on the page before.
+- `LIMIT` is 101: a page of 100 and one more to show whether an older page
+  exists.
+
+Its first line must be exactly `minos-archive-inventory-v1`. Each line after
+it is one bundle older than `BEFORE`, newest first: the bundle's filename,
+a tab, its size in bytes, a tab, and its timing sidecar base64-encoded on
+one line, or nothing where the bundle has none. A bundle's filename has the
+form `<UTC stamp>-<name>.tar.zst`, where the name holds only letters,
+digits, `_`, `.` and `-`. Output without that first line, a line with
+fewer than three fields, a bundle name of another form or a size that is
+not a whole number fails the whole listing. Anything after the second tab
+is read as the sidecar, so a line with extra fields lists its bundle with
+an unreadable sidecar. The call is stopped after 30
+seconds.
 
 ## Repository review briefs
 
@@ -1235,8 +1550,9 @@ Recognised fields:
   uses it as a trigger alongside path scope.
 - `occasion` — a comma-separated list of occasion tags (for example
   `occasion: release, security-audit`). When declared, the brief runs only
-  on a run that names a matching occasion; the ordinary invocation
-  supplies no occasion, so an occasion-restricted brief is skipped by default.
+  on a run that names a matching occasion. The runs Minos starts name no
+  occasion, so in a Minos deployment a brief that declares `occasion` is
+  always skipped, and the review reports it as skipped.
 - `extent` — `diff` (the default) or `full`. A full-extent brief grounds the
   review on all tracked files within the brief's directory scope, not just
   the changed files; it does not escape the scope to the whole tree.

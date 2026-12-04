@@ -51,7 +51,11 @@ author, and the forge's own CI remains the build evidence.
    nothing changed since the head Minos last finished on.
 4. An exploration pass plans the review and dispatches the specialists the
    change gives work to: logic, failure handling, security, tests, and fit
-   with the project. A repository set to the quick review
+   with the project. Which concerns a change engages follows from what it
+   does and how far its effects reach, never from its size; a concern with
+   more to read than one specialist can give the attention the review depth
+   asks for is divided among several, each reading a share of the change.
+   A repository set to the quick review
    (`review.mode = "quick"`) has no plan and no specialists: one general
    reviewer reads the change for every kind of problem, and divides it
    among several general reviewers only when it is too large for one. A
@@ -161,13 +165,15 @@ Minos records the verdict in the summary comment and uses reactions or
 labels as additional signals.
 An optional commit status, under the context `Minos` by default, is off
 until enabled with `review.commit-status = true` in the repository's
-configuration or the service-wide review settings. The
-status is informational. Keep it out of required branch protection checks.
+configuration or the service-wide review settings. It reports outcomes
+only: Minos writes no status while a head is under review or continuing in
+a fresh run. The status is informational. Keep it out of required
+branch protection checks.
 
 | Outcome | Status when enabled | On the pull request |
 |---------|--------|---------------------|
-| Under review | `pending` — Reviewing changes | The in-flight marker (an `eyes` reaction by default) |
-| Continuing | `pending` — Review continuing in a fresh run | The in-flight marker stays while a fresh run carries on the review |
+| Under review | None | The in-flight marker (an `eyes` reaction by default) |
+| Continuing | None | The in-flight marker stays while a fresh run carries on the review |
 | Changes needed | `failure` — Changes need attention | New blockers go in a request-changes review, inline where they can be anchored to the diff and in the review body otherwise. Minos adds the attention marker if one is configured |
 | Clean | `success` — Changes approved | The clean marker (a `+1` reaction by default), and an approving review where Minos's latest verdict on the pull request had requested changes |
 | Incomplete | `error` — Review incomplete | The next sweep can retry an eligible head. A run that fails during setup writes no status |
@@ -362,7 +368,7 @@ Per-repository settings take their defaults from `[repositories]` in
 |---------|---------|--------|
 | `admission` | Ready pull requests from the same repository | Filters by labels, author, base branch, draft state, title, touched paths and fork source. [Admission settings](docs/deployment.md#pull-request-admission) |
 | `review.threshold` | `High` | Severity threshold the verdict classification weighs: `Critical`, `High`, `Medium` or `Low` |
-| `review.depth` | `standard` | How widely exploration plans and how far each reviewer reads around the change: `light`, `standard` or `thorough`; it never bounds the findings a review returns |
+| `review.depth` | `standard` | How widely exploration plans, and how closely and how far around the change each reviewer reads, which decides when a concern is divided among several specialists: `light`, `standard` or `thorough`; it never bounds the findings a review returns |
 | `review.mode` | `specialist` | Which review a head gets: `specialist`, planned by exploration with a specialist for each concern; `quick`, made by general reviewers with no concerns; or `automatic`, where an agent reads each head's change and chooses between the two by its risk. Both reviews merge and verify every finding alike |
 | `review.commit-status` | `false` | Whether Minos writes an informational commit status with each head's outcome |
 | `review.request-changes-rounds` | `3` | The distinct head with a request for changes from which a review also suggests reconsidering the approach |
@@ -413,8 +419,11 @@ systemctl --user start minos-sweep.service   # run a sweep pass now
 ```
 
 - The receiver serves a web page for the operator at the root of its
-  listener, behind one sign-in:
-  [setup](docs/deployment.md#the-web-page).
+  listener, behind one sign-in. It shows what needs attention, live and
+  recent runs, the sweep's queue, archives, timings, failures and crash
+  salvage, and each repository's findings, walkthroughs and description,
+  and it changes the configuration:
+  [setup and screens](docs/deployment.md#the-web-page).
 - `/status` reports live runs, the sweep's deferrals and the receiver's
   heartbeat, and `/runs/recent` lists recently finished runs. Both are
   optional, read-only and behind a bearer token:
@@ -456,29 +465,19 @@ files. It needs only the Go toolchain and a browser. If you do not have
 go test ./internal/webpage -run '^TestServeOperatorPreview$' -v -timeout=0 -args -preview
 ```
 
-Keep the preview controls open in one tab. Its screen links open in new tabs.
+The first page is the preview's controls: keep it open in one tab, and
+its links open the page's screens in new tabs. It offers five sets of
+sample data:
 
-The page's script is tested on the same sample screens, with no browser:
-`node --test internal/webpage/script-tests/*_test.mjs`, which `just verify`
-runs too.
+- **Sample**: every screen populated.
+- **Empty**: no repositories or runs recorded.
+- **Crowded**: long names and paths, and enough rows to page through.
+- **Progressed**: the sample with its live run moved on a stage.
+- **Unavailable**: the sample with its live, sweep, archive and ledger
+  readings failing.
 
-- **Sample** shows the populated screens. In **Repositories**, open
-  `warehouse-connector-01` for empty finding, description and walkthrough
-  views. The **Failure screen** link opens a missing repository.
-- **Empty** shows the service before any repositories or runs are recorded.
-- **Crowded** adds long names and paths, many rows and enough archives and
-  findings to page through.
-- For live refresh, open **Live runs** in **Sample**. Switch to
-  **Progressed** in the controls tab, then return to **Live runs** and wait
-  for its next refresh or use **Refresh now**. Switch to **Unavailable** to
-  exercise a failed refresh and open **Archives** or **Failure ledger** to
-  see how they present incomplete readings.
-- In **Settings**, search for `runs.max-concurrent` and try saving `64` to
-  see the validation refusal. Save `3` to try an accepted change.
-
-**Sample**, **Progressed** and **Unavailable** share their settings files.
-**Empty** and **Crowded** have their own. Press Ctrl+C to stop the preview.
-Restarting restores the sample settings.
+A setting saved in the preview changes only the preview's temporary
+files, and restarting it restores them. Press Ctrl+C to stop it.
 
 ## Licence
 
