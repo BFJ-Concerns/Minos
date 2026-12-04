@@ -3,10 +3,14 @@
 //
 // Progressively enhances the already-complete server-rendered prose, file
 // lists and numbered step lists:
-// - Draws a responsive SVG network topology for each walkthrough flow and
-//   (where multiple components connect) for a repository description.
-// - Animates outward from the starting node like a signal propagating through
-//   a network, lighting each node and step in turn, with a Replay control.
+// - Computes a deterministic, topology-driven organic network layout upfront
+//   (cycles, hubs, branches and pipelines placed from the graph's own edges
+//   and relaxed offscreen so the diagram stays spatially fixed on screen).
+// - Routes links as flowing cubic Bezier curves with distributed perimeter
+//   ports, collision-free step badges and explicit arrowheads that wait until
+//   their drawing line arrives.
+// - Animates outward from the origin node like a signal propagating through a
+//   network, lighting each node and step in turn, with a Replay control.
 // - Cross-highlights parts, files, diagram nodes, edges and text steps on
 //   cursor hover, keyboard focus, or tap (for touch/phone screens).
 // - Renders complete and at rest immediately under prefers-reduced-motion.
@@ -47,7 +51,6 @@
     var s = w.toLowerCase();
     if (s.length <= 2) return "";
     if (STOP_WORDS[s]) return "";
-    // Normalise common English / code morphology
     if (s.length > 5 && s.endsWith("ing")) s = s.slice(0, -3);
     else if (s.length > 5 && s.endsWith("tion")) s = s.slice(0, -4);
     else if (s.length > 5 && s.endsWith("ment")) s = s.slice(0, -4);
@@ -56,7 +59,6 @@
     else if (s.length > 4 && s.endsWith("ed")) s = s.slice(0, -2);
     else if (s.length > 4 && s.endsWith("es")) s = s.slice(0, -2);
     else if (s.length > 3 && s.endsWith("s") && !s.endsWith("ss")) s = s.slice(0, -1);
-    // Prefix normalisation (reprint -> print, lookup -> lookup)
     if (s.length > 6 && s.startsWith("re") && !s.startsWith("read") && !s.startsWith("rec") && !s.startsWith("reg") && !s.startsWith("req") && !s.startsWith("res") && !s.startsWith("ret")) {
       s = s.slice(2);
     }
@@ -67,7 +69,6 @@
   function extractStems(text) {
     var set = Object.create(null);
     if (!text) return set;
-    // Split camelCase, paths, snake_case and punctuation
     var expanded = String(text)
       .replace(/([a-z])([A-Z])/g, "$1 $2")
       .replace(/[^a-zA-Z0-9]+/g, " ");
@@ -86,7 +87,6 @@
         hits += 2;
         continue;
       }
-      // Partial stem prefix match for longer domain words (e.g. manifest/manifests, rout/route)
       if (k.length >= 4) {
         for (var j in setB) {
           if (j.length >= 4 && (j.indexOf(k) === 0 || k.indexOf(j) === 0)) {
@@ -99,107 +99,542 @@
     return hits;
   }
 
-  // ---- Shared SVG network-flow graph renderer & propagator ----------------
-  function computeNodeLayout(nodes, containerWidth) {
+  function truncateLabel(text, maxChars) {
+    if (!text || text.length <= maxChars) return text || "";
+    return text.slice(0, maxChars - 1) + "…";
+  }
+
+  // ---- Topology-driven organic network layout (synchronous, deterministic) -
+  function findLongestDirectedCycle(nodes, edges) {
+    var out = Object.create(null);
+    var idSet = Object.create(null);
+    for (var i = 0; i < nodes.length; i++) {
+      idSet[nodes[i].id] = i;
+      out[nodes[i].id] = [];
+    }
+    for (var e = 0; e < edges.length; e++) {
+      var ed = edges[e];
+      if (ed.fromId !== ed.toId && out[ed.fromId] && out[ed.fromId].indexOf(ed.toId) === -1) {
+        out[ed.fromId].push(ed.toId);
+      }
+    }
+    var best = [];
+    // Keep search bounded for large graphs (always fast for typical 2-12 node flows)
+    var maxStart = Math.min(nodes.length, 10);
+    for (var s = 0; s < maxStart; s++) {
+      var startId = nodes[s].id;
+      var visited = Object.create(null);
+      var path = [startId];
+      visited[startId] = true;
+      (function dfs(curr, depth) {
+        if (depth > 8) return;
+        var nexts = out[curr] || [];
+        for (var j = 0; j < nexts.length; j++) {
+          var nxt = nexts[j];
+          if (nxt === startId && path.length >= 3) {
+            if (path.length > best.length) best = path.slice();
+          } else if (!visited[nxt] && idSet[nxt] > s) {
+            visited[nxt] = true;
+            path.push(nxt);
+            dfs(nxt, depth + 1);
+            path.pop();
+            visited[nxt] = false;
+          }
+        }
+      })(startId, 1);
+    }
+    return best;
+  }
+
+  function computeNetworkLayout(nodes, edges, containerWidth) {
     var n = nodes.length;
     var narrow = containerWidth < 540;
     var W = Math.max(300, Math.min(containerWidth || 720, 920));
-    var nodeH = narrow ? 36 : 40;
-    var placed = [];
+    var nodeH = narrow ? 36 : 38;
 
     function measureWidth(label) {
-      var minW = narrow ? 96 : 112;
-      var maxW = narrow ? Math.min(180, W * 0.56) : 186;
-      return Math.max(minW, Math.min(maxW, label.length * 7.6 + 34));
+      var shown = truncateLabel(label, narrow ? 18 : 22);
+      var minW = narrow ? 96 : 110;
+      var maxW = narrow ? Math.min(182, W * 0.54) : 196;
+      return Math.max(minW, Math.min(maxW, shown.length * 7.5 + 38));
+    }
+
+    // Build adjacency, multiplicity and first-seen traversal order
+    var byId = Object.create(null);
+    var placed = [];
+    for (var i = 0; i < n; i++) {
+      var nw = measureWidth(nodes[i].label);
+      var obj = {
+        id: nodes[i].id,
+        label: nodes[i].label,
+        index: i,
+        cx: W * 0.5,
+        cy: 150,
+        w: nw,
+        h: nodeH,
+        depth: -1,
+        firstStep: 999,
+        deg: 0,
+        uniqueNeighbors: [],
+        pairCounts: Object.create(null)
+      };
+      placed.push(obj);
+      byId[obj.id] = obj;
+    }
+
+    var undirEdges = [];
+    var pairKeyMap = Object.create(null);
+    for (var ei = 0; ei < edges.length; ei++) {
+      var ed = edges[ei];
+      var a = byId[ed.fromId];
+      var b = byId[ed.toId];
+      if (!a || !b) continue;
+      if (a.firstStep > ei) a.firstStep = ei;
+      if (b.firstStep > ei) b.firstStep = ei;
+      if (a === b) continue;
+      a.deg++;
+      b.deg++;
+      if (a.uniqueNeighbors.indexOf(b.id) === -1) a.uniqueNeighbors.push(b.id);
+      if (b.uniqueNeighbors.indexOf(a.id) === -1) b.uniqueNeighbors.push(a.id);
+      a.pairCounts[b.id] = (a.pairCounts[b.id] || 0) + 1;
+      b.pairCounts[a.id] = (b.pairCounts[a.id] || 0) + 1;
+      var pk = a.index < b.index ? (a.index + ":" + b.index) : (b.index + ":" + a.index);
+      if (!pairKeyMap[pk]) {
+        pairKeyMap[pk] = { u: a, v: b, count: 1 };
+        undirEdges.push(pairKeyMap[pk]);
+      } else {
+        pairKeyMap[pk].count++;
+      }
+    }
+
+    var originId = (edges.length && byId[edges[0].fromId]) ? edges[0].fromId : nodes[0].id;
+    var origin = byId[originId];
+
+    // BFS propagation depth from origin (directed first, then undirected)
+    var outDir = Object.create(null);
+    for (var di = 0; di < n; di++) outDir[placed[di].id] = [];
+    for (var ej = 0; ej < edges.length; ej++) {
+      var ed2 = edges[ej];
+      if (outDir[ed2.fromId] && ed2.fromId !== ed2.toId && outDir[ed2.fromId].indexOf(ed2.toId) === -1) {
+        outDir[ed2.fromId].push(ed2.toId);
+      }
+    }
+    origin.depth = 0;
+    var queue = [origin.id];
+    while (queue.length) {
+      var cid = queue.shift();
+      var cd = byId[cid].depth;
+      var outs = outDir[cid] || [];
+      for (var oi = 0; oi < outs.length; oi++) {
+        var tn = byId[outs[oi]];
+        if (tn && tn.depth === -1) {
+          tn.depth = cd + 1;
+          queue.push(tn.id);
+        }
+      }
+    }
+    // Catch any reverse-only or disconnected nodes
+    var changed = true;
+    while (changed) {
+      changed = false;
+      for (var ui = 0; ui < undirEdges.length; ui++) {
+        var ue = undirEdges[ui];
+        if (ue.u.depth !== -1 && ue.v.depth === -1) {
+          ue.v.depth = ue.u.depth + 1;
+          changed = true;
+        } else if (ue.v.depth !== -1 && ue.u.depth === -1) {
+          ue.u.depth = ue.v.depth + 1;
+          changed = true;
+        }
+      }
+    }
+    var maxDepth = 0;
+    for (var fi = 0; fi < n; fi++) {
+      if (placed[fi].depth === -1) placed[fi].depth = maxDepth + 1;
+      if (placed[fi].depth > maxDepth) maxDepth = placed[fi].depth;
+    }
+
+    // Generous canvas height so curves have real sweep and breathing room
+    var H;
+    if (narrow) {
+      H = Math.max(280, 74 + n * 96);
+    } else if (n === 2) {
+      H = 200;
+    } else if (n === 3) {
+      H = 268;
+    } else if (n === 4) {
+      H = 316;
+    } else if (n === 5) {
+      H = 348;
+    } else {
+      H = Math.min(440, 326 + (n - 5) * 34);
+    }
+
+    // ---- Stage 1: Topology-aware initial seeding --------------------------
+    var cycle = findLongestDirectedCycle(nodes, edges);
+    var hub = null;
+    if (n >= 4) {
+      var bestDeg = 0;
+      for (var hi = 0; hi < n; hi++) {
+        if (placed[hi].uniqueNeighbors.length >= 3 && placed[hi].deg > bestDeg) {
+          bestDeg = placed[hi].deg;
+          hub = placed[hi];
+        }
+      }
+      if (hub && hub.deg < Math.max(4, edges.length * 0.55)) {
+        hub = null;
+      }
     }
 
     if (narrow) {
-      // Compact staggered two-column vertical layout for phones (zero horizontal scroll)
-      var rowGap = n <= 3 ? 86 : 78;
-      var padTop = 38;
-      var leftX = W * 0.30;
-      var rightX = W * 0.70;
-      for (var i = 0; i < n; i++) {
-        var nw = measureWidth(nodes[i].label);
-        var cx = n === 2 ? W * 0.5 : (i % 2 === 0 ? leftX : rightX);
-        cx = Math.max(nw * 0.5 + 10, Math.min(W - nw * 0.5 - 10, cx));
-        placed.push({
-          id: nodes[i].id,
-          label: nodes[i].label,
-          cx: cx,
-          cy: padTop + i * rowGap,
-          w: nw,
-          h: nodeH
-        });
+      // Portrait organic serpentine spine following propagation depth & order
+      var sortedN = placed.slice().sort(function (x, y) {
+        if (x.depth !== y.depth) return x.depth - y.depth;
+        return x.firstStep - y.firstStep;
+      });
+      var padT = 46;
+      var padB = 46;
+      var spanY = Math.max(120, H - padT - padB);
+      for (var ni = 0; ni < sortedN.length; ni++) {
+        var fracY = sortedN.length === 1 ? 0.5 : ni / (sortedN.length - 1);
+        // Gentle organic S-curve horizontally (avoid rigid grid columns)
+        var waveX = n === 2 ? 0.5 : (ni % 2 === 0 ? 0.30 : 0.70) + Math.sin(ni * 1.15) * 0.05;
+        sortedN[ni].cx = W * waveX;
+        sortedN[ni].cy = padT + fracY * spanY;
       }
-      var H = padTop + (n - 1) * rowGap + 48;
-      return { width: W, height: H, nodes: placed, narrow: true };
-    }
+    } else if (cycle.length >= 3) {
+      // Ring / cycle with optional entry feeder(s) and side probe branches
+      var cycleSet = Object.create(null);
+      for (var ci = 0; ci < cycle.length; ci++) cycleSet[cycle[ci]] = ci;
 
-    // Desktop / tablet architectural network layout
-    var H2;
-    if (n === 2) {
-      H2 = 166;
-      var positions2 = [[0.24, 0.50], [0.76, 0.50]];
-      for (var i2 = 0; i2 < n; i2++) {
-        var w2 = measureWidth(nodes[i2].label);
-        placed.push({ id: nodes[i2].id, label: nodes[i2].label, cx: W * positions2[i2][0], cy: H2 * positions2[i2][1], w: w2, h: nodeH });
+      // Rotate cycle so the earliest-reached node sits at the left/upper-left entry
+      var entryPos = 0;
+      var minD = 999;
+      for (var cj = 0; cj < cycle.length; cj++) {
+        var cn = byId[cycle[cj]];
+        if (cn.depth < minD || (cn.depth === minD && cn.firstStep < byId[cycle[entryPos]].firstStep)) {
+          minD = cn.depth;
+          entryPos = cj;
+        }
       }
-    } else if (n === 3) {
-      H2 = 210;
-      var positions3 = [[0.18, 0.62], [0.50, 0.25], [0.82, 0.62]];
-      for (var i3 = 0; i3 < n; i3++) {
-        var w3 = measureWidth(nodes[i3].label);
-        placed.push({ id: nodes[i3].id, label: nodes[i3].label, cx: W * positions3[i3][0], cy: H2 * positions3[i3][1], w: w3, h: nodeH });
+      var orderedCycle = [];
+      for (var ck = 0; ck < cycle.length; ck++) {
+        orderedCycle.push(byId[cycle[(entryPos + ck) % cycle.length]]);
       }
-    } else if (n === 4) {
-      H2 = 224;
-      var positions4 = [[0.14, 0.66], [0.37, 0.24], [0.66, 0.24], [0.86, 0.66]];
-      for (var i4 = 0; i4 < n; i4++) {
-        var w4 = measureWidth(nodes[i4].label);
-        placed.push({ id: nodes[i4].id, label: nodes[i4].label, cx: W * positions4[i4][0], cy: H2 * positions4[i4][1], w: w4, h: nodeH });
+
+      var hasFeeder = false;
+      var branchNodes = [];
+      for (var bi = 0; bi < n; bi++) {
+        if (cycleSet[placed[bi].id] === undefined) {
+          if (placed[bi].depth < orderedCycle[0].depth) hasFeeder = true;
+          branchNodes.push(placed[bi]);
+        }
       }
-    } else if (n === 5) {
-      H2 = 258;
-      var positions5 = [[0.14, 0.52], [0.39, 0.20], [0.48, 0.78], [0.74, 0.22], [0.85, 0.68]];
-      for (var i5 = 0; i5 < n; i5++) {
-        var w5 = measureWidth(nodes[i5].label);
-        placed.push({ id: nodes[i5].id, label: nodes[i5].label, cx: W * positions5[i5][0], cy: H2 * positions5[i5][1], w: w5, h: nodeH });
+
+      var ringCx = hasFeeder ? W * 0.60 : W * 0.48;
+      var ringCy = H * 0.53;
+      var ringRx = hasFeeder ? W * 0.23 : W * 0.31;
+      var ringRy = H * 0.28;
+      // Place cycle nodes clockwise starting at ~205° (upper-left) with subtle organic tilt
+      var startAng = orderedCycle.length === 3 ? Math.PI * 0.92 : Math.PI * 1.14;
+      for (var cm = 0; cm < orderedCycle.length; cm++) {
+        var ang = startAng - (cm / orderedCycle.length) * Math.PI * 2;
+        var radialJitter = 1 + (cm % 2 === 0 ? 0.04 : -0.05);
+        orderedCycle[cm].cx = ringCx + Math.cos(ang) * ringRx * radialJitter;
+        orderedCycle[cm].cy = ringCy + Math.sin(ang) * ringRy * radialJitter;
+      }
+
+      // Place non-cycle feeders on the west and off-cycle branches radially outward
+      for (var bk = 0; bk < branchNodes.length; bk++) {
+        var bn = branchNodes[bk];
+        if (bn.depth < orderedCycle[0].depth) {
+          bn.cx = W * 0.14;
+          bn.cy = orderedCycle[0].cy + (bk === 0 ? 18 : -24);
+        } else {
+          // Attach radially outward from its primary neighbour on the cycle
+          var anchor = orderedCycle[0];
+          for (var an = 0; an < bn.uniqueNeighbors.length; an++) {
+            var cand = byId[bn.uniqueNeighbors[an]];
+            if (cand && cycleSet[cand.id] !== undefined) {
+              anchor = cand;
+              break;
+            }
+          }
+          var outDx = anchor.cx - ringCx;
+          var outDy = anchor.cy - ringCy;
+          var outLen = Math.hypot(outDx, outDy) || 1;
+          // Bias toward open right/upper-right space so branches breathe naturally
+          var dirX = (outDx / outLen) * 0.55 + 0.72;
+          var dirY = (outDy / outLen) * 0.75 - 0.35;
+          var dLen = Math.hypot(dirX, dirY) || 1;
+          bn.cx = anchor.cx + (dirX / dLen) * (W * 0.26);
+          bn.cy = anchor.cy + (dirY / dLen) * (H * 0.28);
+        }
+      }
+    } else if (hub) {
+      // Hub-and-spoke / fan-out topology (e.g. central dispatcher/router)
+      var hubX = W * 0.43;
+      var hubY = H * 0.45;
+      hub.cx = hubX;
+      hub.cy = hubY;
+
+      // Put the origin feeder (if distinct from hub) cleanly on the west
+      var spokes = [];
+      for (var si = 0; si < n; si++) {
+        var sp = placed[si];
+        if (sp === hub) continue;
+        if (sp === origin) {
+          sp.cx = W * 0.13;
+          sp.cy = H * 0.43;
+        } else {
+          spokes.push(sp);
+        }
+      }
+      // Sort spokes: high-multiplicity links get the spacious lower/south-east arc,
+      // then order others by first traversal step around the east fan
+      spokes.sort(function (a, b) {
+        var ma = hub.pairCounts[a.id] || 0;
+        var mb = hub.pairCounts[b.id] || 0;
+        if (ma !== mb) return mb - ma;
+        return a.firstStep - b.firstStep;
+      });
+      var spokeAngles;
+      if (spokes.length === 3) {
+        // Spacious asymmetric organic fan: south-center (multi-edge), upper-east, lower-east
+        spokeAngles = [Math.PI * 0.44, -Math.PI * 0.22, Math.PI * 0.13];
+      } else if (spokes.length === 2) {
+        spokeAngles = [-Math.PI * 0.24, Math.PI * 0.28];
+      } else {
+        spokeAngles = [];
+        for (var sa = 0; sa < spokes.length; sa++) {
+          var fracA = spokes.length === 1 ? 0 : (sa / (spokes.length - 1)) - 0.5;
+          spokeAngles.push(fracA * Math.PI * 1.15);
+        }
+      }
+      for (var sk = 0; sk < spokes.length; sk++) {
+        var angS = spokeAngles[sk];
+        var mult = hub.pairCounts[spokes[sk].id] || 1;
+        var rxS = W * (mult >= 2 ? 0.30 : 0.34) * (sk % 2 === 0 ? 1.0 : 0.95);
+        var ryS = H * (mult >= 2 ? 0.38 : 0.32);
+        spokes[sk].cx = hubX + Math.cos(angS) * rxS;
+        spokes[sk].cy = hubY + Math.sin(angS) * ryS;
       }
     } else {
-      // 6+ nodes: two balanced staggered rows
-      H2 = 264;
-      var topCount = Math.ceil(n / 2);
-      var botCount = n - topCount;
-      for (var i6 = 0; i6 < n; i6++) {
-        var isTop = i6 < topCount;
-        var rowIdx = isTop ? i6 : i6 - topCount;
-        var rowLen = isTop ? topCount : botCount;
-        var marginX = 0.13;
-        var frac = rowLen === 1 ? 0.5 : marginX + (rowIdx / (rowLen - 1)) * (1 - 2 * marginX);
-        if (!isTop && rowLen === topCount) frac = Math.min(0.89, frac + 0.04);
-        var w6 = measureWidth(nodes[i6].label);
-        placed.push({
-          id: nodes[i6].id,
-          label: nodes[i6].label,
-          cx: W * frac,
-          cy: isTop ? H2 * 0.24 : H2 * 0.76,
-          w: w6,
-          h: nodeH
-        });
+      // General DAG / pipeline: flow organically left-to-right along a gentle
+      // undulating curve, branching multi-edge or side probes cleanly above/below
+      var layers = [];
+      for (var li = 0; li <= maxDepth; li++) layers.push([]);
+      for (var lj = 0; lj < n; lj++) layers[placed[lj].depth].push(placed[lj]);
+
+      var activeLayers = layers.filter(function (arr) { return arr.length > 0; });
+      var L = activeLayers.length;
+      for (var lIdx = 0; lIdx < L; lIdx++) {
+        var bucket = activeLayers[lIdx];
+        bucket.sort(function (a, b) { return a.firstStep - b.firstStep; });
+        var fx = L === 1 ? 0.5 : 0.13 + (lIdx / (L - 1)) * 0.74;
+        for (var bIdx = 0; bIdx < bucket.length; bIdx++) {
+          var nd = bucket[bIdx];
+          if (bucket.length === 1) {
+            // Natural organic vertical wave rather than a flat horizontal line
+            var wave = n === 2 ? (lIdx === 0 ? 0.46 : 0.54) : (0.50 + Math.sin(lIdx * 1.65 + 0.5) * 0.24);
+            nd.cx = W * fx;
+            nd.cy = H * wave;
+          } else {
+            // Fan siblings vertically with slight horizontal stagger so edges have length
+            var vFrac = (bIdx + 0.5) / bucket.length;
+            var spreadY = 0.18 + vFrac * 0.64;
+            var xStagger = (bIdx % 2 === 0 ? -0.05 : 0.06);
+            nd.cx = W * Math.max(0.12, Math.min(0.88, fx + xStagger));
+            nd.cy = H * spreadY;
+          }
+        }
       }
     }
 
-    // Clamp every node box cleanly inside horizontal margins
-    for (var k = 0; k < placed.length; k++) {
-      var p = placed[k];
-      p.cx = Math.max(p.w * 0.5 + 14, Math.min(W - p.w * 0.5 - 14, p.cx));
+    // ---- Stage 2: Deterministic offscreen force-directed organic polish ----
+    // Gently balances link lengths, repels nodes away from non-incident edges
+    // and guarantees comfortable breathing room with zero live drift.
+    var idealBase = narrow ? 105 : Math.min(W * 0.29, 215);
+    var padX = narrow ? 16 : 24;
+    var padY = narrow ? 28 : 30;
+    var iters = 130;
+
+    for (var it = 0; it < iters; it++) {
+      var temp = 1 - (it / iters);
+      var stepScale = 0.26 * (0.25 + 0.75 * temp);
+      var fxArr = new Array(n);
+      var fyArr = new Array(n);
+      for (var z = 0; z < n; z++) { fxArr[z] = 0; fyArr[z] = 0; }
+
+      // 1. Box-aware pairwise repulsion (keeps nodes spaciously separated)
+      for (var p1 = 0; p1 < n; p1++) {
+        for (var p2 = p1 + 1; p2 < n; p2++) {
+          var n1 = placed[p1];
+          var n2 = placed[p2];
+          var dx = n2.cx - n1.cx;
+          var dy = n2.cy - n1.cy;
+          if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) {
+            dx = (p1 % 2 === 0 ? 1 : -1) * 2;
+            dy = 1.5;
+          }
+          var minDx = (n1.w + n2.w) * 0.5 + (narrow ? 28 : 54);
+          var minDy = (n1.h + n2.h) * 0.5 + (narrow ? 46 : 58);
+          var nx = dx / minDx;
+          var ny = dy / minDy;
+          var ellDist = Math.hypot(nx, ny) || 0.01;
+          if (ellDist < 1.65) {
+            var rep = (1.65 - ellDist) / (ellDist * ellDist + 0.18);
+            var rx = (dx / Math.max(8, Math.hypot(dx, dy))) * rep * 22;
+            var ry = (dy / Math.max(8, Math.hypot(dx, dy))) * rep * 22;
+            fxArr[p1] -= rx; fyArr[p1] -= ry;
+            fxArr[p2] += rx; fyArr[p2] += ry;
+          }
+        }
+      }
+
+      // 2. Edge springs (longer rest span where parallel edges need wide curves)
+      for (var ueIdx = 0; ueIdx < undirEdges.length; ueIdx++) {
+        var uEdge = undirEdges[ueIdx];
+        var aN = uEdge.u;
+        var bN = uEdge.v;
+        var edx = bN.cx - aN.cx;
+        var edy = bN.cy - aN.cy;
+        var dist = Math.hypot(edx, edy) || 1;
+        var targetLen = idealBase + (uEdge.count - 1) * (narrow ? 20 : 34);
+        var diff = dist - targetLen;
+        var pull = diff * 0.048;
+        var ux = edx / dist;
+        var uy = edy / dist;
+        fxArr[aN.index] += ux * pull;
+        fyArr[aN.index] += uy * pull;
+        fxArr[bN.index] -= ux * pull;
+        fyArr[bN.index] -= uy * pull;
+
+        // 3. Repel non-incident nodes away from this edge's corridor
+        for (var ck2 = 0; ck2 < n; ck2++) {
+          var other = placed[ck2];
+          if (other === aN || other === bN) continue;
+          var tProj = ((other.cx - aN.cx) * edx + (other.cy - aN.cy) * edy) / (dist * dist);
+          if (tProj > 0.08 && tProj < 0.92) {
+            var projX = aN.cx + tProj * edx;
+            var projY = aN.cy + tProj * edy;
+            var ox = other.cx - projX;
+            var oy = other.cy - projY;
+            var oDist = Math.hypot(ox, oy) || 1;
+            var clearR = Math.max(other.w * 0.45, other.h) + 34;
+            if (oDist < clearR) {
+              var pushE = (clearR - oDist) * 0.22;
+              fxArr[ck2] += (ox / oDist) * pushE;
+              fyArr[ck2] += (oy / oDist) * pushE;
+            }
+          }
+        }
+      }
+
+      // 4. Gentle reading-direction anchor (origin leans left on desktop, top on portrait)
+      if (!narrow) {
+        var desiredOx = W * 0.14;
+        if (origin.cx > desiredOx) {
+          fxArr[origin.index] -= (origin.cx - desiredOx) * 0.035;
+        }
+      } else {
+        var desiredOy = 52;
+        if (origin.cy > desiredOy) {
+          fyArr[origin.index] -= (origin.cy - desiredOy) * 0.05;
+        }
+      }
+
+      // 5. Soft wall containment + gentle centering
+      for (var wi = 0; wi < n; wi++) {
+        var ndW = placed[wi];
+        var minX = ndW.w * 0.5 + padX;
+        var maxX = W - ndW.w * 0.5 - padX;
+        var minY = ndW.h * 0.5 + padY;
+        var maxY = H - ndW.h * 0.5 - padY;
+        if (ndW.cx < minX) fxArr[wi] += (minX - ndW.cx) * 0.45;
+        if (ndW.cx > maxX) fxArr[wi] -= (ndW.cx - maxX) * 0.45;
+        if (ndW.cy < minY) fyArr[wi] += (minY - ndW.cy) * 0.45;
+        if (ndW.cy > maxY) fyArr[wi] -= (ndW.cy - maxY) * 0.45;
+
+        // Clamp step displacement so motion stays smooth and well-behaved
+        var mag = Math.hypot(fxArr[wi], fyArr[wi]);
+        var maxStep = 14 * stepScale;
+        if (mag > maxStep) {
+          fxArr[wi] = (fxArr[wi] / mag) * maxStep;
+          fyArr[wi] = (fyArr[wi] / mag) * maxStep;
+        } else {
+          fxArr[wi] *= stepScale;
+          fyArr[wi] *= stepScale;
+        }
+        ndW.cx += fxArr[wi];
+        ndW.cy += fyArr[wi];
+      }
     }
-    return { width: W, height: H2, nodes: placed, narrow: false };
+
+    // ---- Stage 3: Fit cleanly inside viewBox + hard non-overlap pass -------
+    var minBx = Infinity, maxBx = -Infinity, minBy = Infinity, maxBy = -Infinity;
+    for (var fi2 = 0; fi2 < n; fi2++) {
+      var pf = placed[fi2];
+      minBx = Math.min(minBx, pf.cx - pf.w * 0.5);
+      maxBx = Math.max(maxBx, pf.cx + pf.w * 0.5);
+      minBy = Math.min(minBy, pf.cy - pf.h * 0.5);
+      maxBy = Math.max(maxBy, pf.cy + pf.h * 0.5);
+    }
+    var availW = W - padX * 2;
+    var availH = H - padY * 2;
+    var curW = Math.max(1, maxBx - minBx);
+    var curH = Math.max(1, maxBy - minBy);
+    var scaleX = curW > availW ? (availW / curW) : Math.min(1.18, availW / Math.max(availW * 0.72, curW));
+    var scaleY = curH > availH ? (availH / curH) : Math.min(1.15, availH / Math.max(availH * 0.68, curH));
+    var midBx = (minBx + maxBx) * 0.5;
+    var midBy = (minBy + maxBy) * 0.5;
+
+    for (var fi3 = 0; fi3 < n; fi3++) {
+      var pf2 = placed[fi3];
+      pf2.cx = W * 0.5 + (pf2.cx - midBx) * scaleX;
+      pf2.cy = H * 0.5 + (pf2.cy - midBy) * scaleY;
+      pf2.cx = Math.max(pf2.w * 0.5 + padX, Math.min(W - pf2.w * 0.5 - padX, pf2.cx));
+      pf2.cy = Math.max(pf2.h * 0.5 + padY, Math.min(H - pf2.h * 0.5 - padY, pf2.cy));
+    }
+
+    // Final exact non-overlap resolution
+    for (var pass = 0; pass < 16; pass++) {
+      var anyHit = false;
+      for (var a1 = 0; a1 < n; a1++) {
+        for (var b1 = a1 + 1; b1 < n; b1++) {
+          var na = placed[a1];
+          var nb = placed[b1];
+          var needX = (na.w + nb.w) * 0.5 + 24;
+          var needY = (na.h + nb.h) * 0.5 + 26;
+          var ddx = nb.cx - na.cx;
+          var ddy = nb.cy - na.cy;
+          if (Math.abs(ddx) < needX && Math.abs(ddy) < needY) {
+            anyHit = true;
+            var ovX = needX - Math.abs(ddx);
+            var ovY = needY - Math.abs(ddy);
+            if (ovY <= ovX) {
+              var sy = (ddy >= 0 ? 1 : -1) * (ovY * 0.52);
+              na.cy -= sy; nb.cy += sy;
+            } else {
+              var sx = (ddx >= 0 ? 1 : -1) * (ovX * 0.52);
+              na.cx -= sx; nb.cx += sx;
+            }
+          }
+        }
+      }
+      if (!anyHit) break;
+      for (var c1 = 0; c1 < n; c1++) {
+        var pc = placed[c1];
+        pc.cx = Math.max(pc.w * 0.5 + padX, Math.min(W - pc.w * 0.5 - padX, pc.cx));
+        pc.cy = Math.max(pc.h * 0.5 + padY, Math.min(H - pc.h * 0.5 - padY, pc.cy));
+      }
+    }
+
+    return { width: W, height: H, nodes: placed, narrow: narrow, originId: originId };
   }
 
-  // Compute point where ray from node center toward (tx, ty) exits the node rect
-  function rectEdgePoint(node, tx, ty, pad) {
+  // Exit point on a capsule/stadium node perimeter toward target (tx, ty)
+  function capsuleEdgePoint(node, tx, ty, pad) {
     var dx = tx - node.cx;
     var dy = ty - node.cy;
     var hw = node.w * 0.5 + (pad || 0);
@@ -207,26 +642,84 @@
     if (Math.abs(dx) < 0.001 && Math.abs(dy) < 0.001) {
       return { x: node.cx + hw, y: node.cy };
     }
-    var scaleX = Math.abs(dx) > 0.001 ? hw / Math.abs(dx) : 1e9;
-    var scaleY = Math.abs(dy) > 0.001 ? hh / Math.abs(dy) : 1e9;
-    var t = Math.min(scaleX, scaleY);
-    return { x: node.cx + dx * t, y: node.cy + dy * t };
+    var r = hh;
+    var straightHalf = Math.max(0, hw - r);
+    // Ray vs rounded capsule: test top/bottom flat segments first, then end caps
+    var bestT = Infinity;
+    if (Math.abs(dy) > 0.0001) {
+      var tyHit = hh / Math.abs(dy);
+      var xAtY = dx * tyHit;
+      if (Math.abs(xAtY) <= straightHalf) {
+        bestT = Math.min(bestT, tyHit);
+      }
+    }
+    // Check both semicircular end caps at (±straightHalf, 0)
+    var caps = [-straightHalf, straightHalf];
+    var len2 = dx * dx + dy * dy;
+    for (var ci = 0; ci < 2; ci++) {
+      var cx0 = caps[ci];
+      var b = -2 * (dx * cx0);
+      var c = cx0 * cx0 - r * r;
+      var disc = b * b - 4 * len2 * c;
+      if (disc >= 0) {
+        var sq = Math.sqrt(disc);
+        var t1 = (-b + sq) / (2 * len2);
+        if (t1 > 0) bestT = Math.min(bestT, t1);
+      }
+    }
+    if (!isFinite(bestT)) {
+      var sx = Math.abs(dx) > 0.001 ? hw / Math.abs(dx) : 1e9;
+      var sy = Math.abs(dy) > 0.001 ? hh / Math.abs(dy) : 1e9;
+      bestT = Math.min(sx, sy);
+    }
+    return { x: node.cx + dx * bestT, y: node.cy + dy * bestT };
   }
 
-  function truncateLabel(text, maxChars) {
-    if (!text || text.length <= maxChars) return text || "";
-    return text.slice(0, maxChars - 1) + "…";
+  function cubicPoint(p0, p1, p2, p3, t) {
+    var mt = 1 - t;
+    var mt2 = mt * mt;
+    var t2 = t * t;
+    return {
+      x: mt2 * mt * p0.x + 3 * mt2 * t * p1.x + 3 * mt * t2 * p2.x + t2 * t * p3.x,
+      y: mt2 * mt * p0.y + 3 * mt2 * t * p1.y + 3 * mt * t2 * p2.y + t2 * t * p3.y
+    };
+  }
+
+  function pointToRectDist(px, py, node) {
+    var dx = Math.max(Math.abs(px - node.cx) - node.w * 0.5, 0);
+    var dy = Math.max(Math.abs(py - node.cy) - node.h * 0.5, 0);
+    return Math.hypot(dx, dy);
+  }
+
+  function buildArrowPath(tipX, tipY, angleRad) {
+    // Crisp, sculpted directional arrowhead oriented to the curve arrival tangent
+    var len = 10.5;
+    var halfW = 4.8;
+    var cos = Math.cos(angleRad);
+    var sin = Math.sin(angleRad);
+    var bx = tipX - cos * len;
+    var by = tipY - sin * len;
+    var notchX = tipX - cos * (len * 0.78);
+    var notchY = tipY - sin * (len * 0.78);
+    var lx = bx - sin * halfW;
+    var ly = by + cos * halfW;
+    var rx = bx + sin * halfW;
+    var ry = by - cos * halfW;
+    return "M " + tipX.toFixed(1) + " " + tipY.toFixed(1) +
+           " L " + lx.toFixed(1) + " " + ly.toFixed(1) +
+           " L " + notchX.toFixed(1) + " " + notchY.toFixed(1) +
+           " L " + rx.toFixed(1) + " " + ry.toFixed(1) + " Z";
   }
 
   function createFlowDiagram(opts) {
     // opts: { host, title, nodes: [{id, label}], edges: [{index, fromId, toId, message, reply}],
-    //         onSelect, onHover, onLeave, onStepPropagate, showReplay }
+    //         showBadges (default true), onSelect, onHover, onLeave, onStepPropagate, showReplay }
     var host = opts.host;
     var nodes = opts.nodes;
     var edges = opts.edges;
+    var showBadges = opts.showBadges !== false;
     if (!host || !nodes.length) return null;
 
-    var uid = "minos-flow-" + Math.random().toString(36).slice(2, 8);
     var state = {
       drawn: false,
       playing: false,
@@ -268,11 +761,9 @@
       state.pulseRafs = [];
     }
 
-    function sendSignalPacket(edgeObj, durationMs, onArrive) {
-      if (isReduced() || !edgeObj || !edgeObj.path || !edgeObj.pulse) {
-        if (onArrive) onArrive();
-        return;
-      }
+    // Travel a standalone signal packet along an already-drawn edge (for hover/click)
+    function sendSignalPacket(edgeObj, durationMs) {
+      if (isReduced() || !edgeObj || !edgeObj.path || !edgeObj.pulse) return;
       var len = edgeObj.length || edgeObj.path.getTotalLength();
       var pulse = edgeObj.pulse;
       pulse.setAttribute("opacity", "1");
@@ -280,26 +771,93 @@
       function frame(ts) {
         if (document.hidden || isReduced()) {
           pulse.setAttribute("opacity", "0");
-          if (onArrive) onArrive();
           return;
         }
         if (!start) start = ts;
         var raw = Math.min(1, (ts - start) / durationMs);
-        // Smooth organic cubic ease-in-out
         var t = raw < 0.5 ? 2 * raw * raw : 1 - Math.pow(-2 * raw + 2, 2) / 2;
         var pt = edgeObj.path.getPointAtLength(len * t);
         pulse.setAttribute("cx", pt.x.toFixed(1));
         pulse.setAttribute("cy", pt.y.toFixed(1));
         if (raw < 1) {
-          var id = requestAnimationFrame(frame);
-          state.pulseRafs.push(id);
+          state.pulseRafs.push(requestAnimationFrame(frame));
         } else {
+          pulse.setAttribute("opacity", "0");
+        }
+      }
+      state.pulseRafs.push(requestAnimationFrame(frame));
+    }
+
+    // Unified self-drawing edge + signal pulse + arriving arrowhead timeline:
+    // stroke, pulse dot, step badge (at midpoint) and arrowhead (at arrival) stay
+    // locked to the same frame so an arrowhead never shows ahead of its line.
+    function animateEdgeDraw(edgeObj, durationMs, onArrive) {
+      var len = edgeObj.length || edgeObj.path.getTotalLength() || 120;
+      var pulse = edgeObj.pulse;
+      edgeObj.el.classList.add("is-drawn", "is-igniting");
+      edgeObj.path.setAttribute("stroke-dasharray", len.toFixed(1));
+      edgeObj.path.setAttribute("stroke-dashoffset", len.toFixed(1));
+      pulse.setAttribute("opacity", "1");
+      var midShown = false;
+      var arrowShown = false;
+      var start = 0;
+
+      function frame(ts) {
+        if (document.hidden || isReduced()) {
+          edgeObj.el.classList.remove("is-waiting-badge", "is-waiting-arrow", "is-igniting");
+          edgeObj.el.classList.add("is-mid", "is-arrived");
+          if (edgeObj.reply) {
+            edgeObj.path.setAttribute("stroke-dasharray", "5.5 4.5");
+          } else {
+            edgeObj.path.removeAttribute("stroke-dasharray");
+          }
+          edgeObj.path.removeAttribute("stroke-dashoffset");
+          pulse.setAttribute("opacity", "0");
+          if (onArrive) onArrive();
+          return;
+        }
+        if (!start) start = ts;
+        var raw = Math.min(1, (ts - start) / durationMs);
+        // Smooth organic cubic ease-out-in
+        var eased = raw < 0.5
+          ? 2.2 * raw * raw
+          : 1 - Math.pow(-2 * raw + 2, 2.2) / 2;
+        if (eased > 1) eased = 1;
+
+        var drawnLen = len * eased;
+        edgeObj.path.setAttribute("stroke-dashoffset", (len - drawnLen).toFixed(1));
+
+        var pt = edgeObj.path.getPointAtLength(drawnLen);
+        pulse.setAttribute("cx", pt.x.toFixed(1));
+        pulse.setAttribute("cy", pt.y.toFixed(1));
+
+        if (!midShown && eased >= 0.48) {
+          midShown = true;
+          edgeObj.el.classList.remove("is-waiting-badge");
+          edgeObj.el.classList.add("is-mid");
+        }
+        if (!arrowShown && eased >= 0.90) {
+          arrowShown = true;
+          edgeObj.el.classList.remove("is-waiting-arrow");
+          edgeObj.el.classList.add("is-arrived");
+        }
+
+        if (raw < 1) {
+          state.pulseRafs.push(requestAnimationFrame(frame));
+        } else {
+          edgeObj.el.classList.remove("is-waiting-badge", "is-waiting-arrow");
+          edgeObj.el.classList.add("is-mid", "is-arrived");
+          if (edgeObj.reply) {
+            edgeObj.path.setAttribute("stroke-dasharray", "5.5 4.5");
+          } else {
+            edgeObj.path.removeAttribute("stroke-dasharray");
+          }
+          edgeObj.path.removeAttribute("stroke-dashoffset");
           pulse.setAttribute("opacity", "0");
           if (onArrive) onArrive();
         }
       }
-      var id0 = requestAnimationFrame(frame);
-      state.pulseRafs.push(id0);
+      state.pulseRafs.push(requestAnimationFrame(frame));
     }
 
     function renderSvg(animateNow) {
@@ -308,13 +866,18 @@
       state.edgeEls = [];
 
       var containerW = svgWrap.clientWidth || host.clientWidth || 680;
-      var layout = computeNodeLayout(nodes, containerW);
+      var layout = computeNetworkLayout(nodes, edges, containerW);
       state.layout = layout;
 
       var nodeById = Object.create(null);
+      var graphCx = 0, graphCy = 0;
       for (var ni = 0; ni < layout.nodes.length; ni++) {
         nodeById[layout.nodes[ni].id] = layout.nodes[ni];
+        graphCx += layout.nodes[ni].cx;
+        graphCy += layout.nodes[ni].cy;
       }
+      graphCx /= Math.max(1, layout.nodes.length);
+      graphCy /= Math.max(1, layout.nodes.length);
 
       var svg = svgEl("svg", {
         class: "flow-svg",
@@ -323,42 +886,25 @@
         "aria-label": opts.title ? opts.title + " flow diagram" : "Flow diagram"
       });
 
-      // Marker definitions for directional arrowheads (resting & active)
-      var defs = svgEl("defs");
-      function addArrowMarker(id, cls) {
-        var m = svgEl("marker", {
-          id: id,
-          viewBox: "0 0 10 10",
-          refX: "8.2",
-          refY: "5",
-          markerWidth: "6.5",
-          markerHeight: "6.5",
-          orient: "auto-start-reverse"
-        });
-        m.appendChild(svgEl("path", { d: "M 1 1.6 L 8.6 5 L 1 8.4 z", class: cls }));
-        defs.appendChild(m);
-      }
-      addArrowMarker(uid + "-arrow", "flow-arrow-fill");
-      addArrowMarker(uid + "-arrow-active", "flow-arrow-fill flow-arrow-fill--active");
-      svg.appendChild(defs);
-
-      // Subtle architectural backdrop grid dots inside diagram canvas
+      // Subtle architectural backdrop dots inside the fixed canvas
       var bgGroup = svgEl("g", { class: "flow-bg-dots", "aria-hidden": "true" });
-      for (var gx = 20; gx < layout.width - 10; gx += 28) {
-        for (var gy = 18; gy < layout.height - 10; gy += 28) {
-          bgGroup.appendChild(svgEl("circle", { cx: gx, cy: gy, r: "0.9" }));
+      for (var gx = 20; gx < layout.width - 10; gx += 30) {
+        for (var gy = 18; gy < layout.height - 10; gy += 30) {
+          bgGroup.appendChild(svgEl("circle", { cx: gx, cy: gy, r: "0.85" }));
         }
       }
       svg.appendChild(bgGroup);
 
       var edgeLayer = svgEl("g", { class: "flow-edges" });
       var nodeLayer = svgEl("g", { class: "flow-nodes" });
+      var badgeLayer = svgEl("g", { class: "flow-badges" });
       var pulseLayer = svgEl("g", { class: "flow-pulses", "aria-hidden": "true" });
       svg.appendChild(edgeLayer);
       svg.appendChild(nodeLayer);
+      svg.appendChild(badgeLayer);
       svg.appendChild(pulseLayer);
 
-      // Group edges by unordered node pair so parallel messages curve cleanly apart
+      // Group edges by unordered node pair so parallel messages fan smoothly apart
       var pairBuckets = Object.create(null);
       for (var ei = 0; ei < edges.length; ei++) {
         var ed = edges[ei];
@@ -367,6 +913,9 @@
         pairBuckets[key].push(ei);
       }
 
+      // Compute all cubic Bezier geometries first so badges can avoid both
+      // nodes and every other edge's trajectory
+      var routedEdges = [];
       for (var ej = 0; ej < edges.length; ej++) {
         var edge = edges[ej];
         var fromNode = nodeById[edge.fromId];
@@ -376,94 +925,207 @@
         var pKey = edge.fromId < edge.toId ? (edge.fromId + "||" + edge.toId) : (edge.toId + "||" + edge.fromId);
         var bucket = pairBuckets[pKey];
         var slot = bucket.indexOf(ej);
-        var spread = (slot - (bucket.length - 1) * 0.5);
+        var spread = slot - (bucket.length - 1) * 0.5;
 
-        var dStr = "";
-        var badgeX = 0, badgeY = 0;
-
+        var p0, p1, p2, p3, dStr;
         if (fromNode === toNode) {
-          // Self-loop arc
-          var sx = fromNode.cx + fromNode.w * 0.35;
-          var sy = fromNode.cy - fromNode.h * 0.5;
-          var ex = fromNode.cx + fromNode.w * 0.5;
-          var ey = fromNode.cy + fromNode.h * 0.15;
-          var cx1 = sx + 38, cy1 = sy - 34;
-          var cx2 = ex + 44, cy2 = ey - 4;
-          dStr = "M " + sx.toFixed(1) + " " + sy.toFixed(1) +
-                 " C " + cx1.toFixed(1) + " " + cy1.toFixed(1) + ", " +
-                 cx2.toFixed(1) + " " + cy2.toFixed(1) + ", " +
-                 ex.toFixed(1) + " " + ey.toFixed(1);
-          badgeX = ex + 26;
-          badgeY = fromNode.cy - 16;
+          p0 = { x: fromNode.cx + fromNode.w * 0.30, y: fromNode.cy - fromNode.h * 0.5 - 2 };
+          p3 = { x: fromNode.cx + fromNode.w * 0.5 + 3, y: fromNode.cy + fromNode.h * 0.14 };
+          p1 = { x: p0.x + 42, y: p0.y - 44 };
+          p2 = { x: p3.x + 54, y: p3.y - 10 };
+          dStr = "M " + p0.x.toFixed(1) + " " + p0.y.toFixed(1) +
+                 " C " + p1.x.toFixed(1) + " " + p1.y.toFixed(1) + ", " +
+                 p2.x.toFixed(1) + " " + p2.y.toFixed(1) + ", " +
+                 p3.x.toFixed(1) + " " + p3.y.toFixed(1);
         } else {
           var dx = toNode.cx - fromNode.cx;
           var dy = toNode.cy - fromNode.cy;
           var dist = Math.hypot(dx, dy) || 1;
-          // Perpendicular unit vector (consistent orientation per pair so spread never collides)
+          var ux = dx / dist;
+          var uy = dy / dist;
+
+          // Consistent pair normal so parallel edges fan cleanly on opposite sides
           var signFlip = edge.fromId < edge.toId ? 1 : -1;
-          var px = (-dy / dist) * signFlip;
-          var py = (dx / dist) * signFlip;
+          var px = -uy * signFlip;
+          var py =  ux * signFlip;
 
-          var curveMag = bucket.length === 1
-            ? (edge.reply ? -26 : 20) * signFlip
-            : spread * 38 + (edge.reply ? -8 : 8) * signFlip;
-
-          // Slightly bend outward if straight line passes near another node or long horizontal bridge
-          var midX = (fromNode.cx + toNode.cx) * 0.5 + px * curveMag;
-          var midY = (fromNode.cy + toNode.cy) * 0.5 + py * curveMag;
-          if (!layout.narrow && dist > layout.width * 0.55 && Math.abs(dy) < 40) {
-            midY += (edge.reply ? 28 : -28);
-          }
-          for (var chk = 0; chk < layout.nodes.length; chk++) {
-            var other = layout.nodes[chk];
-            if (other === fromNode || other === toNode) continue;
-            if (Math.abs(midX - other.cx) < other.w * 0.68 && Math.abs(midY - other.cy) < other.h * 1.05) {
-              var pushDir = (midY <= other.cy) ? -1 : 1;
-              midY = other.cy + pushDir * (other.h * 1.05 + 24);
+          var bow;
+          if (bucket.length === 1) {
+            // Single edge bows gently outward away from graph centre so loops
+            // and networks open naturally with generous flow
+            var midRawX = (fromNode.cx + toNode.cx) * 0.5;
+            var midRawY = (fromNode.cy + toNode.cy) * 0.5;
+            var outDot = (midRawX - graphCx) * px + (midRawY - graphCy) * py;
+            var outSign = outDot >= 0 ? 1 : -1;
+            bow = outSign * Math.max(20, Math.min(48, dist * 0.16));
+          } else {
+            // Parallel edges fan widely into graceful nested arcs
+            var spacing = Math.max(36, Math.min(54, dist * 0.23));
+            bow = spread * spacing;
+            if (Math.abs(bow) < 10) {
+              // Middle edge of a 3-edge bundle takes a subtle curve rather than a stiff ruler line
+              bow = (edge.reply ? -14 : 14) * signFlip;
             }
           }
 
-          var startPt = rectEdgePoint(fromNode, midX, midY, 2);
-          var endPt = rectEdgePoint(toNode, midX, midY, 6);
-          dStr = "M " + startPt.x.toFixed(1) + " " + startPt.y.toFixed(1) +
-                 " Q " + midX.toFixed(1) + " " + midY.toFixed(1) + " " +
-                 endPt.x.toFixed(1) + " " + endPt.y.toFixed(1);
-          // Quadratic Bezier point at t = 0.5
-          badgeX = 0.25 * startPt.x + 0.5 * midX + 0.25 * endPt.x;
-          badgeY = 0.25 * startPt.y + 0.5 * midY + 0.25 * endPt.y;
+          // Helper to build cubic geometry for a candidate perpendicular bow
+          function buildCubicForBow(candBow) {
+            var h1x = fromNode.cx + dx * 0.28 + px * (candBow * 1.18);
+            var h1y = fromNode.cy + dy * 0.28 + py * (candBow * 1.18);
+            var h2x = fromNode.cx + dx * 0.72 + px * (candBow * 1.08);
+            var h2y = fromNode.cy + dy * 0.72 + py * (candBow * 1.08);
+            h1x = Math.max(16, Math.min(layout.width - 16, h1x));
+            h2x = Math.max(16, Math.min(layout.width - 16, h2x));
+            h1y = Math.max(18, Math.min(layout.height - 18, h1y));
+            h2y = Math.max(18, Math.min(layout.height - 18, h2y));
+            var sp0 = capsuleEdgePoint(fromNode, h1x, h1y, 3);
+            var sp3 = capsuleEdgePoint(toNode, h2x, h2y, 5);
+            return { p0: sp0, p1: { x: h1x, y: h1y }, p2: { x: h2x, y: h2y }, p3: sp3 };
+          }
+
+          function minObstacleClearance(cub) {
+            var minD = Infinity;
+            var ts = [0.22, 0.36, 0.50, 0.64, 0.78];
+            for (var oi = 0; oi < layout.nodes.length; oi++) {
+              var other = layout.nodes[oi];
+              if (other === fromNode || other === toNode) continue;
+              for (var ti = 0; ti < ts.length; ti++) {
+                var pt = cubicPoint(cub.p0, cub.p1, cub.p2, cub.p3, ts[ti]);
+                var d = pointToRectDist(pt.x, pt.y, other);
+                if (d < minD) minD = d;
+              }
+            }
+            return minD;
+          }
+
+          var chosen = buildCubicForBow(bow);
+          var bestClear = minObstacleClearance(chosen);
+          if (bestClear < 22) {
+            var baseMag = Math.max(Math.abs(bow), 34);
+            var candidates = bucket.length === 1
+              ? [bow, -bow, baseMag * 1.8, -baseMag * 1.8, baseMag * 2.8, -baseMag * 2.8]
+              : [bow, bow + 48, bow - 48, bow + 88, bow - 88];
+            for (var ci = 0; ci < candidates.length; ci++) {
+              var tryCub = buildCubicForBow(candidates[ci]);
+              var clr = minObstacleClearance(tryCub);
+              if (clr > bestClear) {
+                bestClear = clr;
+                chosen = tryCub;
+                if (clr >= 26) break;
+              }
+            }
+          }
+
+          p0 = chosen.p0;
+          p1 = chosen.p1;
+          p2 = chosen.p2;
+          p3 = chosen.p3;
+
+          dStr = "M " + p0.x.toFixed(1) + " " + p0.y.toFixed(1) +
+                 " C " + p1.x.toFixed(1) + " " + p1.y.toFixed(1) + ", " +
+                 p2.x.toFixed(1) + " " + p2.y.toFixed(1) + ", " +
+                 p3.x.toFixed(1) + " " + p3.y.toFixed(1);
         }
 
+        // Pre-sample points along the curve for collision-free badge placement
+        var samples = [];
+        for (var sm = 1; sm <= 9; sm++) {
+          samples.push(cubicPoint(p0, p1, p2, p3, sm / 10));
+        }
+
+        routedEdges.push({
+          edge: edge,
+          fromNode: fromNode,
+          toNode: toNode,
+          p0: p0, p1: p1, p2: p2, p3: p3,
+          dStr: dStr,
+          samples: samples,
+          arrowAngle: Math.atan2(p3.y - p2.y, p3.x - p2.x)
+        });
+      }
+
+      // Place numbered step badges at the highest-clearance point along each curve
+      var placedBadges = [];
+      for (var rb = 0; rb < routedEdges.length; rb++) {
+        var re = routedEdges[rb];
+        var bestPt = cubicPoint(re.p0, re.p1, re.p2, re.p3, 0.5);
+        if (showBadges) {
+          var bestScore = -Infinity;
+          var tCands = [0.50, 0.44, 0.56, 0.38, 0.62, 0.33, 0.67];
+          for (var tc = 0; tc < tCands.length; tc++) {
+            var cand = cubicPoint(re.p0, re.p1, re.p2, re.p3, tCands[tc]);
+            var minNodeD = Infinity;
+            for (var nn = 0; nn < layout.nodes.length; nn++) {
+              minNodeD = Math.min(minNodeD, pointToRectDist(cand.x, cand.y, layout.nodes[nn]));
+            }
+            var minBadgeD = Infinity;
+            for (var pb = 0; pb < placedBadges.length; pb++) {
+              minBadgeD = Math.min(minBadgeD, Math.hypot(cand.x - placedBadges[pb].x, cand.y - placedBadges[pb].y));
+            }
+            var minEdgeD = Infinity;
+            for (var oe = 0; oe < routedEdges.length; oe++) {
+              if (oe === rb) continue;
+              var oSamps = routedEdges[oe].samples;
+              for (var os = 0; os < oSamps.length; os++) {
+                minEdgeD = Math.min(minEdgeD, Math.hypot(cand.x - oSamps[os].x, cand.y - oSamps[os].y));
+              }
+            }
+            // Prefer central placement when clearances are healthy, penalise crowding heavily
+            var centerBias = -Math.abs(tCands[tc] - 0.5) * 14;
+            var score = Math.min(minNodeD, 36) * 2.2 + Math.min(minBadgeD, 40) * 3.0 + Math.min(minEdgeD, 28) * 1.4 + centerBias;
+            if (score > bestScore) {
+              bestScore = score;
+              bestPt = cand;
+            }
+          }
+          placedBadges.push(bestPt);
+        }
+        re.badgePt = bestPt;
+      }
+
+      // Build SVG edge elements (with explicit waiting arrowheads)
+      for (var ek = 0; ek < routedEdges.length; ek++) {
+        var rEdge = routedEdges[ek];
+        var eData = rEdge.edge;
         var gEdge = svgEl("g", {
-          class: "flow-edge" + (edge.reply ? " flow-edge--reply" : ""),
+          class: "flow-edge" + (eData.reply ? " flow-edge--reply" : ""),
           tabindex: "0",
           role: "button",
-          "data-flow-edge": String(edge.index),
-          "aria-label": (edge.index + 1) + ". " + fromNode.label + " to " + toNode.label + ": " + (edge.message || "")
+          "data-flow-edge": String(eData.index),
+          "aria-label": (eData.index + 1) + ". " + rEdge.fromNode.label + " to " + rEdge.toNode.label + ": " + (eData.message || "")
         });
 
-        // Wide invisible hit target so edges are easy to hover/tap
-        var hitPath = svgEl("path", { d: dStr, class: "flow-edge-hit" });
-        var visPath = svgEl("path", {
-          d: dStr,
-          class: "flow-edge-path",
-          "marker-end": "url(#" + uid + "-arrow)"
+        var hitPath = svgEl("path", { d: rEdge.dStr, class: "flow-edge-hit" });
+        var visPath = svgEl("path", { d: rEdge.dStr, class: "flow-edge-path" });
+        var arrowPath = svgEl("path", {
+          d: buildArrowPath(rEdge.p3.x, rEdge.p3.y, rEdge.arrowAngle),
+          class: "flow-arrowhead",
+          "aria-hidden": "true"
         });
 
         var titleEl = svgEl("title");
-        titleEl.textContent = (edge.index + 1) + ". " + fromNode.label + " → " + toNode.label + (edge.message ? ": " + edge.message : "");
+        titleEl.textContent = (eData.index + 1) + ". " + rEdge.fromNode.label + " → " + rEdge.toNode.label + (eData.message ? ": " + eData.message : "");
         gEdge.appendChild(titleEl);
         gEdge.appendChild(hitPath);
         gEdge.appendChild(visPath);
+        gEdge.appendChild(arrowPath);
 
-        var badgeG = svgEl("g", {
-          class: "flow-badge",
-          transform: "translate(" + badgeX.toFixed(1) + "," + badgeY.toFixed(1) + ")"
-        });
-        badgeG.appendChild(svgEl("circle", { r: "10.5", class: "flow-badge-bg" }));
-        var badgeTxt = svgEl("text", { class: "flow-badge-num", "text-anchor": "middle", "dominant-baseline": "central" });
-        badgeTxt.textContent = String(edge.index + 1);
-        badgeG.appendChild(badgeTxt);
-        gEdge.appendChild(badgeG);
+        var badgeG = null;
+        if (showBadges) {
+          badgeG = svgEl("g", {
+            class: "flow-badge",
+            transform: "translate(" + rEdge.badgePt.x.toFixed(1) + "," + rEdge.badgePt.y.toFixed(1) + ")"
+          });
+          badgeG.appendChild(svgEl("circle", { r: "10.5", class: "flow-badge-bg" }));
+          var badgeTxt = svgEl("text", {
+            class: "flow-badge-num",
+            "text-anchor": "middle",
+            "dominant-baseline": "central"
+          });
+          badgeTxt.textContent = String(eData.index + 1);
+          badgeG.appendChild(badgeTxt);
+          gEdge.appendChild(badgeG);
+        }
 
         edgeLayer.appendChild(gEdge);
 
@@ -471,14 +1133,15 @@
         pulseLayer.appendChild(pulseDot);
 
         var edgeObj = {
-          index: edge.index,
-          fromId: edge.fromId,
-          toId: edge.toId,
+          index: eData.index,
+          fromId: eData.fromId,
+          toId: eData.toId,
           el: gEdge,
           path: visPath,
+          arrow: arrowPath,
           badge: badgeG,
           pulse: pulseDot,
-          reply: !!edge.reply,
+          reply: !!eData.reply,
           length: 0
         };
         state.edgeEls.push(edgeObj);
@@ -514,15 +1177,17 @@
         })(edgeObj);
       }
 
-      // Render participant / component nodes
+      // Render organic capsule participant / component nodes
       for (var nk = 0; nk < layout.nodes.length; nk++) {
         var nd = layout.nodes[nk];
+        var isOrigin = nd.id === layout.originId;
+        var radius = (nd.h * 0.5).toFixed(1);
         var gNode = svgEl("g", {
-          class: "flow-node",
+          class: "flow-node" + (isOrigin ? " flow-node--origin" : ""),
           tabindex: "0",
           role: "button",
           "data-flow-node": nd.id,
-          "aria-label": nd.label,
+          "aria-label": nd.label + (isOrigin ? " (starting point)" : ""),
           transform: "translate(" + (nd.cx - nd.w * 0.5).toFixed(1) + "," + (nd.cy - nd.h * 0.5).toFixed(1) + ")"
         });
 
@@ -530,29 +1195,37 @@
           x: "0", y: "0",
           width: nd.w.toFixed(1),
           height: nd.h.toFixed(1),
-          rx: "8", ry: "8",
+          rx: radius, ry: radius,
           class: "flow-node-box"
         });
         var trace = svgEl("rect", {
           x: "0", y: "0",
           width: nd.w.toFixed(1),
           height: nd.h.toFixed(1),
-          rx: "8", ry: "8",
+          rx: radius, ry: radius,
           class: "flow-node-trace"
         });
+        if (isOrigin) {
+          gNode.appendChild(svgEl("circle", {
+            cx: "16",
+            cy: (nd.h * 0.5).toFixed(1),
+            r: "6.5",
+            class: "flow-node-origin-halo"
+          }));
+        }
         var anchorDot = svgEl("circle", {
-          cx: "12",
+          cx: "16",
           cy: (nd.h * 0.5).toFixed(1),
-          r: "3",
+          r: "3.1",
           class: "flow-node-dot"
         });
         var labelTxt = svgEl("text", {
-          x: "22",
+          x: "27",
           y: (nd.h * 0.5).toFixed(1),
           class: "flow-node-label",
           "dominant-baseline": "central"
         });
-        labelTxt.textContent = truncateLabel(nd.label, layout.narrow ? 19 : 21);
+        labelTxt.textContent = truncateLabel(nd.label, layout.narrow ? 18 : 22);
 
         var nTitle = svgEl("title");
         nTitle.textContent = nd.label;
@@ -563,7 +1236,7 @@
         gNode.appendChild(labelTxt);
         nodeLayer.appendChild(gNode);
 
-        var perimeter = 2 * (nd.w + nd.h);
+        var perimeter = 2 * (nd.w - nd.h) + Math.PI * nd.h;
         state.nodeEls[nd.id] = { id: nd.id, el: gNode, trace: trace, perimeter: perimeter };
 
         (function (nodeId) {
@@ -597,13 +1270,12 @@
       svgWrap.innerHTML = "";
       svgWrap.appendChild(svg);
 
-      // Measure path lengths now that SVG is attached to DOM
       for (var em = 0; em < state.edgeEls.length; em++) {
         var eo = state.edgeEls[em];
         try {
-          eo.length = eo.path.getTotalLength() || 120;
+          eo.length = eo.path.getTotalLength() || 140;
         } catch (_) {
-          eo.length = 120;
+          eo.length = 140;
         }
       }
 
@@ -621,19 +1293,21 @@
       for (var id in state.nodeEls) {
         var nObj = state.nodeEls[id];
         nObj.el.classList.add("is-drawn");
+        nObj.el.classList.remove("is-igniting");
         nObj.trace.removeAttribute("stroke-dasharray");
         nObj.trace.removeAttribute("stroke-dashoffset");
       }
       for (var i = 0; i < state.edgeEls.length; i++) {
         var eo = state.edgeEls[i];
-        eo.el.classList.add("is-drawn");
-        eo.path.style.removeProperty("transition");
+        eo.el.classList.remove("is-waiting-badge", "is-waiting-arrow", "is-igniting");
+        eo.el.classList.add("is-drawn", "is-mid", "is-arrived");
         if (eo.reply) {
-          eo.path.setAttribute("stroke-dasharray", "5 4");
+          eo.path.setAttribute("stroke-dasharray", "5.5 4.5");
         } else {
           eo.path.removeAttribute("stroke-dasharray");
         }
         eo.path.removeAttribute("stroke-dashoffset");
+        eo.pulse.setAttribute("opacity", "0");
       }
     }
 
@@ -646,7 +1320,6 @@
       state.playing = true;
       state.drawn = true;
 
-      // Reset visual state for self-drawing propagation
       for (var id in state.nodeEls) {
         var nObj = state.nodeEls[id];
         nObj.el.classList.remove("is-drawn", "is-igniting");
@@ -655,10 +1328,11 @@
       }
       for (var i = 0; i < state.edgeEls.length; i++) {
         var eo = state.edgeEls[i];
-        eo.el.classList.remove("is-drawn", "is-igniting");
-        eo.path.style.setProperty("transition", "none");
+        eo.el.classList.remove("is-drawn", "is-mid", "is-arrived", "is-igniting");
+        eo.el.classList.add("is-waiting-badge", "is-waiting-arrow");
         eo.path.setAttribute("stroke-dasharray", eo.length.toFixed(1));
         eo.path.setAttribute("stroke-dashoffset", eo.length.toFixed(1));
+        eo.pulse.setAttribute("opacity", "0");
       }
 
       var ignitedNodes = Object.create(null);
@@ -680,7 +1354,6 @@
       }
 
       if (!state.edgeEls.length) {
-        // Standalone nodes with no edges: cascade cleanly across nodes
         for (var nk = 0; nk < nodes.length; nk++) {
           (function (nid, delay) {
             state.timers.push(setTimeout(function () { igniteNode(nid); }, delay));
@@ -690,31 +1363,21 @@
         return;
       }
 
-      // Propagate step-by-step from the origin node outward
       var firstFrom = state.edgeEls[0].fromId;
       igniteNode(firstFrom);
 
-      var stepSpacing = Math.max(240, Math.min(360, Math.round(1900 / Math.max(2, state.edgeEls.length))));
-      var edgeDrawMs = 360;
+      var stepSpacing = Math.max(290, Math.min(410, Math.round(2150 / Math.max(2, state.edgeEls.length))));
+      var edgeDrawMs = 420;
 
       for (var s = 0; s < state.edgeEls.length; s++) {
         (function (eo, stepIdx) {
-          var startAt = 130 + stepIdx * stepSpacing;
+          var startAt = 140 + stepIdx * stepSpacing;
           state.timers.push(setTimeout(function () {
             igniteNode(eo.fromId);
-            eo.el.classList.add("is-drawn", "is-igniting");
-            eo.path.style.setProperty("transition", "stroke-dashoffset " + edgeDrawMs + "ms cubic-bezier(0.22, 1, 0.36, 1)");
-            void eo.path.getBoundingClientRect();
-            eo.path.setAttribute("stroke-dashoffset", "0");
             if (opts.onStepPropagate) opts.onStepPropagate(eo.index, true);
 
-            sendSignalPacket(eo, edgeDrawMs, function () {
+            animateEdgeDraw(eo, edgeDrawMs, function () {
               igniteNode(eo.toId);
-              if (eo.reply) {
-                eo.path.style.setProperty("transition", "none");
-                eo.path.setAttribute("stroke-dasharray", "5 4");
-                eo.path.removeAttribute("stroke-dashoffset");
-              }
               state.timers.push(setTimeout(function () {
                 eo.el.classList.remove("is-igniting");
                 if (opts.onStepPropagate) opts.onStepPropagate(eo.index, false);
@@ -724,8 +1387,7 @@
         })(state.edgeEls[s], s);
       }
 
-      // Ensure any unvisited participant node lights up cleanly at the end
-      var totalMs = 130 + state.edgeEls.length * stepSpacing + edgeDrawMs + 120;
+      var totalMs = 140 + state.edgeEls.length * stepSpacing + edgeDrawMs + 160;
       state.timers.push(setTimeout(function () {
         for (var uId in state.nodeEls) {
           if (!ignitedNodes[uId]) igniteNode(uId);
@@ -740,7 +1402,6 @@
       });
     }
 
-    // Defer propagation until the diagram enters the viewport
     var started = false;
     function startOnce() {
       if (started) return;
@@ -749,7 +1410,7 @@
     }
 
     if (typeof IntersectionObserver === "function" && !isReduced()) {
-      // Draw static skeleton geometry first so height is immediately stable
+      // Render fixed layout immediately so page height never changes
       renderSvg(false);
       var io = new IntersectionObserver(function (entries) {
         for (var i = 0; i < entries.length; i++) {
@@ -787,7 +1448,6 @@
           var eo = state.edgeEls[i];
           var linked = activeEdges.has(eo.index);
           eo.el.classList.toggle("is-linked", linked);
-          eo.path.setAttribute("marker-end", "url(#" + uid + (linked ? "-arrow-active" : "-arrow") + ")");
           if (pulsingEdges && pulsingEdges.has(eo.index)) {
             sendSignalPacket(eo, 420);
           }
@@ -804,7 +1464,6 @@
     if (!root) return;
 
     var partEls = Array.prototype.slice.call(root.querySelectorAll("[data-wt-part]"));
-    var fileEls = Array.prototype.slice.call(root.querySelectorAll("[data-wt-file]"));
     var diagramRoots = Array.prototype.slice.call(root.querySelectorAll("[data-wt-diagram]"));
 
     var parts = partEls.map(function (el, idx) {
@@ -897,7 +1556,6 @@
             }
           });
           if (!matchedAny) {
-            // Fall back to the owning part's linked steps
             diag.steps.forEach(function (step) {
               if (step.linkedParts.has(fPart.index)) {
                 activeByDiagram[dIdx].edges.add(step.index);
@@ -983,7 +1641,6 @@
       }
     }
 
-    // Build diagrams & link every step to its semantically related explanation parts
     diagramRoots.forEach(function (dRoot, diagIdx) {
       var stage = dRoot.querySelector("[data-flow-stage]");
       var title = dRoot.getAttribute("data-wt-diagram-title") || "Flow";
@@ -1060,6 +1717,7 @@
             : "Signal flow — hover or focus any node, step, or part to trace links",
           nodes: graphNodes,
           edges: graphEdges,
+          showBadges: true,
           onHover: function (ev) {
             if (pinnedSelection) return;
             applyHighlight({ type: ev.type, diagIdx: diagIdx, id: ev.id, index: ev.index }, false);
@@ -1077,7 +1735,6 @@
         });
       }
 
-      // Wire interactive numbered step rows
       steps.forEach(function (st) {
         st.el.setAttribute("tabindex", "0");
         st.el.addEventListener("pointerenter", function (ev) {
@@ -1101,7 +1758,6 @@
       });
     });
 
-    // Wire explanation Part blocks and File chips
     parts.forEach(function (pt) {
       pt.el.setAttribute("tabindex", "0");
       pt.el.addEventListener("pointerenter", function (ev) {
@@ -1150,7 +1806,6 @@
       });
     });
 
-    // Clicking outside clears any pinned selection
     document.addEventListener("click", function () {
       if (pinnedSelection) {
         pinnedSelection = null;
@@ -1173,7 +1828,6 @@
     var stage = root.querySelector("[data-desc-map-stage]");
     if (!doc || !stage) return;
 
-    // Collect backtick code spans that look like modules/directories/components
     var codeEls = Array.prototype.slice.call(doc.querySelectorAll("code"));
     var counts = Object.create(null);
     var firstOrder = [];
@@ -1181,7 +1835,6 @@
     function normaliseComponentToken(raw) {
       var t = String(raw || "").trim();
       if (!t || t.length > 36 || /\s/.test(t)) return "";
-      // Prefer path/package/directory tokens (e.g. routes/, internal/shell/, dispatch/)
       if (t.indexOf("/") !== -1) return t;
       if (/^[a-zA-Z][a-zA-Z0-9._-]{2,26}$/.test(t)) return t;
       return "";
@@ -1199,7 +1852,6 @@
       counts[tok].els.push(cEl);
     });
 
-    // Pick components: directory/module paths first, or tokens referenced multiple times
     var candidates = firstOrder
       .map(function (k) { return counts[k]; })
       .filter(function (c) { return c.isDir || c.count >= 2; })
@@ -1213,7 +1865,6 @@
     var compSet = Object.create(null);
     candidates.forEach(function (c) { compSet[c.token] = c; });
 
-    // Scan paragraphs & list items for component mentions & directional connections
     var blocks = Array.prototype.slice.call(doc.querySelectorAll("p, li"));
     var blockLinks = [];
     var edges = [];
@@ -1358,6 +2009,7 @@
         : "Component connections — hover any component or paragraph to cross-highlight",
       nodes: graphNodes,
       edges: edges,
+      showBadges: false,
       onHover: function (ev) {
         if (!pinned) applyDescHighlight(ev, false);
       },

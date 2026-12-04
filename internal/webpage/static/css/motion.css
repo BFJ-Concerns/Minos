@@ -24,7 +24,7 @@
     --surface-row-glint: rgba(125, 166, 255, 0.085);
     --surface-btn-glint: rgba(125, 166, 255, 0.12);
     --surface-primary-glint: rgba(255, 255, 255, 0.16);
-    --flow-edge-idle: #51607d;
+    --flow-edge-idle: #68799b;
     --flow-bg-dot: rgba(148, 166, 198, 0.22);
   }
 }
@@ -55,7 +55,15 @@
   z-index: 1;
 }
 
-/* Sign-in 3D faceted Minotaur canvas behind the frosted sign-in card */
+/* Sign-in 3D faceted Minotaur canvas behind the frosted sign-in card.
+ * Single place to shift the sign-in card on laptop/desktop viewports
+ * (0px, 0px keeps the card centred while FIGURE_POSITION in signin-minotaur.js
+ * places the Minotaur slightly left and above centre). */
+:root {
+  --signin-card-offset-x: 0px;
+  --signin-card-offset-y: 0px;
+}
+
 .auth-page {
   overflow: hidden;
 }
@@ -80,6 +88,12 @@
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   box-shadow: var(--shadow-md);
+}
+
+@media (min-width: 720px) {
+  .auth-page .auth-card {
+    translate: var(--signin-card-offset-x) var(--signin-card-offset-y);
+  }
 }
 
 /* ---- Localised, physics-tracked surface catchlights (spatially stable) -- */
@@ -379,12 +393,29 @@
   transition: fill var(--dur-fast) var(--ease-out), stroke var(--dur-fast) var(--ease-out);
 }
 
+.flow-node--origin .flow-node-box {
+  stroke: var(--border-strong);
+  stroke-width: 1.45;
+}
+
+.flow-node-origin-halo {
+  fill: none;
+  stroke: var(--accent-border);
+  stroke-width: 1.25;
+  opacity: 0;
+  transition: opacity var(--dur-base) var(--ease-out);
+}
+
+.flow-node.is-drawn .flow-node-origin-halo {
+  opacity: 0.9;
+}
+
 .flow-node-trace {
   fill: none;
   stroke: var(--accent-solid);
-  stroke-width: 1.8;
+  stroke-width: 1.85;
   opacity: 0;
-  transition: stroke-dashoffset 280ms var(--ease-out), opacity 300ms var(--ease-out);
+  transition: stroke-dashoffset 320ms var(--ease-out), opacity 300ms var(--ease-out);
 }
 
 .flow-node.is-igniting .flow-node-trace,
@@ -450,24 +481,42 @@
 .flow-edge.is-igniting .flow-edge-path,
 .flow-edge:focus-visible .flow-edge-path {
   stroke: var(--accent-solid);
-  stroke-width: 2.3;
+  stroke-width: 2.25;
 }
 
-.flow-arrow-fill {
+/* Explicit arrowheads stay visible at rest and wait during live propagation
+ * until their drawing line arrives at the target node. */
+.flow-arrowhead {
   fill: var(--flow-edge-idle);
+  opacity: 1;
+  pointer-events: none;
+  transition: opacity 150ms var(--ease-out), fill var(--dur-fast) var(--ease-out);
 }
 
-.flow-arrow-fill--active {
+.flow-edge--reply .flow-arrowhead {
+  fill: var(--border-strong);
+}
+
+.flow-edge.is-waiting-arrow .flow-arrowhead {
+  opacity: 0;
+  transition: none;
+}
+
+.flow-edge:hover .flow-arrowhead,
+.flow-edge.is-linked .flow-arrowhead,
+.flow-edge.is-igniting .flow-arrowhead,
+.flow-edge:focus-visible .flow-arrowhead {
   fill: var(--accent-solid);
 }
 
 .flow-badge {
-  opacity: 0;
-  transition: opacity 240ms var(--ease-out);
+  opacity: 1;
+  transition: opacity 220ms var(--ease-out);
 }
 
-.flow-edge.is-drawn .flow-badge {
-  opacity: 1;
+.flow-edge.is-waiting-badge .flow-badge {
+  opacity: 0;
+  transition: none;
 }
 
 .flow-badge-bg {
