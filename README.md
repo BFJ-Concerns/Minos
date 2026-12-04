@@ -423,7 +423,7 @@ systemctl --user start minos-sweep.service   # run a sweep pass now
   recent runs, the sweep's queue, archives, timings, failures and crash
   salvage, and each repository's findings, walkthroughs and description,
   and it changes the configuration:
-  [setup and screens](docs/deployment.md#the-web-page).
+  [setup and screens](docs/web-page.md).
 - `/status` reports live runs, the sweep's deferrals and the receiver's
   heartbeat, and `/runs/recent` lists recently finished runs. Both are
   optional, read-only and behind a bearer token:
