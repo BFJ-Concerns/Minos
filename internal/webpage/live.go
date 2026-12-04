@@ -61,17 +61,13 @@ func showLive(r *http.Request, read Readings) (any, error) {
 				active++
 			}
 		}
-		detailID := run.Unit
-		if detailID == "" && run.Owner != "" && run.Repo != "" && run.PR != "" {
-			detailID = run.Owner + "-" + run.Repo + "-pr" + run.PR
-		}
 		view.TotalWorkers += len(timing.Workers)
 		view.Runs = append(view.Runs, liveRun{
 			StatusRun:     run,
 			Workers:       timing.Workers,
 			ActiveWorkers: active,
 			TimingsError:  run.RunDir != "" && (err != nil || string(run.Timings) == "null"),
-			DetailID:      detailID,
+			DetailID:      liveDetailID(run),
 		})
 	}
 	return view, nil

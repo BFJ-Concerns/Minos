@@ -1,18 +1,31 @@
 {{define "content"}}
-<div class="stack skeleton-frame">
+<div class="stack stagger">
 <div>
 <div class="breadcrumb">
-<a href="/recent">Recent runs</a>
+<a href="{{if .Live}}/live{{else}}/recent{{end}}">{{if .Live}}Live runs{{else}}Recent runs{{end}}</a>
 <span aria-hidden="true">/</span>
 <span>Run detail</span>
 </div>
 <div class="page-header">
 <div class="page-header-text">
 <div class="page-title-row">
-<h1>Run detail</h1>
-{{- if .RunID}}<span class="badge badge--neutral mono">{{.RunID}}</span>{{end}}
+<h1>{{if .Found}}{{.Title}}{{else}}Run detail{{end}}</h1>
+{{- if .Found}}
+<span class="badge badge--{{.Tone}}">{{if .Live}}<span class="status-dot status-dot--active status-dot--live" aria-hidden="true"></span>{{end}}{{.Outcome}}</span>
+{{- if .Forge}}<span class="badge badge--neutral">{{.Forge}}</span>{{end}}
+{{- if .Skipped}}<span class="badge badge--info">Review skipped</span>{{end}}
+{{- end}}
 </div>
-<p class="page-subtitle">Stages, dispatched workers, structured timing waterfall, brief diagnostics, and run report.</p>
+{{- if .Found}}
+<div class="meta-strip">
+{{- if .Unit}}<span class="meta-item">Unit <code>{{.Unit}}</code></span>{{end}}
+{{- if .Archive}}<span class="meta-item">Archive <code>{{.Archive}}</code></span>{{end}}
+{{- if .StartedAt}}<span class="meta-item">Started {{ago .StartedAt}}</span>{{end}}
+{{- if .ArchivedAt}}<span class="meta-item">Archived {{ago .ArchivedAt}}</span>{{end}}
+</div>
+{{- else}}
+<p class="page-subtitle">No run named <code>{{.RunID}}</code> is live or was archived in the last {{.Hours}} hours.</p>
+{{- end}}
 </div>
 <div class="page-actions">
 <a class="btn btn--sm" href="/live">Live runs</a>
@@ -21,53 +34,151 @@
 </div>
 </div>
 
-{{template "skeleton-banner" .Notice}}
+{{- range .ReadProblems}}
+<div class="banner banner--danger" role="alert">
+<span class="banner-icon">{{template "icon-alert"}}</span>
+<div class="banner-body">{{.}}</div>
+</div>
+{{- end}}
 
-<section class="stat-grid skeleton-surface" aria-hidden="true">
+{{- if not .Found}}
+<div class="empty-state">
+<span class="empty-state-icon" aria-hidden="true">{{template "icon-recent"}}</span>
+<div class="empty-state-title">This run is not in view</div>
+<p class="empty-state-copy">A run shows here while it is live and, once archived, for as long as the recent-runs listing holds it. An older run's record is in its archive.</p>
+<div class="row">
+<a class="btn btn--sm" href="/live">Live runs</a>
+<a class="btn btn--sm" href="/recent">Recent runs</a>
+</div>
+</div>
+{{- else}}
+
+{{- with .Error}}
+<div class="banner banner--danger" role="alert">
+<span class="banner-icon">{{template "icon-alert"}}</span>
+<div class="banner-body">{{.}}</div>
+</div>
+{{- end}}
+{{- with .Failure}}
+<div class="banner banner--danger" role="alert">
+<span class="banner-icon">{{template "icon-alert"}}</span>
+<div class="banner-body">
+<span class="banner-title">{{if or (eq $.Outcome "Changes requested") (eq $.Outcome "Superseded")}}Reason{{else}}Failure reason{{end}}</span>
+<p>{{.}}</p>
+</div>
+</div>
+{{- end}}
+{{- if .Skipped}}
+<div class="banner banner--info">
+<span class="banner-icon">{{template "icon-eye"}}</span>
+<div class="banner-body">
+<span class="banner-title">Push inspection skipped the review</span>
+<p>{{if .SkipReason}}{{.SkipReason}}{{else}}No reason was recorded.{{end}}</p>
+</div>
+</div>
+{{- end}}
+
+<section class="stat-grid" aria-label="Run summary">
 <article class="stat-card">
-<span class="stat-label">Outcome</span>
-<span class="sk sk--pill"></span>
-<span class="sk sk--text sk-w-60"></span>
+<div class="stat-card-head">
+<span class="stat-label">{{if .Live}}Current stage{{else}}Outcome{{end}}</span>
+<span class="stat-icon" aria-hidden="true">{{template "icon-check"}}</span>
+</div>
+<div class="stat-value">{{if .Live}}{{if .Stage}}{{.Stage}}{{else}}—{{end}}{{else}}{{.Outcome}}{{end}}</div>
+<div class="stat-foot">{{if .Live}}{{len .Stages}} stages recorded{{else}}{{len .Commands}} stages recorded{{end}}</div>
 </article>
 <article class="stat-card">
-<span class="stat-label">Total duration</span>
-<span class="sk sk--metric"></span>
-<span class="sk sk--text sk-w-50"></span>
+<div class="stat-card-head">
+<span class="stat-label">Duration</span>
+<span class="stat-icon" aria-hidden="true">{{template "icon-timings"}}</span>
+</div>
+<div class="stat-value">{{if .Duration}}{{.Duration}}{{else}}—{{end}}</div>
+<div class="stat-foot">{{if .WindowSpan}}{{.WindowSpan}} of recorded activity{{else}}No recorded activity span{{end}}</div>
 </article>
 <article class="stat-card">
+<div class="stat-card-head">
 <span class="stat-label">Dispatched workers</span>
-<span class="sk sk--metric"></span>
-<span class="sk sk--text sk-w-70"></span>
+<span class="stat-icon" aria-hidden="true">{{template "icon-layers"}}</span>
+</div>
+<div class="stat-value">{{len .Workers}}</div>
+<div class="stat-foot">{{if .Engines}}{{.Engines}}{{else}}No engine recorded{{end}}</div>
 </article>
+{{- if .Head}}
 <article class="stat-card">
+<div class="stat-card-head">
 <span class="stat-label">Reviewed head</span>
-<span class="sk sk--title sk-w-60"></span>
-<span class="sk sk--text sk-w-80"></span>
+<span class="stat-icon" aria-hidden="true">{{template "icon-findings"}}</span>
+</div>
+<div class="stat-value">
+<button type="button" class="copy-chip" data-copy="{{.Head}}" title="Copy full commit SHA">
+<span data-copy-label>{{.Head}}</span>
+{{template "icon-copy"}}
+</button>
+</div>
+<div class="stat-foot">Head the run serves</div>
 </article>
+{{- end}}
 </section>
 
-<section class="card skeleton-surface" aria-hidden="true">
+{{- if .NoTimings}}
+<div class="banner banner--warning">
+<span class="banner-icon">{{template "icon-alert"}}</span>
+<div class="banner-body">{{if .Live}}Live worker timings are disabled or not yet recorded for this run.{{else}}This run's archive carries no timing record.{{end}}</div>
+</div>
+{{- end}}
+
+{{- if .Stages}}
+<section class="card">
 <div class="card-header">
 <div class="card-title-group">
-<h2 class="card-title">Stage &amp; worker timing waterfall</h2>
-<span class="card-subtitle">Each stage and dispatched worker positioned across the run's elapsed span.</span>
+<h2 class="card-title">Stages</h2>
+<span class="card-subtitle">Where the run stands, as its run directory records it.</span>
+</div>
+</div>
+<div class="card-body">
+<ul class="stage-track">
+{{- range .Stages}}
+{{- $tone := stageTone .State}}
+<li class="stage-node stage-node--{{$tone}}">
+<span class="status-dot status-dot--{{$tone}}{{if eq $tone "active"}} status-dot--live{{end}}" aria-hidden="true"></span>
+<span class="stage-name">{{.Name}}{{if gt .Attempt 1}} (attempt {{.Attempt}}){{end}}</span>
+<span class="badge badge--{{$tone}}">{{.State}}</span>
+{{- if .StartedAt}}<span class="muted">· {{ago .StartedAt}}</span>{{end}}
+</li>
+{{- end}}
+</ul>
+</div>
+</section>
+{{- end}}
+
+{{- if .Waterfall}}
+<section class="card">
+<div class="card-header">
+<div class="card-title-group">
+<h2 class="card-title">Timing waterfall</h2>
+<span class="card-subtitle">Each stage and dispatched worker across the run's {{.WindowSpan}} of recorded activity, in the order they started.</span>
 </div>
 </div>
 <div class="card-body gantt-grid">
-<div class="gantt-row"><span class="sk sk--text sk-w-70"></span><div class="gantt-track"><span class="sk gantt-span gantt-span--1"></span></div><span class="sk sk--text sk-w-80"></span></div>
-<div class="gantt-row"><span class="sk sk--text sk-w-80"></span><div class="gantt-track"><span class="sk gantt-span gantt-span--2"></span></div><span class="sk sk--text sk-w-70"></span></div>
-<div class="gantt-row"><span class="sk sk--text sk-w-90"></span><div class="gantt-track"><span class="sk gantt-span gantt-span--3"></span></div><span class="sk sk--text sk-w-80"></span></div>
-<div class="gantt-row"><span class="sk sk--text sk-w-70"></span><div class="gantt-track"><span class="sk gantt-span gantt-span--4"></span></div><span class="sk sk--text sk-w-60"></span></div>
-<div class="gantt-row"><span class="sk sk--text sk-w-80"></span><div class="gantt-track"><span class="sk gantt-span gantt-span--5"></span></div><span class="sk sk--text sk-w-70"></span></div>
-<div class="gantt-row"><span class="sk sk--text sk-w-60"></span><div class="gantt-track"><span class="sk gantt-span gantt-span--6"></span></div><span class="sk sk--text sk-w-60"></span></div>
+{{- range .Waterfall}}
+<div class="gantt-row">
+<span class="gantt-label"><span class="gantt-name">{{.Label}}</span><span class="muted">{{.Kind}}</span></span>
+<div class="gantt-track" aria-hidden="true">
+<svg class="progress-svg" viewBox="0 0 1000 10" preserveAspectRatio="none"><rect class="gantt-bar gantt-bar--{{.Tone}}" x="{{printf "%.1f" .X}}" y="1.5" width="{{printf "%.1f" .Width}}" height="7"/></svg>
+</div>
+<span class="numeric mono">{{.Duration}}</span>
+</div>
+{{- end}}
 </div>
 </section>
+{{- end}}
 
-<section class="card skeleton-surface" aria-hidden="true">
+{{- if .Workers}}
+<section class="card">
 <div class="card-header">
 <div class="card-title-group">
 <h2 class="card-title">Dispatched workers</h2>
-<span class="card-subtitle">Proposers, brief legs, merger, verifiers, and judgement stages with engine and model attribution.</span>
+<span class="card-subtitle">Every worker the run's review workflows dispatched, with the engine and model it ran on.</span>
 </div>
 </div>
 <div class="card-body card-body--flush">
@@ -79,17 +190,19 @@
 <th scope="col">Phase</th>
 <th scope="col">Engine / Model</th>
 <th scope="col">Status</th>
+<th scope="col" class="numeric">Queued</th>
 <th scope="col" class="numeric">Duration</th>
 </tr>
 </thead>
 <tbody>
-{{- range seq 4}}
+{{- range .Workers}}
 <tr>
-<td><span class="sk sk--text sk-w-80"></span></td>
-<td><span class="sk sk--pill"></span></td>
-<td><span class="sk sk--text sk-w-70"></span></td>
-<td><span class="sk sk--pill"></span></td>
-<td class="numeric"><span class="sk sk--text sk-w-50"></span></td>
+<td>{{.Label}}</td>
+<td>{{if .Phase}}{{.Phase}}{{else}}—{{end}}</td>
+<td>{{if .Engine}}{{.Engine}}{{else}}—{{end}}{{if .Model}} <span class="muted mono">{{.Model}}</span>{{end}}</td>
+<td>{{if .Status}}<span class="badge badge--{{.Tone}}">{{.Status}}</span>{{else}}—{{end}}</td>
+<td class="numeric mono">{{.Queued}}</td>
+<td class="numeric mono">{{.Duration}}</td>
 </tr>
 {{- end}}
 </tbody>
@@ -97,19 +210,93 @@
 </div>
 </div>
 </section>
+{{- end}}
 
-<section class="card skeleton-surface" aria-hidden="true">
+{{- if .Phases}}
+<section class="card">
 <div class="card-header">
 <div class="card-title-group">
-<h2 class="card-title">Run report &amp; anomalies</h2>
-<span class="card-subtitle">Full run report, brief diagnostics, and archive references.</span>
+<h2 class="card-title">Phases</h2>
+<span class="card-subtitle">Workers grouped by phase: the phase's wall time, its median worker and its longest. A straggler is a worker that held its phase open at least twice the median and a minute past it.</span>
 </div>
 </div>
-<div class="card-body stack-sm">
-<span class="sk sk--text sk-w-90"></span>
-<span class="sk sk--text sk-w-70"></span>
-<span class="sk sk--block sk-w-100"></span>
+<div class="card-body card-body--flush">
+<div class="table-wrap">
+<table class="data-table">
+<thead>
+<tr>
+<th scope="col">Phase</th>
+<th scope="col" class="numeric">Workers</th>
+<th scope="col" class="numeric">Wall time</th>
+<th scope="col" class="numeric">Median worker</th>
+<th scope="col">Longest worker</th>
+</tr>
+</thead>
+<tbody>
+{{- range .Phases}}
+<tr>
+<td>{{.Phase}}{{if .Straggler}} <span class="badge badge--warning">Straggler</span>{{end}}</td>
+<td class="numeric mono">{{.Arms}}</td>
+<td class="numeric mono">{{.Wall}}</td>
+<td class="numeric mono">{{.Median}}</td>
+<td>{{.Longest}}</td>
+</tr>
+{{- end}}
+</tbody>
+</table>
+</div>
 </div>
 </section>
+{{- end}}
+
+{{- if .Commands}}
+<section class="card">
+<div class="card-header">
+<div class="card-title-group">
+<h2 class="card-title">Recorded stages</h2>
+<span class="card-subtitle">Each step the run timed, how it exited and how long it took.</span>
+</div>
+</div>
+<div class="card-body card-body--flush">
+<div class="table-wrap">
+<table class="data-table">
+<thead>
+<tr>
+<th scope="col">Stage</th>
+<th scope="col">Exit</th>
+<th scope="col">Started</th>
+<th scope="col" class="numeric">Duration</th>
+</tr>
+</thead>
+<tbody>
+{{- range .Commands}}
+<tr>
+<td>{{.Name}}</td>
+<td><span class="badge badge--{{.Tone}}">{{.State}}</span></td>
+<td>{{ago .Started}}</td>
+<td class="numeric mono">{{.Duration}}</td>
+</tr>
+{{- end}}
+</tbody>
+</table>
+</div>
+</div>
+</section>
+{{- end}}
+
+{{- with .Report}}
+<section class="card">
+<div class="card-header">
+<div class="card-title-group">
+<h2 class="card-title">Run report</h2>
+<span class="card-subtitle">The excerpt the archive keeps of the run's report.</span>
+</div>
+</div>
+<div class="card-body">
+<pre>{{.}}</pre>
+</div>
+</section>
+{{- end}}
+{{- end}}
 </div>
 {{end}}

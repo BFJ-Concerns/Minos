@@ -2,23 +2,25 @@ package webpage
 
 import (
 	"net/http"
+	"net/url"
+	"sort"
+	"strconv"
 
 	"github.com/BFJ-Concerns/Minos/internal/shell"
 )
 
-// Walkthroughs shows the kept pull-request walkthroughs (grouped changes,
-// touched files, review scope and sequence diagrams) kept beside each pull
-// request's records when walkthrough.enabled is on.
-//
-// Skeleton: waiting on shell.StateReader to expose kept walkthrough records
-// per pull request (the record named in MINOS_WALKTHROUGH_RECORD).
+// Walkthroughs shows the walkthrough kept for each pull request: the last
+// one a run published into the pull request's summary comment, while
+// walkthrough.enabled is on. One list holds every pull request with a kept
+// walkthrough, the newest first, and beside it the one chosen, with its
+// overview, the groups of what changed and the files each touched, what the
+// review of its head read, and its sequence diagrams as steps.
 var walkthroughsPage = Page{
 	Path:        "/walkthroughs",
 	Title:       "Walkthroughs",
 	Description: "Kept pull-request change summaries, touched files, and sequence diagrams.",
 	NavGroup:    NavHistory,
 	NavIcon:     "walkthroughs",
-	Skeleton:    true,
 	Template:    "walkthroughs.html",
 	Show:        showWalkthroughs,
 }
@@ -28,25 +30,73 @@ var repositoryWalkthroughsPage = Page{
 	Title:       "Walkthroughs",
 	Description: "Kept pull-request walkthroughs and sequence diagrams for this repository.",
 	NavKey:      "/repositories",
-	Skeleton:    true,
 	Template:    "walkthroughs.html",
 	Show:        showRepositoryWalkthroughs,
 }
 
 type walkthroughsView struct {
-	Workspace  *repoWorkspace
-	Repository *shell.RepoConfig
-	Notice     skeletonNotice
+	Workspace *repoWorkspace
+	Items     []walkthroughItem
+	Selected  *walkthroughItem
+	// Problems names each repository whose walkthroughs could not be read.
+	Problems []string
+	// Enabled counts the repositories with walkthrough.enabled on, of
+	// Repositories enrolled; the repository tab leaves both zero.
+	Enabled      int
+	Repositories int
 }
 
-func showWalkthroughs(_ *http.Request, _ Readings) (any, error) {
-	return walkthroughsView{
-		Notice: skeletonNotice{
-			Title:     "Pull-request walkthroughs view is not built yet",
-			Summary:   "This screen will display the walkthrough kept for each reviewed pull request — grouped by what changed, listing touched files, showing what the review read, and rendering sequence diagrams when enabled.",
-			WaitingOn: "a StateReader reading for kept walkthrough records per repository and pull request (MINOS_WALKTHROUGH_RECORD)",
-		},
-	}, nil
+type walkthroughItem struct {
+	shell.KeptWalkthrough
+	Title    string
+	Href     string
+	Selected bool
+}
+
+// WholeChange says whether the review of the walkthrough's head read the
+// whole change or only what changed since an earlier head.
+func (item walkthroughItem) WholeChange() bool {
+	return item.Record.ReviewBase == item.Record.Target
+}
+
+// foldedFiles is how many files a group lists before folding them under
+// their count, as the summary comment does.
+const foldedFiles = 8
+
+// Folded says whether a group's files are many enough to fold away.
+func (walkthroughItem) Folded(group shell.WalkthroughGroup) bool {
+	return len(group.Files) > foldedFiles
+}
+
+func showWalkthroughs(r *http.Request, read Readings) (any, error) {
+	_, repos, err := read.Configuration()
+	if err != nil {
+		return nil, err
+	}
+	view := walkthroughsView{Repositories: len(repos)}
+	for _, repo := range repos {
+		if repo.Walkthrough.Enabled {
+			view.Enabled++
+		}
+		kept, err := read.Walkthroughs(repo)
+		if err != nil {
+			view.Problems = append(view.Problems, repo.Owner+"/"+repo.Repo+": "+err.Error())
+			continue
+		}
+		for _, walkthrough := range kept {
+			key := repo.Forge + "/" + repo.Owner + "/" + repo.Repo + "/" + strconv.FormatInt(walkthrough.PullRequest, 10)
+			view.Items = append(view.Items, walkthroughItem{
+				KeptWalkthrough: walkthrough,
+				Title:           repo.Owner + "/" + repo.Repo + " #" + strconv.FormatInt(walkthrough.PullRequest, 10),
+				Href:            "/walkthroughs?show=" + url.QueryEscape(key),
+				Selected:        r.URL.Query().Get("show") == key,
+			})
+		}
+	}
+	// Several repositories' walkthroughs, ordered as the reading orders one's.
+	sort.SliceStable(view.Items, func(i, j int) bool { return view.Items[i].KeptAt.After(view.Items[j].KeptAt) })
+	selectWalkthrough(&view)
+	return view, nil
 }
 
 func showRepositoryWalkthroughs(r *http.Request, read Readings) (any, error) {
@@ -57,15 +107,38 @@ func showRepositoryWalkthroughs(r *http.Request, read Readings) (any, error) {
 	ws := repoWorkspace{
 		Repository: repo,
 		ActiveTab:  "walkthroughs",
-		Subtitle:   "Generated overview and sequence diagrams kept for each reviewed head when walkthrough.enabled is on.",
+		Subtitle:   "The walkthrough kept for each pull request, while walkthrough.enabled is on.",
 	}
-	return walkthroughsView{
-		Workspace:  &ws,
-		Repository: &repo,
-		Notice: skeletonNotice{
-			Title:     "Walkthroughs for " + repo.Owner + "/" + repo.Repo + " are not built yet",
-			Summary:   "This tab will list kept pull-request walkthroughs for this repository, showing grouped file changes, review coverage and sequence diagrams.",
-			WaitingOn: "a StateReader reading for kept walkthrough records per repository and pull request (MINOS_WALKTHROUGH_RECORD)",
-		},
-	}, nil
+	view := walkthroughsView{Workspace: &ws}
+	kept, err := read.Walkthroughs(repo)
+	if err != nil {
+		return nil, err
+	}
+	for _, walkthrough := range kept {
+		number := strconv.FormatInt(walkthrough.PullRequest, 10)
+		view.Items = append(view.Items, walkthroughItem{
+			KeptWalkthrough: walkthrough,
+			Title:           "#" + number,
+			Href:            ws.BasePath() + "/walkthroughs?show=" + number,
+			Selected:        r.URL.Query().Get("show") == number,
+		})
+	}
+	selectWalkthrough(&view)
+	return view, nil
+}
+
+// selectWalkthrough shows the one the address names, or the newest.
+func selectWalkthrough(view *walkthroughsView) {
+	if len(view.Items) == 0 {
+		return
+	}
+	chosen := 0
+	for i, item := range view.Items {
+		if item.Selected {
+			chosen = i
+			break
+		}
+	}
+	view.Items[chosen].Selected = true
+	view.Selected = &view.Items[chosen]
 }

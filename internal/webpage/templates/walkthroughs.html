@@ -1,12 +1,12 @@
 {{define "content"}}
-<div class="stack skeleton-frame">
+<div class="stack stagger">
 {{- if .Workspace}}
 {{template "repo-header" .Workspace}}
 {{- else}}
 <div class="page-header">
 <div class="page-header-text">
 <h1>Walkthroughs</h1>
-<p class="page-subtitle">Kept pull-request change summaries, touched files, review scope, and sequence diagrams.</p>
+<p class="page-subtitle">The walkthrough kept for each pull request: what changed, the files each part touched, what the review read, and the flows traced through the code.</p>
 </div>
 <div class="page-actions">
 <a class="btn btn--sm" href="/repositories">Repositories</a>
@@ -15,62 +15,113 @@
 </div>
 {{- end}}
 
-{{template "skeleton-banner" .Notice}}
+{{- range .Problems}}
+<div class="banner banner--danger" role="alert">
+<span class="banner-icon">{{template "icon-alert"}}</span>
+<div class="banner-body">Walkthroughs could not be read for {{.}}</div>
+</div>
+{{- end}}
 
-<div class="split-grid skeleton-surface" aria-hidden="true">
+{{- if not .Items}}
+<div class="empty-state">
+<span class="empty-state-icon" aria-hidden="true">{{template "icon-walkthroughs"}}</span>
+<div class="empty-state-title">No walkthrough is kept</div>
+<p class="empty-state-copy">
+{{- if .Workspace}}A run keeps a walkthrough of each head it reviews and finishes while this repository has <code>walkthrough.enabled</code> on.
+{{- else if .Repositories}}A run keeps a walkthrough of each head it reviews and finishes in a repository with <code>walkthrough.enabled</code> on: {{.Enabled}} of {{.Repositories}} enrolled {{if eq .Repositories 1}}repository has{{else}}repositories have{{end}} it on.
+{{- else}}No repository is enrolled.{{end}}</p>
+<a class="btn btn--sm" href="{{if .Workspace}}{{.Workspace.BasePath}}/settings{{else}}/settings{{end}}">Open settings</a>
+</div>
+{{- else}}
+<div class="split-grid">
 <section class="card">
 <div class="card-header">
 <div class="card-title-group">
-<h2 class="card-title">Reviewed pull requests</h2>
-<span class="card-subtitle">Most recent kept walkthrough per pull request.</span>
+<h2 class="card-title">Pull requests</h2>
+<span class="card-subtitle">Newest walkthrough first.</span>
+</div>
+<span class="badge badge--neutral">{{len .Items}}</span>
+</div>
+<nav class="card-body stack-sm" aria-label="Kept walkthroughs">
+{{- range .Items}}
+<a class="worker-card walkthrough-link" href="{{.Href}}"{{if .Selected}} aria-current="true"{{end}}>
+<div class="worker-card-head">
+<span class="worker-label">{{.Title}}</span>
+{{- if .Problem}}<span class="badge badge--danger">Unreadable</span>{{else}}<span class="badge badge--neutral mono">{{shortSHA .Record.Head}}</span>{{end}}
+</div>
+<div class="meta-strip">
+<span class="meta-item">Kept {{ago .KeptAt}}</span>
+{{- if not .Problem}}<span class="meta-item">{{len .Record.Groups}} {{if eq (len .Record.Groups) 1}}part{{else}}parts{{end}}{{with .Record.Diagrams}} · {{len .}} {{if eq (len .) 1}}diagram{{else}}diagrams{{end}}{{end}}</span>{{end}}
+</div>
+</a>
+{{- end}}
+</nav>
+</section>
+
+{{- with .Selected}}
+<section class="card" aria-labelledby="walkthrough-title">
+<div class="card-header">
+<div class="card-title-group">
+<h2 class="card-title" id="walkthrough-title">{{.Title}}</h2>
+{{- if not .Problem}}
+<span class="card-subtitle">Walkthrough of
+<button type="button" class="copy-chip" data-copy="{{.Record.Head}}" title="Copy full commit SHA"><span data-copy-label>{{shortSHA .Record.Head}}</span>{{template "icon-copy"}}</button>
+against
+<button type="button" class="copy-chip" data-copy="{{.Record.Target}}" title="Copy full commit SHA"><span data-copy-label>{{shortSHA .Record.Target}}</span>{{template "icon-copy"}}</button>
+</span>
+{{- end}}
 </div>
 </div>
-<div class="card-body stack-sm">
-{{- range seq 5}}
-<div class="worker-card">
-<span class="sk sk--text sk-w-70"></span>
-<div class="row">
-<span class="sk sk--pill"></span>
-<span class="sk sk--text sk-w-40"></span>
+<div class="card-body stack">
+{{- if .Problem}}
+<div class="banner banner--danger" role="alert">
+<span class="banner-icon">{{template "icon-alert"}}</span>
+<div class="banner-body">{{.Problem}}</div>
 </div>
+{{- else}}
+<p>{{.Record.Overview}}</p>
+<p class="muted">{{if .WholeChange}}The review of this head read the whole change against <code>{{shortSHA .Record.Target}}</code>.{{else}}The review of this head read what changed since <code>{{shortSHA .Record.ReviewBase}}</code>; the walkthrough covers the whole pull request.{{end}}</p>
+
+{{- $item := .}}
+{{- range .Record.Groups}}
+<div class="stack-sm">
+<h3>{{.Title}}</h3>
+<p>{{.Summary}}</p>
+{{- if $item.Folded .}}
+<details class="disclosure">
+<summary>{{len .Files}} files</summary>
+<div class="disclosure-body">
+<ul class="file-list">{{range .Files}}<li><code>{{.}}</code></li>{{end}}</ul>
+</div>
+</details>
+{{- else}}
+<ul class="file-list">{{range .Files}}<li><code>{{.}}</code></li>{{end}}</ul>
+{{- end}}
+</div>
+{{- end}}
+
+{{- range .Record.Diagrams}}
+<div class="stack-sm">
+<h3>{{.Title}}</h3>
+<div class="row">{{range .Participants}}<span class="badge badge--neutral">{{.}}</span>{{end}}</div>
+<ol class="diagram-canvas sequence-steps">
+{{- range .Steps}}
+<li{{if .Reply}} class="sequence-step--reply"{{end}}><span class="sequence-ends"><strong>{{.From}}</strong> → <strong>{{.To}}</strong>{{if .Reply}} <span class="badge badge--neutral">reply</span>{{end}}</span> <span>{{.Message}}</span></li>
+{{- end}}
+</ol>
+</div>
+{{- end}}
+
+<div class="meta-strip">
+<span class="meta-item">Written by <code>{{.Record.Models.Walkthrough}}</code></span>
+{{- if .Record.Diagrams}}<span class="meta-item">Diagrams traced by <code>{{.Record.Models.Diagrams}}</code></span>{{end}}
+<span class="meta-item">Kept {{ago .KeptAt}}</span>
 </div>
 {{- end}}
 </div>
 </section>
-
-<section class="card">
-<div class="card-header">
-<div class="card-title-group">
-<h2 class="card-title">Walkthrough detail</h2>
-<span class="card-subtitle">Grouped changes, touched files, what the review read, and sequence diagrams.</span>
+{{- end}}
 </div>
-<span class="sk sk--pill"></span>
-</div>
-<div class="card-body stack">
-<div class="stack-sm">
-<span class="sk sk--title sk-w-50"></span>
-<span class="sk sk--text sk-w-100"></span>
-<span class="sk sk--text sk-w-90"></span>
-<span class="sk sk--text sk-w-70"></span>
-</div>
-
-<div class="stack-sm">
-<span class="sk sk--text sk-w-30"></span>
-<div class="diagram-canvas">
-<div class="stack-sm sk-w-70">
-<span class="sk sk--text sk-w-50"></span>
-<span class="sk sk--block sk-w-100"></span>
-</div>
-</div>
-</div>
-
-<div class="stack-sm">
-<span class="sk sk--text sk-w-40"></span>
-<span class="sk sk--text sk-w-80"></span>
-<span class="sk sk--text sk-w-60"></span>
-</div>
-</div>
-</section>
-</div>
+{{- end}}
 </div>
 {{end}}
