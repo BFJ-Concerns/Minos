@@ -21,6 +21,7 @@ type Surface func(mux *http.ServeMux, cfg ServiceConfig, state *StateReader)
 type (
 	StatusDocument        = statusDocument
 	StatusRun             = statusRun
+	StatusStage           = statusStage
 	SweepDeferralDocument = sweepDeferralDocument
 	RecentRun             = recentRun
 )
