@@ -115,7 +115,9 @@ func TestOperatorRecentRunsShowArchivedEvidenceAndLegacyTimings(t *testing.T) {
 	assertMarkup(t, body, `datetime="2026-11-27T04:45:00Z"`, "&lt;script&gt;archive text&lt;/script&gt;")
 	assertMonitoringPage(t, response.Code, body, "Last 24 hours", "acme/widget #4", "Clean",
 		"10s", "Only generated output changed.", "failed-unit", "Failed", "1m 15s", "During setup — failed to clone",
-		"<script>archive text</script>", "legacy-unit", "Unknown", "45s of recorded activity")
+		"<script>archive text</script>", "legacy-unit", "Unknown", "45s of recorded activity",
+		// The skipped clean run is counted as skipped and not as Clean.
+		"All 7", "Clean 0", "Changes requested 1", "Failed / incomplete 3", "Superseded / other 2", "Review skipped 1")
 	for unit, shows := range map[string][]string{
 		"acme/widget #4":  {"Clean", "Review skipped", "10s", "Only generated output changed."},
 		"changes-unit":    {"Changes requested", "Reason: During conclude — blocking findings stand"},

@@ -59,10 +59,9 @@ func showRecent(r *http.Request, read Readings) (any, error) {
 	for _, run := range runs {
 		described := describeArchivedRun(run)
 		view.Runs = append(view.Runs, described)
-		if described.Skipped {
-			view.SkippedCount++
-		}
 		switch described.FilterKey {
+		case "skipped":
+			view.SkippedCount++
 		case "clean":
 			view.CleanCount++
 		case "changes":
@@ -121,6 +120,12 @@ func describeArchivedRun(run shell.RecentRun) archivedRunView {
 			view.Skipped = details.Skipped
 			view.SkipReason = details.SkipReason
 			view.Report = details.Report
+		}
+		// A review push inspection skipped is counted as skipped, whether it
+		// ended clean or on an earlier finding that still stands, and not
+		// among the reviews that judged the head.
+		if view.Skipped && (view.FilterKey == "clean" || view.FilterKey == "changes") {
+			view.FilterKey = "skipped"
 		}
 		if seconds := details.DurationSeconds; seconds != nil && *seconds >= 0 && *seconds <= int64((1<<63-1)/time.Second) {
 			view.Duration = duration(time.Duration(*seconds) * time.Second)

@@ -65,7 +65,7 @@
 
 <div class="run-list">
 {{- range .Runs}}
-<article class="run-row" data-filter-item data-filter-tags="{{.FilterKey}}{{if .Skipped}} skipped{{end}}" data-filter-text="{{.DisplayName}} {{.Outcome}} {{.SkipReason}} {{.Failure}} {{.Unit}}">
+<article class="run-row" data-filter-item data-filter-tags="{{.FilterKey}}" data-filter-text="{{.DisplayName}} {{.Outcome}} {{.SkipReason}} {{.Failure}} {{.Unit}}">
 <div class="run-row-main">
 <div class="run-row-left">
 <span class="run-title"><a href="{{runDetailURL .DetailID}}">{{.DisplayName}}</a></span>
