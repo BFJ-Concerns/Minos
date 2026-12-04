@@ -19,6 +19,7 @@ before(async () => {
   pages = {};
   for (const [name, scenario, path] of [
     ["queue", "Sample", "/queue"],
+    ["overviewUnavailable", "Unavailable", "/"],
     ["queueNothingWaiting", "Progressed", "/queue"],
     ["queueUnreadable", "Unavailable", "/queue"],
     ["live", "Sample", "/live"],
@@ -62,10 +63,17 @@ function shown(element) {
 }
 
 describe("live refresh", () => {
+  test("the overview describes automatic refresh while its readings show problems", () => {
+    const page = openPage(pages.overviewUnavailable.html);
+    assert.deepEqual(liveControl(page), { state: "active", label: "Auto-refresh" });
+    assert.match(liveTooltip(page), /Page refreshes every 30s/);
+    assert.match(page.document.querySelector("[data-live-root]").textContent, /Live status could not be read/);
+  });
+
   test("keeps the reading, the filter and the focus through a success, a reading held past its deadline and a recovery", async () => {
     const page = openPage(pages.queue.html, "http://minos.test/queue");
     const root = page.document.querySelector("[data-live-root]");
-    assert.deepEqual(liveControl(page), { state: "active", label: "Live" });
+    assert.deepEqual(liveControl(page), { state: "active", label: "Auto-refresh" });
 
     page.type(filterInput(page), "#50");
     assert.ok(shown(rowFor(page, "#50")), "the filter shows the deferred pull request");
@@ -79,7 +87,7 @@ describe("live refresh", () => {
     assert.equal(page.requests[0].url, "http://minos.test/queue");
     assert.equal(liveControl(page).label, "Updating…");
     await page.respond(pages.queueNothingWaiting.html);
-    assert.deepEqual(liveControl(page), { state: "active", label: "Live" });
+    assert.deepEqual(liveControl(page), { state: "active", label: "Auto-refresh" });
     assert.equal(rowFor(page, "#51"), null, "the claimed pull request has left the queue");
     assert.ok(shown(rowFor(page, "#50")));
     assert.equal(filterInput(page).value, "#50");
@@ -90,7 +98,7 @@ describe("live refresh", () => {
     const failed = liveControl(page);
     assert.equal(failed.state, "error");
     assert.match(failed.label, /^Update failed/);
-    assert.notEqual(failed.label, "Live");
+
     assert.ok(shown(rowFor(page, "#50")), "the last reading stays on screen");
     assert.equal(filterInput(page).value, "#50");
     assert.equal(page.document.activeElement, link);
@@ -99,7 +107,7 @@ describe("live refresh", () => {
     await page.advance(QUEUE_INTERVAL);
     assert.equal(page.requests.length, 3);
     await page.respond(pages.queue.html);
-    assert.deepEqual(liveControl(page), { state: "active", label: "Live" });
+    assert.deepEqual(liveControl(page), { state: "active", label: "Auto-refresh" });
     assert.equal(page.document.querySelector("[data-live-root]"), root);
     assert.equal(filterInput(page).value, "#50", "the operator's filter survives the recovery");
     assert.ok(rowFor(page, "#51"), "the recovered reading is on screen");
@@ -137,7 +145,7 @@ describe("live refresh", () => {
       assert.equal(page.requests.length, 1, "slow readings never overlap another poll");
       assert.equal(page.requests[0].aborted, false);
       await page.respond(pages[screen.next].html);
-      assert.deepEqual(liveControl(page), {state: "active", label: "Live"});
+      assert.deepEqual(liveControl(page), {state: "active", label: "Auto-refresh"});
       assert.ok(root.textContent.includes(screen.changed), "the slow reading updated the page in place");
 
       await page.advance(screen.interval);
@@ -148,20 +156,21 @@ describe("live refresh", () => {
       await page.advance(1);
       assert.equal(page.requests[1].aborted, true);
       assert.equal(liveControl(page).state, "error");
-      assert.match(liveControl(page).label, /^Update failed/);
+      assert.equal(liveControl(page).label, "Update failed · 2m old");
       assert.ok(root.textContent.includes(screen.changed), "the last good reading stays visible");
 
       await page.advance(screen.interval - 1);
       assert.equal(page.requests.length, 2);
       await page.advance(1);
       assert.equal(page.requests.length, 3);
-      assert.match(liveControl(page).label, /^Retrying…/);
+      const retryAge = screen.interval === QUEUE_INTERVAL ? "3m old" : "2m old";
+      assert.deepEqual(liveControl(page), {state: "error", label: "Retrying… · " + retryAge});
       await page.advance(screen.interval - 1);
-      assert.match(liveControl(page).label, /^Retrying…/);
+      assert.equal(liveControl(page).label, "Retrying… · " + retryAge);
       await page.advance(1);
-      assert.match(liveControl(page).label, /^Slow retry…/);
+      assert.equal(liveControl(page).label, "Slow retry… · " + retryAge);
       await page.respond(pages[screen.initial].html);
-      assert.deepEqual(liveControl(page), {state: "active", label: "Live"});
+      assert.deepEqual(liveControl(page), {state: "active", label: "Auto-refresh"});
       assert.ok(!root.textContent.includes(screen.changed));
     });
   }
@@ -203,12 +212,22 @@ describe("live refresh", () => {
     await page.respond(pages.queueUnreadable.html, pages.queueUnreadable.status);
     assert.match(liveControl(page).label, /^Paused · failed/);
 
+    page.click(refresh);
+    await page.respond(pages.queueNothingWaiting.html);
+    assert.deepEqual(liveControl(page), {state: "paused", label: "Paused"});
+    assert.match(liveTooltip(page), /Live updates paused/);
+    assert.doesNotMatch(liveTooltip(page), /failed|old/);
+    assert.equal(pause.getAttribute("aria-pressed"), "true");
+    assert.equal(rowFor(page, "#51"), null);
+
+    page.click(refresh);
+    await page.respond(pages.queueUnreadable.html, pages.queueUnreadable.status);
     page.click(pause);
     assert.match(liveTooltip(page), /Retries automatically/);
     await page.advance(QUEUE_INTERVAL);
-    assert.equal(page.requests.length, 4);
+    assert.equal(page.requests.length, 6);
     await page.respond(pages.queue.html);
-    assert.deepEqual(liveControl(page), {state: "active", label: "Live"});
+    assert.deepEqual(liveControl(page), {state: "active", label: "Auto-refresh"});
     assert.ok(shown(rowFor(page, "#51")));
   });
 
@@ -221,7 +240,7 @@ describe("live refresh", () => {
 
     page.click(refresh);
     await page.respond(pages.queueNothingWaiting.html);
-    assert.deepEqual(liveControl(page), { state: "active", label: "Live" });
+    assert.deepEqual(liveControl(page), { state: "active", label: "Auto-refresh" });
     assert.equal(page.document.activeElement, input);
     assert.equal(input.value, "draft");
 
@@ -230,10 +249,21 @@ describe("live refresh", () => {
     assert.equal(liveControl(page).state, "error");
     assert.equal(page.document.activeElement, input);
     assert.ok(shown(rowFor(page, "#50")), "a failed reading leaves the last one on screen");
+    assert.equal(liveControl(page).label, "Update failed · 0s old");
+    assert.match(liveTooltip(page), /Automatic retry waits while you edit a field/);
+    await page.advance(QUEUE_INTERVAL);
+    assert.equal(page.requests.length, 2, "editing holds back the due retry");
+    assert.equal(liveControl(page).label, "Update failed · 30s old");
+    await page.advance(1_000);
+    assert.equal(liveControl(page).label, "Update failed · 31s old");
+    assert.match(liveTooltip(page), /Shown data is 31s old.*Automatic retry waits while you edit a field/);
 
     page.click(refresh);
+    assert.equal(liveControl(page).label, "Retrying… · 31s old");
+    await page.advance(1_000);
+    assert.equal(liveControl(page).label, "Retrying… · 32s old");
     await page.respond(pages.queue.html);
-    assert.deepEqual(liveControl(page), { state: "active", label: "Live" });
+    assert.deepEqual(liveControl(page), { state: "active", label: "Auto-refresh" });
     const restored = page.document.activeElement;
     assert.ok(restored.hasAttribute("data-filter-input"), "focus returns to the filter");
     assert.equal(restored.value, "draft");
@@ -248,7 +278,7 @@ describe("live refresh", () => {
 
     await page.advance(QUEUE_INTERVAL);
     await page.respond(pages.queue.html);
-    assert.deepEqual(liveControl(page), { state: "active", label: "Live" });
+    assert.deepEqual(liveControl(page), { state: "active", label: "Auto-refresh" });
     assert.ok(shown(rowFor(page, "#51")));
     assert.equal(page.document.querySelector("[data-live-root]").getAttribute("data-live-failed"), null);
   });

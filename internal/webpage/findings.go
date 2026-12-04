@@ -2,6 +2,7 @@ package webpage
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -46,13 +47,17 @@ type pullFindings struct {
 
 func showFindings(r *http.Request, read Readings) (any, error) {
 	_, repos, err := read.Configuration()
-	if err != nil {
+	var partial *shell.RepositoryConfigurationErrors
+	if err != nil && !errors.As(err, &partial) {
 		return nil, err
 	}
 	for _, repo := range repos {
 		if repo.Forge == r.PathValue("forge") && repo.Owner == r.PathValue("owner") && repo.Repo == r.PathValue("repo") {
 			return readFindings(r, read, repo)
 		}
+	}
+	if err != nil {
+		return nil, err
 	}
 	return nil, fmt.Errorf("repository is not enrolled: %w", ErrNotFound)
 }

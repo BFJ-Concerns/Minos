@@ -66,10 +66,10 @@ type ServiceConfig struct {
 		// TimingsCommand assembles timing records for live status. The
 		// shipped archiver collects its own timings at the end of a run.
 		TimingsCommand string `toml:"timings-command"`
-		// RecentTimingsCommand lists the timing sidecars archive-run has
-		// delivered since a cutoff, so a finished run can still be reported
-		// after its directory has been swept. Unset leaves the recent-runs
-		// route answering with no runs.
+		// RecentTimingsCommand lists archived timing sidecars since a cutoff.
+		// The Archives screen also calls it with a third argument, inventory,
+		// to list stored run bundles. Unset, the recent-runs route returns no
+		// runs and the bundle inventory is unavailable.
 		RecentTimingsCommand string `toml:"recent-timings-command"`
 		// RecentTimingsCacheSeconds is how long a recent-runs listing stays
 		// good for. The listing costs an SSH session to the archive host and

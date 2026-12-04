@@ -139,7 +139,7 @@ func routingRoleDefault(role string) string {
 	if engine == "Claude" {
 		otherEngine, otherModel = "Codex", codex
 	}
-	return fmt.Sprintf("%s · %s · %s. %s only · %s · %s.", engine, model, effort, otherEngine, otherModel, effort)
+	return fmt.Sprintf("%s · %s · %s. With only %s provisioned, this role uses %s · %s.", engine, model, effort, otherEngine, otherModel, effort)
 }
 
 func settingsCatalogue() []Setting {
@@ -158,7 +158,7 @@ func settingsCatalogue() []Setting {
 		serviceSetting("runs.failures-credential-file", "The credential the failure ledger is published to its forge with.", "Unset: the ledger is kept in the local checkout and not published.", TextForm),
 		serviceSetting("runs.archive-command", "The command that archives terminal runs before deletion.", "The shipped run body uses archive-run when archive.env is readable. Without an archive destination it deletes runs unarchived.", TextForm),
 		serviceSetting("runs.timings-command", "The command that reads worker timings for live runs.", "Unset disables live worker timings. The shipped archiver still records timings.", TextForm),
-		serviceSetting("runs.recent-timings-command", "The command that lists the timing records archived since a cutoff, for recent runs.", "Unset: no recent runs are reported.", TextForm),
+		serviceSetting("runs.recent-timings-command", "The command that lists archived timing records since a cutoff. The Archives screen calls it in inventory mode to list stored run bundles.", "Unset: archived timings and the bundle inventory are unavailable.", TextForm),
 		serviceSetting("runs.recent-timings-cache-seconds", "How long a listing of recent runs is served before the archive host is asked again.", strconv.Itoa(defaultRecentTimingsCacheSeconds), NumberForm),
 		serviceSetting("runs.max-concurrent", "How many runs may be live at once.", "1", NumberForm),
 		serviceSetting("runs.memory-envelope-gib", "The memory, in GiB, all runs share through the runs slice.", strconv.Itoa(defaultRunMemoryEnvelopeGiB), NumberForm).restartsWith(whenUnitsInstalled),
