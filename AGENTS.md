@@ -122,8 +122,9 @@ other case, archiving included.
 - The workflow dispatches every leg on the engine its role's routing
   names, and a specialist on its concern's where `[routing.concerns]` sets
   one (`workflows/concern-routing.mjs`). With both engines provisioned, the
-  default routing (`workflows/role-routing.mjs`) proposes on Codex and
-  verifies on Claude, so a finding is verified by the family that did not
+  default routing (`workflows/role-routing.mjs`) proposes on Codex
+  (`gpt-6.2-sol`) and verifies on Claude (`claude-opus-5-5`), both at medium
+  effort, so a finding is verified by the family that did not
   propose it, a verifier's own new finding and a finding from a concern
   routed to the verifier's engine included. `[routing]` can put the
   proposer and verifier on one engine, and then that pairing no longer

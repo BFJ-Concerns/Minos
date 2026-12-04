@@ -11,7 +11,7 @@ test("both engines provisioned and nothing configured is the cross-family pairin
   assert.deepEqual(Object.keys(routing), ROLES);
   assert.deepEqual(routing, {
     exploration: { engine: "codex", model: "gpt-6.1-sol", effort: "high" },
-    proposer: { engine: "codex", model: "gpt-6.2-astra", effort: "medium" },
+    proposer: { engine: "codex", model: "gpt-6.2-sol", effort: "medium" },
     verifier: { engine: "claude", model: "claude-opus-5-5", effort: "medium" },
     "brief-planner": { engine: "codex", model: "gpt-6.1-sol", effort: "high" },
     judgement: { engine: "claude", model: "claude-opus-5-5", effort: "medium" },
@@ -26,7 +26,7 @@ test("one provisioned engine routes every role to it, on the model each role tak
     const routing = resolveRouting({ provisioned: [engine] });
     assert.ok(ROLES.every((role) => routing[role].engine === engine), engine);
     for (const role of ROLES) {
-      const expected = engine === "claude" ? "claude-opus-5-5" : role === "proposer" ? "gpt-6.2-astra" : "gpt-6.1-sol";
+      const expected = engine === "claude" ? "claude-opus-5-5" : role === "proposer" ? "gpt-6.2-sol" : "gpt-6.1-sol";
       assert.equal(routing[role].model, expected, `${engine} ${role}`);
     }
   }

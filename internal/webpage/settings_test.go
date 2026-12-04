@@ -111,7 +111,7 @@ func TestSettingsPagesShowWhereEachValueComesFrom(t *testing.T) {
 		"service.status-context":           {">default<", "Minos"},
 		"forges.forgejo.api-base":          {"https://forge.example"},
 		"work-in-progress-branch-prefixes": {"service.toml, for every repository that sets none", "[&#34;structural/&#34;]"},
-		"routing.verifier":                 {">default<", "The shipped pairing"},
+		"routing.verifier":                 {">default<", "gpt-6.2-sol", "claude-opus-5-5", "both at medium effort"},
 		"listener.bind":                    {"restarted"},
 	} {
 		row := settingRowHTML(t, body, name)
@@ -134,6 +134,7 @@ func TestSettingsPagesShowWhereEachValueComesFrom(t *testing.T) {
 		"review.threshold":                 {"this repository&#39;s estate.toml", "<option selected>Low</option>", "Remove, so the default applies"},
 		"work-in-progress-branch-prefixes": {"service-wide, in service.toml", "[&#34;structural/&#34;]", "Set it here"},
 		"filing-destination":               {">default<", "pull-request-comment"},
+		"routing.proposer":                 {">default<", "gpt-6.2-sol", "claude-opus-5-5", "both at medium effort"},
 	} {
 		row := settingRowHTML(t, body, name)
 		for _, want := range shows {

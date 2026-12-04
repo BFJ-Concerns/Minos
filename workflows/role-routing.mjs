@@ -25,13 +25,9 @@ export const ENGINES = ["claude", "codex"];
 export const EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
 
 const DEFAULT_MODEL = { claude: "claude-opus-5-5", codex: "gpt-6.1-sol" };
-// The shipped pairing proposes findings on GPT Astra and verifies them on
-// Claude Opus, both at medium: on the pull requests it was tried on,
-// Astra's specialists found most of the defects their authors later fixed,
-// and Opus was the verifier whose own severity grades sorted them. The
-// proposer takes Astra whenever it runs on Codex; any other role on Codex
-// runs on Sol.
-const PAIRED_MODEL = { proposer: { codex: "gpt-6.2-astra" } };
+// GPT-6.2 Sol keeps proposal costs down. Claude Opus verifies the findings
+// and grades their severity. Both run at medium effort by default.
+const PAIRED_MODEL = { proposer: { codex: "gpt-6.2-sol" } };
 const DEFAULT_EFFORT = {
   exploration: "high",
   proposer: "medium",
