@@ -117,6 +117,9 @@ func TestTimingsCompareTheWindowsRunsByPhaseAndEngine(t *testing.T) {
 	site, _ := testSite(t, runReadings(shell.StatusDocument{}, []shell.RecentRun{
 		{Archive: "minos-run-widget-4-first.tar.zst", Unit: "minos-run-widget-4", Owner: "acme", Repo: "widget", PR: "4", Timings: json.RawMessage(archivedTimings)},
 		{Unit: "minos-run-widget-5", Owner: "acme", Repo: "widget", PR: "5", Timings: json.RawMessage(quick)},
+		// No recorded duration: its five hours of activity are no run's length.
+		{Unit: "minos-run-widget-6", Owner: "acme", Repo: "widget", PR: "6", Timings: json.RawMessage(`{"commands":[
+			{"name":"review","started_at":"2026-11-27T00:00:00Z","ended_at":"2026-11-27T05:00:00Z"}]}`)},
 	}), Settings{})
 	session := signIn(t, site)
 	response := visit(site, "/timings", session)
@@ -124,7 +127,9 @@ func TestTimingsCompareTheWindowsRunsByPhaseAndEngine(t *testing.T) {
 	assertMonitoringPage(t, response.Code, body,
 		"Median run", "1m 30s", "10m 00s", "Straggling phases",
 		"verify", "explore", "1 straggling",
-		"gpt-6.2-sol", "claude-opus-5-5", "acme/widget #5", "Verify finding 1")
+		"gpt-6.2-sol", "claude-opus-5-5", "acme/widget #5", "Verify finding 1",
+		"Median run 1m 30s From 2 of 3 archived runs recording a duration",
+		"95th percentile 10m 00s From the same 2 runs", "5h 00m of recorded activity")
 	assertMarkup(t, body, `href="/runs/minos-run-widget-4-first.tar.zst"`)
 	if strings.Index(body, ">verify<") > strings.Index(body, ">explore<") {
 		t.Error("phases were not listed slowest first")

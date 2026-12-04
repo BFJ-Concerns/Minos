@@ -20,10 +20,13 @@ var timingsPage = Page{
 }
 
 type timingsView struct {
-	TakenAt        time.Time
-	Hours          int
-	Limit          int
-	ListedRuns     int
+	TakenAt    time.Time
+	Hours      int
+	Limit      int
+	ListedRuns int
+	// DurationRuns is how many of the listed runs record a duration, the
+	// runs MedianRun and SlowRun are drawn from.
+	DurationRuns   int
 	MedianRun      string
 	SlowRun        string
 	TimedRuns      int
@@ -87,9 +90,14 @@ func showTimings(r *http.Request, read Readings) (any, error) {
 			Outcome: described.Outcome, Tone: described.Tone, Workers: len(record.Workers),
 			Slowest: "—", SlowestTime: "—", Total: "—",
 		}
-		if total := runDuration(record); total > 0 {
+		// Only a run whose summary records its duration counts towards the
+		// median and the 95th percentile; another shows the span of its
+		// recorded activity, which is no run's length.
+		if total := summaryDuration(record); total > 0 {
 			totals = append(totals, total)
 			row.Total = shownDuration(total)
+		} else if described.RecordedSpan != "" {
+			row.Total = described.RecordedSpan + " of recorded activity"
 		}
 		var slowest time.Duration
 		for _, worker := range record.Workers {
@@ -144,6 +152,7 @@ func showTimings(r *http.Request, read Readings) (any, error) {
 		view.WorkerCount += len(record.Workers)
 		view.Runs = append(view.Runs, row)
 	}
+	view.DurationRuns = len(totals)
 	view.MedianRun = shownDuration(percentile(totals, 50))
 	view.SlowRun = shownDuration(percentile(totals, 95))
 
@@ -181,32 +190,13 @@ func showTimings(r *http.Request, read Readings) (any, error) {
 	return view, nil
 }
 
-// runDuration is how long a run took: the duration its summary records, or
-// else the span its commands and workers cover.
-func runDuration(record timingRecord) time.Duration {
+// summaryDuration is how long a run took as its summary records it, zero
+// where it records none.
+func summaryDuration(record timingRecord) time.Duration {
 	if summary := record.Summary; summary != nil && summary.DurationSeconds != nil && *summary.DurationSeconds > 0 {
 		return time.Duration(min(*summary.DurationSeconds, int64((1<<63-1)/time.Second))) * time.Second
 	}
-	var first, last time.Time
-	stretch := func(startedAt, endedAt string) {
-		start, end := moment(startedAt), moment(endedAt)
-		if start.IsZero() || end.IsZero() || end.Before(start) {
-			return
-		}
-		if first.IsZero() || start.Before(first) {
-			first = start
-		}
-		if end.After(last) {
-			last = end
-		}
-	}
-	for _, command := range record.Commands {
-		stretch(command.StartedAt, command.EndedAt)
-	}
-	for _, worker := range record.Workers {
-		stretch(worker.StartedAt, worker.EndedAt)
-	}
-	return last.Sub(first)
+	return 0
 }
 
 // percentile is the nearest-rank percentile of the durations, zero for

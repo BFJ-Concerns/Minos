@@ -33,13 +33,13 @@
 <div class="summary-item">
 <span class="summary-label">Median run</span>
 <div class="summary-value">{{.MedianRun}}</div>
-<span class="summary-note">Across {{.ListedRuns}} archived {{if eq .ListedRuns 1}}run{{else}}runs{{end}}</span>
+<span class="summary-note">From {{.DurationRuns}} of {{.ListedRuns}} archived {{if eq .ListedRuns 1}}run{{else}}runs{{end}} recording a duration</span>
 </div>
 
 <div class="summary-item">
 <span class="summary-label">95th percentile</span>
 <div class="summary-value">{{.SlowRun}}</div>
-<span class="summary-note">Slowest runs in window</span>
+<span class="summary-note">From the same {{.DurationRuns}} {{if eq .DurationRuns 1}}run{{else}}runs{{end}}</span>
 </div>
 
 <div class="summary-item">
