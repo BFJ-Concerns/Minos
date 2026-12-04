@@ -48,7 +48,7 @@ func TestOperatorQueueShowsSweepReasons(t *testing.T) {
 		"acme/widget #2", "pull request snapshot unavailable", "all 2/2 run slots are occupied",
 		"Already running", "acme/offline", "forge unavailable",
 		"forgejo/acme/widget", "Forgejo unavailable", "github/acme/widget", "GitHub unavailable",
-		"Current head already reviewed", "A review continuation made no progress beyond the previous run, so this head remains unjudged.")
+		"Current head already reviewed", "A review continuation made no progress beyond the previous run and stopped without a new verdict.")
 	dependency := tableRow(t, response.Body.String(), "acme/widget #8")
 	if dependency["State"] != "Dependency" || dependency["Reason"] != "open dependencies: acme/error-handling#8" {
 		t.Errorf("dependency row = %v", dependency)
@@ -328,10 +328,10 @@ func TestOverviewAgreesWithQueueAboutSweepAttention(t *testing.T) {
 			reasons: []string{`work-in-progress branch "wip/test"`, "dependency state unavailable: forge timed out"},
 			warning: "dependency state unavailable: forge timed out", state: "Unavailable",
 			attentionReasons: []string{`work-in-progress branch "wip/test"`}},
-		{label: "stopped", reason: shell.StoppedHeadReason, warning: "A review continuation made no progress beyond the previous run", state: "Stopped",
+		{label: "stopped", reason: shell.StoppedHeadReason, warning: "A review continuation made no progress beyond the previous run and stopped without a new verdict.", state: "Stopped",
 			attentionReasons: []string{"A review command can clear the stop.", "Other admission rules still apply."}},
 		{label: "stopped and draft", reason: "draft", reasons: []string{"draft", shell.StoppedHeadReason},
-			warning: "A review continuation made no progress beyond the previous run", state: "Stopped", attentionReasons: []string{"Draft pull request"}},
+			warning: "A review continuation made no progress beyond the previous run and stopped without a new verdict.", state: "Stopped", attentionReasons: []string{"Draft pull request"}},
 		{label: "unavailable state on a newly stopped head", reason: shell.StoppedHeadReason,
 			reasons: []string{shell.StoppedHeadReason, "dependency state unavailable: forge timed out",
 				`successor made no progress beyond stage "review" and published no new head or review`},
