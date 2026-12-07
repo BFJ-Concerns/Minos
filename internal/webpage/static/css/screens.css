@@ -139,15 +139,13 @@
 }
 
 .repo-card-title a {
-  color: var(--accent);
-  text-decoration: underline;
-  text-decoration-color: var(--accent-border);
-  text-underline-offset: 3px;
+  color: var(--text-primary);
+  text-decoration: none;
 }
 
 .repo-card-title a:hover {
-  color: var(--accent-hover);
-  text-decoration-color: var(--accent-hover);
+  color: var(--accent);
+  text-decoration: none;
 }
 
 .repo-forge-label {

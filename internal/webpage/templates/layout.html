@@ -20,6 +20,7 @@
 {{- if .Auth}}
 {{block "auth" .}}
 <div class="auth-page">
+<canvas class="signin-minotaur-canvas js-only" data-minotaur-canvas aria-hidden="true"></canvas>
 <div class="auth-topbar">
 <button type="button" class="btn btn--ghost btn--icon js-only" data-theme-toggle aria-label="Switch colour theme">
 <span data-theme-icon="system">{{template "icon-monitor"}}</span>
@@ -130,5 +131,10 @@
 </div>
 {{- end}}
 <script src="/static/js/app.js" defer></script>
+<script src="/static/js/motion-surfaces.js" defer></script>
+{{- if .Auth}}
+<script src="/static/js/signin-minotaur.js" defer></script>
+{{- end}}
+{{block "scripts" .}}{{end}}
 </body>
 </html>

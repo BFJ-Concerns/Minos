@@ -2,23 +2,137 @@
 <div class="stack">
 <div class="page-header">
 <div class="page-header-text">
+<div class="page-title-row">
 <h1>Owner access</h1>
-<p class="page-subtitle">Scoped web-page access for individual repository owners.</p>
+<span class="badge badge--neutral">Planned · preview layout</span>
 </div>
+<p class="page-subtitle">Delegate scoped web-page access so individual repository owners can view and change settings for their own repositories alone.</p>
 </div>
-
-<section class="card planned-card">
-<div class="card-header">
-<div class="card-title-group">
-<h2 class="card-title">{{.Heading}}</h2>
-</div>
-</div>
-<div class="card-body stack-sm">
-<p>{{.Summary}}</p>
-<div class="row">
+<div class="page-actions">
 <a class="btn btn--sm" href="/settings">Service settings</a>
 </div>
 </div>
+
+<div class="banner banner--info" role="status">
+<span class="banner-icon">{{template "icon-access"}}</span>
+<div class="banner-body">
+<span class="banner-title">Layout preview — owner access is not active yet</span>
+<p>Minos currently uses one operator credential across every enrolled repository. The table and grant form below show how scoped owner access will look; every control is disabled and nothing shown here is stored or enforced.</p>
+</div>
+</div>
+
+<section class="summary-strip" aria-label="Owner access posture">
+<div class="summary-item">
+<span class="summary-label">Sign-in mode</span>
+<div class="summary-value">Single operator</div>
+<span class="summary-note">Per-owner credentials not yet enabled</span>
+</div>
+<div class="summary-item">
+<span class="summary-label">Active owner grants</span>
+<div class="summary-value">0</div>
+<span class="summary-note">Illustrative rows shown below</span>
+</div>
+<div class="summary-item">
+<span class="summary-label">Enrolled repositories</span>
+<div class="summary-value">{{.TotalRepos}}</div>
+<span class="summary-note">{{if .TotalRepos}}Available to scope once enabled{{else}}Enrol repositories under repos/{{end}}</span>
+</div>
+<div class="summary-item">
+<span class="summary-label">Owner boundary</span>
+<div class="summary-value">Repository settings</div>
+<span class="summary-note">Service-wide settings stay operator-only</span>
+</div>
 </section>
+
+<div class="access-preview-grid" data-preview-inert aria-label="Planned owner access workspace (inactive preview)">
+<section class="card preview-surface">
+<div class="card-header">
+<div class="card-title-group">
+<h2 class="card-title">Repository owner grants <span class="badge badge--neutral">Example rows</span></h2>
+<span class="card-subtitle">Who can sign in, which repositories they may configure, and credential controls.</span>
+</div>
+</div>
+<div class="card-body card-body--flush">
+<div class="table-wrap">
+<table class="data-table">
+<thead>
+<tr>
+<th scope="col">Owner</th>
+<th scope="col">Scoped repositories</th>
+<th scope="col">Access</th>
+<th scope="col">Credential</th>
+<th scope="col" class="numeric">Actions</th>
+</tr>
+</thead>
+<tbody>
+{{- range .Grants}}
+<tr>
+<td class="col-primary">
+<span class="cell-primary">{{.Owner}}</span>
+<span class="cell-sub">{{.Role}}</span>
+</td>
+<td data-label="Scoped repositories">
+<ul class="file-list">
+{{- range .Repositories}}<li><code>{{.}}</code></li>{{end}}
+</ul>
+</td>
+<td data-label="Access" class="col-nowrap">{{.Scope}}</td>
+<td data-label="Credential" class="col-nowrap muted">{{.Credential}}</td>
+<td class="numeric col-actions">
+<div class="inline-actions">
+<button type="button" class="btn btn--sm" disabled aria-disabled="true">Rotate</button>
+<button type="button" class="btn btn--sm" disabled aria-disabled="true">Withdraw</button>
+</div>
+</td>
+</tr>
+{{- end}}
+</tbody>
+</table>
+</div>
+</div>
+<div class="card-footer">
+Example entries only — no owner credentials exist yet. Withdrawing a grant will end that owner's active sessions immediately.
+</div>
+</section>
+
+<section class="card preview-surface">
+<div class="card-header">
+<div class="card-title-group">
+<h2 class="card-title">Grant repository access <span class="badge badge--neutral">Inactive</span></h2>
+<span class="card-subtitle">Issue a scoped credential for one repository owner.</span>
+</div>
+</div>
+<div class="card-body stack-sm">
+<div class="field">
+<label for="preview-owner-name">Owner handle</label>
+<input class="input" id="preview-owner-name" type="text" value="" placeholder="e.g. river" disabled aria-disabled="true">
+<span class="field-hint">Identifies the grant in this list and in configuration audit notes.</span>
+</div>
+
+<fieldset class="access-fieldset" disabled>
+<legend>Scoped repositories</legend>
+<div class="access-repo-list">
+{{- range $i, $repo := .RepoPicker}}
+<label class="access-repo-option">
+<input type="checkbox"{{if $repo.Checked}} checked{{end}} disabled>
+<span class="mono">{{$repo.Name}}</span>
+<span class="muted">{{$repo.Forge}}</span>
+</label>
+{{- end}}
+</div>
+{{- if .ExtraRepos}}
+<p class="field-hint">And {{.ExtraRepos}} more enrolled {{if eq .ExtraRepos 1}}repository{{else}}repositories{{end}}.</p>
+{{- end}}
+</fieldset>
+
+<p class="field-hint">An owner credential grants view and edit access only to settings for the checked repositories. Service-wide settings, other repositories and owner access controls remain restricted to the operator.</p>
+
+<div class="form-actions">
+<button type="button" class="btn btn--primary" disabled aria-disabled="true">Grant access</button>
+<span class="muted">Disabled until per-owner access is built.</span>
+</div>
+</div>
+</section>
+</div>
 </div>
 {{end}}
