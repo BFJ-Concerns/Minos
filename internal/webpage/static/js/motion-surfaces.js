@@ -20,15 +20,10 @@
   function isCoarse() { return !!(coarseMQ && coarseMQ.matches); }
 
   var SURFACE_SELECTOR = [
-    ".card",
     ".repo-card",
-    ".attention-card",
-    ".auth-card",
     ".summary-item",
     ".run-row",
-    ".worker-row",
-    ".walkthrough-link",
-    ".data-table tbody tr",
+    ".wt-switch-item",
     ".setting-summary",
     ".nav-link",
     ".btn:not([disabled]):not([aria-disabled='true'])",
@@ -234,7 +229,7 @@
     if (!target || target.closest("[data-preview-inert]")) return;
     pressedEl = target;
     var st = getState(target);
-    st.ts = 0.976;
+    st.ts = 0.984;
     activeSet.add(target);
     ensureRunning();
   }, { passive: true });

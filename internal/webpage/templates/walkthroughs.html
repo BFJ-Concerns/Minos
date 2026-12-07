@@ -33,29 +33,23 @@
 <a class="btn btn--sm" href="{{if .Workspace}}{{.Workspace.BasePath}}/settings#setting-walkthrough.enabled{{else}}/settings{{end}}">Open settings</a>
 </div>
 {{- else}}
-<div class="split-grid">
-<section class="card">
-<div class="card-header">
-<div class="card-title-group">
-<h2 class="card-title">Pull requests <span class="card-count">({{len .Items}})</span></h2>
-<span class="card-subtitle">Newest walkthrough first.</span>
+<div class="wt-layout stack">
+<nav class="wt-switcher" aria-label="Kept walkthroughs">
+<div class="wt-switcher-head">
+<span class="wt-switcher-label">Pull requests <span class="card-count">({{len .Items}})</span></span>
+<span class="wt-switcher-note">Newest walkthrough first</span>
 </div>
-</div>
-<nav class="walkthrough-nav" aria-label="Kept walkthroughs">
+<div class="wt-switcher-strip">
 {{- range .Items}}
-<a class="walkthrough-link" href="{{.Href}}"{{if .Selected}} aria-current="true"{{end}}>
-<div class="walkthrough-link-head">
-<span class="walkthrough-link-title">{{.Title}}</span>
-{{- if .Problem}}<span class="badge badge--danger">Unreadable</span>{{else}}<span class="mono muted">{{shortSHA .Record.Head}}</span>{{end}}
-</div>
-<div class="meta-strip">
-<span class="meta-item">Kept {{ago .KeptAt}}</span>
-{{- if not .Problem}}<span class="meta-item">{{len .Record.Groups}} {{if eq (len .Record.Groups) 1}}part{{else}}parts{{end}}{{with .Record.Diagrams}} · {{len .}} {{if eq (len .) 1}}diagram{{else}}diagrams{{end}}{{end}}</span>{{end}}
-</div>
+<a class="wt-switch-item" href="{{.Href}}"{{if .Selected}} aria-current="true"{{end}}>
+<span class="wt-switch-title">{{.Title}}</span>
+<span class="wt-switch-meta">
+{{- if .Problem}}<span class="badge badge--danger">Unreadable</span>{{else}}<span class="mono">{{shortSHA .Record.Head}}</span> · Kept {{ago .KeptAt}} · {{len .Record.Groups}} {{if eq (len .Record.Groups) 1}}part{{else}}parts{{end}}{{with .Record.Diagrams}} · {{len .}} {{if eq (len .) 1}}diagram{{else}}diagrams{{end}}{{end}}{{end -}}
+</span>
 </a>
 {{- end}}
+</div>
 </nav>
-</section>
 
 {{- with .Selected}}
 <section class="card" id="walkthrough-detail" aria-labelledby="walkthrough-title">
@@ -95,18 +89,30 @@
 <div class="banner-body">{{.Problem}}</div>
 </div>
 {{- else}}
-<p>{{.Record.Overview}}</p>
-<p class="muted">{{if or .WholeChange (not .Record.ReviewBase)}}The review of this head read the whole change against <code>{{shortSHA .Record.Target}}</code>.{{else}}The review of this head read what changed since <code>{{shortSHA .Record.ReviewBase}}</code>; the walkthrough covers the whole pull request.{{end}}</p>
+<div class="wt-overview stack-sm">
+<p class="wt-overview-lead">{{.Record.Overview}}</p>
+<p class="wt-overview-scope">{{if or .WholeChange (not .Record.ReviewBase)}}The review of this head read the whole change against <code>{{shortSHA .Record.Target}}</code>.{{else}}The review of this head read what changed since <code>{{shortSHA .Record.ReviewBase}}</code>; the walkthrough covers the whole pull request.{{end}}</p>
+</div>
 
 {{- $item := .}}
 {{- if .Record.Groups}}
-<div class="wt-parts">
+<div class="wt-changes-section stack-sm">
+<h3 class="wt-section-heading">Changes</h3>
+<div class="wt-changes-wrap">
+<table class="wt-changes-table">
+<thead>
+<tr>
+<th scope="col">Area &amp; files</th>
+<th scope="col">Summary</th>
+</tr>
+</thead>
+<tbody>
 {{- range $gIdx, $group := .Record.Groups}}
-<div class="wt-part stack-sm" data-wt-part="{{$gIdx}}" data-wt-part-title="{{$group.Title}}" data-wt-part-summary="{{$group.Summary}}">
-<h3>{{$group.Title}}</h3>
-<p>{{$group.Summary}}</p>
+<tr class="wt-change-row" data-wt-part="{{$gIdx}}" data-wt-part-title="{{$group.Title}}" data-wt-part-summary="{{$group.Summary}}">
+<td class="wt-change-area">
+<div class="wt-change-title">{{$group.Title}}</div>
 {{- if $item.Folded $group}}
-<details class="disclosure">
+<details class="disclosure wt-files-disclosure">
 <summary>{{len $group.Files}} files</summary>
 <div class="disclosure-body">
 <ul class="file-list">{{range $group.Files}}<li class="wt-file" data-wt-file="{{.}}"><code>{{.}}</code></li>{{end}}</ul>
@@ -115,19 +121,27 @@
 {{- else}}
 <ul class="file-list">{{range $group.Files}}<li class="wt-file" data-wt-file="{{.}}"><code>{{.}}</code></li>{{end}}</ul>
 {{- end}}
-</div>
+</td>
+<td class="wt-change-summary">{{$group.Summary}}</td>
+</tr>
 {{- end}}
+</tbody>
+</table>
+</div>
 </div>
 {{- end}}
 
 {{- range $dIdx, $diag := .Record.Diagrams}}
 <div class="wt-diagram stack-sm" data-wt-diagram="{{$dIdx}}" data-wt-diagram-title="{{$diag.Title}}" data-wt-participants="{{join $diag.Participants "||"}}">
+<div class="wt-diagram-head">
 <h3>{{$diag.Title}}</h3>
+<div class="wt-diagram-actions js-only" data-wt-diagram-actions></div>
+</div>
 {{- if $diag.Participants}}
-<p class="participants-line">Participants: {{join $diag.Participants " · "}}</p>
+<p class="participants-line no-js-only">Participants: {{join $diag.Participants " · "}}</p>
 {{- end}}
-<div class="flow-diagram-shell js-only" data-flow-stage></div>
-<ol class="diagram-canvas sequence-steps">
+<div class="seq-card js-only" data-flow-stage></div>
+<ol class="diagram-canvas sequence-steps" data-wt-fallback-steps>
 {{- range $sIdx, $step := $diag.Steps}}
 <li class="wt-step{{if $step.Reply}} sequence-step--reply{{end}}" data-step-index="{{$sIdx}}" data-step-from="{{$step.From}}" data-step-to="{{$step.To}}" data-step-message="{{$step.Message}}" data-step-reply="{{if $step.Reply}}true{{else}}false{{end}}"><span class="sequence-ends"><strong>{{$step.From}}</strong> → <strong>{{$step.To}}</strong>{{if $step.Reply}} <span class="muted">(reply)</span>{{end}}</span> <span>{{$step.Message}}</span></li>
 {{- end}}

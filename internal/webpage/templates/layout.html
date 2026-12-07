@@ -41,7 +41,6 @@
 {{end}}
 {{- else}}
 <a class="skip-link" href="#main-content">Skip to content</a>
-<canvas class="ambient-field-canvas js-only" data-ambient-field aria-hidden="true"></canvas>
 <div class="drawer-scrim" aria-hidden="true"></div>
 <div class="app-shell">
 <aside class="sidebar" id="primary-nav" aria-label="Primary navigation">
@@ -135,8 +134,6 @@
 <script src="/static/js/motion-surfaces.js" defer></script>
 {{- if .Auth}}
 <script src="/static/js/signin-minotaur.js" defer></script>
-{{- else}}
-<script src="/static/js/motion-field.js" defer></script>
 {{- end}}
 {{block "scripts" .}}{{end}}
 </body>

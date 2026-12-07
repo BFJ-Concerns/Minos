@@ -1,29 +1,34 @@
-// Procedural 3D faceted Minotaur in dots, facets and flowing ghost-fiber
-// ribbons for the Minos sign-in screen.
+// Procedural 3D faceted Minotaur sculpture & Ghost-Fibers 3D point-cloud field
+// for the Minos sign-in screen.
 //
-// Renders via WebGL2 with hardware depth-buffer occlusion, directional
-// three-point + royal-blue Fresnel rim lighting, depth-attenuated stipple
-// particles and camera-aligned 3D ghost-fiber ribbons across foreground,
-// midground and deep background planes. Falls back cleanly to a depth-sorted
-// shaded Canvas 2D projection if WebGL2 is unavailable.
-//
-// Zero external dependencies, strict same-origin CSP compliant. Stops
-// completely when the tab is hidden and renders one finished volumetric still
-// under prefers-reduced-motion: reduce.
+// Architecture (zero external dependencies, strict same-origin CSP):
+// - Ghost Fibers: 4 huge, sweeping 3D twisted ribbon sheets rendered as a
+//   structured ~28,000-point lattice (gl.POINTS) strictly separated behind
+//   (z < -2.1) and in front (z > +2.2) of the Minotaur so fibers never cut
+//   through the bust. Additive blending in dark mode creates natural luminous
+//   fold caustics wherever a twisted sheet turns edge-on to the camera, while
+//   broad face-on sweeps open into airy granular dot lattices.
+// - Shared optical Depth of Field: every individual fiber particle computes
+//   continuous circle-of-confusion from its exact Z distance to a shared live
+//   focal plane (expanding from crisp pinpoint grains into energy-conserved
+//   soft bokeh discs). The faceted Minotaur renders into a depth-buffered
+//   MRT framebuffer (color + CoC) using the exact same focal plane, then
+//   composites with a 16-tap Vogel-spiral optical bokeh gather.
+// - Falls back cleanly to a depth-sorted Canvas 2D projection when WebGL2 is
+//   unavailable, pauses when hidden, and renders a calm still under
+//   prefers-reduced-motion: reduce.
 (function () {
   "use strict";
 
   var canvas = document.querySelector("[data-minotaur-canvas]");
   if (!canvas) return;
 
-  // ---- Easy-to-find figure placement (fractions of viewport width/height) --
-  // Adjust desktop { x, y } to move where the Minotaur stands on laptops and
-  // wider screens; portrait { x, y } frames the head above the card on phones.
+  // ---- Figure placement (fractions of viewport width/height) --------------
   // The sign-in card's own offset lives in static/css/motion.css under
   // --signin-card-offset-x / --signin-card-offset-y.
   var FIGURE_POSITION = {
-    desktop:  { x: 0.245, y: 0.45 },
-    portrait: { x: 0.50,  y: 0.22 }
+    desktop:  { x: 0.255, y: 0.375 },
+    portrait: { x: 0.50,  y: 0.21 }
   };
 
   var reducedMQ = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
@@ -39,51 +44,47 @@
     return !!(darkMQ && darkMQ.matches);
   }
 
-  // ---- Theme palettes (royal blue strictly for rim light & crest accents) --
+  // ---- Theme palettes -----------------------------------------------------
   function readPalette() {
     if (isDark()) {
       return {
         dark: 1.0,
-        bgColor:      [0.043, 0.051, 0.071], // #0b0d12
-        facetShadow:  [0.055, 0.075, 0.125],
-        facetMid:     [0.145, 0.195, 0.305],
-        facetLit:     [0.365, 0.495, 0.745],
-        rimAccent:    [0.360, 0.575, 1.000], // royal blue rim (#5c93ff)
-        edgeBase:     [0.520, 0.620, 0.800],
-        edgeAccent:   [0.490, 0.675, 1.000],
-        dotBase:      [0.740, 0.820, 0.950],
-        dotAccent:    [0.510, 0.695, 1.000],
-        ribbonBase:   [0.430, 0.535, 0.730],
-        ribbonAccent: [0.365, 0.585, 1.000],
-        auraColor:    [0.130, 0.215, 0.420],
-        facetOpacity: 0.89,
-        edgeOpacity:  0.58,
-        dotOpacity:   0.94,
-        ribbonOpacity: 0.58
+        bgColor:        [0.039, 0.043, 0.059], // #0a0b0f obsidian
+        facetShadow:    [0.055, 0.072, 0.120],
+        facetMid:       [0.145, 0.195, 0.305],
+        facetLit:       [0.375, 0.510, 0.770],
+        rimAccent:      [0.360, 0.590, 1.000],
+        edgeBase:       [0.470, 0.570, 0.750],
+        edgeAccent:     [0.540, 0.740, 1.000],
+        fiberDeep:      [0.150, 0.310, 0.780], // deep royal cobalt
+        fiberMid:       [0.360, 0.580, 1.000], // luminous Minos blue
+        fiberHot:       [0.780, 0.890, 1.000], // bright ice-blue fold highlights
+        auraColor:      [0.100, 0.185, 0.420],
+        facetOpacity:   0.96,
+        edgeOpacity:    0.50,
+        fiberIntensity: 0.44
       };
     }
     return {
       dark: 0.0,
-      bgColor:      [0.969, 0.973, 0.984], // #f7f8fb
-      facetShadow:  [0.410, 0.475, 0.615], // rich cool architectural slate shadow
-      facetMid:     [0.715, 0.765, 0.855],
-      facetLit:     [0.955, 0.968, 0.992], // crisp light-catching planes
-      rimAccent:    [0.125, 0.275, 0.765], // royal blue (#2046c3)
-      edgeBase:     [0.245, 0.310, 0.445],
-      edgeAccent:   [0.120, 0.265, 0.750],
-      dotBase:      [0.185, 0.245, 0.380],
-      dotAccent:    [0.120, 0.265, 0.750],
-      ribbonBase:   [0.340, 0.415, 0.565],
-      ribbonAccent: [0.145, 0.310, 0.820],
-      auraColor:    [0.790, 0.840, 0.935],
-      facetOpacity: 0.86,
-      edgeOpacity:  0.50,
-      dotOpacity:   0.85,
-      ribbonOpacity: 0.48
+      bgColor:        [0.969, 0.973, 0.980], // #f7f8fa cool paper
+      facetShadow:    [0.395, 0.450, 0.570],
+      facetMid:       [0.705, 0.752, 0.838],
+      facetLit:       [0.955, 0.965, 0.988],
+      rimAccent:      [0.125, 0.275, 0.765],
+      edgeBase:       [0.245, 0.300, 0.420],
+      edgeAccent:     [0.130, 0.285, 0.780],
+      fiberDeep:      [0.220, 0.310, 0.520],
+      fiberMid:       [0.145, 0.300, 0.780],
+      fiberHot:       [0.095, 0.215, 0.660],
+      auraColor:      [0.790, 0.840, 0.935],
+      facetOpacity:   0.94,
+      edgeOpacity:    0.42,
+      fiberIntensity: 0.52
     };
   }
 
-  // ---- Deterministic PRNG for reproducible stipples & ambient fibers -------
+  // ---- Deterministic PRNG -------------------------------------------------
   function mulberry32(seed) {
     var a = seed >>> 0;
     return function () {
@@ -94,634 +95,441 @@
     };
   }
 
-  var rand = mulberry32(0x4D494E53);
+  var rand = mulberry32(0x4D494E35);
 
-  // ---- High-relief 3D sculptural Minotaur geometry -------------------------
+  function vSub(a, b) { return { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z }; }
+  function vCross(a, b) {
+    return {
+      x: a.y * b.z - a.z * b.y,
+      y: a.z * b.x - a.x * b.z,
+      z: a.x * b.y - a.y * b.x
+    };
+  }
+  function vDot(a, b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+  function vNorm(v) {
+    var l = Math.hypot(v.x, v.y, v.z) || 1;
+    return { x: v.x / l, y: v.y / l, z: v.z / l };
+  }
+
+  // ---- Sculptural faceted Minotaur + 3D Ghost-Fibers point-cloud sheets ---
   function buildSceneGeometry() {
     var vertices = [];
     var faces = [];
-    var edgesMap = Object.create(null);
-    var edges = [];
 
-    function addV(x, y, z, accent, ao, fade) {
+    function addV(x, y, z, accent, ao, fade, looseness) {
       var idx = vertices.length;
       vertices.push({
         x: x, y: y, z: z,
         accent: accent || 0,
         ao: ao !== undefined ? ao : 1.0,
-        fade: fade !== undefined ? fade : 1.0
+        fade: fade !== undefined ? fade : 1.0,
+        looseness: looseness !== undefined ? looseness : 0.35
       });
       return idx;
     }
 
-    function addEdge(a, b, weight) {
-      var lo = a < b ? a : b;
-      var hi = a < b ? b : a;
-      var key = lo + ":" + hi;
-      if (!edgesMap[key]) {
-        edgesMap[key] = true;
-        edges.push({ a: lo, b: hi, weight: weight || 1 });
+    function addOutwardTri(a, b, c, refPoint, accent, extraLooseness) {
+      var va = vertices[a], vb = vertices[b], vc = vertices[c];
+      var n = vCross(vSub(vb, va), vSub(vc, va));
+      var cent = {
+        x: (va.x + vb.x + vc.x) / 3,
+        y: (va.y + vb.y + vc.y) / 3,
+        z: (va.z + vb.z + vc.z) / 3
+      };
+      var outDir = vSub(cent, refPoint);
+      if (vDot(n, outDir) < 0) {
+        var tmp = b; b = c; c = tmp;
+        n = { x: -n.x, y: -n.y, z: -n.z };
       }
+      var nUnit = vNorm(n);
+      var loose = ((va.looseness + vb.looseness + vc.looseness) / 3) + (extraLooseness || 0);
+      faces.push({
+        a: a, b: b, c: c,
+        normal: nUnit,
+        centroid: cent,
+        accent: accent || 0,
+        looseness: Math.min(1.0, loose),
+        phase: rand() * Math.PI * 2,
+        tiltAngle: rand() * Math.PI * 2
+      });
     }
 
-    function addTri(a, b, c, accent, edgeWeight) {
-      faces.push({ a: a, b: b, c: c, accent: accent || 0 });
-      addEdge(a, b, edgeWeight);
-      addEdge(b, c, edgeWeight);
-      addEdge(c, a, edgeWeight);
-    }
-
-    // Centerline spine with bold forward-projecting brow & muzzle relief
+    // Centerline spine — clean sculptural brow, bridge & projecting muzzle
     var C = {
-      occiput:      addV(0,  0.55, -1.08, 0.15, 0.55, 0.72),
-      crownBack:    addV(0,  1.12, -0.78, 0.25, 0.72, 0.90),
-      crownTop:     addV(0,  1.32,  0.02, 0.62, 0.98, 1.00),
-      forehead:     addV(0,  1.00,  0.76, 0.72, 1.00, 1.00),
-      browMid:      addV(0,  0.60,  1.12, 0.94, 1.00, 1.00), // fierce overhanging brow
-      noseRoot:     addV(0,  0.34,  1.04, 0.68, 0.80, 1.00),
-      noseBridge:   addV(0,  0.02,  1.26, 0.78, 0.96, 1.00),
-      snoutTop:     addV(0, -0.34,  1.46, 0.82, 1.00, 1.00), // projecting angular muzzle
-      snoutFront:   addV(0, -0.68,  1.40, 0.62, 0.90, 1.00),
-      upperLip:     addV(0, -0.88,  1.14, 0.40, 0.65, 1.00),
-      chin:         addV(0, -1.08,  0.94, 0.36, 0.62, 1.00),
-      throat:       addV(0, -1.42,  0.36, 0.18, 0.45, 0.88),
-      sternum:      addV(0, -1.96,  0.48, 0.14, 0.62, 0.52),
-      chestBase:    addV(0, -2.28,  0.22, 0.08, 0.45, 0.14)
+      occiput:    addV(0,  0.60, -1.04, 0.14, 0.64, 0.80, 0.45),
+      crownTop:   addV(0,  1.26, -0.02, 0.62, 0.98, 1.00, 0.30),
+      forehead:   addV(0,  0.94,  0.80, 0.74, 1.00, 1.00, 0.22),
+      browMid:    addV(0,  0.56,  1.24, 0.92, 1.00, 1.00, 0.16),
+      noseBridge: addV(0,  0.08,  1.20, 0.80, 1.00, 1.00, 0.16),
+      snoutTop:   addV(0, -0.34,  1.46, 0.84, 1.00, 1.00, 0.18),
+      snoutFront: addV(0, -0.74,  1.30, 0.56, 0.88, 1.00, 0.22),
+      chin:       addV(0, -1.06,  0.92, 0.38, 0.72, 1.00, 0.28),
+      throat:     addV(0, -1.44,  0.34, 0.20, 0.58, 0.88, 0.48),
+      chestBase:  addV(0, -2.14,  0.22, 0.10, 0.52, 0.12, 0.82)
     };
 
-    var hornSpinePoints = [[], []];
-    var browRibbonSeeds = [[], []];
-    var cheekRibbonSeeds = [[], []];
-    var shoulderRibbonSeeds = [[], []];
+    var headCenter = { x: 0, y: 0.15, z: 0.0 };
+    var neckCenter = { x: 0, y: -1.45, z: -0.25 };
 
-    function buildHalf(sign, sideIdx) {
+    function buildHalf(sign) {
+      // 5-vertex pentagonal horn socket built directly into the cranium
+      var hTop     = addV(sign * 0.54,  1.18,  0.04, 0.70, 0.96, 1.00, 0.32);
+      var hFront   = addV(sign * 0.76,  0.86,  0.54, 0.84, 0.96, 1.00, 0.28);
+      var hLow     = addV(sign * 0.84,  0.56,  0.10, 0.64, 0.88, 1.00, 0.32);
+      var hRearLow = addV(sign * 0.72,  0.64, -0.48, 0.36, 0.74, 0.92, 0.40);
+      var hRearTop = addV(sign * 0.58,  1.00, -0.46, 0.44, 0.82, 0.94, 0.38);
+
       var S = {
-        crownSide:    addV(sign * 0.56,  1.22,  0.14, 0.68, 0.95, 1.00),
-        crownRear:    addV(sign * 0.68,  0.86, -0.68, 0.25, 0.65, 0.88),
-        skullBack:    addV(sign * 0.64,  0.18, -0.88, 0.18, 0.52, 0.72),
-        templeHigh:   addV(sign * 0.88,  0.94,  0.34, 0.80, 0.94, 1.00),
-        browInner:    addV(sign * 0.34,  0.68,  1.08, 0.92, 0.98, 1.00),
-        browOuter:    addV(sign * 0.80,  0.64,  0.76, 0.95, 0.98, 1.00),
-        // Deeply recessed orbital socket for strong light/shadow contrast at rest
-        eyeInner:     addV(sign * 0.26,  0.40,  0.66, 0.22, 0.34, 1.00),
-        eyeDeep:      addV(sign * 0.44,  0.44,  0.56, 0.32, 0.28, 1.00),
-        eyeOuter:     addV(sign * 0.64,  0.42,  0.52, 0.35, 0.42, 1.00),
-        cheekHigh:    addV(sign * 0.88,  0.20,  0.56, 0.74, 0.92, 1.00),
-        cheekSide:    addV(sign * 0.94, -0.06,  0.10, 0.48, 0.76, 0.96),
-        cheekLow:     addV(sign * 0.72, -0.22,  0.72, 0.56, 0.82, 1.00),
-        jawCorner:    addV(sign * 0.70, -0.64,  0.14, 0.40, 0.64, 0.94),
-        noseSide:     addV(sign * 0.36,  0.00,  1.08, 0.62, 0.88, 1.00),
-        snoutFlare:   addV(sign * 0.50, -0.36,  1.18, 0.66, 0.92, 1.00),
-        nostril:      addV(sign * 0.52, -0.68,  1.12, 0.52, 0.72, 1.00),
-        muzzleSide:   addV(sign * 0.42, -0.88,  0.92, 0.38, 0.66, 1.00),
-        chinSide:     addV(sign * 0.32, -1.04,  0.78, 0.34, 0.60, 1.00),
-        neckFront:    addV(sign * 0.54, -1.32,  0.14, 0.22, 0.56, 0.85),
-        neckBack:     addV(sign * 0.78, -0.96, -0.56, 0.20, 0.48, 0.70),
-        trapCrest:    addV(sign * 1.12, -1.36, -0.34, 0.42, 0.78, 0.76),
-        collar:       addV(sign * 0.88, -1.76,  0.34, 0.26, 0.70, 0.56),
-        shoulderTip:  addV(sign * 1.72, -1.78, -0.22, 0.50, 0.82, 0.46),
-        chestEdge:    addV(sign * 1.44, -2.22,  0.06, 0.16, 0.52, 0.14),
-        // Swept angular ear projecting back & out below horn root
-        earRootTop:   addV(sign * 0.86,  0.54,  0.02, 0.48, 0.78, 1.00),
-        earRootBot:   addV(sign * 0.82,  0.28, -0.02, 0.38, 0.68, 1.00),
-        earRidge:     addV(sign * 1.32,  0.46, -0.26, 0.62, 0.88, 0.96),
-        earTip:       addV(sign * 1.66,  0.28, -0.50, 0.72, 0.92, 0.92),
-        earLower:     addV(sign * 1.24,  0.20, -0.20, 0.38, 0.62, 0.94)
+        hTop:        hTop,
+        hFront:      hFront,
+        hLow:        hLow,
+        hRearLow:    hRearLow,
+        hRearTop:    hRearTop,
+        browOuter:   addV(sign * 0.82,  0.54,  0.88, 0.92, 0.98, 1.00, 0.22),
+        cheekHigh:   addV(sign * 0.86,  0.12,  0.66, 0.76, 0.95, 1.00, 0.25),
+        cheekBack:   addV(sign * 0.88, -0.22, -0.08, 0.44, 0.78, 0.96, 0.38),
+        jawCorner:   addV(sign * 0.66, -0.68,  0.22, 0.40, 0.72, 0.94, 0.40),
+        snoutSide:   addV(sign * 0.48, -0.32,  1.18, 0.72, 0.95, 1.00, 0.22),
+        muzzleLow:   addV(sign * 0.42, -0.78,  0.96, 0.44, 0.78, 1.00, 0.26),
+        chinSide:    addV(sign * 0.34, -1.02,  0.74, 0.34, 0.68, 1.00, 0.32),
+        earTip:      addV(sign * 1.42,  0.34, -0.34, 0.66, 0.90, 0.94, 0.56),
+        earUnder:    addV(sign * 1.08,  0.14, -0.22, 0.38, 0.70, 0.94, 0.48),
+        neckFront:   addV(sign * 0.54, -1.28,  0.14, 0.24, 0.64, 0.86, 0.52),
+        neckBack:    addV(sign * 0.74, -0.84, -0.62, 0.20, 0.56, 0.74, 0.55),
+        trapCrest:   addV(sign * 1.16, -1.32, -0.30, 0.44, 0.82, 0.76, 0.68),
+        collar:      addV(sign * 0.86, -1.72,  0.32, 0.26, 0.74, 0.52, 0.74),
+        shoulderTip: addV(sign * 1.76, -1.76, -0.18, 0.52, 0.84, 0.40, 0.88),
+        chestEdge:   addV(sign * 1.44, -2.14,  0.08, 0.16, 0.58, 0.12, 0.92)
       };
 
-      function tri(a, b, c, accent, w) {
-        if (sign > 0) addTri(a, b, c, accent, w);
-        else addTri(a, c, b, accent, w);
+      function skullTri(a, b, c, accent) { addOutwardTri(a, b, c, headCenter, accent, 0); }
+      function neckTri(a, b, c, accent) { addOutwardTri(a, b, c, neckCenter, accent, 0); }
+
+      skullTri(C.crownTop, C.forehead, S.hTop, 0.62);
+      skullTri(C.forehead, S.hFront, S.hTop, 0.76);
+      skullTri(C.forehead, C.browMid, S.browOuter, 0.88);
+      skullTri(C.forehead, S.browOuter, S.hFront, 0.84);
+      skullTri(C.crownTop, S.hTop, S.hRearTop, 0.44);
+      skullTri(C.occiput, C.crownTop, S.hRearTop, 0.26);
+      skullTri(C.occiput, S.hRearTop, S.hRearLow, 0.20);
+      skullTri(C.occiput, S.hRearLow, S.neckBack, 0.18);
+
+      // Clean uninterrupted upper-face & cheek planes (zero eye divots)
+      skullTri(C.browMid, C.noseBridge, S.browOuter, 0.76);
+      skullTri(C.noseBridge, S.cheekHigh, S.browOuter, 0.70);
+      skullTri(S.browOuter, S.cheekHigh, S.hLow, 0.70);
+      skullTri(S.browOuter, S.hLow, S.hFront, 0.82);
+
+      skullTri(C.noseBridge, C.snoutTop, S.snoutSide, 0.78);
+      skullTri(C.noseBridge, S.snoutSide, S.cheekHigh, 0.64);
+      skullTri(S.cheekHigh, S.snoutSide, S.muzzleLow, 0.56);
+      skullTri(S.cheekHigh, S.muzzleLow, S.jawCorner, 0.48);
+      skullTri(S.cheekHigh, S.jawCorner, S.cheekBack, 0.46);
+      skullTri(S.cheekHigh, S.cheekBack, S.hLow, 0.44);
+      skullTri(S.hLow, S.cheekBack, S.hRearLow, 0.32);
+      skullTri(S.hRearLow, S.cheekBack, S.neckBack, 0.26);
+      skullTri(S.cheekBack, S.jawCorner, S.neckBack, 0.28);
+
+      skullTri(C.snoutTop, C.snoutFront, S.snoutSide, 0.72);
+      skullTri(C.snoutFront, S.muzzleLow, S.snoutSide, 0.54);
+      skullTri(C.snoutFront, C.chin, S.muzzleLow, 0.42);
+      skullTri(C.chin, S.chinSide, S.muzzleLow, 0.38);
+      skullTri(S.muzzleLow, S.chinSide, S.jawCorner, 0.40);
+
+      var earRef = { x: sign * 0.96, y: 0.34, z: -0.14 };
+      addOutwardTri(S.hLow, S.earUnder, S.earTip, earRef, 0.60, 0.08);
+      addOutwardTri(S.hLow, S.cheekBack, S.earUnder, earRef, 0.40, 0.06);
+      addOutwardTri(S.hLow, S.earTip, S.hRearLow, earRef, 0.56, 0.08);
+      addOutwardTri(S.hRearLow, S.earTip, S.earUnder, earRef, 0.34, 0.06);
+
+      neckTri(C.chin, C.throat, S.chinSide, 0.24);
+      neckTri(C.throat, S.neckFront, S.chinSide, 0.24);
+      neckTri(S.chinSide, S.neckFront, S.jawCorner, 0.28);
+      neckTri(S.jawCorner, S.neckFront, S.trapCrest, 0.38);
+      neckTri(S.jawCorner, S.trapCrest, S.neckBack, 0.28);
+      neckTri(C.throat, S.collar, S.neckFront, 0.26);
+      neckTri(C.throat, C.chestBase, S.collar, 0.18);
+      neckTri(S.neckFront, S.collar, S.shoulderTip, 0.42);
+      neckTri(S.neckFront, S.shoulderTip, S.trapCrest, 0.48);
+      neckTri(S.collar, C.chestBase, S.chestEdge, 0.16);
+      neckTri(S.collar, S.chestEdge, S.shoulderTip, 0.30);
+
+      // Seamlessly stitched 5-sided faceted horn via parallel transport
+      var ring0 = [S.hTop, S.hFront, S.hLow, S.hRearLow, S.hRearTop];
+      var sides = 5;
+      var c0 = { x: 0, y: 0, z: 0 };
+      for (var k0 = 0; k0 < sides; k0++) {
+        c0.x += vertices[ring0[k0]].x;
+        c0.y += vertices[ring0[k0]].y;
+        c0.z += vertices[ring0[k0]].z;
+      }
+      c0.x /= sides; c0.y /= sides; c0.z /= sides;
+
+      var spine = [
+        { x: c0.x,        y: c0.y,  z: c0.z,  r: 0.36 },
+        { x: sign * 1.18, y: 0.92,  z: 0.18,  r: 0.30 },
+        { x: sign * 1.68, y: 1.08,  z: 0.44,  r: 0.24 },
+        { x: sign * 2.06, y: 1.40,  z: 0.74,  r: 0.18 },
+        { x: sign * 2.16, y: 1.78,  z: 0.98,  r: 0.125 },
+        { x: sign * 1.94, y: 2.12,  z: 1.12,  r: 0.068 }
+      ];
+      var apexPt = { x: sign * 1.56, y: 2.34, z: 1.14 };
+      var apexIdx = addV(apexPt.x, apexPt.y, apexPt.z, 1.0, 1.0, 1.0, 0.82);
+
+      var prevT = vNorm(vSub(spine[1], spine[0]));
+      var radials = [];
+      for (var j0 = 0; j0 < sides; j0++) {
+        var rel = vSub(vertices[ring0[j0]], c0);
+        var proj = vDot(rel, prevT);
+        radials.push(vNorm({
+          x: rel.x - prevT.x * proj,
+          y: rel.y - prevT.y * proj,
+          z: rel.z - prevT.z * proj
+        }));
       }
 
-      // Cranium, forehead & rear skull enclosure (so 3/4 view is solid from any side)
-      tri(C.crownTop, C.forehead, S.crownSide, 0.58, 1.0);
-      tri(C.crownBack, C.crownTop, S.crownSide, 0.34, 0.8);
-      tri(C.crownBack, S.crownSide, S.crownRear, 0.24, 0.7);
-      tri(C.occiput, C.crownBack, S.crownRear, 0.18, 0.6);
-      tri(C.occiput, S.crownRear, S.skullBack, 0.16, 0.6);
-      tri(C.forehead, S.browInner, S.crownSide, 0.70, 1.05);
-      tri(S.crownSide, S.browInner, S.templeHigh, 0.76, 1.05);
-      tri(S.crownSide, S.templeHigh, S.crownRear, 0.40, 0.8);
-      tri(S.templeHigh, S.earRootTop, S.crownRear, 0.34, 0.75);
-      tri(S.crownRear, S.earRootTop, S.skullBack, 0.24, 0.7);
+      var rings = [ring0];
+      for (var si = 1; si < spine.length; si++) {
+        var curr = spine[si];
+        var next = si < spine.length - 1 ? spine[si + 1] : apexPt;
+        var prev = spine[si - 1];
+        var curT = vNorm(vSub(next, prev));
 
-      // Overhanging brow ridge & deeply recessed orbital planes
-      tri(C.forehead, C.browMid, S.browInner, 0.86, 1.15);
-      tri(S.browInner, S.browOuter, S.templeHigh, 0.90, 1.15);
-      tri(C.browMid, S.eyeInner, S.browInner, 0.40, 0.95);
-      tri(S.browInner, S.eyeInner, S.eyeDeep, 0.24, 0.85);
-      tri(S.browInner, S.eyeDeep, S.browOuter, 0.36, 1.05);
-      tri(S.browOuter, S.eyeDeep, S.eyeOuter, 0.28, 0.9);
-      tri(S.browOuter, S.eyeOuter, S.cheekHigh, 0.62, 1.0);
-      tri(S.browOuter, S.cheekHigh, S.templeHigh, 0.66, 0.95);
-
-      // Sculpted nasal bridge, flared cheeks & angular muzzle
-      tri(C.browMid, C.noseRoot, S.eyeInner, 0.66, 1.0);
-      tri(C.noseRoot, C.noseBridge, S.eyeInner, 0.68, 0.95);
-      tri(C.noseBridge, S.noseSide, S.eyeInner, 0.62, 0.9);
-      tri(S.eyeInner, S.noseSide, S.eyeDeep, 0.30, 0.8);
-      tri(S.eyeDeep, S.noseSide, S.eyeOuter, 0.34, 0.8);
-      tri(S.eyeOuter, S.noseSide, S.cheekHigh, 0.56, 0.95);
-      tri(S.noseSide, S.cheekLow, S.cheekHigh, 0.58, 0.95);
-      tri(S.cheekHigh, S.cheekLow, S.cheekSide, 0.52, 0.9);
-      tri(S.cheekHigh, S.cheekSide, S.earRootBot, 0.42, 0.8);
-      tri(S.cheekHigh, S.earRootBot, S.earRootTop, 0.40, 0.8);
-      tri(S.templeHigh, S.cheekHigh, S.earRootTop, 0.42, 0.8);
-
-      tri(C.noseBridge, C.snoutTop, S.noseSide, 0.76, 1.05);
-      tri(C.snoutTop, S.snoutFlare, S.noseSide, 0.72, 1.0);
-      tri(S.noseSide, S.snoutFlare, S.cheekLow, 0.58, 0.9);
-      tri(C.snoutTop, C.snoutFront, S.snoutFlare, 0.72, 1.05);
-      tri(C.snoutFront, S.nostril, S.snoutFlare, 0.58, 1.0);
-      tri(S.snoutFlare, S.nostril, S.cheekLow, 0.50, 0.9);
-
-      // Lower muzzle, chin & carved jaw return
-      tri(C.snoutFront, C.upperLip, S.nostril, 0.44, 0.9);
-      tri(C.upperLip, S.muzzleSide, S.nostril, 0.40, 0.85);
-      tri(S.nostril, S.muzzleSide, S.cheekLow, 0.44, 0.85);
-      tri(C.upperLip, C.chin, S.muzzleSide, 0.38, 0.9);
-      tri(C.chin, S.chinSide, S.muzzleSide, 0.38, 0.9);
-      tri(S.muzzleSide, S.chinSide, S.jawCorner, 0.38, 0.85);
-      tri(S.muzzleSide, S.jawCorner, S.cheekLow, 0.44, 0.85);
-      tri(S.cheekLow, S.jawCorner, S.cheekSide, 0.46, 0.85);
-      tri(S.cheekSide, S.jawCorner, S.earRootBot, 0.34, 0.75);
-
-      // Swept sculpted ear (front & back faces so 3/4 view never leaks)
-      tri(S.earRootTop, S.earRootBot, S.earRidge, 0.54, 0.95);
-      tri(S.earRootTop, S.earRidge, S.earTip, 0.68, 1.05);
-      tri(S.earRidge, S.earLower, S.earTip, 0.50, 0.95);
-      tri(S.earRootBot, S.earLower, S.earRidge, 0.38, 0.85);
-      // Back side of ear
-      tri(S.earRootTop, S.earTip, S.earRidge, 0.32, 0.7);
-      tri(S.earRootTop, S.earRidge, S.earRootBot, 0.26, 0.65);
-      tri(S.earRidge, S.earTip, S.earLower, 0.28, 0.65);
-
-      // Muscular bull neck, trapezius & broad architectural shoulders
-      tri(C.chin, C.throat, S.chinSide, 0.24, 0.7);
-      tri(C.throat, S.neckFront, S.chinSide, 0.22, 0.7);
-      tri(S.chinSide, S.neckFront, S.jawCorner, 0.26, 0.75);
-      tri(S.jawCorner, S.neckFront, S.trapCrest, 0.34, 0.8);
-      tri(S.jawCorner, S.trapCrest, S.neckBack, 0.26, 0.7);
-      tri(S.jawCorner, S.neckBack, S.earRootBot, 0.24, 0.65);
-      tri(S.earRootBot, S.neckBack, S.skullBack, 0.20, 0.6);
-      tri(C.throat, C.sternum, S.collar, 0.24, 0.75);
-      tri(C.throat, S.collar, S.neckFront, 0.26, 0.75);
-      tri(S.neckFront, S.collar, S.shoulderTip, 0.38, 0.85);
-      tri(S.neckFront, S.shoulderTip, S.trapCrest, 0.44, 0.9);
-      tri(C.sternum, S.chestEdge, S.collar, 0.16, 0.6);
-      tri(C.sternum, C.chestBase, S.chestEdge, 0.12, 0.55);
-      tri(S.collar, S.chestEdge, S.shoulderTip, 0.26, 0.7);
-
-      browRibbonSeeds[sideIdx] = [
-        vertices[C.browMid],
-        vertices[S.browInner],
-        vertices[S.browOuter],
-        vertices[S.templeHigh]
-      ];
-      cheekRibbonSeeds[sideIdx] = [
-        vertices[C.snoutTop],
-        vertices[S.noseSide],
-        vertices[S.cheekHigh],
-        vertices[S.cheekSide]
-      ];
-      shoulderRibbonSeeds[sideIdx] = [
-        vertices[S.neckFront],
-        vertices[S.trapCrest],
-        vertices[S.shoulderTip]
-      ];
-
-      // Monumental sweeping 3D faceted horn — curving bold & forward in Z!
-      // Forward sweep (+Z from 0.12 to 1.24) creates dramatic foreshortening
-      // and unmistakable depth separation between near and far horns.
-      var spine = [
-        { x: 0.64, y: 1.00, z: 0.12, r: 0.32 },
-        { x: 1.02, y: 0.98, z: 0.22, r: 0.285 },
-        { x: 1.46, y: 1.02, z: 0.38, r: 0.245 },
-        { x: 1.88, y: 1.18, z: 0.58, r: 0.205 },
-        { x: 2.20, y: 1.46, z: 0.80, r: 0.165 },
-        { x: 2.34, y: 1.80, z: 1.00, r: 0.125 },
-        { x: 2.24, y: 2.12, z: 1.14, r: 0.085 },
-        { x: 1.98, y: 2.36, z: 1.22, r: 0.048 },
-        { x: 1.72, y: 2.48, z: 1.24, r: 0.022 }
-      ];
-      var apex = addV(sign * 1.50, 2.54, 1.22, 1.0, 1.0, 1.0);
-      var sides = 6;
-      var rings = [];
-
-      for (var i = 0; i < spine.length; i++) {
-        var curr = spine[i];
-        var prev = spine[Math.max(0, i - 1)];
-        var next = spine[Math.min(spine.length - 1, i + 1)];
-        var tx = (next.x - prev.x) * sign;
-        var ty = next.y - prev.y;
-        var tz = next.z - prev.z;
-        var tLen = Math.hypot(tx, ty, tz) || 1;
-        tx /= tLen; ty /= tLen; tz /= tLen;
-
-        // Orthonormal frame around horn tangent
-        var upX = 0, upY = 0, upZ = 1;
-        var nx = ty * upZ - tz * upY;
-        var ny = tz * upX - tx * upZ;
-        var nz = tx * upY - ty * upX;
-        var nLen = Math.hypot(nx, ny, nz) || 1;
-        nx /= nLen; ny /= nLen; nz /= nLen;
-
-        var bx = ty * nz - tz * ny;
-        var by = tz * nx - tx * nz;
-        var bz = tx * ny - ty * nx;
+        var axis = vCross(prevT, curT);
+        var sinA = Math.hypot(axis.x, axis.y, axis.z);
+        var cosA = Math.max(-1, Math.min(1, vDot(prevT, curT)));
+        if (sinA > 1e-5) {
+          var ax = { x: axis.x / sinA, y: axis.y / sinA, z: axis.z / sinA };
+          var ang = Math.atan2(sinA, cosA);
+          var ca = Math.cos(ang), sa = Math.sin(ang);
+          for (var jr = 0; jr < sides; jr++) {
+            var rv = radials[jr];
+            var axr = vCross(ax, rv);
+            var adotr = vDot(ax, rv);
+            radials[jr] = vNorm({
+              x: rv.x * ca + axr.x * sa + ax.x * adotr * (1 - ca),
+              y: rv.y * ca + axr.y * sa + ax.y * adotr * (1 - ca),
+              z: rv.z * ca + axr.z * sa + ax.z * adotr * (1 - ca)
+            });
+          }
+        }
+        prevT = curT;
 
         var ring = [];
-        var twist = i * 0.15 * sign;
-        var accent = 0.60 + (i / spine.length) * 0.40;
-        var ao = 0.86 + (i / spine.length) * 0.14;
+        var frac = si / spine.length;
+        var accent = 0.64 + frac * 0.36;
+        var ao = 0.88 + frac * 0.12;
+        var loose = 0.36 + frac * 0.44;
         for (var j = 0; j < sides; j++) {
-          var ang = (j / sides) * Math.PI * 2 + twist;
-          var ca = Math.cos(ang);
-          var sa = Math.sin(ang);
-          // Carved angular ridge profile so light splits crisply across horn planes
-          var rMod = curr.r * (j % 2 === 0 ? 1.12 : 0.90);
-          var vx = sign * curr.x + (nx * ca + bx * sa) * rMod;
-          var vy = curr.y + (ny * ca + by * sa) * rMod;
-          var vz = curr.z + (nz * ca + bz * sa) * rMod;
-          ring.push(addV(vx, vy, vz, accent, ao, 1.0));
+          var rMod = curr.r * (j === 0 || j === 1 ? 1.08 : 0.95);
+          ring.push(addV(
+            curr.x + radials[j].x * rMod,
+            curr.y + radials[j].y * rMod,
+            curr.z + radials[j].z * rMod,
+            accent, ao, 1.0, loose
+          ));
         }
         rings.push(ring);
-        hornSpinePoints[sideIdx].push({
-          x: sign * curr.x,
-          y: curr.y,
-          z: curr.z,
-          r: curr.r
-        });
       }
-      hornSpinePoints[sideIdx].push({
-        x: sign * 1.50,
-        y: 2.54,
-        z: 1.22,
-        r: 0.01
-      });
 
       for (var ri = 0; ri < rings.length - 1; ri++) {
-        var r0 = rings[ri];
-        var r1 = rings[ri + 1];
-        var segAccent = 0.64 + (ri / rings.length) * 0.36;
+        var rA = rings[ri], rB = rings[ri + 1];
+        var segCenter = {
+          x: (spine[ri].x + spine[ri + 1].x) * 0.5,
+          y: (spine[ri].y + spine[ri + 1].y) * 0.5,
+          z: (spine[ri].z + spine[ri + 1].z) * 0.5
+        };
+        var segAcc = 0.66 + (ri / (rings.length - 1)) * 0.34;
         for (var s = 0; s < sides; s++) {
           var sn = (s + 1) % sides;
-          tri(r0[s], r1[s], r1[sn], segAccent, 1.05);
-          tri(r0[s], r1[sn], r0[sn], segAccent * 0.94, 0.95);
+          addOutwardTri(rA[s], rB[s], rB[sn], segCenter, segAcc, 0.04);
+          addOutwardTri(rA[s], rB[sn], rA[sn], segCenter, segAcc * 0.94, 0.04);
         }
       }
       var lastRing = rings[rings.length - 1];
-      for (var k = 0; k < sides; k++) {
-        var kn = (k + 1) % sides;
-        tri(lastRing[k], apex, lastRing[kn], 1.0, 1.1);
+      var tipCenter = {
+        x: (spine[spine.length - 1].x + apexPt.x) * 0.5,
+        y: (spine[spine.length - 1].y + apexPt.y) * 0.5,
+        z: (spine[spine.length - 1].z + apexPt.z) * 0.5
+      };
+      for (var kt = 0; kt < sides; kt++) {
+        var ktn = (kt + 1) % sides;
+        addOutwardTri(lastRing[kt], apexIdx, lastRing[ktn], tipCenter, 1.0, 0.08);
       }
     }
 
-    buildHalf(1, 0);
-    buildHalf(-1, 1);
+    buildHalf(1);
+    buildHalf(-1);
 
-    // Precompute outward face normals and sample surface stipples lifted slightly
-    // along the normal so front stipples sit crisply on facets while rear ones
-    // are naturally hidden by the depth buffer.
-    var faceNormals = new Array(faces.length);
-    var stipples = [];
-
+    // Structural dihedral crease weights per face edge
+    var edgeAdj = Object.create(null);
     for (var fi = 0; fi < faces.length; fi++) {
-      var f = faces[fi];
-      var va = vertices[f.a];
-      var vb = vertices[f.b];
-      var vc = vertices[f.c];
-      var abx = vb.x - va.x, aby = vb.y - va.y, abz = vb.z - va.z;
-      var acx = vc.x - va.x, acy = vc.y - va.y, acz = vc.z - va.z;
-      var nx = aby * acz - abz * acy;
-      var ny = abz * acx - abx * acz;
-      var nz = abx * acy - aby * acx;
-      var area2 = Math.hypot(nx, ny, nz) || 1;
-      nx /= area2; ny /= area2; nz /= area2;
-      faceNormals[fi] = { x: nx, y: ny, z: nz };
-
-      var area = 0.5 * area2;
-      var count = Math.max(1, Math.min(6, Math.round(area * 13 + f.accent * 1.5)));
-      for (var d = 0; d < count; d++) {
-        var u = rand();
-        var v = rand();
-        if (u + v > 1) { u = 1 - u; v = 1 - v; }
-        var w = 1 - u - v;
-        var lift = 0.018 + rand() * 0.025;
-        stipples.push({
-          x: va.x * w + vb.x * u + vc.x * v + nx * lift,
-          y: va.y * w + vb.y * u + vc.y * v + ny * lift,
-          z: va.z * w + vb.z * u + vc.z * v + nz * lift,
-          accent: f.accent,
-          fade: va.fade * w + vb.fade * u + vc.fade * v,
-          size: 1.5 + rand() * 2.1,
-          phase: rand() * Math.PI * 2,
-          layer: 0 // surface
-        });
+      var fc = faces[fi];
+      var pairs = [[fc.a, fc.b], [fc.b, fc.c], [fc.c, fc.a]];
+      for (var pe = 0; pe < 3; pe++) {
+        var lo = Math.min(pairs[pe][0], pairs[pe][1]);
+        var hi = Math.max(pairs[pe][0], pairs[pe][1]);
+        var ek = lo + ":" + hi;
+        if (!edgeAdj[ek]) edgeAdj[ek] = [];
+        edgeAdj[ek].push(fi);
+      }
+    }
+    for (var fj = 0; fj < faces.length; fj++) {
+      var f2 = faces[fj];
+      var ePairs = [[f2.a, f2.b], [f2.b, f2.c], [f2.c, f2.a]];
+      f2.edgeWeights = [0, 0, 0];
+      for (var ep = 0; ep < 3; ep++) {
+        var eLo = Math.min(ePairs[ep][0], ePairs[ep][1]);
+        var eHi = Math.max(ePairs[ep][0], ePairs[ep][1]);
+        var adj = edgeAdj[eLo + ":" + eHi];
+        if (!adj || adj.length < 2) {
+          f2.edgeWeights[ep] = 0.85;
+        } else {
+          var otherIdx = adj[0] === fj ? adj[1] : adj[0];
+          var cosD = vDot(f2.normal, faces[otherIdx].normal);
+          f2.edgeWeights[ep] = cosD < 0.94 ? Math.min(1.0, (0.97 - cosD) * 2.2) : 0.14;
+        }
       }
     }
 
-    // Structural vertex constellation dots (crisper highlights at facet junctions)
-    for (var vi = 0; vi < vertices.length; vi++) {
-      var vv = vertices[vi];
-      stipples.push({
-        x: vv.x * 1.006,
-        y: vv.y * 1.006,
-        z: vv.z + 0.014,
-        accent: Math.min(1, vv.accent + 0.15),
-        fade: vv.fade,
-        size: 2.4 + vv.accent * 1.8,
-        phase: rand() * Math.PI * 2,
-        layer: 0
-      });
-    }
+    // ---- Pure 3D Point-Cloud Ghost-Fibers Ribbon Sheets -------------------
+    // 4 huge, wide, dramatically sweeping twisted dot-lattices:
+    //  - 2 deep background sheets (strictly behind Minotaur: z in [-6.8, -2.2])
+    //  - 2 close foreground sheets (strictly in front of Minotaur: z in [+2.3, +5.4])
+    // Each sheet is a dense structured grid of (cols x rows) points whose
+    // parametric 3D curl & helical twist runs in the vertex shader so folds
+    // stack naturally into luminous additive caustics with true per-dot DoF.
+    var sheets = [
+      // Background Sheet 1: sweeping wide diagonal veil across upper-right to lower-left
+      {
+        layer: -1,
+        cols: 260, rows: 30,
+        x0: -10.5, x1: 14.5,
+        y0: -3.2,  y1:  3.6,
+        z0: -5.8,  z1: -2.5,
+        width: 2.35,
+        twistTurns: 1.55,
+        waveY: 1.45, waveZ: 1.15,
+        freq: 1.35,
+        speed: 0.34,
+        phase: 0.4,
+        brightness: 1.05
+      },
+      // Background Sheet 2: counter-sweeping upper crest arching behind the horns & card
+      {
+        layer: -1,
+        cols: 230, rows: 26,
+        x0: -11.0, x1: 13.8,
+        y0:  2.8,  y1: -2.4,
+        z0: -3.4,  z1: -6.4,
+        width: 1.95,
+        twistTurns: 1.85,
+        waveY: 1.20, waveZ: 0.95,
+        freq: 1.60,
+        speed: 0.28,
+        phase: 2.7,
+        brightness: 0.92
+      },
+      // Foreground Sheet 1: dramatic wide twisted silk sweeping diagonally across lower-left -> upper-right
+      {
+        layer: 1,
+        cols: 240, rows: 28,
+        x0: -7.8,  x1: 10.6,
+        y0: -2.9,  y1:  2.5,
+        z0:  2.6,  z1:  4.9,
+        width: 1.55,
+        twistTurns: 1.70,
+        waveY: 1.05, waveZ: 0.65,
+        freq: 1.45,
+        speed: 0.38,
+        phase: 4.1,
+        brightness: 1.00
+      },
+      // Foreground Sheet 2: delicate lower-front counter-curl grazing the lens
+      {
+        layer: 1,
+        cols: 190, rows: 22,
+        x0: -7.2,  x1:  9.8,
+        y0:  1.9,  y1: -2.8,
+        z0:  4.6,  z1:  2.5,
+        width: 1.25,
+        twistTurns: 1.45,
+        waveY: 0.85, waveZ: 0.55,
+        freq: 1.25,
+        speed: 0.31,
+        phase: 1.5,
+        brightness: 0.84
+      }
+    ];
 
-    // Deep background spatial particles (z in [-5.8, -1.8]) + foreground bokeh
-    // motes (z in [+1.7, +3.4]) for unmistakable multi-plane parallax
-    var fieldDots = [];
-    for (var bd = 0; bd < 130; bd++) {
-      fieldDots.push({
-        x: (rand() - 0.5) * 14.5,
-        y: (rand() - 0.5) * 8.4,
-        z: -5.6 + rand() * 3.8,
-        accent: rand() < 0.30 ? 0.85 : 0.18,
-        fade: 0.45 + rand() * 0.45,
-        size: 1.8 + rand() * 2.4,
-        phase: rand() * Math.PI * 2,
-        layer: -1 // deep background
-      });
-    }
-    for (var fd = 0; fd < 42; fd++) {
-      fieldDots.push({
-        x: (rand() - 0.5) * 8.8,
-        y: (rand() - 0.5) * 5.2,
-        z: 1.75 + rand() * 1.65,
-        accent: rand() < 0.38 ? 0.92 : 0.25,
-        fade: 0.52 + rand() * 0.40,
-        size: 2.2 + rand() * 3.2,
-        phase: rand() * Math.PI * 2,
-        layer: 1 // near foreground
-      });
-    }
-
-    // ---- 3D Ghost-Fiber Ribbons (deep background, contour, foreground) -----
-    var ribbons = [];
-
-    function pushRibbon(pts, opts) {
-      // Subdivide control polyline with Catmull-Rom so 3D ribbons are silky smooth
-      var smooth = [];
-      var segs = opts.subdiv || 3;
-      for (var i = 0; i < pts.length - 1; i++) {
-        var p0 = pts[Math.max(0, i - 1)];
-        var p1 = pts[i];
-        var p2 = pts[i + 1];
-        var p3 = pts[Math.min(pts.length - 1, i + 2)];
-        var steps = (i === pts.length - 2) ? segs : segs - 1;
-        for (var s = 0; s <= steps; s++) {
-          var t = s / segs;
-          var t2 = t * t;
-          var t3 = t2 * t;
-          var x = 0.5 * ((2 * p1.x) + (-p0.x + p2.x) * t + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 + (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3);
-          var y = 0.5 * ((2 * p1.y) + (-p0.y + p2.y) * t + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 + (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3);
-          var z = 0.5 * ((2 * p1.z) + (-p0.z + p2.z) * t + (2 * p0.z - 5 * p1.z + 4 * p2.z - p3.z) * t2 + (-p0.z + 3 * p1.z - 3 * p2.z + p3.z) * t3);
-          smooth.push({ x: x, y: y, z: z });
+    function buildSheetPoints(targetLayer) {
+      // Packed per-point attributes (13 floats):
+      // aUv (u, v, sheetId, jitter)
+      // aSpan (x0, x1, y0, y1)
+      // aDepth (z0, z1, halfWidth, twistTurns)
+      // aMotion (waveY, waveZ, freq, speed)
+      // aMeta (phase, brightness, randSeed)  -> total 19 floats per point
+      var floats = [];
+      for (var s = 0; s < sheets.length; s++) {
+        var sh = sheets[s];
+        if (sh.layer !== targetLayer) continue;
+        for (var ci = 0; ci < sh.cols; ci++) {
+          var uBase = ci / (sh.cols - 1);
+          for (var ri = 0; ri < sh.rows; ri++) {
+            var vBase = (ri / (sh.rows - 1)) * 2 - 1; // -1..+1 across ribbon width
+            // Tiny organic sub-grid jitter keeps the structured fiber lattice
+            // looking crystalline and organic rather than rigid moire
+            var u = Math.min(1, Math.max(0, uBase + (rand() - 0.5) * (0.65 / sh.cols)));
+            var v = vBase + (rand() - 0.5) * (0.55 / sh.rows);
+            var rSeed = rand();
+            var strandBias = 0.5 + 0.5 * Math.cos(ri * 1.15);
+            floats.push(
+              u, v, strandBias, rSeed,
+              sh.x0, sh.x1, sh.y0, sh.y1,
+              sh.z0, sh.z1, sh.width, sh.twistTurns,
+              sh.waveY, sh.waveZ, sh.freq, sh.speed,
+              sh.phase, sh.brightness
+            );
+          }
         }
       }
-      ribbons.push({
-        pts: smooth,
-        accent: opts.accent,
-        width: opts.width,
-        alpha: opts.alpha,
-        phase: rand() * Math.PI * 2,
-        speed: opts.speed,
-        amp: opts.amp,
-        swayPow: opts.swayPow !== undefined ? opts.swayPow : 1.0,
-        kind: opts.kind
-      });
+      return new Float32Array(floats);
     }
 
-    // 1. Horn contour ribbons spiralling around the horns and peeling into space
-    for (var side = 0; side < 2; side++) {
-      var sign = side === 0 ? 1 : -1;
-      var hs = hornSpinePoints[side];
-      for (var strand = 0; strand < 5; strand++) {
-        var pts = [];
-        var radialAng = (strand / 5) * Math.PI * 2 + side * 0.5;
-        var offsetScale = 1.08 + (strand % 3) * 0.24;
-        for (var p = 0; p < hs.length; p++) {
-          var hp = hs[p];
-          var spread = hp.r * offsetScale + 0.04;
-          pts.push({
-            x: hp.x + Math.cos(radialAng + p * 0.34) * spread * 0.72,
-            y: hp.y + Math.sin(radialAng + p * 0.34) * spread * 0.72,
-            z: hp.z + Math.cos(radialAng + p * 0.24) * spread * 0.75
-          });
-        }
-        var tip = pts[pts.length - 1];
-        // Right-side horn tails reach calmly across the canvas behind the sign-in card
-        var reachBoost = sign > 0 ? 1.45 : 1.0;
-        var tailDirX = sign * (0.36 + strand * 0.14) * reachBoost;
-        var tailDirY = 0.16 + (strand - 2) * 0.14;
-        var tailDirZ = -0.34 - strand * 0.12;
-        for (var t = 1; t <= 7; t++) {
-          var frac = t / 7;
-          pts.push({
-            x: tip.x + tailDirX * t * 0.42 + sign * Math.sin(frac * Math.PI) * 0.32,
-            y: tip.y + tailDirY * t * 0.28 - frac * frac * 0.45,
-            z: tip.z + tailDirZ * t * 0.32
-          });
-        }
-        pushRibbon(pts, {
-          accent: strand < 3 ? 0.94 : 0.45,
-          width: 0.022 + (strand % 3) * 0.011,
-          alpha: 0.78,
-          speed: 0.48 + rand() * 0.26,
-          amp: 0.05 + rand() * 0.03,
-          swayPow: 1.4,
-          kind: "contour"
-        });
-      }
-
-      // 2. Brow & cheekbone contour fibers sweeping outward in 3D depth
-      var brow = browRibbonSeeds[side];
-      for (var bIdx = 0; bIdx < 3; bIdx++) {
-        var bPts = [];
-        for (var k2 = 0; k2 < brow.length; k2++) {
-          bPts.push({
-            x: brow[k2].x,
-            y: brow[k2].y - bIdx * 0.18,
-            z: brow[k2].z + 0.07
-          });
-        }
-        var lastB = bPts[bPts.length - 1];
-        var bReach = sign > 0 ? 1.65 : 1.0;
-        for (var bt = 1; bt <= 7; bt++) {
-          var bf = bt / 7;
-          bPts.push({
-            x: lastB.x + sign * bt * 0.48 * bReach,
-            y: lastB.y - bf * 0.48 + Math.sin(bf * Math.PI * 1.4 + bIdx) * 0.24,
-            z: lastB.z - bt * 0.36
-          });
-        }
-        pushRibbon(bPts, {
-          accent: bIdx === 0 ? 0.80 : 0.36,
-          width: 0.020 + (2 - bIdx) * 0.008,
-          alpha: 0.66,
-          speed: 0.38 + rand() * 0.22,
-          amp: 0.055 + rand() * 0.03,
-          swayPow: 1.35,
-          kind: "contour"
-        });
-      }
-
-      // 3. Cheek & shoulder ribbons grounding lower volume into surrounding space
-      var ch = cheekRibbonSeeds[side];
-      for (var cIdx = 0; cIdx < 2; cIdx++) {
-        var cPts = [];
-        for (var ck = 0; ck < ch.length; ck++) {
-          cPts.push({ x: ch[ck].x, y: ch[ck].y - cIdx * 0.22, z: ch[ck].z + 0.06 });
-        }
-        var lastC = cPts[cPts.length - 1];
-        var cReach = sign > 0 ? 1.55 : 1.0;
-        for (var ct = 1; ct <= 6; ct++) {
-          var cf = ct / 6;
-          cPts.push({
-            x: lastC.x + sign * ct * 0.44 * cReach,
-            y: lastC.y - cf * 0.52 + Math.cos(cf * Math.PI + cIdx) * 0.18,
-            z: lastC.z - ct * 0.32
-          });
-        }
-        pushRibbon(cPts, {
-          accent: cIdx === 0 ? 0.65 : 0.28,
-          width: 0.018 + (1 - cIdx) * 0.007,
-          alpha: 0.56,
-          speed: 0.34 + rand() * 0.20,
-          amp: 0.05 + rand() * 0.025,
-          swayPow: 1.35,
-          kind: "contour"
-        });
-      }
-
-      var sh = shoulderRibbonSeeds[side];
-      for (var sIdx = 0; sIdx < 3; sIdx++) {
-        var sPts = [];
-        for (var sk = 0; sk < sh.length; sk++) {
-          sPts.push({
-            x: sh[sk].x,
-            y: sh[sk].y - sIdx * 0.18,
-            z: sh[sk].z + 0.04 - sIdx * 0.12
-          });
-        }
-        var lastS = sPts[sPts.length - 1];
-        var sReach = sign > 0 ? 1.55 : 1.0;
-        for (var st = 1; st <= 6; st++) {
-          var sf = st / 6;
-          sPts.push({
-            x: lastS.x + sign * st * 0.46 * sReach,
-            y: lastS.y - sf * 0.50 - sIdx * 0.08,
-            z: lastS.z - st * 0.28
-          });
-        }
-        pushRibbon(sPts, {
-          accent: sIdx === 0 ? 0.56 : 0.22,
-          width: 0.020 + (2 - sIdx) * 0.008,
-          alpha: 0.52,
-          speed: 0.32 + rand() * 0.20,
-          amp: 0.055 + rand() * 0.025,
-          swayPow: 1.3,
-          kind: "contour"
-        });
-      }
-    }
-
-    // 4. Deep background ghost-fiber ribbons spanning the full viewport (z in [-5.2, -1.7])
-    for (var ai = 0; ai < 20; ai++) {
-      var aPts = [];
-      var yBase = -3.4 + (ai / 19) * 6.8 + (rand() - 0.5) * 0.35;
-      var zBase = -5.0 + (ai % 6) * 0.62;
-      var arch = (rand() - 0.5) * 1.4;
-      var xSpan = 7.2 + rand() * 2.4;
-      for (var seg = 0; seg <= 9; seg++) {
-        var uSeg = seg / 9;
-        var xPos = (uSeg - 0.42) * 2 * xSpan;
-        var curveY = yBase + Math.sin(uSeg * Math.PI * 1.5 + ai * 0.7) * 0.62 + arch * (uSeg - 0.5);
-        var curveZ = zBase + Math.cos(uSeg * Math.PI * 1.15 + ai * 0.5) * 0.65;
-        aPts.push({ x: xPos, y: curveY, z: curveZ });
-      }
-      pushRibbon(aPts, {
-        accent: ai % 4 === 0 ? 0.72 : 0.20,
-        width: 0.024 + (ai % 3) * 0.012,
-        alpha: 0.42,
-        speed: 0.24 + rand() * 0.18,
-        amp: 0.09 + rand() * 0.05,
-        swayPow: 0.45,
-        kind: "background"
-      });
-    }
-
-    // 5. Delicate near-foreground ghost-fiber threads (z in [+1.7, +3.0])
-    // These sweep across the bust with strong motion parallax as the cursor moves.
-    for (var fi2 = 0; fi2 < 6; fi2++) {
-      var fPts = [];
-      var fyBase = -2.2 + (fi2 / 5) * 4.4 + (rand() - 0.5) * 0.35;
-      var fzBase = 1.75 + (fi2 % 3) * 0.45;
-      var fArch = (rand() - 0.5) * 0.9;
-      var fxSpan = 5.4 + rand() * 1.6;
-      for (var fseg = 0; fseg <= 8; fseg++) {
-        var fu = fseg / 8;
-        fPts.push({
-          x: (fu - 0.44) * 2 * fxSpan,
-          y: fyBase + Math.sin(fu * Math.PI * 1.4 + fi2 * 1.1) * 0.48 + fArch * (fu - 0.5),
-          z: fzBase + Math.cos(fu * Math.PI + fi2 * 0.7) * 0.32
-        });
-      }
-      pushRibbon(fPts, {
-        accent: fi2 % 2 === 0 ? 0.85 : 0.28,
-        width: 0.022 + (fi2 % 2) * 0.014,
-        alpha: 0.34,
-        speed: 0.30 + rand() * 0.16,
-        amp: 0.065 + rand() * 0.035,
-        swayPow: 0.5,
-        kind: "foreground"
-      });
-    }
+    var bgPoints = buildSheetPoints(-1);
+    var fgPoints = buildSheetPoints(1);
 
     return {
       vertices: vertices,
       faces: faces,
-      faceNormals: faceNormals,
-      edges: edges,
-      stipples: stipples,
-      fieldDots: fieldDots,
-      ribbons: ribbons
+      bgPoints: bgPoints,
+      fgPoints: fgPoints,
+      sheets: sheets
     };
   }
 
   var geo = buildSceneGeometry();
 
-  // ---- Camera & spring state ----------------------------------------------
+  // ---- Camera & continuous rack-focus lens state --------------------------
   var width = 0;
   var height = 0;
   var dpr = 1;
 
   function restingPose() {
-    // Three-quarter sculptural resting stance reveals snout relief, overhanging
-    // brow, recessed eye sockets and forward-sweeping horn foreshortening at rest.
     var portrait = width < 720;
     return {
-      yaw:   portrait ? 0.19 : 0.28,
-      pitch: portrait ? -0.04 : -0.05
+      yaw:   portrait ? 0.16 : 0.24,
+      pitch: portrait ? -0.02 : -0.03
     };
   }
 
+  // focusPlane: -1 = deep background fibers sharp, 0 = Minotaur sharp, +1 = close foreground fibers sharp
   var cam = {
-    yaw: 0.31, yawV: 0, targetYaw: 0.31,
-    pitch: -0.055, pitchV: 0, targetPitch: -0.055,
+    yaw: 0.24, yawV: 0, targetYaw: 0.24,
+    pitch: -0.03, pitchV: 0, targetPitch: -0.03,
     shiftX: 0, shiftXV: 0, targetShiftX: 0,
     shiftY: 0, shiftYV: 0, targetShiftY: 0,
-    pointerActive: 0,
-    targetActive: 0,
+    focus: 0, focusV: 0, targetFocus: 0,
     lastInputTs: 0
   };
 
@@ -731,7 +539,7 @@
     cam.targetPitch = rest.pitch;
     cam.targetShiftX = 0;
     cam.targetShiftY = 0;
-    cam.targetActive = 0;
+    cam.targetFocus = 0;
   }
 
   function snapCameraToRest() {
@@ -740,39 +548,55 @@
     cam.pitch = cam.targetPitch = rest.pitch;
     cam.shiftX = cam.targetShiftX = 0;
     cam.shiftY = cam.targetShiftY = 0;
-    cam.yawV = cam.pitchV = cam.shiftXV = cam.shiftYV = 0;
-    cam.pointerActive = cam.targetActive = 0;
+    cam.focus = cam.targetFocus = 0;
+    cam.yawV = cam.pitchV = cam.shiftXV = cam.shiftYV = cam.focusV = 0;
   }
 
-  function updatePointer(clientX, clientY, active) {
+  function updatePointer(clientX, clientY, overCard) {
     if (!width || !height) return;
     var nx = (clientX / width) * 2 - 1;
     var ny = (clientY / height) * 2 - 1;
     var rest = restingPose();
-    // Genuine 3D camera orbit + lateral parallax translation around the sculpture
-    cam.targetYaw = rest.yaw + nx * 0.44;     // ~25 deg smooth orbit swing
-    cam.targetPitch = rest.pitch - ny * 0.25; // ~14 deg tilt
-    cam.targetShiftX = nx * 0.72;             // true spatial camera translation
-    cam.targetShiftY = -ny * 0.42;
-    cam.targetActive = active ? 1 : 0;
+    // Subtle, grounded head glance (~6 deg yaw, ~2.5 deg pitch)
+    cam.targetYaw = rest.yaw + nx * 0.105;
+    cam.targetPitch = rest.pitch - ny * 0.044;
+    cam.targetShiftX = nx * 0.20;
+    cam.targetShiftY = -ny * 0.11;
+
+    // Continuous optical rack-focus across the 3D scene:
+    // - Hovering the sign-in card holds crisp focus on the Minotaur (0).
+    // - Moving across the upper/back canvas pulls focus back into the deep fiber sheets (-1).
+    // - Moving across the lower/front canvas pulls focus forward onto the near fiber sheets (+1).
+    if (overCard) {
+      cam.targetFocus = 0;
+    } else {
+      var rawDepth = ny * 0.88 - nx * 0.28;
+      if (Math.abs(rawDepth) < 0.14) {
+        cam.targetFocus = 0;
+      } else {
+        var sgn = rawDepth > 0 ? 1 : -1;
+        cam.targetFocus = sgn * Math.min(1.0, (Math.abs(rawDepth) - 0.14) / 0.72);
+      }
+    }
     cam.lastInputTs = performance.now();
   }
 
   if (!isCoarse()) {
     window.addEventListener("pointermove", function (e) {
-      updatePointer(e.clientX, e.clientY, true);
+      var overCard = !!(e.target && e.target.closest && e.target.closest(".auth-card"));
+      updatePointer(e.clientX, e.clientY, overCard);
     }, { passive: true });
     window.addEventListener("pointerleave", resetCameraToRest, { passive: true });
   } else {
     window.addEventListener("touchmove", function (e) {
       if (e.touches && e.touches.length === 1 && !e.target.closest(".auth-card")) {
-        updatePointer(e.touches[0].clientX, e.touches[0].clientY, true);
+        updatePointer(e.touches[0].clientX, e.touches[0].clientY, false);
       }
     }, { passive: true });
     window.addEventListener("touchend", resetCameraToRest, { passive: true });
   }
 
-  // ---- Minimal 4x4 matrix math (column-major for WebGL2) ------------------
+  // ---- Minimal 4x4 matrix math --------------------------------------------
   function mat4Multiply(a, b) {
     var out = new Float32Array(16);
     for (var col = 0; col < 4; col++) {
@@ -791,8 +615,6 @@
     var m = new Float32Array(16);
     m[0] = f / aspect;
     m[5] = f;
-    // Asymmetric frustum principal-point shift places the 3D sculpture at
-    // FIGURE_POSITION without distorting perspective or tilting the horizon!
     m[8] = -ndcOffX;
     m[9] = -ndcOffY;
     m[10] = (far + near) * nf;
@@ -834,29 +656,24 @@
     var ndcOffY = 1 - anchor.y * 2;
     var aspect = width / Math.max(1, height);
 
-    var fovRad = 38 * Math.PI / 180;
+    var fovRad = 37 * Math.PI / 180;
     var tanHalf = Math.tan(fovRad * 0.5);
 
-    // Distance fits both sweeping horns cleanly inside the viewport while
-    // keeping the entire face clear of the centred sign-in card at 1280x800,
-    // 1024x640 and 390x844 phone widths.
     var camDist;
     if (portrait) {
-      var horizFit = 2.95 / Math.max(0.08, tanHalf * aspect);
-      camDist = Math.max(11.2, horizFit);
+      var horizFit = 2.85 / Math.max(0.08, tanHalf * aspect);
+      camDist = Math.max(11.4, horizFit);
     } else {
-      // Smoothly step back on narrower laptops (1024px) where the centred card
-      // leaves a narrower left margin, and fit the horn span on any aspect ratio.
       var laptopT = Math.max(0, Math.min(1, (1280 - width) / 280));
-      var baseDist = 10.6 + laptopT * 2.2;
-      var leftSpanNeed = 2.75 / Math.max(0.14, tanHalf * aspect * (anchor.x * 2));
-      camDist = Math.max(baseDist, leftSpanNeed);
+      var baseDist = 11.2 + laptopT * 2.0;
+      var leftSpanNeed = 2.65 / Math.max(0.14, tanHalf * aspect * (anchor.x * 2));
+      var topSpanNeed = 2.55 / Math.max(0.16, tanHalf * (anchor.y * 2));
+      camDist = Math.max(baseDist, leftSpanNeed, topSpanNeed);
     }
 
     var proj = mat4Perspective(fovRad, aspect, 0.5, 48.0, ndcOffX, ndcOffY);
 
-    // Orbit camera around sculpture origin (0, 0.20, 0) + lateral parallax shift
-    var targetY = 0.20;
+    var targetY = 0.24;
     var cp = Math.cos(pitch), sp = Math.sin(pitch);
     var cy = Math.cos(yaw), sy = Math.sin(yaw);
     var eye = [
@@ -867,7 +684,7 @@
     var target = [
       shiftX * 0.22,
       targetY + shiftY * 0.22,
-      0.12
+      0.16
     ];
     var view = mat4LookAt(eye, target, [0, 1, 0]);
     var viewProj = mat4Multiply(proj, view);
@@ -883,12 +700,12 @@
     };
   }
 
-  // ---- WebGL2 Renderer ----------------------------------------------------
+  // ---- WebGL2 Renderer (Point-Cloud Ghost Fibers + Shared-DoF Minotaur) ---
   function createWebGL2Renderer() {
     var gl = canvas.getContext("webgl2", {
       alpha: true,
       antialias: true,
-      depth: true,
+      depth: false,
       premultipliedAlpha: true,
       powerPreference: "low-power"
     });
@@ -922,7 +739,30 @@
       return prog;
     }
 
-    // 1. Spatial backdrop aura quad (static volumetric depth behind the bust)
+    var SHARD_TRANSFORM_GLSL =
+      "void shardTransform(vec3 pos, vec3 cent, vec3 norm, vec4 shard, float time, float motion, out vec3 outPos, out vec3 outNorm) {\n" +
+      "  float phase = shard.x;\n" +
+      "  float loose = shard.y;\n" +
+      "  float axisAng = shard.z;\n" +
+      "  float w1 = sin(time * 0.72 + phase + cent.y * 1.15 - cent.x * 0.65);\n" +
+      "  float w2 = cos(time * 0.46 + phase * 1.6 + cent.z * 1.35);\n" +
+      "  float breath = sin(time * 0.52) * 0.016 * motion;\n" +
+      "  float lift = ((0.008 + 0.028 * loose) * (0.5 + 0.5 * w1) + 0.010 * loose * w2) * motion;\n" +
+      "  float shrink = 1.0 - (0.010 + 0.016 * loose * (0.4 + 0.6 * (0.5 + 0.5 * w1))) * motion;\n" +
+      "  vec3 local = (pos - cent) * shrink;\n" +
+      "  vec3 upRef = abs(norm.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);\n" +
+      "  vec3 t1 = normalize(cross(upRef, norm));\n" +
+      "  vec3 t2 = cross(norm, t1);\n" +
+      "  vec3 tiltAxis = cos(axisAng) * t1 + sin(axisAng) * t2;\n" +
+      "  float tilt = (0.014 + 0.036 * loose) * w2 * motion;\n" +
+      "  float ct = cos(tilt), st = sin(tilt);\n" +
+      "  vec3 rotLocal = local * ct + cross(tiltAxis, local) * st + tiltAxis * dot(tiltAxis, local) * (1.0 - ct);\n" +
+      "  outNorm = normalize(norm * ct + cross(tiltAxis, norm) * st + tiltAxis * dot(tiltAxis, norm) * (1.0 - ct));\n" +
+      "  outPos = cent + rotLocal + norm * lift;\n" +
+      "  outPos.y += breath;\n" +
+      "}\n";
+
+    // 1. Subtle backdrop aura anchored behind the Minotaur
     var auraProg = makeProgram(
       "#version 300 es\n" +
       "layout(location=0) in vec2 aPos;\n" +
@@ -934,48 +774,153 @@
       "  gl_Position = vec4(uCenter + aPos * uRadius, 0.995, 1.0);\n" +
       "}\n",
       "#version 300 es\n" +
-      "precision mediump float;\n" +
+      "precision highp float;\n" +
       "in vec2 vUv;\n" +
       "out vec4 outColor;\n" +
       "uniform vec3 uAuraColor;\n" +
       "uniform float uDark;\n" +
       "void main() {\n" +
       "  float d = length(vUv);\n" +
-      "  float falloff = exp(-d * d * 2.6) * smoothstep(1.0, 0.08, d);\n" +
-      "  float a = falloff * (uDark > 0.5 ? 0.34 : 0.42);\n" +
+      "  float falloff = exp(-d * d * 2.4) * smoothstep(1.0, 0.06, d);\n" +
+      "  float a = falloff * (uDark > 0.5 ? 0.24 : 0.30);\n" +
       "  outColor = vec4(uAuraColor * a, a);\n" +
       "}\n"
     );
 
-    // 2. Sculpted flat-faceted Minotaur bust (Z-buffered solid with 3-point + Fresnel rim)
+    // 2. Pure 3D Point-Cloud Twisted Ghost-Fibers Sheets with True Per-Particle DoF
+    var fiberProg = makeProgram(
+      "#version 300 es\n" +
+      "layout(location=0) in vec4 aUv;\n" +     // u, v(-1..1), strandBias, randSeed
+      "layout(location=1) in vec4 aSpan;\n" +   // x0, x1, y0, y1
+      "layout(location=2) in vec4 aDepth;\n" +  // z0, z1, halfWidth, twistTurns
+      "layout(location=3) in vec4 aMotion;\n" + // waveY, waveZ, freq, speed
+      "layout(location=4) in vec2 aMeta;\n" +   // phase, brightness
+      "uniform mat4 uView;\n" +
+      "uniform mat4 uViewProj;\n" +
+      "uniform float uTime;\n" +
+      "uniform float uDpr;\n" +
+      "uniform float uFocalDist;\n" +
+      "uniform float uCamDist;\n" +
+      "uniform float uDark;\n" +
+      "out float vAlpha;\n" +
+      "out float vHeat;\n" +
+      "out float vBlur;\n" +
+      "void main() {\n" +
+      "  float u = aUv.x;\n" +
+      "  float v = aUv.y;\n" +
+      "  float strandBias = aUv.z;\n" +
+      "  float rSeed = aUv.w;\n" +
+      "  float t = uTime * aMotion.w + aMeta.x;\n" +
+      "  float freq = aMotion.z;\n" +
+      "  // Smooth flowing 3D parametric spine\n" +
+      "  float x = mix(aSpan.x, aSpan.y, u);\n" +
+      "  float y = mix(aSpan.z, aSpan.w, u)\n" +
+      "    + sin(u * 3.14159265 * freq + t * 0.85) * aMotion.x\n" +
+      "    + cos(u * 3.14159265 * (freq * 1.7) - t * 0.52) * (aMotion.x * 0.34);\n" +
+      "  float z = mix(aDepth.x, aDepth.y, u)\n" +
+      "    + cos(u * 3.14159265 * (freq * 1.15) + t * 0.72) * aMotion.y\n" +
+      "    + sin(u * 3.14159265 * (freq * 2.0) + t * 0.45) * (aMotion.y * 0.25);\n" +
+      "  // Helical twist & organic cross-sheet curl create dramatic 3D folds!\n" +
+      "  float twistAng = u * aDepth.w * 6.2831853 + t * 0.55 + sin(u * 5.0 - t * 0.4) * 0.85;\n" +
+      "  float pinch = 0.42 + 0.58 * sin(u * 3.14159265);\n" +
+      "  float widthOff = v * aDepth.z * pinch;\n" +
+      "  // Cross-ribbon undulation makes the sheet billow like woven silk\n" +
+      "  float billow = sin(v * 2.4 + u * 6.5 - t * 1.1) * 0.28 * pinch;\n" +
+      "  vec3 p = vec3(\n" +
+      "    x + sin(twistAng) * widthOff * 0.22,\n" +
+      "    y + cos(twistAng) * widthOff + billow * 0.5,\n" +
+      "    z + sin(twistAng) * widthOff * 0.92 + cos(v * 2.0 + t) * 0.18\n" +
+      "  );\n" +
+      "  vec4 viewPos = uView * vec4(p, 1.0);\n" +
+      "  float dist = max(1.2, -viewPos.z);\n" +
+      "  float persp = uCamDist / dist;\n" +
+      "  // True per-particle continuous optical Depth of Field!\n" +
+      "  // Crisp 1.8px pinpoints at uFocalDist -> wide 24px creamy bokeh discs far away.\n" +
+      "  float dof = clamp(abs(dist - uFocalDist) / 3.2, 0.0, 1.0);\n" +
+      "  float dof2 = dof * dof;\n" +
+      "  float baseSize = mix(1.75, 2.75, rSeed);\n" +
+      "  float ptPx = (baseSize + dof2 * 22.0) * persp * uDpr;\n" +
+      "  gl_PointSize = clamp(ptPx, 1.35, 34.0);\n" +
+      "  // Energy conservation: focused pinpoints shine sharply, blurred bokeh softens smoothly\n" +
+      "  float energy = mix(1.0, 0.13, pow(dof, 0.85));\n" +
+      "  // Edge-on fold boost + soft ribbon edges (v near +-1 fades smoothly)\n" +
+      "  float edgeFade = (1.0 - smoothstep(0.68, 1.0, abs(v))) * sin(clamp(u, 0.0, 1.0) * 3.14159265);\n" +
+      "  float travel = 0.55 + 0.45 * sin(u * 9.5 - uTime * 1.15 + aMeta.x + v * 1.2);\n" +
+      "  float edgeOn = pow(abs(sin(twistAng)), 1.6);\n" +
+      "  float sparkle = 0.65 + 0.35 * sin(uTime * 1.6 + rSeed * 25.0);\n" +
+      "  vHeat = clamp(0.25 + edgeOn * 0.55 + travel * 0.35 + (1.0 - dof) * 0.22, 0.0, 1.0);\n" +
+      "  vBlur = dof;\n" +
+      "  vAlpha = aMeta.y * edgeFade * energy * travel * sparkle * mix(0.68, 1.0, strandBias);\n" +
+      "  gl_Position = uViewProj * vec4(p, 1.0);\n" +
+      "}\n",
+      "#version 300 es\n" +
+      "precision highp float;\n" +
+      "in float vAlpha;\n" +
+      "in float vHeat;\n" +
+      "in float vBlur;\n" +
+      "out vec4 outColor;\n" +
+      "uniform vec3 uFiberDeep;\n" +
+      "uniform vec3 uFiberMid;\n" +
+      "uniform vec3 uFiberHot;\n" +
+      "uniform float uFiberIntensity;\n" +
+      "uniform float uDark;\n" +
+      "void main() {\n" +
+      "  vec2 c = gl_PointCoord - vec2(0.5);\n" +
+      "  float r = length(c);\n" +
+      "  if (r > 0.5) discard;\n" +
+      "  // Crisp pinpoint star when in focus -> soft circular optical bokeh disc when defocused\n" +
+      "  float sharpDot = exp(-r * r * 14.0) * (1.0 - smoothstep(0.32, 0.5, r));\n" +
+      "  float bokehDisc = (1.0 - smoothstep(0.18, 0.5, r)) * (0.72 + 0.28 * smoothstep(0.10, 0.38, r));\n" +
+      "  float mask = mix(sharpDot, bokehDisc, smoothstep(0.08, 0.55, vBlur));\n" +
+      "  vec3 col = vHeat < 0.55\n" +
+      "    ? mix(uFiberDeep, uFiberMid, vHeat / 0.55)\n" +
+      "    : mix(uFiberMid, uFiberHot, (vHeat - 0.55) / 0.45);\n" +
+      "  float a = mask * vAlpha * uFiberIntensity;\n" +
+      "  if (a < 0.002) discard;\n" +
+      "  if (uDark > 0.5) {\n" +
+      "    // Additive RGB accumulation builds genuine luminous white-blue caustics at folds\n" +
+      "    outColor = vec4(col * a, a);\n" +
+      "  } else {\n" +
+      "    outColor = vec4(col * a, a);\n" +
+      "  }\n" +
+      "}\n"
+    );
+
+    // 3. Faceted Minotaur shards (MRT: color + per-pixel CoC tied to uFocalDist!)
     var facetProg = makeProgram(
       "#version 300 es\n" +
       "layout(location=0) in vec3 aPos;\n" +
-      "layout(location=1) in vec3 aNormal;\n" +
-      "layout(location=2) in vec3 aMeta;\n" + // accent, ao, fade
+      "layout(location=1) in vec3 aCent;\n" +
+      "layout(location=2) in vec3 aNormal;\n" +
+      "layout(location=3) in vec4 aShard;\n" +
+      "layout(location=4) in vec2 aShade;\n" +
       "uniform mat4 uView;\n" +
       "uniform mat4 uViewProj;\n" +
-      "uniform float uBreath;\n" +
+      "uniform float uTime;\n" +
+      "uniform float uMotion;\n" +
       "out vec3 vWorldPos;\n" +
       "out vec3 vNormal;\n" +
       "out vec3 vMeta;\n" +
       "out float vViewZ;\n" +
+      SHARD_TRANSFORM_GLSL +
       "void main() {\n" +
-      "  vec3 p = vec3(aPos.x, aPos.y + uBreath, aPos.z);\n" +
+      "  vec3 p, n;\n" +
+      "  shardTransform(aPos, aCent, aNormal, aShard, uTime, uMotion, p, n);\n" +
       "  vec4 viewPos = uView * vec4(p, 1.0);\n" +
       "  vWorldPos = p;\n" +
-      "  vNormal = aNormal;\n" +
-      "  vMeta = aMeta;\n" +
+      "  vNormal = n;\n" +
+      "  vMeta = vec3(aShard.w, aShade.x, aShade.y);\n" +
       "  vViewZ = -viewPos.z;\n" +
       "  gl_Position = uViewProj * vec4(p, 1.0);\n" +
       "}\n",
       "#version 300 es\n" +
-      "precision mediump float;\n" +
+      "precision highp float;\n" +
       "in vec3 vWorldPos;\n" +
       "in vec3 vNormal;\n" +
       "in vec3 vMeta;\n" +
       "in float vViewZ;\n" +
-      "out vec4 outColor;\n" +
+      "layout(location=0) out vec4 outColor;\n" +
+      "layout(location=1) out vec4 outCoc;\n" +
       "uniform vec3 uEye;\n" +
       "uniform vec3 uKeyLight;\n" +
       "uniform vec3 uRimLight;\n" +
@@ -986,6 +931,7 @@
       "uniform vec3 uLitColor;\n" +
       "uniform vec3 uRimColor;\n" +
       "uniform float uOpacity;\n" +
+      "uniform float uFocalDist;\n" +
       "uniform float uCamDist;\n" +
       "uniform float uDark;\n" +
       "void main() {\n" +
@@ -996,209 +942,168 @@
       "  float ao = vMeta.y;\n" +
       "  float fade = vMeta.z;\n" +
       "  float ndl = max(0.0, dot(N, uKeyLight));\n" +
-      "  float fill = max(0.0, dot(N, uFillLight)) * 0.28;\n" +
+      "  float fill = max(0.0, dot(N, uFillLight)) * 0.25;\n" +
       "  float backRim = max(0.0, dot(N, uRimLight));\n" +
       "  vec3 H = normalize(uKeyLight + V);\n" +
-      "  float spec = pow(max(0.0, dot(N, H)), 24.0) * (0.28 + accent * 0.34);\n" +
-      "  float fresnel = pow(1.0 - max(0.0, dot(N, V)), 2.25);\n" +
-      "  float shade = clamp(ndl * 0.92 + fill, 0.0, 1.0) * mix(0.42, 1.0, ao);\n" +
-      "  vec3 col = shade < 0.45\n" +
-      "    ? mix(uShadowColor, uMidColor, shade / 0.45)\n" +
-      "    : mix(uMidColor, uLitColor, (shade - 0.45) / 0.55);\n" +
-      "  float rimAmt = clamp(fresnel * (0.45 + accent * 0.65) + backRim * fresnel * 0.55, 0.0, 1.0);\n" +
-      "  col = mix(col, uRimColor, rimAmt * (uDark > 0.5 ? 0.68 : 0.46));\n" +
-      "  col += (uDark > 0.5 ? vec3(0.75, 0.86, 1.0) : vec3(0.25, 0.38, 0.68)) * spec * (uDark > 0.5 ? 0.45 : 0.12);\n" +
-      "  float depthFog = smoothstep(uCamDist + 2.2, uCamDist - 1.4, vViewZ);\n" +
-      "  col = mix(uBgColor, col, mix(0.50, 1.0, depthFog));\n" +
-      "  float alpha = uOpacity * smoothstep(0.05, 0.65, fade);\n" +
+      "  float spec = pow(max(0.0, dot(N, H)), 28.0) * (0.28 + accent * 0.36);\n" +
+      "  float fresnel = pow(1.0 - max(0.0, dot(N, V)), 2.3);\n" +
+      "  float shade = clamp(ndl * 0.96 + fill, 0.0, 1.0) * mix(0.52, 1.0, ao);\n" +
+      "  vec3 col = shade < 0.44\n" +
+      "    ? mix(uShadowColor, uMidColor, shade / 0.44)\n" +
+      "    : mix(uMidColor, uLitColor, (shade - 0.44) / 0.56);\n" +
+      "  float rimAmt = clamp(fresnel * (0.42 + accent * 0.65) + backRim * fresnel * 0.58, 0.0, 1.0);\n" +
+      "  col = mix(col, uRimColor, rimAmt * (uDark > 0.5 ? 0.66 : 0.44));\n" +
+      "  col += (uDark > 0.5 ? vec3(0.78, 0.88, 1.0) : vec3(0.24, 0.38, 0.68)) * spec * (uDark > 0.5 ? 0.46 : 0.14);\n" +
+      "  float depthFog = smoothstep(uCamDist + 3.2, uCamDist - 1.2, vViewZ);\n" +
+      "  col = mix(uBgColor, col, mix(0.58, 1.0, depthFog));\n" +
+      "  float alpha = uOpacity * smoothstep(0.04, 0.58, fade);\n" +
       "  outColor = vec4(col * alpha, alpha);\n" +
+      "  // Shared focal plane CoC: sharp when lens is on Minotaur, softens smoothly when racked!\n" +
+      "  float coc = clamp((abs(vViewZ - uFocalDist) - 0.55) / 3.4, 0.0, 1.0);\n" +
+      "  outCoc = vec4(coc, 1.0, 0.0, 1.0);\n" +
       "}\n"
     );
 
-    // 3. Depth-tested crisp facet ridge wireframe (front-side ridges only)
+    // 4. Structural crease ridges moving in lockstep with each shard
     var edgeProg = makeProgram(
       "#version 300 es\n" +
       "layout(location=0) in vec3 aPos;\n" +
-      "layout(location=1) in vec2 aMeta;\n" + // accent, fade
+      "layout(location=1) in vec3 aCent;\n" +
+      "layout(location=2) in vec3 aNormal;\n" +
+      "layout(location=3) in vec4 aShard;\n" +
+      "layout(location=4) in vec2 aEdge;\n" +
       "uniform mat4 uView;\n" +
       "uniform mat4 uViewProj;\n" +
-      "uniform float uBreath;\n" +
-      "out vec2 vMeta;\n" +
+      "uniform float uTime;\n" +
+      "uniform float uMotion;\n" +
+      "out vec3 vMeta;\n" +
       "out float vViewZ;\n" +
+      SHARD_TRANSFORM_GLSL +
       "void main() {\n" +
-      "  vec3 p = vec3(aPos.x, aPos.y + uBreath, aPos.z);\n" +
+      "  vec3 p, n;\n" +
+      "  shardTransform(aPos, aCent, aNormal, aShard, uTime, uMotion, p, n);\n" +
       "  vec4 viewPos = uView * vec4(p, 1.0);\n" +
-      "  vMeta = aMeta;\n" +
+      "  vMeta = vec3(aShard.w, aEdge.x, aEdge.y);\n" +
       "  vViewZ = -viewPos.z;\n" +
       "  vec4 clip = uViewProj * vec4(p, 1.0);\n" +
-      "  clip.z -= 0.0028 * clip.w;\n" + // gentle depth bias prevents z-fighting on lit crests
+      "  clip.z -= 0.0026 * clip.w;\n" +
       "  gl_Position = clip;\n" +
       "}\n",
       "#version 300 es\n" +
-      "precision mediump float;\n" +
-      "in vec2 vMeta;\n" +
+      "precision highp float;\n" +
+      "in vec3 vMeta;\n" +
       "in float vViewZ;\n" +
-      "out vec4 outColor;\n" +
+      "layout(location=0) out vec4 outColor;\n" +
+      "layout(location=1) out vec4 outCoc;\n" +
       "uniform vec3 uEdgeBase;\n" +
       "uniform vec3 uEdgeAccent;\n" +
       "uniform float uEdgeOpacity;\n" +
+      "uniform float uFocalDist;\n" +
       "uniform float uCamDist;\n" +
       "void main() {\n" +
-      "  float depthK = smoothstep(uCamDist + 1.8, uCamDist - 1.5, vViewZ);\n" +
+      "  float depthK = smoothstep(uCamDist + 2.4, uCamDist - 1.2, vViewZ);\n" +
       "  vec3 col = mix(uEdgeBase, uEdgeAccent, clamp(vMeta.x * 0.85 + depthK * 0.25, 0.0, 1.0));\n" +
-      "  float a = uEdgeOpacity * (0.28 + 0.72 * depthK) * (0.45 + 0.55 * vMeta.x) * vMeta.y;\n" +
+      "  float a = uEdgeOpacity * vMeta.y * (0.30 + 0.70 * depthK) * vMeta.z;\n" +
+      "  if (a < 0.01) discard;\n" +
       "  outColor = vec4(col * a, a);\n" +
+      "  float coc = clamp((abs(vViewZ - uFocalDist) - 0.55) / 3.4, 0.0, 1.0);\n" +
+      "  outCoc = vec4(coc, 1.0, 0.0, a);\n" +
       "}\n"
     );
 
-    // 4. Perspective-scaled depth-of-field stipple & spatial bokeh dots
-    var dotProg = makeProgram(
+    // 5. Minotaur optical CoC bokeh composite pass (blended directly over BG fibers)
+    var heroCompProg = makeProgram(
       "#version 300 es\n" +
-      "layout(location=0) in vec3 aPos;\n" +
-      "layout(location=1) in vec4 aMeta;\n" + // accent, fade, size, phase
-      "layout(location=2) in float aLayer;\n" + // -1 bg, 0 surface, +1 fg
-      "uniform mat4 uView;\n" +
-      "uniform mat4 uViewProj;\n" +
-      "uniform float uTime;\n" +
-      "uniform float uBreath;\n" +
-      "uniform float uDpr;\n" +
-      "uniform float uCamDist;\n" +
-      "out vec2 vTone;\n" + // accent, alpha
-      "out float vSoft;\n" +
+      "layout(location=0) in vec2 aPos;\n" +
+      "out vec2 vUv;\n" +
       "void main() {\n" +
-      "  vec3 p = aPos;\n" +
-      "  if (abs(aLayer) < 0.5) {\n" +
-      "    p.y += uBreath;\n" +
-      "  } else {\n" +
-      "    float drift = aLayer > 0.5 ? 0.10 : 0.16;\n" +
-      "    p.x += sin(uTime * 0.22 + aMeta.w) * drift;\n" +
-      "    p.y += cos(uTime * 0.18 + aMeta.w) * drift * 0.75;\n" +
-      "  }\n" +
-      "  vec4 viewPos = uView * vec4(p, 1.0);\n" +
-      "  float dist = max(1.2, -viewPos.z);\n" +
-      "  float focalOffset = abs(dist - uCamDist);\n" +
-      "  float dofBlur = clamp(focalOffset * 0.28, 0.0, 1.0);\n" +
-      "  float persp = uCamDist / dist;\n" +
-      "  float wave = 0.88 + 0.12 * sin(uTime * 0.85 + aMeta.w);\n" +
-      "  gl_PointSize = clamp(aMeta.z * persp * (1.0 + dofBlur * 0.95) * uDpr, 1.5, 22.0);\n" +
-      "  float depthFade = smoothstep(uCamDist + 6.5, uCamDist - 1.2, dist);\n" +
-      "  float layerScale = abs(aLayer) < 0.5 ? 1.0 : (aLayer > 0.5 ? 0.58 : 0.44);\n" +
-      "  vTone = vec2(aMeta.x, aMeta.y * depthFade * wave * layerScale * (1.0 - dofBlur * 0.35));\n" +
-      "  vSoft = mix(0.24, 0.48, dofBlur);\n" +
-      "  vec4 clip = uViewProj * vec4(p, 1.0);\n" +
-      "  if (abs(aLayer) < 0.5) clip.z -= 0.0036 * clip.w;\n" +
-      "  gl_Position = clip;\n" +
+      "  vUv = aPos * 0.5 + 0.5;\n" +
+      "  gl_Position = vec4(aPos, 0.0, 1.0);\n" +
       "}\n",
       "#version 300 es\n" +
-      "precision mediump float;\n" +
-      "in vec2 vTone;\n" +
-      "in float vSoft;\n" +
-      "out vec4 outColor;\n" +
-      "uniform vec3 uDotBase;\n" +
-      "uniform vec3 uDotAccent;\n" +
-      "uniform float uDotOpacity;\n" +
-      "void main() {\n" +
-      "  vec2 c = gl_PointCoord - vec2(0.5);\n" +
-      "  float r = length(c);\n" +
-      "  if (r > 0.5) discard;\n" +
-      "  float mask = 1.0 - smoothstep(0.5 - vSoft, 0.5, r);\n" +
-      "  vec3 col = mix(uDotBase, uDotAccent, vTone.x * 0.88);\n" +
-      "  float a = mask * vTone.y * uDotOpacity;\n" +
-      "  outColor = vec4(col * a, a);\n" +
-      "}\n"
-    );
-
-    // 5. Camera-facing 3D silky ghost-fiber ribbons (GPU-animated, depth-tested!)
-    var ribbonProg = makeProgram(
-      "#version 300 es\n" +
-      "layout(location=0) in vec3 aPos;\n" +
-      "layout(location=1) in vec3 aTangent;\n" +
-      "layout(location=2) in vec4 aRibbon;\n" + // u, side(-1/+1), halfWidth, swayMask
-      "layout(location=3) in vec4 aStyle;\n" +  // accent, alpha, phase, speed
-      "layout(location=4) in float aAmp;\n" +
-      "uniform mat4 uView;\n" +
-      "uniform mat4 uViewProj;\n" +
-      "uniform vec3 uEye;\n" +
-      "uniform float uTime;\n" +
-      "uniform float uCamDist;\n" +
-      "out vec2 vUv;\n" +      // u, side
-      "out vec2 vStyle;\n" +   // accent, alpha
-      "out float vSoft;\n" +
-      "void main() {\n" +
-      "  float u = aRibbon.x;\n" +
-      "  float side = aRibbon.y;\n" +
-      "  float halfW = aRibbon.z;\n" +
-      "  float swayMask = aRibbon.w;\n" +
-      "  float phase = aStyle.z;\n" +
-      "  float speed = aStyle.w;\n" +
-      "  vec3 p = aPos;\n" +
-      "  p.y += sin(uTime * speed + phase + u * 4.2) * aAmp * swayMask;\n" +
-      "  p.z += cos(uTime * speed * 0.78 + phase + u * 3.1) * aAmp * 0.85 * swayMask;\n" +
-      "  vec3 viewDir = normalize(uEye - p);\n" +
-      "  vec3 tang = normalize(aTangent);\n" +
-      "  vec3 perp = normalize(cross(viewDir, tang));\n" +
-      "  float taper = sin(clamp(u, 0.0, 1.0) * 3.14159265);\n" +
-      "  vec4 viewPos = uView * vec4(p, 1.0);\n" +
-      "  float dist = max(1.2, -viewPos.z);\n" +
-      "  float dof = clamp(abs(dist - uCamDist) * 0.24, 0.0, 1.0);\n" +
-      "  float widthScale = (0.35 + 0.65 * taper) * (1.0 + dof * 1.15);\n" +
-      "  vec3 worldPos = p + perp * (side * halfW * widthScale);\n" +
-      "  float depthFade = smoothstep(uCamDist + 6.8, uCamDist - 1.5, dist);\n" +
-      "  vUv = vec2(u, side);\n" +
-      "  vStyle = vec2(aStyle.x, aStyle.y * taper * depthFade * (1.0 - dof * 0.32));\n" +
-      "  vSoft = mix(4.6, 2.2, dof);\n" +
-      "  gl_Position = uViewProj * vec4(worldPos, 1.0);\n" +
-      "}\n",
-      "#version 300 es\n" +
-      "precision mediump float;\n" +
+      "precision highp float;\n" +
       "in vec2 vUv;\n" +
-      "in vec2 vStyle;\n" +
-      "in float vSoft;\n" +
       "out vec4 outColor;\n" +
-      "uniform vec3 uRibbonBase;\n" +
-      "uniform vec3 uRibbonAccent;\n" +
-      "uniform float uRibbonOpacity;\n" +
+      "uniform sampler2D uHeroTex;\n" +
+      "uniform sampler2D uCocTex;\n" +
+      "uniform vec2 uTexel;\n" +
+      "uniform float uMaxBlur;\n" +
       "void main() {\n" +
-      "  float crossProfile = exp(-vUv.y * vUv.y * vSoft) * (1.0 - smoothstep(0.75, 1.0, abs(vUv.y)));\n" +
-      "  vec3 col = mix(uRibbonBase, uRibbonAccent, vStyle.x);\n" +
-      "  float a = crossProfile * vStyle.y * uRibbonOpacity;\n" +
-      "  if (a < 0.004) discard;\n" +
-      "  outColor = vec4(col * a, a);\n" +
+      "  vec4 center = texture(uHeroTex, vUv);\n" +
+      "  float cCoc = texture(uCocTex, vUv).r;\n" +
+      "  // Early exit where neither center nor nearby radius has Minotaur pixels\n" +
+      "  float radius = max(cCoc, 0.05) * uMaxBlur;\n" +
+      "  if (cCoc < 0.03 && center.a > 0.99) {\n" +
+      "    outColor = center;\n" +
+      "    return;\n" +
+      "  }\n" +
+      "  vec4 acc = center * 1.15;\n" +
+      "  float wSum = 1.15;\n" +
+      "  float maxNeighborCoc = cCoc;\n" +
+      "  for (int i = 0; i < 16; i++) {\n" +
+      "    float fi = float(i) + 0.5;\n" +
+      "    float r = sqrt(fi / 16.0) * radius;\n" +
+      "    float ang = fi * 2.39996323;\n" +
+      "    vec2 uv = vUv + vec2(cos(ang), sin(ang)) * r * uTexel;\n" +
+      "    vec4 sCol = texture(uHeroTex, uv);\n" +
+      "    float sCoc = texture(uCocTex, uv).r;\n" +
+      "    if (sCoc > maxNeighborCoc) maxNeighborCoc = sCoc;\n" +
+      "    float w = smoothstep(0.02, 0.25, max(cCoc, sCoc)) * (0.4 + 0.6 * sCoc);\n" +
+      "    acc += sCol * w;\n" +
+      "    wSum += w;\n" +
+      "  }\n" +
+      "  vec4 col = mix(center, acc / wSum, smoothstep(0.02, 0.20, maxNeighborCoc));\n" +
+      "  if (col.a < 0.002) discard;\n" +
+      "  outColor = col;\n" +
       "}\n"
     );
 
-    if (!auraProg || !facetProg || !edgeProg || !dotProg || !ribbonProg) {
+    if (!auraProg || !fiberProg || !facetProg || !edgeProg || !heroCompProg) {
       return null;
     }
 
-    // ---- Build static GPU buffers once ------------------------------------
-    // Aura fullscreen quad
-    var auraVao = gl.createVertexArray();
-    gl.bindVertexArray(auraVao);
-    var auraBuf = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, auraBuf);
+    // ---- Static GPU geometry buffers --------------------------------------
+    var quadVao = gl.createVertexArray();
+    gl.bindVertexArray(quadVao);
+    var quadBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
-    // Non-indexed flat-faceted bust triangles
-    var facetData = new Float32Array(geo.faces.length * 3 * 9);
+    function makeFiberVAO(arr) {
+      var vao = gl.createVertexArray();
+      gl.bindVertexArray(vao);
+      var buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW);
+      var stride = 18 * 4;
+      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, stride, 0);
+      gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, stride, 16);
+      gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.FLOAT, false, stride, 32);
+      gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 4, gl.FLOAT, false, stride, 48);
+      gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 2, gl.FLOAT, false, stride, 64);
+      return { vao: vao, count: arr.length / 18 };
+    }
+
+    var bgFiberBatch = makeFiberVAO(geo.bgPoints);
+    var fgFiberBatch = makeFiberVAO(geo.fgPoints);
+
+    // Minotaur shard triangles
+    var facetData = new Float32Array(geo.faces.length * 3 * 15);
     var fOff = 0;
     for (var fi = 0; fi < geo.faces.length; fi++) {
       var fc = geo.faces[fi];
-      var fn = geo.faceNormals[fi];
-      var triVerts = [geo.vertices[fc.a], geo.vertices[fc.b], geo.vertices[fc.c]];
+      var fn = fc.normal;
+      var ct = fc.centroid;
+      var verts3 = [geo.vertices[fc.a], geo.vertices[fc.b], geo.vertices[fc.c]];
       for (var k = 0; k < 3; k++) {
-        var v = triVerts[k];
-        facetData[fOff++] = v.x;
-        facetData[fOff++] = v.y;
-        facetData[fOff++] = v.z;
-        facetData[fOff++] = fn.x;
-        facetData[fOff++] = fn.y;
-        facetData[fOff++] = fn.z;
-        facetData[fOff++] = fc.accent;
-        facetData[fOff++] = v.ao;
-        facetData[fOff++] = v.fade;
+        var v = verts3[k];
+        facetData[fOff++] = v.x; facetData[fOff++] = v.y; facetData[fOff++] = v.z;
+        facetData[fOff++] = ct.x; facetData[fOff++] = ct.y; facetData[fOff++] = ct.z;
+        facetData[fOff++] = fn.x; facetData[fOff++] = fn.y; facetData[fOff++] = fn.z;
+        facetData[fOff++] = fc.phase; facetData[fOff++] = fc.looseness; facetData[fOff++] = fc.tiltAngle; facetData[fOff++] = fc.accent;
+        facetData[fOff++] = v.ao; facetData[fOff++] = v.fade;
       }
     }
     var facetVao = gl.createVertexArray();
@@ -1206,136 +1111,92 @@
     var facetBuf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, facetBuf);
     gl.bufferData(gl.ARRAY_BUFFER, facetData, gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 36, 0);
-    gl.enableVertexAttribArray(1);
-    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 36, 12);
-    gl.enableVertexAttribArray(2);
-    gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 36, 24);
+    var fStride = 15 * 4;
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, fStride, 0);
+    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, fStride, 12);
+    gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, fStride, 24);
+    gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 4, gl.FLOAT, false, fStride, 36);
+    gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 2, gl.FLOAT, false, fStride, 52);
     var facetVertCount = geo.faces.length * 3;
 
-    // Edge ridge lines
-    var edgeData = new Float32Array(geo.edges.length * 2 * 5);
-    var eOff = 0;
-    for (var ei = 0; ei < geo.edges.length; ei++) {
-      var ed = geo.edges[ei];
-      var ea = geo.vertices[ed.a];
-      var eb = geo.vertices[ed.b];
-      edgeData[eOff++] = ea.x; edgeData[eOff++] = ea.y; edgeData[eOff++] = ea.z;
-      edgeData[eOff++] = ea.accent; edgeData[eOff++] = ea.fade;
-      edgeData[eOff++] = eb.x; edgeData[eOff++] = eb.y; edgeData[eOff++] = eb.z;
-      edgeData[eOff++] = eb.accent; edgeData[eOff++] = eb.fade;
+    // Per-shard crease ridges
+    var edgeFloats = [];
+    for (var fe = 0; fe < geo.faces.length; fe++) {
+      var ef = geo.faces[fe];
+      var ePairs = [[ef.a, ef.b], [ef.b, ef.c], [ef.c, ef.a]];
+      for (var ep = 0; ep < 3; ep++) {
+        var ew = ef.edgeWeights[ep];
+        if (ew < 0.20) continue;
+        var va = geo.vertices[ePairs[ep][0]];
+        var vb = geo.vertices[ePairs[ep][1]];
+        var pairV = [va, vb];
+        for (var pv = 0; pv < 2; pv++) {
+          var vv = pairV[pv];
+          edgeFloats.push(
+            vv.x, vv.y, vv.z,
+            ef.centroid.x, ef.centroid.y, ef.centroid.z,
+            ef.normal.x, ef.normal.y, ef.normal.z,
+            ef.phase, ef.looseness, ef.tiltAngle, ef.accent,
+            ew, vv.fade
+          );
+        }
+      }
     }
+    var edgeArr = new Float32Array(edgeFloats);
     var edgeVao = gl.createVertexArray();
     gl.bindVertexArray(edgeVao);
     var edgeBuf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, edgeBuf);
-    gl.bufferData(gl.ARRAY_BUFFER, edgeData, gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 20, 0);
-    gl.enableVertexAttribArray(1);
-    gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 20, 12);
-    var edgeVertCount = geo.edges.length * 2;
-
-    // Combined stipple + spatial field dots
-    var allDots = geo.fieldDots.concat(geo.stipples);
-    var dotData = new Float32Array(allDots.length * 8);
-    var dOff = 0;
-    for (var di = 0; di < allDots.length; di++) {
-      var dt = allDots[di];
-      dotData[dOff++] = dt.x;
-      dotData[dOff++] = dt.y;
-      dotData[dOff++] = dt.z;
-      dotData[dOff++] = dt.accent;
-      dotData[dOff++] = dt.fade;
-      dotData[dOff++] = dt.size;
-      dotData[dOff++] = dt.phase;
-      dotData[dOff++] = dt.layer;
-    }
-    var dotVao = gl.createVertexArray();
-    gl.bindVertexArray(dotVao);
-    var dotBuf = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, dotBuf);
-    gl.bufferData(gl.ARRAY_BUFFER, dotData, gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0);
-    gl.enableVertexAttribArray(1);
-    gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 32, 12);
-    gl.enableVertexAttribArray(2);
-    gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 32, 28);
-    var dotVertCount = allDots.length;
-
-    // 3D Ghost-Fiber ribbon triangle list (all ribbons packed into one draw call!)
-    var ribbonFloats = [];
-    for (var ri = 0; ri < geo.ribbons.length; ri++) {
-      var rb = geo.ribbons[ri];
-      var pts = rb.pts;
-      var n = pts.length;
-      if (n < 2) continue;
-
-      var verts = [];
-      for (var pi = 0; pi < n; pi++) {
-        var u = pi / (n - 1);
-        var prev = pts[Math.max(0, pi - 1)];
-        var next = pts[Math.min(n - 1, pi + 1)];
-        var tx = next.x - prev.x;
-        var ty = next.y - prev.y;
-        var tz = next.z - prev.z;
-        var tLen = Math.hypot(tx, ty, tz) || 1;
-        tx /= tLen; ty /= tLen; tz /= tLen;
-        var swayMask = rb.kind === "contour"
-          ? Math.pow(u, rb.swayPow)
-          : (0.45 + 0.55 * Math.sin(u * Math.PI));
-        verts.push({
-          x: pts[pi].x, y: pts[pi].y, z: pts[pi].z,
-          tx: tx, ty: ty, tz: tz,
-          u: u, sway: swayMask
-        });
-      }
-
-      function pushRibbonVert(v, side) {
-        ribbonFloats.push(
-          v.x, v.y, v.z,
-          v.tx, v.ty, v.tz,
-          v.u, side, rb.width, v.sway,
-          rb.accent, rb.alpha, rb.phase, rb.speed,
-          rb.amp
-        );
-      }
-
-      for (var si = 0; si < n - 1; si++) {
-        var v0 = verts[si];
-        var v1 = verts[si + 1];
-        // Two triangles per ribbon quad segment
-        pushRibbonVert(v0, -1);
-        pushRibbonVert(v0,  1);
-        pushRibbonVert(v1,  1);
-        pushRibbonVert(v0, -1);
-        pushRibbonVert(v1,  1);
-        pushRibbonVert(v1, -1);
-      }
-    }
-    var ribbonArr = new Float32Array(ribbonFloats);
-    var ribbonVao = gl.createVertexArray();
-    gl.bindVertexArray(ribbonVao);
-    var ribbonBuf = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, ribbonBuf);
-    gl.bufferData(gl.ARRAY_BUFFER, ribbonArr, gl.STATIC_DRAW);
-    var rStride = 15 * 4;
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, rStride, 0);
-    gl.enableVertexAttribArray(1);
-    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, rStride, 12);
-    gl.enableVertexAttribArray(2);
-    gl.vertexAttribPointer(2, 4, gl.FLOAT, false, rStride, 24);
-    gl.enableVertexAttribArray(3);
-    gl.vertexAttribPointer(3, 4, gl.FLOAT, false, rStride, 40);
-    gl.enableVertexAttribArray(4);
-    gl.vertexAttribPointer(4, 1, gl.FLOAT, false, rStride, 56);
-    var ribbonVertCount = ribbonArr.length / 15;
+    gl.bufferData(gl.ARRAY_BUFFER, edgeArr, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, fStride, 0);
+    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, fStride, 12);
+    gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, fStride, 24);
+    gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 4, gl.FLOAT, false, fStride, 36);
+    gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 2, gl.FLOAT, false, fStride, 52);
+    var edgeVertCount = edgeArr.length / 15;
     gl.bindVertexArray(null);
 
-    // Cache uniform locations once
+    // ---- Single Hero MRT FBO (only for Minotaur CoC bokeh!) ---------------
+    function makeTexture(w, h) {
+      var tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      return tex;
+    }
+
+    var heroFbo = null;
+    function rebuildHeroFBO(w, h) {
+      if (heroFbo) {
+        gl.deleteTexture(heroFbo.colTex);
+        gl.deleteTexture(heroFbo.cocTex);
+        gl.deleteRenderbuffer(heroFbo.depthRb);
+        gl.deleteFramebuffer(heroFbo.fbo);
+      }
+      var fw = Math.max(64, w);
+      var fh = Math.max(64, h);
+      var fbo = gl.createFramebuffer();
+      var colTex = makeTexture(fw, fh);
+      var cocTex = makeTexture(fw, fh);
+      var depthRb = gl.createRenderbuffer();
+      gl.bindRenderbuffer(gl.RENDERBUFFER, depthRb);
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, fw, fh);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, colTex, 0);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, cocTex, 0);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depthRb);
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+      var ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      heroFbo = { fbo: fbo, colTex: colTex, cocTex: cocTex, depthRb: depthRb, w: fw, h: fh, ok: ok };
+    }
+
+    rebuildHeroFBO(256, 256);
+    if (!heroFbo || !heroFbo.ok) return null;
+
     function getUniforms(prog, names) {
       var out = Object.create(null);
       for (var i = 0; i < names.length; i++) {
@@ -1345,84 +1206,109 @@
     }
 
     var uAura = getUniforms(auraProg, ["uCenter", "uRadius", "uAuraColor", "uDark"]);
+    var uFiber = getUniforms(fiberProg, [
+      "uView", "uViewProj", "uTime", "uDpr", "uFocalDist", "uCamDist", "uDark",
+      "uFiberDeep", "uFiberMid", "uFiberHot", "uFiberIntensity"
+    ]);
     var uFacet = getUniforms(facetProg, [
-      "uView", "uViewProj", "uBreath", "uEye",
+      "uView", "uViewProj", "uTime", "uMotion", "uEye",
       "uKeyLight", "uRimLight", "uFillLight",
       "uBgColor", "uShadowColor", "uMidColor", "uLitColor", "uRimColor",
-      "uOpacity", "uCamDist", "uDark"
+      "uOpacity", "uFocalDist", "uCamDist", "uDark"
     ]);
     var uEdge = getUniforms(edgeProg, [
-      "uView", "uViewProj", "uBreath", "uEdgeBase", "uEdgeAccent", "uEdgeOpacity", "uCamDist"
+      "uView", "uViewProj", "uTime", "uMotion",
+      "uEdgeBase", "uEdgeAccent", "uEdgeOpacity", "uFocalDist", "uCamDist"
     ]);
-    var uDot = getUniforms(dotProg, [
-      "uView", "uViewProj", "uTime", "uBreath", "uDpr", "uCamDist",
-      "uDotBase", "uDotAccent", "uDotOpacity"
-    ]);
-    var uRibbon = getUniforms(ribbonProg, [
-      "uView", "uViewProj", "uEye", "uTime", "uCamDist",
-      "uRibbonBase", "uRibbonAccent", "uRibbonOpacity"
+    var uHeroComp = getUniforms(heroCompProg, [
+      "uHeroTex", "uCocTex", "uTexel", "uMaxBlur"
     ]);
 
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); // premultiplied alpha
+    function drawFibers(batch, mats, tVal, focalDist, pal, scale) {
+      gl.disable(gl.DEPTH_TEST);
+      gl.disable(gl.CULL_FACE);
+      gl.enable(gl.BLEND);
+      if (pal.dark > 0.5) {
+        // Pure additive blending builds real luminous caustics where dots stack at folds!
+        gl.blendFunc(gl.ONE, gl.ONE);
+      } else {
+        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      }
+      gl.useProgram(fiberProg);
+      gl.bindVertexArray(batch.vao);
+      gl.uniformMatrix4fv(uFiber.uView, false, mats.view);
+      gl.uniformMatrix4fv(uFiber.uViewProj, false, mats.viewProj);
+      gl.uniform1f(uFiber.uTime, tVal);
+      gl.uniform1f(uFiber.uDpr, dpr);
+      gl.uniform1f(uFiber.uFocalDist, focalDist);
+      gl.uniform1f(uFiber.uCamDist, mats.camDist);
+      gl.uniform1f(uFiber.uDark, pal.dark);
+      gl.uniform3fv(uFiber.uFiberDeep, pal.fiberDeep);
+      gl.uniform3fv(uFiber.uFiberMid, pal.fiberMid);
+      gl.uniform3fv(uFiber.uFiberHot, pal.fiberHot);
+      gl.uniform1f(uFiber.uFiberIntensity, pal.fiberIntensity * scale);
+      gl.drawArrays(gl.POINTS, 0, batch.count);
+    }
 
     return {
       mode: "webgl2",
       resize: function (w, h, ratio) {
         canvas.width = Math.round(w * ratio);
         canvas.height = Math.round(h * ratio);
-        gl.viewport(0, 0, canvas.width, canvas.height);
+        rebuildHeroFBO(canvas.width, canvas.height);
       },
-      render: function (timeSec, yaw, pitch, shiftX, shiftY, pal, reduced) {
+      render: function (timeSec, yaw, pitch, shiftX, shiftY, focusPlane, pal, reduced) {
+        if (!heroFbo || !heroFbo.ok) return;
         var mats = computeCameraMatrices(yaw, pitch, shiftX, shiftY);
-        var breath = reduced ? 0 : Math.sin(timeSec * 0.62) * 0.022;
+        var tVal = reduced ? 0 : timeSec;
+        var motion = reduced ? 0.0 : 1.0;
 
-        // Three-point directional lighting shifts gently as the cursor orbits
-        var kx = -0.64 + shiftX * 0.65;
-        var ky =  0.74 - shiftY * 0.45;
-        var kz =  0.66;
+        // ONE shared physical focal plane across background fibers, Minotaur & foreground fibers!
+        // focusPlane =  0 -> locked onto Minotaur's face (camDist - 0.55)
+        // focusPlane = -1 -> racked deep into background fiber sheets (camDist + 3.85)
+        // focusPlane = +1 -> racked close onto foreground fiber sheets (camDist - 4.05)
+        var focalDist = (mats.camDist - 0.55) - focusPlane * 3.85;
+
+        var kx = -0.62 + shiftX * 0.75;
+        var ky =  0.76 - shiftY * 0.55;
+        var kz =  0.64;
         var kLen = Math.hypot(kx, ky, kz) || 1;
         kx /= kLen; ky /= kLen; kz /= kLen;
 
-        var rx =  0.78 - shiftX * 0.35;
+        var rx =  0.80 - shiftX * 0.35;
         var ry =  0.34;
-        var rz = -0.52;
+        var rz = -0.50;
         var rLen = Math.hypot(rx, ry, rz) || 1;
         rx /= rLen; ry /= rLen; rz /= rLen;
 
-        var fx =  0.48;
-        var fy = -0.58;
-        var fz =  0.65;
+        var fx =  0.46;
+        var fy = -0.56;
+        var fz =  0.68;
         var fLen = Math.hypot(fx, fy, fz) || 1;
         fx /= fLen; fy /= fLen; fz /= fLen;
 
-        gl.clearColor(0, 0, 0, 0);
+        // ---- PASS 1: Render Minotaur Shards + Per-Pixel CoC to Hero FBO ----
+        gl.bindFramebuffer(gl.FRAMEBUFFER, heroFbo.fbo);
+        gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+        gl.viewport(0, 0, heroFbo.w, heroFbo.h);
+        gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]);
+        gl.clearBufferfv(gl.COLOR, 1, [0, 0, 0, 0]);
         gl.clearDepth(1.0);
         gl.depthMask(true);
-        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        gl.clear(gl.DEPTH_BUFFER_BIT);
 
-        // Pass 1: Quiet spatial depth wash anchored behind the bust (static, no pulse)
-        gl.disable(gl.DEPTH_TEST);
-        gl.depthMask(false);
-        gl.useProgram(auraProg);
-        gl.bindVertexArray(auraVao);
-        gl.uniform2f(uAura.uCenter, mats.ndcOffX - shiftX * 0.03, mats.ndcOffY - shiftY * 0.03);
-        gl.uniform2f(uAura.uRadius, 0.72 / Math.max(0.75, mats.aspect * 0.68), 0.88);
-        gl.uniform3fv(uAura.uAuraColor, pal.auraColor);
-        gl.uniform1f(uAura.uDark, pal.dark);
-        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-
-        // Pass 2: Solid depth-writing sculptural Minotaur facets
         gl.enable(gl.DEPTH_TEST);
         gl.depthFunc(gl.LEQUAL);
-        gl.depthMask(true);
         gl.enable(gl.CULL_FACE);
         gl.cullFace(gl.BACK);
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
         gl.useProgram(facetProg);
         gl.bindVertexArray(facetVao);
         gl.uniformMatrix4fv(uFacet.uView, false, mats.view);
         gl.uniformMatrix4fv(uFacet.uViewProj, false, mats.viewProj);
-        gl.uniform1f(uFacet.uBreath, breath);
+        gl.uniform1f(uFacet.uTime, tVal);
+        gl.uniform1f(uFacet.uMotion, motion);
         gl.uniform3fv(uFacet.uEye, mats.eye);
         gl.uniform3f(uFacet.uKeyLight, kx, ky, kz);
         gl.uniform3f(uFacet.uRimLight, rx, ry, rz);
@@ -1433,50 +1319,65 @@
         gl.uniform3fv(uFacet.uLitColor, pal.facetLit);
         gl.uniform3fv(uFacet.uRimColor, pal.rimAccent);
         gl.uniform1f(uFacet.uOpacity, pal.facetOpacity);
+        gl.uniform1f(uFacet.uFocalDist, focalDist);
         gl.uniform1f(uFacet.uCamDist, mats.camDist);
         gl.uniform1f(uFacet.uDark, pal.dark);
         gl.drawArrays(gl.TRIANGLES, 0, facetVertCount);
 
-        // Pass 3: Depth-tested front ridge lines (occluded cleanly by solid facets)
         gl.disable(gl.CULL_FACE);
         gl.depthMask(false);
         gl.useProgram(edgeProg);
         gl.bindVertexArray(edgeVao);
         gl.uniformMatrix4fv(uEdge.uView, false, mats.view);
         gl.uniformMatrix4fv(uEdge.uViewProj, false, mats.viewProj);
-        gl.uniform1f(uEdge.uBreath, breath);
+        gl.uniform1f(uEdge.uTime, tVal);
+        gl.uniform1f(uEdge.uMotion, motion);
         gl.uniform3fv(uEdge.uEdgeBase, pal.edgeBase);
         gl.uniform3fv(uEdge.uEdgeAccent, pal.edgeAccent);
         gl.uniform1f(uEdge.uEdgeOpacity, pal.edgeOpacity);
+        gl.uniform1f(uEdge.uFocalDist, focalDist);
         gl.uniform1f(uEdge.uCamDist, mats.camDist);
         gl.drawArrays(gl.LINES, 0, edgeVertCount);
 
-        // Pass 4: Silky 3D ghost-fiber ribbons (depth-tested so strands weave behind & in front!)
-        gl.useProgram(ribbonProg);
-        gl.bindVertexArray(ribbonVao);
-        gl.uniformMatrix4fv(uRibbon.uView, false, mats.view);
-        gl.uniformMatrix4fv(uRibbon.uViewProj, false, mats.viewProj);
-        gl.uniform3fv(uRibbon.uEye, mats.eye);
-        gl.uniform1f(uRibbon.uTime, reduced ? 0 : timeSec);
-        gl.uniform1f(uRibbon.uCamDist, mats.camDist);
-        gl.uniform3fv(uRibbon.uRibbonBase, pal.ribbonBase);
-        gl.uniform3fv(uRibbon.uRibbonAccent, pal.ribbonAccent);
-        gl.uniform1f(uRibbon.uRibbonOpacity, pal.ribbonOpacity);
-        gl.drawArrays(gl.TRIANGLES, 0, ribbonVertCount);
+        // ---- PASS 2: Draw Directly to Screen (Aura -> BG Fibers -> DoF Minotaur -> FG Fibers)
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, canvas.width, canvas.height);
+        gl.disable(gl.DEPTH_TEST);
+        gl.disable(gl.CULL_FACE);
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
 
-        // Pass 5: Perspective-scaled stipple & spatial depth-of-field dots
-        gl.useProgram(dotProg);
-        gl.bindVertexArray(dotVao);
-        gl.uniformMatrix4fv(uDot.uView, false, mats.view);
-        gl.uniformMatrix4fv(uDot.uViewProj, false, mats.viewProj);
-        gl.uniform1f(uDot.uTime, reduced ? 0 : timeSec);
-        gl.uniform1f(uDot.uBreath, breath);
-        gl.uniform1f(uDot.uDpr, dpr);
-        gl.uniform1f(uDot.uCamDist, mats.camDist);
-        gl.uniform3fv(uDot.uDotBase, pal.dotBase);
-        gl.uniform3fv(uDot.uDotAccent, pal.dotAccent);
-        gl.uniform1f(uDot.uDotOpacity, pal.dotOpacity);
-        gl.drawArrays(gl.POINTS, 0, dotVertCount);
+        // 2a. Subtle atmospheric glow behind the Minotaur
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        gl.useProgram(auraProg);
+        gl.bindVertexArray(quadVao);
+        gl.uniform2f(uAura.uCenter, mats.ndcOffX - shiftX * 0.02, mats.ndcOffY - shiftY * 0.02);
+        gl.uniform2f(uAura.uRadius, 0.72 / Math.max(0.75, mats.aspect * 0.66), 0.88);
+        gl.uniform3fv(uAura.uAuraColor, pal.auraColor);
+        gl.uniform1f(uAura.uDark, pal.dark);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+        // 2b. Deep background point-cloud Ghost Fibers (strictly behind Minotaur)
+        drawFibers(bgFiberBatch, mats, tVal, focalDist, pal, 1.0);
+
+        // 2c. Composite Minotaur with shared-focal-plane optical CoC bokeh
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        gl.useProgram(heroCompProg);
+        gl.bindVertexArray(quadVao);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, heroFbo.colTex);
+        gl.uniform1i(uHeroComp.uHeroTex, 0);
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, heroFbo.cocTex);
+        gl.uniform1i(uHeroComp.uCocTex, 1);
+        gl.uniform2f(uHeroComp.uTexel, 1.0 / canvas.width, 1.0 / canvas.height);
+        gl.uniform1f(uHeroComp.uMaxBlur, 15.0 * dpr);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+        // 2d. Close foreground point-cloud Ghost Fibers (strictly in front of Minotaur)
+        drawFibers(fgFiberBatch, mats, tVal, focalDist, pal, 0.92);
 
         gl.bindVertexArray(null);
       }
@@ -1505,12 +1406,12 @@
         canvas.height = Math.round(h * ratio);
         ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
       },
-      render: function (timeSec, yaw, pitch, shiftX, shiftY, pal, reduced) {
+      render: function (timeSec, yaw, pitch, shiftX, shiftY, _focus, pal, reduced) {
         ctx.clearRect(0, 0, width, height);
         var mats = computeCameraMatrices(yaw, pitch, shiftX, shiftY);
         var m = mats.viewProj;
         var mv = mats.view;
-        var breath = reduced ? 0 : Math.sin(timeSec * 0.62) * 0.022;
+        var breath = reduced ? 0 : Math.sin(timeSec * 0.52) * 0.016;
 
         function project(x, y, z) {
           var cx = m[0] * x + m[4] * y + m[8]  * z + m[12];
@@ -1521,65 +1422,37 @@
           return {
             sx: (cx / cw * 0.5 + 0.5) * width,
             sy: (0.5 - cy / cw * 0.5) * height,
-            z: vz,
-            p: mats.camDist / Math.max(1.2, vz)
+            z: vz
           };
         }
 
         var shRgb = to255(pal.facetShadow);
         var midRgb = to255(pal.facetMid);
         var litRgb = to255(pal.facetLit);
-        var rimRgb = to255(pal.rimAccent);
         var edgeRgb = to255(pal.edgeAccent);
-        var ribRgb = to255(pal.ribbonBase);
-        var ribAcc = to255(pal.ribbonAccent);
 
-        // Background ribbons
-        ctx.lineCap = "round";
-        for (var ri = 0; ri < geo.ribbons.length; ri++) {
-          var rb = geo.ribbons[ri];
-          if (rb.kind !== "background") continue;
-          ctx.strokeStyle = "rgba(" + mix(ribRgb, ribAcc, rb.accent) + "," + (rb.alpha * pal.ribbonOpacity * 0.7).toFixed(3) + ")";
-          ctx.lineWidth = Math.max(0.7, rb.width * 38);
-          ctx.beginPath();
-          var started = false;
-          for (var p = 0; p < rb.pts.length; p++) {
-            var pr = project(rb.pts[p].x, rb.pts[p].y, rb.pts[p].z);
-            if (!pr) continue;
-            if (!started) { ctx.moveTo(pr.sx, pr.sy); started = true; }
-            else ctx.lineTo(pr.sx, pr.sy);
-          }
-          ctx.stroke();
-        }
-
-        // Depth-sorted opaque shaded facets
-        var projVerts = new Array(geo.vertices.length);
-        for (var vi = 0; vi < geo.vertices.length; vi++) {
-          var v = geo.vertices[vi];
-          projVerts[vi] = project(v.x, v.y + breath, v.z);
-        }
-
-        var kx = -0.64 + shiftX * 0.65, ky = 0.74 - shiftY * 0.45, kz = 0.66;
+        var kx = -0.62 + shiftX * 0.75, ky = 0.76 - shiftY * 0.55, kz = 0.64;
         var kl = Math.hypot(kx, ky, kz) || 1;
         kx /= kl; ky /= kl; kz /= kl;
 
         var drawFaces = [];
         for (var fi = 0; fi < geo.faces.length; fi++) {
           var fc = geo.faces[fi];
-          var pa = projVerts[fc.a], pb = projVerts[fc.b], pc = projVerts[fc.c];
+          var lift = reduced ? 0 : (0.008 + 0.024 * fc.looseness) * (0.5 + 0.5 * Math.sin(timeSec * 0.72 + fc.phase));
+          var va = geo.vertices[fc.a], vb = geo.vertices[fc.b], vc = geo.vertices[fc.c];
+          var pa = project(va.x + fc.normal.x * lift, va.y + fc.normal.y * lift + breath, va.z + fc.normal.z * lift);
+          var pb = project(vb.x + fc.normal.x * lift, vb.y + fc.normal.y * lift + breath, vb.z + fc.normal.z * lift);
+          var pc = project(vc.x + fc.normal.x * lift, vc.y + fc.normal.y * lift + breath, vc.z + fc.normal.z * lift);
           if (!pa || !pb || !pc) continue;
-          // Screen-space backface cull
           var area2 = (pb.sx - pa.sx) * (pc.sy - pa.sy) - (pb.sy - pa.sy) * (pc.sx - pa.sx);
           if (area2 >= 0) continue;
-          var fn = geo.faceNormals[fi];
-          var ndl = Math.max(0, fn.x * kx + fn.y * ky + fn.z * kz);
-          var ao = (geo.vertices[fc.a].ao + geo.vertices[fc.b].ao + geo.vertices[fc.c].ao) / 3;
-          var fade = (geo.vertices[fc.a].fade + geo.vertices[fc.b].fade + geo.vertices[fc.c].fade) / 3;
+          var ndl = Math.max(0, fc.normal.x * kx + fc.normal.y * ky + fc.normal.z * kz);
+          var ao = (va.ao + vb.ao + vc.ao) / 3;
+          var fade = (va.fade + vb.fade + vc.fade) / 3;
           drawFaces.push({
             pa: pa, pb: pb, pc: pc,
             z: (pa.z + pb.z + pc.z) / 3,
             shade: Math.min(1, ndl * ao),
-            accent: fc.accent,
             fade: fade
           });
         }
@@ -1587,9 +1460,9 @@
 
         for (var df = 0; df < drawFaces.length; df++) {
           var item = drawFaces[df];
-          var col = item.shade < 0.45
-            ? mix(shRgb, midRgb, item.shade / 0.45)
-            : mix(midRgb, litRgb, (item.shade - 0.45) / 0.55);
+          var col = item.shade < 0.44
+            ? mix(shRgb, midRgb, item.shade / 0.44)
+            : mix(midRgb, litRgb, (item.shade - 0.44) / 0.56);
           ctx.beginPath();
           ctx.moveTo(item.pa.sx, item.pa.sy);
           ctx.lineTo(item.pb.sx, item.pb.sy);
@@ -1597,7 +1470,7 @@
           ctx.closePath();
           ctx.fillStyle = "rgba(" + col + "," + (pal.facetOpacity * item.fade).toFixed(3) + ")";
           ctx.fill();
-          ctx.strokeStyle = "rgba(" + mix(edgeRgb, rimRgb, item.accent) + "," + (pal.edgeOpacity * 0.45 * item.fade).toFixed(3) + ")";
+          ctx.strokeStyle = "rgba(" + edgeRgb.join(",") + "," + (pal.edgeOpacity * 0.35 * item.fade).toFixed(3) + ")";
           ctx.lineWidth = 0.7;
           ctx.stroke();
         }
@@ -1608,7 +1481,6 @@
   var renderer = createWebGL2Renderer() || createCanvas2DRenderer();
   if (!renderer) return;
 
-  // Expose minimal diagnostic hook for automated measurement without polluting UI
   canvas.setAttribute("data-minotaur-renderer", renderer.mode);
 
   var palette = readPalette();
@@ -1623,7 +1495,6 @@
   resize();
   snapCameraToRest();
 
-  // ---- Main animation loop (visibility-aware, low idle frame cadence) -----
   var rafId = 0;
   var lastTs = 0;
   var lastDrawTs = 0;
@@ -1631,14 +1502,15 @@
 
   function drawAt(timeSec) {
     var reduced = isReduced();
-    var idleYaw = reduced ? 0 : Math.sin(timeSec * 0.34) * 0.055;
-    var idlePitch = reduced ? 0 : Math.cos(timeSec * 0.25) * 0.026;
+    var idleYaw = reduced ? 0 : Math.sin(timeSec * 0.28) * 0.025;
+    var idlePitch = reduced ? 0 : Math.cos(timeSec * 0.21) * 0.011;
     renderer.render(
       timeSec,
       cam.yaw + idleYaw,
       cam.pitch + idlePitch,
       cam.shiftX,
       cam.shiftY,
+      reduced ? 0 : cam.focus,
       palette,
       reduced
     );
@@ -1653,15 +1525,14 @@
       lastTs = ts;
     }
 
-    // Full 60fps while cursor is moving or spring is settling;
-    // step down smoothly to 20fps at idle so resting laptop cost stays low.
-    var activeWindow = cam.lastInputTs && (ts - cam.lastInputTs) < 1500;
+    var activeWindow = cam.lastInputTs && (ts - cam.lastInputTs) < 1600;
     var springMoving =
-      Math.abs(cam.yawV) > 0.0015 ||
-      Math.abs(cam.pitchV) > 0.0015 ||
-      Math.abs(cam.shiftXV) > 0.002 ||
-      Math.abs(cam.shiftYV) > 0.002;
-    var minInterval = (activeWindow || springMoving) ? 0 : 50;
+      Math.abs(cam.yawV) > 0.001 ||
+      Math.abs(cam.pitchV) > 0.001 ||
+      Math.abs(cam.shiftXV) > 0.0015 ||
+      Math.abs(cam.shiftYV) > 0.0015 ||
+      Math.abs(cam.focusV) > 0.002;
+    var minInterval = (activeWindow || springMoving) ? 0 : 25;
     if (minInterval && lastDrawTs && (ts - lastDrawTs) < minInterval) {
       rafId = requestAnimationFrame(step);
       return;
@@ -1671,9 +1542,8 @@
     lastTs = ts;
     lastDrawTs = ts;
 
-    // Weighted damped-spring integration for camera orbit & lateral parallax
-    var stiffness = 22;
-    var damping = 8.2;
+    var stiffness = 14;
+    var damping = 7.4;
     cam.yawV += ((cam.targetYaw - cam.yaw) * stiffness - cam.yawV * damping) * dt;
     cam.yaw += cam.yawV * dt;
     cam.pitchV += ((cam.targetPitch - cam.pitch) * stiffness - cam.pitchV * damping) * dt;
@@ -1682,7 +1552,8 @@
     cam.shiftX += cam.shiftXV * dt;
     cam.shiftYV += ((cam.targetShiftY - cam.shiftY) * stiffness - cam.shiftYV * damping) * dt;
     cam.shiftY += cam.shiftYV * dt;
-    cam.pointerActive += (cam.targetActive - cam.pointerActive) * (1 - Math.exp(-dt * 5.0));
+    cam.focusV += ((cam.targetFocus - cam.focus) * 10 - cam.focusV * 6.4) * dt;
+    cam.focus += cam.focusV * dt;
 
     drawAt((ts - startTs) / 1000);
     rafId = requestAnimationFrame(step);

@@ -43,9 +43,9 @@
 </div>
 <a class="btn btn--sm" href="{{$.Workspace.BasePath}}/settings#setting-description.enabled">Description setting</a>
 </div>
-<div class="card-body stack" data-desc-map-root>
-<div class="flow-diagram-shell flow-diagram-shell--desc js-only" data-desc-map-stage hidden></div>
+<div class="card-body desc-split" data-desc-map-root>
 <div class="description-doc">{{markdown .Description}}</div>
+<aside class="flow-diagram-shell flow-diagram-shell--desc js-only" data-desc-map-stage hidden aria-label="Component map"></aside>
 </div>
 </section>
 {{- end}}
