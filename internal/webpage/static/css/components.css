@@ -900,8 +900,10 @@ a.cell-primary:hover {
   text-decoration: none;
 }
 
-.btn:active {
-  transform: scale(0.985);
+@media (prefers-reduced-motion: no-preference) {
+  .btn:active {
+    transform: scale(0.985);
+  }
 }
 
 .btn svg {

@@ -138,10 +138,6 @@
   will-change: transform;
 }
 
-.scripted .btn:active {
-  transform: scale(var(--press-scale, 0.984));
-}
-
 .scripted .btn:not([disabled]):not([aria-disabled="true"])::after,
 .scripted .filter-pill:not([disabled])::after,
 .scripted .repo-chip::after,
@@ -1125,6 +1121,10 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+
+  .scripted :is(.btn, .filter-pill, .repo-chip, .group-jump-link, .live-control-btn, .copy-btn, .password-toggle) {
+    --press-scale: 1 !important;
   }
 
   .scripted .repo-card::after,
