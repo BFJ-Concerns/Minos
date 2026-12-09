@@ -425,6 +425,20 @@ func TestStoppedCommentIsComposedAsARunsWriteIs(t *testing.T) {
   "diagrams": [],
   "models": { "walkthrough": "claude-opus-5-5" }
 }`)
+		result, err := writeSummary(t.Context(), journey.adapter, guard, product.SummaryClean, "Review finished.")
+		if err != nil {
+			t.Fatal(err)
+		}
+		githubApplied(t, result)
+		journey.comment("maintainer", "@minos-review review")
+		if result := journey.reconcile(t); result.Decision != SpawnStarted {
+			t.Fatalf("commanded review reconciliation = %#v", result)
+		}
+		result, err = writeSummary(t.Context(), journey.adapter, guard, product.SummaryReviewing, "Reviewing again.")
+		if err != nil {
+			t.Fatal(err)
+		}
+		githubApplied(t, result)
 		journey.stallHere(t)
 		if result := journey.reconcile(t); result.Decision != SpawnAttention {
 			t.Fatalf("stalled continuation reconciliation = %#v", result)
@@ -432,6 +446,7 @@ func TestStoppedCommentIsComposedAsARunsWriteIs(t *testing.T) {
 		body := journey.summaryBody(t)
 		for _, want := range []string{
 			"**Review stopped.**",
+			"The continuation made no progress beyond the previous run.",
 			fmt.Sprintf("Head `%s` against target `%s`.", guard.HeadSHA[:7], guard.TargetSHA[:7]),
 			"comments `@" + githubFixtureAppSlug + " review` as the first line of a comment",
 			"### Walkthrough of `ccccccc`",
@@ -440,7 +455,11 @@ func TestStoppedCommentIsComposedAsARunsWriteIs(t *testing.T) {
 				t.Fatalf("stopped comment %q lacks %q", body, want)
 			}
 		}
-		if record, _ := product.ParseSummary(body); record.State != product.SummaryStopped {
+		if strings.Contains(body, "has not been judged") {
+			t.Fatalf("stopped comment denies the head's verdict: %q", body)
+		}
+		if record, _ := product.ParseSummary(body); record.State != product.SummaryStopped ||
+			record.FinishedHead != guard.HeadSHA || record.FinishedState != product.SummaryClean {
 			t.Fatalf("stopped comment's record = %#v", record)
 		}
 	})
@@ -451,7 +470,8 @@ func TestStoppedCommentIsComposedAsARunsWriteIs(t *testing.T) {
 		if result := journey.reconcile(t); result.Decision != SpawnAttention {
 			t.Fatalf("stalled continuation reconciliation = %#v", result)
 		}
-		if body := journey.summaryBody(t); !strings.Contains(body, stoppedSummaryText) {
+		want := "Review stopped. The continuation made no progress beyond the previous run."
+		if body := journey.summaryBody(t); !strings.Contains(body, want) || strings.Contains(body, "has not been judged") {
 			t.Fatalf("stopped comment without its composer reads %q", body)
 		}
 	})
