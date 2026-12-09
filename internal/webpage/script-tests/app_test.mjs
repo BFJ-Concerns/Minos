@@ -420,7 +420,7 @@ describe("settings progressive controls", () => {
     await preview.scenario("Sample");
     const page = openPage((await preview.page("/settings")).html, "http://minos.test/settings");
     const card = page.document.getElementById("setting-guidance-sources");
-    const rows = () => card.querySelectorAll("[data-guidance-row]");
+    const rows = () => card.querySelectorAll("[data-list-row]");
     const fill = (row, path, repository) => {
       page.type(row.querySelector('[name="guidance_path"]'), path);
       page.type(row.querySelector('[name="guidance_repo"]'), repository);
@@ -428,12 +428,12 @@ describe("settings progressive controls", () => {
 
     assert.equal(rows().length, 1, "an unset list opens on one empty row");
     fill(rows()[0], "AGENTS.md", "");
-    page.click(card.querySelector("[data-guidance-add]"));
+    page.click(card.querySelector("[data-list-add]"));
     fill(rows()[1], "STYLE.md", "harbour-works/handbook");
-    page.click(card.querySelector("[data-guidance-add]"));
+    page.click(card.querySelector("[data-list-add]"));
     assert.equal(rows()[2].querySelector('[name="guidance_path"]').value, "", "an added row opens empty");
     fill(rows()[2], "docs/standards.md", "");
-    page.click(rows()[1].querySelector("[data-guidance-remove]"));
+    page.click(rows()[1].querySelector("[data-list-remove]"));
     assert.equal(rows().length, 2, "remove takes its own row away");
 
     const form = card.querySelector("form");
