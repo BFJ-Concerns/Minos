@@ -3,7 +3,7 @@
 <div class="page-header">
 <div class="page-header-text">
 <h1>Crash salvage</h1>
-<p class="page-subtitle">Dead run directories awaiting a sweep and failure evidence recovered from earlier runs.</p>
+<p class="page-subtitle">Leftover run directories waiting for cleanup and crash reports recovered by the sweep.</p>
 </div>
 <div class="page-actions">
 <a class="btn btn--sm" href="/failures">Failure ledger</a>
@@ -13,17 +13,17 @@
 
 <section class="summary-strip" aria-label="Salvage summary">
 <div class="summary-item">
-<span class="summary-label">Dead run directories</span>
+<span class="summary-label">Leftover directories</span>
 <div class="summary-value{{if and (not .ResidueError) (gt (len .Residue) 0)}} summary-value--warning{{end}}">{{if .ResidueError}}—{{else}}{{len .Residue}}{{end}}</div>
 </div>
 
 <div class="summary-item">
-<span class="summary-label">Waiting for archive retry</span>
+<span class="summary-label">Pending archive retry</span>
 <div class="summary-value{{if and (not .ResidueError) (gt .RetryCount 0)}} summary-value--warning{{end}}">{{if .ResidueError}}—{{else}}{{.RetryCount}}{{end}}</div>
 </div>
 
 <div class="summary-item">
-<span class="summary-label">Recovered digests shown</span>
+<span class="summary-label">Crash reports</span>
 <div class="summary-value">{{len .Digests}}</div>
 {{- if and .Digests (not .DigestError)}}
 <span class="summary-note">Latest {{ago (index .Digests 0).RecordedAt}}</span>
@@ -34,7 +34,7 @@
 {{- with .ResidueError}}
 <div class="banner banner--warning" role="status">
 <span class="banner-icon">{{template "icon-alert"}}</span>
-<div class="banner-body"><span class="banner-title">Pending run directories could not be read in full</span><pre>{{.}}</pre></div>
+<div class="banner-body"><span class="banner-title">Could not read all pending run directories</span><pre>{{.}}</pre></div>
 </div>
 {{- end}}
 
@@ -66,22 +66,22 @@
 </div>
 </div>
 {{- else if not .ResidueError}}
-<div class="card-body"><p class="muted">No dead run directories are awaiting salvage.</p></div>
+<div class="card-body"><p class="muted">No leftover run directories.</p></div>
 {{- end}}
 </section>
 
 {{- with .DigestError}}
 <div class="banner banner--warning" role="status">
 <span class="banner-icon">{{template "icon-alert"}}</span>
-<div class="banner-body"><span class="banner-title">Recovered evidence could not be read in full</span><pre>{{.}}</pre></div>
+<div class="banner-body"><span class="banner-title">Could not read all crash reports</span><pre>{{.}}</pre></div>
 </div>
 {{- end}}
 
 <section class="card">
 <div class="card-header">
 <div class="card-title-group">
-<h2 class="card-title">Recovered failure digests <span class="card-count">({{len .Digests}})</span></h2>
-<span class="card-subtitle">Up to {{.DigestLimit}} of the latest recorded digests, newest first.</span>
+<h2 class="card-title">Recovered crash reports <span class="card-count">({{len .Digests}})</span></h2>
+<span class="card-subtitle">Up to {{.DigestLimit}} most recent crash reports, newest first.</span>
 </div>
 </div>
 <div class="card-body stack-sm">
@@ -91,7 +91,7 @@
 <div class="disclosure-body"><pre>{{.Evidence}}</pre></div>
 </details>
 {{- else}}
-{{- if not .DigestError}}<p class="muted">No crash digests have been recorded.</p>{{end}}
+{{- if not .DigestError}}<p class="muted">No crash reports recorded.</p>{{end}}
 {{- end}}
 </div>
 </section>

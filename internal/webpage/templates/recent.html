@@ -4,9 +4,9 @@
 <div class="page-header-text">
 <h1>Recent runs</h1>
 {{- if .TakenAt.IsZero}}
-<p class="page-subtitle">Archived terminal runs and timing records.</p>
+<p class="page-subtitle">Completed runs and timing records.</p>
 {{- else}}
-<p class="page-subtitle">Last {{.Hours}} hours, up to {{.Limit}} runs. Archive listed {{ago .TakenAt}}.</p>
+<p class="page-subtitle">Last {{.Hours}} hours (up to {{.Limit}} runs) · Updated {{ago .TakenAt}}</p>
 {{- end}}
 </div>
 <div class="page-actions">
@@ -18,9 +18,9 @@
 {{- if .TakenAt.IsZero}}
 <div class="empty-state">
 <span class="empty-state-icon" aria-hidden="true">{{template "icon-recent"}}</span>
-<div class="empty-state-title">Archived run listings are disabled</div>
-<p class="empty-state-copy">Configure <code>runs.recent-timings-command</code> in service settings to inspect recently archived runs here.</p>
-<a class="btn btn--sm" href="/settings">Open service settings</a>
+<div class="empty-state-title">Run history is not configured</div>
+<p class="empty-state-copy">Set a recent runs listing command in service settings to view completed runs here.</p>
+<a class="btn btn--sm" href="/settings#setting-runs.recent-timings-command">Configure in settings</a>
 </div>
 {{- else if .Runs}}
 <section class="summary-strip no-js-only" aria-label="Recent run outcomes">
@@ -79,7 +79,7 @@
 {{- if .Skipped}}<span class="muted">· Review skipped</span>{{end}}
 </div>
 <div class="run-row-meta">
-<span>{{if .Duration}}{{.Duration}}{{else if .RecordedSpan}}{{.RecordedSpan}} of recorded activity{{else}}Duration unavailable{{end}}</span>
+<span>{{if .Duration}}{{.Duration}}{{else if .RecordedSpan}}{{.RecordedSpan}} (recorded steps){{else}}No duration{{end}}</span>
 <span class="muted">{{ago .ArchivedAt}}</span>
 </div>
 </div>
@@ -110,8 +110,8 @@
 {{- else}}
 <div class="empty-state">
 <span class="empty-state-icon" aria-hidden="true">{{template "icon-recent"}}</span>
-<div class="empty-state-title">No runs were archived in this window</div>
-<p class="empty-state-copy">Terminal runs archived in the last {{.Hours}} hours will appear here.</p>
+<div class="empty-state-title">No completed runs in the last {{.Hours}} hours</div>
+<p class="empty-state-copy">Completed runs archived during the last {{.Hours}} hours will appear here.</p>
 </div>
 {{- end}}
 </div>

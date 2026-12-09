@@ -64,7 +64,7 @@
 <span class="nav-icon" aria-hidden="true">{{template "nav-icon" .Icon}}</span>
 <span class="nav-label">{{.Title}}</span>
 {{- if .Later}}
-<span class="nav-note">Later</span>
+<span class="nav-note">Preview</span>
 {{- end}}
 </a>
 </li>
@@ -96,7 +96,7 @@
 </div>
 <div class="topbar-right">
 {{- if .Refresh}}
-<div class="live-control js-only" data-live-control data-state="{{if .LiveFailed}}error{{else}}active{{end}}" title="Page refreshes every {{.Refresh}}s">
+<div class="live-control js-only" data-live-control data-state="{{if .LiveFailed}}error{{else}}active{{end}}" title="Refreshes every {{.Refresh}}s">
 <span class="live-dot" aria-hidden="true"></span>
 <span class="live-label-text tabular" data-live-label>{{if .LiveFailed}}Update failed{{else}}Auto-refresh{{end}}</span>
 <button type="button" class="live-control-btn" data-live-pause aria-pressed="false" title="Pause live updates" aria-label="Pause live updates">

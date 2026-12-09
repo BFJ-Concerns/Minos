@@ -64,7 +64,9 @@ type overview struct {
 
 type overviewRepository struct {
 	shell.RepoConfig
-	BotLogin string
+	BotLogin    string
+	ReviewMode  string
+	ReviewDepth string
 }
 
 func showOverview(r *http.Request, read Readings) (any, error) {
@@ -81,7 +83,7 @@ func showOverview(r *http.Request, read Readings) (any, error) {
 				Kind:        "Configuration",
 				Tone:        "danger",
 				Title:       "Repository configuration rejected",
-				Detail:      "New reviews are blocked for every repository until all rejected repository files are fixed or removed. " + fileErr.Error(),
+				Detail:      "New reviews are paused for every repository until all invalid repository files are fixed or removed. " + fileErr.Error(),
 				Href:        "/settings",
 				ActionLabel: "Open settings",
 			})
@@ -90,8 +92,10 @@ func showOverview(r *http.Request, read Readings) (any, error) {
 
 	for _, repo := range repos {
 		view.Repositories = append(view.Repositories, overviewRepository{
-			RepoConfig: repo,
-			BotLogin:   cfg.BotLogin(repo.Forge),
+			RepoConfig:  repo,
+			BotLogin:    cfg.BotLogin(repo.Forge),
+			ReviewMode:  choiceLabel("review.mode", repo.Review.Mode),
+			ReviewDepth: choiceLabel("review.depth", repo.Review.Depth),
 		})
 	}
 
@@ -104,7 +108,7 @@ func showOverview(r *http.Request, read Readings) (any, error) {
 			view.Attention = append(view.Attention, attentionItem{
 				Kind:        "Live status",
 				Tone:        "warning",
-				Title:       "Live status could not be read",
+				Title:       "Could not read live run status",
 				Detail:      err.Error(),
 				Href:        "/live",
 				ActionLabel: "Live runs",
@@ -120,7 +124,7 @@ func showOverview(r *http.Request, read Readings) (any, error) {
 				view.Attention = append(view.Attention, attentionItem{
 					Kind:        "Live status",
 					Tone:        "warning",
-					Title:       "Live status reported a warning",
+					Title:       "Live status warning",
 					Detail:      status.Error,
 					Href:        "/live",
 					ActionLabel: "Live runs",
@@ -140,11 +144,11 @@ func showOverview(r *http.Request, read Readings) (any, error) {
 	}
 	if sweepErr != nil {
 		view.Attention = append(view.Attention, attentionItem{
-			Kind: "Sweep", Tone: "warning", Title: "Sweep record could not be read",
+			Kind: "Sweep", Tone: "warning", Title: "Could not read sweep status",
 			Detail: sweepErr.Error(), Href: "/queue", ActionLabel: "View queue",
 		})
 	} else if sweep == nil {
-		view.Unchecked = append(view.Unchecked, "No completed sweep record is available.")
+		view.Unchecked = append(view.Unchecked, "No sweep has completed yet.")
 	} else {
 		view.HasSweep = true
 		view.SweepCompletedAt = sweep.CompletedAt
@@ -152,18 +156,18 @@ func showOverview(r *http.Request, read Readings) (any, error) {
 		switch {
 		case moment(sweep.CompletedAt).IsZero():
 			view.Attention = append(view.Attention, attentionItem{
-				Kind: "Sweep", Tone: "warning", Title: "Sweep time is unavailable",
-				Detail: "The sweep record has no readable completion time.", Href: "/queue", ActionLabel: "View queue",
+				Kind: "Sweep", Tone: "warning", Title: "Sweep timestamp missing",
+				Detail: "The sweep record is missing a valid completion time.", Href: "/queue", ActionLabel: "View queue",
 			})
 		case sweepOverdue(sweep.CompletedAt):
 			view.Attention = append(view.Attention, attentionItem{
 				Kind: "Sweep", Tone: "warning", Title: "Sweep overdue",
-				Detail: "The last completed sweep is older than the shipped timer interval.",
+				Detail: "The last sweep finished more than 15 minutes ago (expected every 10–12 minutes).",
 				When:   sweep.CompletedAt, Href: "/queue", ActionLabel: "View queue",
 			})
 		}
 		if sweep.Partial && len(sweep.SkippedRepositories) == 0 {
-			view.Unchecked = append(view.Unchecked, "The sweep was partial.")
+			view.Unchecked = append(view.Unchecked, "The last sweep did not complete in full.")
 		}
 
 		skippedNames := make([]string, 0, len(sweep.SkippedRepositories))
@@ -175,7 +179,7 @@ func showOverview(r *http.Request, read Readings) (any, error) {
 			view.Attention = append(view.Attention, attentionItem{
 				Kind:        "Sweep",
 				Tone:        "danger",
-				Title:       name + " could not be read",
+				Title:       "Could not reach " + name,
 				Detail:      sweep.SkippedRepositories[name],
 				Href:        "/queue#unreadable",
 				ActionLabel: "View queue",
@@ -205,24 +209,24 @@ func showOverview(r *http.Request, read Readings) (any, error) {
 	}
 
 	if read.RecentRuns == nil {
-		view.Unchecked = append(view.Unchecked, "No recent archive listing is available.")
+		view.Unchecked = append(view.Unchecked, "Recent run history is not configured.")
 	} else {
 		runs, takenAt, err := read.RecentRuns(r.Context(), recentHours, recentLimit)
 		if err != nil {
 			view.Attention = append(view.Attention, attentionItem{
 				Kind:        "Recent runs",
 				Tone:        "warning",
-				Title:       "Recent run records could not be read",
+				Title:       "Could not load recent runs",
 				Detail:      err.Error(),
 				Href:        "/recent",
 				ActionLabel: "Recent runs",
 			})
 		} else if takenAt.IsZero() {
-			view.Unchecked = append(view.Unchecked, "No recent archive listing is available.")
+			view.Unchecked = append(view.Unchecked, "Recent run history is not configured.")
 		} else {
 			view.RecentRunsCovered = fmt.Sprintf("in the last %d hours", recentHours)
 			if len(runs) >= recentLimit {
-				view.RecentRunsCovered = fmt.Sprintf("among the newest %d of the last %d hours; earlier ones are not checked", recentLimit, recentHours)
+				view.RecentRunsCovered = fmt.Sprintf("among the latest %d runs in the last %d hours (earlier runs are not checked)", recentLimit, recentHours)
 			}
 			const maxShownProblems = 6
 			shown, unknown := 0, 0
@@ -238,7 +242,7 @@ func showOverview(r *http.Request, read Readings) (any, error) {
 				if shown < maxShownProblems {
 					detail := described.Failure
 					if detail == "" {
-						detail = "Ended " + strings.ToLower(described.Outcome) + " with no recorded reason."
+						detail = "Ended " + strings.ToLower(described.Outcome) + " with no reason recorded."
 					}
 					view.Attention = append(view.Attention, attentionItem{
 						Kind:        described.Outcome,
@@ -247,20 +251,20 @@ func showOverview(r *http.Request, read Readings) (any, error) {
 						Detail:      detail,
 						When:        run.ArchivedAt,
 						Href:        runDetailURL(described.DetailID),
-						ActionLabel: "Inspect run",
+						ActionLabel: "View run",
 					})
 					shown++
 				}
 			}
 			if unknown > 0 {
-				view.Unchecked = append(view.Unchecked, fmt.Sprintf("Outcome unknown for %d recent %s.", unknown, plural(unknown, "run", "runs")))
+				view.Unchecked = append(view.Unchecked, fmt.Sprintf("%d recent %s had an unknown outcome.", unknown, plural(unknown, "run", "runs")))
 			}
 			if extra := view.RecentProblemCount - shown; extra > 0 {
 				view.Attention = append(view.Attention, attentionItem{
 					Kind:        "Recent runs",
 					Tone:        "danger",
 					Title:       fmt.Sprintf("%d more failed or incomplete %s in the last %d hours", extra, plural(extra, "run", "runs"), recentHours),
-					Detail:      "Open recent runs or the failure ledger to inspect the rest.",
+					Detail:      "Check recent runs or the failure ledger for details.",
 					Href:        "/recent",
 					ActionLabel: "Recent runs",
 				})

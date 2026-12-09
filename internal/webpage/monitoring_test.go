@@ -45,17 +45,17 @@ func TestOperatorQueueShowsSweepReasons(t *testing.T) {
 	assertMarkup(t, response.Body.String(), `datetime="2026-11-27T04:45:00Z"`)
 	assertMonitoringPage(t, response.Code, response.Body.String(),
 		"Partial", "Draft pull request", "open dependencies: acme/other#8",
-		"acme/widget #2", "pull request snapshot unavailable", "all 2/2 run slots are occupied",
+		"acme/widget #2", "Could not read pull request details from the forge", "all 2/2 run slots are occupied",
 		"Already running", "acme/offline", "forge unavailable",
 		"forgejo/acme/widget", "Forgejo unavailable", "github/acme/widget", "GitHub unavailable",
-		"Current head already reviewed", "A review continuation made no progress beyond the previous run and stopped without a new verdict.")
+		"Latest commit already reviewed", "Review stalled without making progress and was stopped.")
 	dependency := tableRow(t, response.Body.String(), "acme/widget #8")
 	if dependency["State"] != "Dependency" || dependency["Reason"] != "open dependencies: acme/error-handling#8" {
 		t.Errorf("dependency row = %v", dependency)
 	}
 	reading = nil
 	response = visit(site, "/queue", session)
-	assertMonitoringPage(t, response.Code, response.Body.String(), "No completed sweep record is available")
+	assertMonitoringPage(t, response.Code, response.Body.String(), "No sweep has completed yet")
 }
 
 func TestOperatorLiveRunsShowStatusWithoutOpeningRunDirectories(t *testing.T) {
@@ -75,16 +75,16 @@ func TestOperatorLiveRunsShowStatusWithoutOpeningRunDirectories(t *testing.T) {
 	}}, Settings{})
 	session := signIn(t, site)
 	response := visit(site, "/live", session)
-	assertMonitoringPage(t, response.Code, response.Body.String(), "2 of 2 run slots occupied",
+	assertMonitoringPage(t, response.Code, response.Body.String(), "2 of 2 slots in use",
 		"acme/widget #3", "abcdef", "review (attempt 2)", "Explore", "explore codex",
-		"run-2", "starting", "timings command failed", "Worker timing records could not be read.",
+		"run-2", "starting", "timings command failed", "Could not read worker timings.",
 		// One run's timings could not be read, so the total is not known.
-		"Dispatched workers Unknown")
+		"Workers Unknown")
 	status.Runs = status.Runs[:1]
 	response = visit(site, "/live", session)
 	assertMonitoringPage(t, response.Code, response.Body.String())
 	capacity := visibleText(enclosing(t, response.Body.String(), `aria-label="Live capacity"`, "section"))
-	if !strings.Contains(capacity, "Dispatched workers 1 From live run records") {
+	if !strings.Contains(capacity, "Workers 1 Across active runs") {
 		t.Errorf("live capacity did not show the known worker total: %s", capacity)
 	}
 
@@ -95,31 +95,31 @@ func TestOperatorLiveRunsShowStatusWithoutOpeningRunDirectories(t *testing.T) {
 		Stages: []shell.StatusStage{}, Error: "2 run directories for minos-run-forgejo-acme-widget-pr3"}}
 	status = unsettled
 	response = visit(site, "/live", session)
-	assertMonitoringPage(t, response.Code, response.Body.String(), "Dispatched workers Unknown")
+	assertMonitoringPage(t, response.Code, response.Body.String(), "Workers Unknown")
 	card := enclosing(t, response.Body.String(), `data-live-key="live-run-`+unsettled.Runs[0].Unit+`"`, "section")
-	assertMonitoringPage(t, response.Code, card, "Stage count unknown", "Worker timing records could not be read.")
-	if strings.Contains(visibleText(card), "0 stages recorded") {
+	assertMonitoringPage(t, response.Code, card, "Stages unknown", "Could not read worker timings.")
+	if strings.Contains(visibleText(card), "No stages yet") {
 		t.Error("an unresolved run directory was shown as having recorded no stages")
 	}
-	if strings.Contains(response.Body.String(), "No dispatched workers are recorded yet.") {
+	if strings.Contains(response.Body.String(), "No workers started yet.") {
 		t.Error("a run whose directory could not be settled was shown as having recorded no workers")
 	}
 	status.Runs[0] = shell.StatusRun{Unit: "starting", Stage: "starting", Stages: []shell.StatusStage{}}
 	response = visit(site, "/live", session)
-	assertMonitoringPage(t, response.Code, response.Body.String(), "Dispatched workers 0", "0 stages recorded",
-		"No dispatched workers are recorded yet.")
+	assertMonitoringPage(t, response.Code, response.Body.String(), "Workers 0", "No stages yet",
+		"No workers started yet.")
 
 	status.Runs[0] = shell.StatusRun{Unit: "partial", Stage: "starting", RunDir: "/example",
 		Stages: []shell.StatusStage{}, Timings: json.RawMessage(`{"commands":[]}`)}
 	response = visit(site, "/live", session)
-	assertMonitoringPage(t, response.Code, response.Body.String(), "Dispatched workers Unknown", "0 stages recorded",
-		"Worker timing records could not be read.")
+	assertMonitoringPage(t, response.Code, response.Body.String(), "Workers Unknown", "No stages yet",
+		"Could not read worker timings.")
 
 	status.TimingsConfigured = false
 	response = visit(site, "/live", session)
-	assertMonitoringPage(t, response.Code, response.Body.String(), "Live worker timings are disabled.",
-		"Dispatched workers Unknown Live worker timings are disabled")
-	if strings.Contains(response.Body.String(), "No dispatched workers are recorded yet.") {
+	assertMonitoringPage(t, response.Code, response.Body.String(), "Live worker timings are off.",
+		"Workers Unknown Live worker timings are off")
+	if strings.Contains(response.Body.String(), "No workers started yet.") {
 		t.Error("disabled worker timings were shown as a pending recording")
 	}
 }
@@ -161,7 +161,7 @@ func TestOperatorRecentRunsShowArchivedEvidenceAndLegacyTimings(t *testing.T) {
 	assertMarkup(t, body, `datetime="2026-11-27T04:45:00Z"`, "&lt;script&gt;archive text&lt;/script&gt;")
 	assertMonitoringPage(t, response.Code, body, "Last 24 hours", "acme/widget #4", "Clean",
 		"10s", "Only generated output changed.", "failed-unit", "Failed", "1m 15s", "During setup — failed to clone",
-		"<script>archive text</script>", "legacy-unit", "Unknown", "45s of recorded activity",
+		"<script>archive text</script>", "legacy-unit", "Unknown", "45s (recorded steps)",
 		// The skipped clean run is counted as skipped and not as Clean.
 		"All 7", "Clean 0", "Changes requested 1", "Failed / incomplete 3", "Superseded / other 2", "Review skipped 1")
 	summary := visibleText(enclosing(t, body, `aria-label="Recent run outcomes"`, "section"))
@@ -176,7 +176,7 @@ func TestOperatorRecentRunsShowArchivedEvidenceAndLegacyTimings(t *testing.T) {
 		"changes-unit":    {"Changes requested", "Reason: During conclude — blocking findings stand"},
 		"incomplete-unit": {"Incomplete", "Failure: During review — model_providers.gateway: provider name must not be empty"},
 		"superseded-unit": {"Superseded", "Reason: During review — the pull request head changed"},
-		"recovered-unit":  {"Failed", "Duration unavailable", "No failure reason recorded."},
+		"recovered-unit":  {"Failed", "No duration", "No failure reason recorded."},
 	} {
 		card := visibleText(enclosing(t, body, unit, "article"))
 		for _, want := range shows {
@@ -222,11 +222,11 @@ func TestOperatorFindingsUseAuthorRepliesAndCurrentThreadState(t *testing.T) {
 	assertMarkup(t, home.Body.String(), `href="`+url+`"`)
 	page := visit(site, url+"?page=2", session)
 	assertMonitoringPage(t, page.Code, page.Body.String(), "Finding responses for acme/widget", "#9", "#8",
-		"Findings posted in review bodies are outside these counts.", "Marked rejected",
-		"Thread state unavailable", "Newer pull requests", "Older pull requests")
+		"Findings in review bodies are not counted.", "Rejected",
+		"Could not load threads", "Newer pull requests", "Older pull requests")
 	assertMarkup(t, page.Body.String(), "?page=3")
 	counts := tableRow(t, page.Body.String(), ">#9")
-	if counts["Resolved"] != "1" || counts["Marked rejected"] != "1" || counts["Open"] != "2" {
+	if counts["Resolved"] != "1" || counts["Rejected"] != "1" || counts["Open"] != "2" {
 		t.Errorf("pull request #9 does not count one resolved, one rejected and two open threads: %q", counts)
 	}
 	if missing := visit(site, "/repositories/forgejo/acme/other/findings", session); missing.Code != http.StatusNotFound {
@@ -290,8 +290,8 @@ func TestOverviewAllClearSaysWhichRunsItChecked(t *testing.T) {
 		runs int
 		want string
 	}{
-		{2, "no failed or incomplete runs in the last 24 hours."},
-		{recentLimit, "no failed or incomplete runs among the newest 60 of the last 24 hours; earlier ones are not checked."},
+		{2, "failed runs in the last 24 hours."},
+		{recentLimit, "failed runs among the latest 60 runs in the last 24 hours (earlier runs are not checked)."},
 	} {
 		clean := make([]shell.RecentRun, example.runs)
 		for i := range clean {
@@ -323,20 +323,20 @@ func TestOverviewAgreesWithQueueAboutSweepAttention(t *testing.T) {
 		{label: "work-in-progress branch", reason: `work-in-progress branch "wip/test"`, state: "WIP branch",
 			reasons:       []string{`work-in-progress branch "wip/test"`, "open dependencies: acme/other#8"},
 			routineReason: `work-in-progress branch "wip/test" open dependencies: acme/other#8`},
-		{label: "unavailable snapshot", reason: "pull request snapshot unavailable", warning: "pull request snapshot unavailable", state: "Unavailable"},
+		{label: "unavailable snapshot", reason: "pull request snapshot unavailable", warning: "Could not read pull request details from the forge", state: "Unavailable"},
 		{label: "unavailable dependency on a WIP branch", reason: `work-in-progress branch "wip/test"`,
 			reasons: []string{`work-in-progress branch "wip/test"`, "dependency state unavailable: forge timed out"},
 			warning: "dependency state unavailable: forge timed out", state: "Unavailable",
 			attentionReasons: []string{`work-in-progress branch "wip/test"`}},
-		{label: "stopped", reason: shell.StoppedHeadReason, warning: "A review continuation made no progress beyond the previous run and stopped without a new verdict.", state: "Stopped",
-			attentionReasons: []string{"A review command can clear the stop.", "Other admission rules still apply."}},
+		{label: "stopped", reason: shell.StoppedHeadReason, warning: "Review stalled without making progress and was stopped.", state: "Stopped",
+			attentionReasons: []string{"Post a review command on the pull request to clear the stop", "other admission rules still apply"}},
 		{label: "stopped and draft", reason: "draft", reasons: []string{"draft", shell.StoppedHeadReason},
-			warning: "A review continuation made no progress beyond the previous run and stopped without a new verdict.", state: "Stopped", attentionReasons: []string{"Draft pull request"}},
+			warning: "Review stalled without making progress and was stopped.", state: "Stopped", attentionReasons: []string{"Draft pull request"}},
 		{label: "unavailable state on a newly stopped head", reason: shell.StoppedHeadReason,
 			reasons: []string{shell.StoppedHeadReason, "dependency state unavailable: forge timed out",
 				`successor made no progress beyond stage "review" and published no new head or review`},
 			warning: "dependency state unavailable: forge timed out", state: "Unavailable",
-			attentionReasons: []string{"A review continuation made no progress beyond the previous run",
+			attentionReasons: []string{"Review stalled without making progress and was stopped.",
 				`successor made no progress beyond stage "review" and published no new head or review`}},
 		{label: "stop recorded as a cause", reason: `successor made no progress beyond stage "review" and published no new head or review`,
 			warning: "successor made no progress", state: "Stopped"},
@@ -421,7 +421,7 @@ func TestOverviewAgreesWithQueueAboutSweepAttention(t *testing.T) {
 }
 
 func TestOverviewAndDirectoryKeepValidRepositoriesAvailable(t *testing.T) {
-	const blockedReviews = "New reviews are blocked for every repository until all rejected repository files are fixed or removed."
+	const blockedReviews = "New reviews are paused for every repository until all invalid repository files are fixed or removed."
 	for _, tc := range []struct {
 		name, content, diagnostic string
 	}{
@@ -456,12 +456,12 @@ func TestOverviewAndDirectoryKeepValidRepositoriesAvailable(t *testing.T) {
 				t.Fatal("overview reported enrolment with a rejected configuration")
 			}
 			row := enclosing(t, response.Body.String(), ">bfj/estate</a>", "tr")
-			if !strings.Contains(visibleText(row), "quick mode · thorough depth") || tableRow(t, response.Body.String(), ">bfj/estate</a>")["Severity threshold"] != "Low" {
+			if !strings.Contains(visibleText(row), "Quick · Thorough depth") || tableRow(t, response.Body.String(), ">bfj/estate</a>")["Blocking severity"] != "Low" {
 				t.Fatalf("valid repository lost its configured settings: %s", row)
 			}
 			directory := visit(site, "/repositories", session)
 			assertMonitoringPage(t, directory.Code, directory.Body.String(),
-				"1 repository with valid configuration.", "Repository configuration rejected", blockedReviews, broken, tc.diagnostic, "bfj/estate", "quick · thorough")
+				"1 repository with valid configuration.", "Repository configuration rejected", blockedReviews, broken, tc.diagnostic, "bfj/estate", "Quick · Thorough")
 			if strings.Contains(strings.ToLower(visibleText(directory.Body.String())), "enrolled") {
 				t.Fatal("directory reported enrolment with a rejected configuration")
 			}
@@ -513,7 +513,7 @@ func TestOverviewAndDirectoryKeepValidRepositoriesAvailable(t *testing.T) {
 			assertMonitoringPage(t, directory.Code, directory.Body.String(), "1 enrolled repository across 1 forge.")
 			for _, screen := range []string{response.Body.String(), directory.Body.String()} {
 				content := strings.ToLower(visibleText(screen))
-				if strings.Contains(content, "new reviews are blocked") || strings.Contains(content, "valid configuration") {
+				if strings.Contains(content, "new reviews are paused") || strings.Contains(content, "valid configuration") {
 					t.Fatal("blocked review state remained after every rejected file was removed")
 				}
 			}
@@ -529,7 +529,7 @@ func TestOverviewReportsUnavailableReadingsWithoutAnAllClear(t *testing.T) {
 	site, _ := testSite(t, read, Settings{})
 	response := visit(site, "/", signIn(t, site))
 	assertMonitoringPage(t, response.Code, response.Body.String(), "Some checks could not be completed",
-		"No completed sweep record is available.", "No recent archive listing is available.")
+		"No sweep has completed yet.", "Recent run history is not configured.")
 	if strings.Contains(response.Body.String(), "Nothing needs attention") {
 		t.Fatal("overview reported an all-clear without a sweep or archive reading")
 	}
@@ -546,7 +546,7 @@ func TestOverviewReportsUnknownArchivedOutcome(t *testing.T) {
 	}
 	site, _ := testSite(t, read, Settings{})
 	response := visit(site, "/", signIn(t, site))
-	assertMonitoringPage(t, response.Code, response.Body.String(), "Outcome unknown for 1 recent run.")
+	assertMonitoringPage(t, response.Code, response.Body.String(), "1 recent run had an unknown outcome.")
 	if strings.Contains(response.Body.String(), "Nothing needs attention") {
 		t.Fatal("overview reported an all-clear without knowing every listed run's outcome")
 	}

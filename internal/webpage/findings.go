@@ -81,7 +81,7 @@ func readFindings(r *http.Request, read Readings, repo shell.RepoConfig) (findin
 		Workspace: repoWorkspace{
 			Repository: repo,
 			ActiveTab:  "findings",
-			Subtitle:   "Inline review threads on open, closed and merged pull requests. Findings posted in review bodies are outside these counts.",
+			Subtitle:   "Inline review threads across open, closed, and merged pull requests. Findings in review bodies are not counted.",
 		},
 		Repository: repo,
 		Page:       page,

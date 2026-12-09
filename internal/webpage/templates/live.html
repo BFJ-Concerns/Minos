@@ -3,7 +3,7 @@
 <div class="page-header">
 <div class="page-header-text">
 <h1>Live runs</h1>
-<p class="page-subtitle">{{len .Runs}} of {{.Status.MaxConcurrent}} run slots occupied. Read {{ago .Status.GeneratedAt}}.</p>
+<p class="page-subtitle">{{len .Runs}} of {{.Status.MaxConcurrent}} slots in use · Updated {{ago .Status.GeneratedAt}}</p>
 </div>
 <div class="page-actions">
 <a class="btn" href="/queue">{{template "icon-queue"}}<span>Queue</span></a>
@@ -23,7 +23,7 @@
 
 <section class="summary-strip" aria-label="Live capacity">
 <div class="summary-item">
-<span class="summary-label">Occupied slots</span>
+<span class="summary-label">Slots in use</span>
 <div class="summary-value">
 <span>{{len .Runs}} / {{.Status.MaxConcurrent}}</span>
 <span class="summary-note">({{.SlotPercent}}%)</span>
@@ -34,16 +34,16 @@
 </div>
 
 <div class="summary-item">
-<span class="summary-label">Dispatched workers</span>
+<span class="summary-label">Workers</span>
 {{- if not .Status.TimingsConfigured}}
 <div class="summary-value">Unknown</div>
-<span class="summary-note">Live worker timings are disabled</span>
+<span class="summary-note">Live worker timings are off</span>
 {{- else if .UnreadTimings}}
 <div class="summary-value">Unknown</div>
-<span class="summary-note">{{.TotalWorkers}} recorded; {{.UnreadTimings}} {{if eq .UnreadTimings 1}}run's{{else}}runs'{{end}} timings could not be read</span>
+<span class="summary-note">{{.TotalWorkers}} recorded · {{.UnreadTimings}} {{if eq .UnreadTimings 1}}run{{else}}runs{{end}} unreadable</span>
 {{- else}}
 <div class="summary-value">{{.TotalWorkers}}</div>
-<span class="summary-note">From live run records</span>
+<span class="summary-note">Across active runs</span>
 {{- end}}
 </div>
 </section>
@@ -62,7 +62,7 @@
 {{- if .Forge}}<span class="card-count">{{.Forge}}</span>{{end}}
 </h2>
 <div class="meta-strip">
-{{- if not .StagesKnown}}<span class="meta-item">Stage count unknown</span>{{else if not .Stages}}<span class="meta-item">0 stages recorded</span>{{end}}
+{{- if not .StagesKnown}}<span class="meta-item">Stages unknown</span>{{else if not .Stages}}<span class="meta-item">No stages yet</span>{{end}}
 {{- if .StartedAt}}<span class="meta-item">Started {{ago .StartedAt}}{{if .Elapsed}}<span>(<span data-elapsed-since="{{.StartedAt}}">{{.Elapsed}}</span>)</span>{{end}}</span>{{end}}
 {{- if .Head}}
 <span class="meta-item">Head
@@ -79,7 +79,7 @@
 {{- if .Unit}}<span class="meta-item">Unit <code>{{.Unit}}</code></span>{{end}}
 </div>
 </div>
-<a class="btn btn--sm" href="{{runDetailURL .DetailID}}">Inspect run detail</a>
+<a class="btn btn--sm" href="{{runDetailURL .DetailID}}">View details</a>
 </div>
 
 <div class="card-body stack">
@@ -109,20 +109,20 @@
 
 <div class="stack-sm">
 <div class="row-between">
-<h3>Dispatched workers</h3>
+<h3>Workers</h3>
 {{- if .Workers}}
-<span class="muted">{{len .Workers}} recorded{{if .ActiveWorkers}} · {{.ActiveWorkers}} active{{end}}</span>
+<span class="muted">{{len .Workers}} total{{if .ActiveWorkers}} · {{.ActiveWorkers}} active{{end}}</span>
 {{- end}}
 </div>
 {{- if not $.Status.TimingsConfigured}}
-<p class="muted">Live worker timings are disabled.</p>
+<p class="muted">Live worker timings are off. <a href="/settings#setting-runs.timings-command">Enable in settings</a></p>
 {{- else if .TimingsError}}
 {{- if .Error}}
-<p class="muted">Worker timing records could not be read. See the error above.</p>
+<p class="muted">Could not read worker timings. See the error above.</p>
 {{- else}}
 <div class="banner banner--danger" role="alert">
 <span class="banner-icon">{{template "icon-alert"}}</span>
-<div class="banner-body">Worker timing records could not be read.</div>
+<div class="banner-body">Could not read worker timings.</div>
 </div>
 {{- end}}
 {{- else if .Workers}}
@@ -151,7 +151,7 @@
 {{- end}}
 </ul>
 {{- else}}
-<p class="muted">No dispatched workers are recorded yet.</p>
+<p class="muted">No workers started yet.</p>
 {{- end}}
 </div>
 </div>
@@ -159,8 +159,8 @@
 {{- else}}
 <div class="empty-state">
 <span class="empty-state-icon" aria-hidden="true">{{template "icon-live"}}</span>
-<div class="empty-state-title">No runs are active</div>
-<p class="empty-state-copy">All {{.Status.MaxConcurrent}} run {{if eq .Status.MaxConcurrent 1}}slot is{{else}}slots are{{end}} idle. New pull requests admitted by webhook or sweep will appear here automatically.</p>
+<div class="empty-state-title">No active runs</div>
+<p class="empty-state-copy">All {{.Status.MaxConcurrent}} {{if eq .Status.MaxConcurrent 1}}slot is{{else}}slots are{{end}} idle. Pull requests picked up by webhooks or the next sweep will appear here automatically.</p>
 <div class="row">
 <a class="btn btn--sm" href="/queue">Check queue</a>
 <a class="btn btn--sm" href="/recent">View recent runs</a>

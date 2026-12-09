@@ -101,9 +101,29 @@ export function openPage(html, url = "http://minos.test/") {
   }
 
   const storage = new Map();
+  const parsedURL = new URL(url);
+  const windowListeners = new Map();
   const window = {
     document,
-    location: { href: url, assign(next) { window.location.href = next; } },
+    location: {
+      href: url,
+      hash: parsedURL.hash,
+      assign(next) {
+        window.location.href = next;
+        try { window.location.hash = new URL(next, url).hash; } catch (_) {}
+      },
+    },
+    addEventListener(type, listener) {
+      if (!windowListeners.has(type)) windowListeners.set(type, []);
+      windowListeners.get(type).push(listener);
+    },
+    removeEventListener(type, listener) {
+      const list = windowListeners.get(type);
+      if (list) windowListeners.set(type, list.filter((entry) => entry !== listener));
+    },
+    dispatchEvent(event) {
+      for (const listener of windowListeners.get(event.type) || []) listener.call(window, event);
+    },
     navigator: {},
     isSecureContext: false,
     localStorage: {
@@ -182,6 +202,22 @@ export function openPage(html, url = "http://minos.test/") {
       input.focus();
       input.value = text;
       input.dispatchEvent(new Event("input", { bubbles: true }));
+    },
+
+    change(control, value) {
+      if (control.type === "radio") {
+        const form = control.closest("form");
+        if (form) {
+          form.querySelectorAll('input[type="radio"]').forEach((other) => {
+            if (other.getAttribute("name") === control.getAttribute("name")) other.checked = other === control;
+          });
+        } else {
+          control.checked = true;
+        }
+      } else if (value !== undefined) {
+        control.value = value;
+      }
+      control.dispatchEvent(new Event("change", { bubbles: true }));
     },
   };
 }

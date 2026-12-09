@@ -6,8 +6,8 @@
 <div class="banner banner--warning" role="alert">
 <span class="banner-icon">{{template "icon-alert"}}</span>
 <div class="banner-body">
-<span class="banner-title">Last regeneration failed</span>
-<p>The last attempt to write the description failed {{ago .FailedAt}} for default branch commit <code>{{.Commit}}</code>.</p>
+<span class="banner-title">Last update failed</span>
+<p>Failed to regenerate the description {{ago .FailedAt}} for default branch commit <code>{{.Commit}}</code>.</p>
 </div>
 </div>
 {{- end}}
@@ -16,8 +16,8 @@
 <div class="banner banner--danger" role="alert">
 <span class="banner-icon">{{template "icon-alert"}}</span>
 <div class="banner-body">
-<span class="banner-title">Kept description could not be read</span>
-<p>The stored description record for {{.Repository.Owner}}/{{.Repository.Repo}} is unreadable. The next regeneration will replace it.</p>
+<span class="banner-title">Could not read saved description</span>
+<p>The saved description file for {{.Repository.Owner}}/{{.Repository.Repo}} is unreadable. The next update will replace it.</p>
 <pre>{{.ReadError}}</pre>
 </div>
 </div>
@@ -38,10 +38,10 @@
 </button>
 </span>
 </span>
-<span class="meta-item">Recorded {{ago .WrittenAt}}</span>
+<span class="meta-item">Updated {{ago .WrittenAt}}</span>
 </div>
 </div>
-<a class="btn btn--sm" href="{{$.Workspace.BasePath}}/settings#setting-description.enabled">Description setting</a>
+<a class="btn btn--sm" href="{{$.Workspace.BasePath}}/settings#setting-description.enabled">Configure</a>
 </div>
 <div class="card-body desc-split" data-desc-map-root>
 <div class="description-doc">{{markdown .Description}}</div>
@@ -52,16 +52,16 @@
 {{- else if .Repository.Description.Enabled}}
 <div class="empty-state">
 <span class="empty-state-icon" aria-hidden="true">{{template "icon-description"}}</span>
-<div class="empty-state-title">Description not written yet</div>
-<p class="empty-state-copy"><code>description.enabled</code> is on for {{.Repository.Owner}}/{{.Repository.Repo}}, and no description has been recorded yet. The next sweep will generate one from the default branch.</p>
-<a class="btn btn--sm" href="{{.Workspace.BasePath}}/settings#setting-description.enabled">Description setting</a>
+<div class="empty-state-title">Waiting for first update</div>
+<p class="empty-state-copy">Repository descriptions are enabled for {{.Repository.Owner}}/{{.Repository.Repo}}. The next sweep will generate one from the default branch.</p>
+<a class="btn btn--sm" href="{{.Workspace.BasePath}}/settings#setting-description.enabled">Configure</a>
 </div>
 {{- else}}
 <div class="empty-state">
 <span class="empty-state-icon" aria-hidden="true">{{template "icon-description"}}</span>
 <div class="empty-state-title">Repository description is off</div>
-<p class="empty-state-copy">Minos has no description for {{.Repository.Owner}}/{{.Repository.Repo}} because <code>description.enabled</code> is off. Enable it in repository settings to generate and maintain one whenever the default branch moves.</p>
-<a class="btn btn--primary btn--sm" href="{{.Workspace.BasePath}}/settings#setting-description.enabled">Enable description</a>
+<p class="empty-state-copy">Enable repository descriptions in settings so Minos maintains a structural overview of {{.Repository.Owner}}/{{.Repository.Repo}} for reviewers.</p>
+<a class="btn btn--primary btn--sm" href="{{.Workspace.BasePath}}/settings#setting-description.enabled">Enable in settings</a>
 </div>
 {{- end}}
 </div>

@@ -96,7 +96,7 @@ func TestRunDetailShowsALiveRunAndSaysWhenARunIsOutOfView(t *testing.T) {
 	}
 
 	missing := visit(site, "/runs/minos-run-gone", session)
-	assertMonitoringPage(t, missing.Code, missing.Body.String(), "This run is not in view", "minos-run-gone", "last 24 hours, up to 60 runs")
+	assertMonitoringPage(t, missing.Code, missing.Body.String(), "Run not found", "minos-run-gone", "last 24 hours, up to 60 runs")
 }
 
 func TestRunDetailSaysWhichReadingFailed(t *testing.T) {
@@ -108,7 +108,7 @@ func TestRunDetailSaysWhichReadingFailed(t *testing.T) {
 	session := signIn(t, site)
 	response := visit(site, "/runs/minos-run-widget-4-first.tar.zst", session)
 	assertMonitoringPage(t, response.Code, response.Body.String(),
-		"Live runs could not be read: service.toml unreadable", "Verify finding 1")
+		"Could not read live runs: service.toml unreadable", "Verify finding 1")
 }
 
 func TestRunDetailDistinguishesUnknownCountsFromZero(t *testing.T) {
@@ -125,15 +125,15 @@ func TestRunDetailDistinguishesUnknownCountsFromZero(t *testing.T) {
 	site, _ := testSite(t, read, Settings{})
 	session := signIn(t, site)
 	for _, example := range []struct{ id, workers, stages string }{
-		{"unreadable", "Unknown", "Stage count unknown"},
+		{"unreadable", "Unknown", "Stages unknown"},
 		{"starting", "0", "0 stages recorded"},
 		{"partial-live", "Unknown", "0 stages recorded"},
 		{"known-empty", "0", "0 stages recorded"},
 		{"partial", "Unknown", "0 stages recorded"},
-		{"no-record", "Unknown", "Stage count unknown"},
+		{"no-record", "Unknown", "Stages unknown"},
 	} {
 		response := visit(site, "/runs/"+example.id, session)
-		assertMonitoringPage(t, response.Code, response.Body.String(), "Dispatched workers "+example.workers, example.stages)
+		assertMonitoringPage(t, response.Code, response.Body.String(), "Workers "+example.workers, example.stages)
 	}
 }
 
@@ -141,18 +141,18 @@ func TestRunDetailDoesNotClaimAbsenceFromAReadingItCouldNotTake(t *testing.T) {
 	for _, source := range []string{"live", "archive", "disabled archive"} {
 		t.Run(source, func(t *testing.T) {
 			read := runReadings(shell.StatusDocument{}, nil)
-			want := "Archived run listings are disabled."
+			want := "Archived run history is not configured."
 			switch source {
 			case "live":
 				read.Status = func(context.Context) (shell.StatusDocument, error) {
 					return shell.StatusDocument{}, errors.New("no status connection")
 				}
-				want = "Live runs could not be read: no status connection"
+				want = "Could not read live runs: no status connection"
 			case "archive":
 				read.RecentRuns = func(context.Context, int, int) ([]shell.RecentRun, time.Time, error) {
 					return nil, time.Time{}, errors.New("no archive connection")
 				}
-				want = "Archived runs could not be read: no archive connection"
+				want = "Could not read archived runs: no archive connection"
 			default:
 				read.RecentRuns = func(context.Context, int, int) ([]shell.RecentRun, time.Time, error) {
 					return nil, time.Time{}, nil
@@ -160,8 +160,8 @@ func TestRunDetailDoesNotClaimAbsenceFromAReadingItCouldNotTake(t *testing.T) {
 			}
 			site, _ := testSite(t, read, Settings{})
 			response := visit(site, "/runs/run-to-find", signIn(t, site))
-			assertMonitoringPage(t, response.Code, response.Body.String(), "Run location unknown", "The available readings did not show run-to-find", want)
-			if strings.Contains(visibleText(response.Body.String()), "No run named") {
+			assertMonitoringPage(t, response.Code, response.Body.String(), "Could not locate run", "Could not check all run sources for run-to-find", want)
+			if strings.Contains(visibleText(response.Body.String()), "No active or recent run matches") {
 				t.Fatal("run detail claimed absence from an unread source")
 			}
 		})
@@ -182,11 +182,11 @@ func TestTimingsCompareTheWindowsRunsByPhaseAndEngine(t *testing.T) {
 	response := visit(site, "/timings", session)
 	body := response.Body.String()
 	assertMonitoringPage(t, response.Code, body,
-		"Median run", "1m 30s", "10m 00s", "Straggling phases",
+		"Median run", "1m 30s", "10m 00s", "Slow phases",
 		"verify", "explore", "1 straggling",
 		"gpt-6.2-sol", "claude-opus-5-5", "acme/widget #5", "Verify finding 1",
 		"Median run 1m 30s From 2 of 3 archived runs recording a duration",
-		"95th percentile 10m 00s From the same 2 runs", "5h 00m of recorded activity")
+		"95th percentile 10m 00s From the same 2 runs", "5h 00m (recorded steps)")
 	assertMarkup(t, body, `href="/runs/minos-run-widget-4-first.tar.zst"`)
 	if strings.Index(body, ">verify<") > strings.Index(body, ">explore<") {
 		t.Error("phases were not listed slowest first")
@@ -196,7 +196,7 @@ func TestTimingsCompareTheWindowsRunsByPhaseAndEngine(t *testing.T) {
 		return nil, time.Time{}, nil
 	}}, Settings{})
 	response = visit(disabled, "/timings", signIn(t, disabled))
-	assertMonitoringPage(t, response.Code, response.Body.String(), "Archived run listings are disabled")
+	assertMonitoringPage(t, response.Code, response.Body.String(), "Run history is not configured")
 }
 
 func keptWalkthrough(number int64, kept time.Time, overview string, files ...string) shell.KeptWalkthrough {
@@ -240,8 +240,8 @@ func TestWalkthroughsShowTheKeptWalkthroughOfEachPullRequest(t *testing.T) {
 	body := response.Body.String()
 	assertMonitoringPage(t, response.Code, body,
 		"acme/widget #12", "acme/widget #9", "Newest change.", "Parsing", "parse.go",
-		"Client", "GET /widget", "model-w", "model-d", "read what changed since",
-		"Walkthroughs could not be read for acme/other: permission denied", "Unreadable")
+		"Client", "GET /widget", "model-w", "model-d", "Reviewed changes since",
+		"Could not read walkthroughs for acme/other: permission denied", "Unreadable")
 	if strings.Contains(body, "Older change.") {
 		t.Error("an unchosen walkthrough was shown in full")
 	}
@@ -262,5 +262,5 @@ func TestWalkthroughsSayHowToKeepOneWhenNoneIsKept(t *testing.T) {
 	read.Walkthroughs = func(shell.RepoConfig) ([]shell.KeptWalkthrough, error) { return nil, nil }
 	site, _ := testSite(t, read, Settings{})
 	response := visit(site, "/walkthroughs", signIn(t, site))
-	assertMonitoringPage(t, response.Code, response.Body.String(), "No walkthrough is kept", "0 of 1 enrolled repository has it on")
+	assertMonitoringPage(t, response.Code, response.Body.String(), "No walkthroughs yet", "enabled on 0 of 1 enrolled repository")
 }

@@ -25,6 +25,7 @@ before(async () => {
     ["live", "Sample", "/live"],
     ["liveProgressed", "Progressed", "/live"],
     ["failures", "Sample", "/failures"],
+    ["settings", "Sample", "/settings"],
   ]) {
     await preview.scenario(scenario);
     pages[name] = await preview.page(path);
@@ -66,8 +67,8 @@ describe("live refresh", () => {
   test("the overview describes automatic refresh while its readings show problems", () => {
     const page = openPage(pages.overviewUnavailable.html);
     assert.deepEqual(liveControl(page), { state: "active", label: "Auto-refresh" });
-    assert.match(liveTooltip(page), /Page refreshes every 30s/);
-    assert.match(page.document.querySelector("[data-live-root]").textContent, /Live status could not be read/);
+    assert.match(liveTooltip(page), /Refreshes every 30s/);
+    assert.match(page.document.querySelector("[data-live-root]").textContent, /Could not read live run status/);
   });
 
   test("keeps the reading, the filter and the focus through a success, a reading held past its deadline and a recovery", async () => {
@@ -138,7 +139,7 @@ describe("live refresh", () => {
       await page.advance(screen.interval - 1);
       assert.deepEqual(liveControl(page), {state: "active", label: "Updating…"});
       await page.advance(1);
-      assert.deepEqual(liveControl(page), {state: "active", label: "Slow reading…"});
+      assert.deepEqual(liveControl(page), {state: "active", label: "Still updating…"});
       assert.match(liveTooltip(page), new RegExp(screen.interval / 1_000 + "s interval"));
 
       await page.advance(screen.interval);
@@ -152,7 +153,7 @@ describe("live refresh", () => {
       assert.equal(page.requests.length, 2);
       await page.advance(READING_DEADLINE - 1);
       assert.equal(page.requests[1].aborted, false);
-      assert.equal(liveControl(page).label, "Slow reading…");
+      assert.equal(liveControl(page).label, "Still updating…");
       await page.advance(1);
       assert.equal(page.requests[1].aborted, true);
       assert.equal(liveControl(page).state, "error");
@@ -168,7 +169,7 @@ describe("live refresh", () => {
       await page.advance(screen.interval - 1);
       assert.equal(liveControl(page).label, "Retrying… · " + retryAge);
       await page.advance(1);
-      assert.equal(liveControl(page).label, "Slow retry… · " + retryAge);
+      assert.equal(liveControl(page).label, "Still retrying… · " + retryAge);
       await page.respond(pages[screen.initial].html);
       assert.deepEqual(liveControl(page), {state: "active", label: "Auto-refresh"});
       assert.ok(!root.textContent.includes(screen.changed));
@@ -182,13 +183,13 @@ describe("live refresh", () => {
 
     page.document.hidden = true;
     await page.respond(pages.queueUnreadable.html, pages.queueUnreadable.status);
-    assert.match(liveTooltip(page), /Automatic retry waits for this tab to be visible/);
+    assert.match(liveTooltip(page), /Will retry when this tab is visible/);
     const waiting = rowFor(page, "#51");
     assert.ok(waiting, "the last reading still contains the waiting pull request");
     assert.ok(shown(waiting), "the last reading stays on screen");
     await page.advance(QUEUE_INTERVAL * 2);
     assert.equal(page.requests.length, 1, "a hidden tab does not retry");
-    assert.match(liveTooltip(page), /Automatic retry waits for this tab to be visible/);
+    assert.match(liveTooltip(page), /Will retry when this tab is visible/);
 
     page.document.hidden = false;
     await page.advance(QUEUE_INTERVAL);
@@ -201,10 +202,10 @@ describe("live refresh", () => {
   test("the last refresh keeps ageing while automatic refresh is paused", async () => {
     const page = openPage(pages.queue.html, "http://minos.test/queue");
     page.click(page.document.querySelector("[data-live-pause]"));
-    assert.match(liveTooltip(page), /Page refreshed just now/);
+    assert.match(liveTooltip(page), /Last updated just now/);
     await page.advance(60_000);
     assert.equal(page.requests.length, 0);
-    assert.match(liveTooltip(page), /Live updates paused.*Page refreshed 1 minute ago/);
+    assert.match(liveTooltip(page), /Auto-refresh paused.*Last updated 1 minute ago/);
   });
 
   test("manual readings show progress while paused, and errors retry only once resumed", async () => {
@@ -218,11 +219,11 @@ describe("live refresh", () => {
 
     page.click(refresh);
     assert.deepEqual(liveControl(page), {state: "paused", label: "Updating…"});
-    assert.match(liveTooltip(page), /Live updates paused/);
+    assert.match(liveTooltip(page), /Auto-refresh paused/);
     await page.advance(QUEUE_INTERVAL - 1);
     assert.equal(liveControl(page).label, "Updating…");
     await page.advance(1);
-    assert.deepEqual(liveControl(page), {state: "paused", label: "Slow reading…"});
+    assert.deepEqual(liveControl(page), {state: "paused", label: "Still updating…"});
     await page.respond(pages.queueNothingWaiting.html);
     assert.deepEqual(liveControl(page), {state: "paused", label: "Paused"});
     assert.equal(rowFor(page, "#51"), null);
@@ -230,24 +231,24 @@ describe("live refresh", () => {
     page.click(refresh);
     await page.respond(pages.queueUnreadable.html, pages.queueUnreadable.status);
     assert.equal(liveControl(page).state, "error", "an error fails on arrival");
-    assert.match(liveControl(page).label, /^Paused · failed/);
-    assert.match(liveTooltip(page), /Live updates paused/);
-    assert.doesNotMatch(liveTooltip(page), /Retries automatically/);
+    assert.match(liveControl(page).label, /^Paused · update failed/);
+    assert.match(liveTooltip(page), /Auto-refresh paused/);
+    assert.doesNotMatch(liveTooltip(page), /Will retry automatically/);
     await page.advance(QUEUE_INTERVAL);
     assert.equal(page.requests.length, 2, "paused failures do not retry on their own");
 
     page.click(refresh);
     assert.match(liveControl(page).label, /^Retrying…/);
     await page.advance(QUEUE_INTERVAL);
-    assert.match(liveControl(page).label, /^Slow retry…/);
-    assert.match(liveTooltip(page), /taking longer.*Live updates paused/);
+    assert.match(liveControl(page).label, /^Still retrying…/);
+    assert.match(liveTooltip(page), /Taking longer.*Auto-refresh paused/);
     await page.respond(pages.queueUnreadable.html, pages.queueUnreadable.status);
-    assert.match(liveControl(page).label, /^Paused · failed/);
+    assert.match(liveControl(page).label, /^Paused · update failed/);
 
     page.click(refresh);
     await page.respond(pages.queueNothingWaiting.html);
     assert.deepEqual(liveControl(page), {state: "paused", label: "Paused"});
-    assert.match(liveTooltip(page), /Live updates paused/);
+    assert.match(liveTooltip(page), /Auto-refresh paused/);
     assert.doesNotMatch(liveTooltip(page), /failed|old/);
     assert.equal(pause.getAttribute("aria-pressed"), "true");
     assert.equal(rowFor(page, "#51"), null);
@@ -255,7 +256,7 @@ describe("live refresh", () => {
     page.click(refresh);
     await page.respond(pages.queueUnreadable.html, pages.queueUnreadable.status);
     page.click(pause);
-    assert.match(liveTooltip(page), /Retries automatically/);
+    assert.match(liveTooltip(page), /Will retry automatically/);
     await page.advance(QUEUE_INTERVAL);
     assert.equal(page.requests.length, 6);
     await page.respond(pages.queue.html);
@@ -282,13 +283,13 @@ describe("live refresh", () => {
     assert.equal(page.document.activeElement, input);
     assert.ok(shown(rowFor(page, "#50")), "a failed reading leaves the last one on screen");
     assert.equal(liveControl(page).label, "Update failed · 0s old");
-    assert.match(liveTooltip(page), /Automatic retry waits while you edit a field/);
+    assert.match(liveTooltip(page), /Will retry once you finish editing/);
     await page.advance(QUEUE_INTERVAL);
     assert.equal(page.requests.length, 2, "editing holds back the due retry");
     assert.equal(liveControl(page).label, "Update failed · 30s old");
     await page.advance(1_000);
     assert.equal(liveControl(page).label, "Update failed · 31s old");
-    assert.match(liveTooltip(page), /Shown data is 31s old.*Automatic retry waits while you edit a field/);
+    assert.match(liveTooltip(page), /Shown data is 31s old.*Will retry once you finish editing/);
 
     page.click(refresh);
     assert.equal(liveControl(page).label, "Retrying… · 31s old");
@@ -364,5 +365,48 @@ describe("filters", () => {
     page.click(page.document.querySelector('[data-filter-pill="all"]'));
     assert.ok(rows.every(shown));
     assert.equal(page.document.querySelector("[data-filter-status]").textContent, "");
+  });
+});
+
+describe("settings progressive controls", () => {
+  test("auto-opens a deep-linked setting card and hides empty sections while searching", () => {
+    const page = openPage(pages.settings.html, "http://minos.test/settings#setting-walkthrough.enabled");
+    const target = page.document.getElementById("setting-walkthrough.enabled");
+    assert.ok(target, "walkthrough.enabled setting card exists");
+    assert.equal(target.open, true, "deep-linked setting card opens automatically");
+
+    const input = page.document.querySelector("[data-filter-input]");
+    page.type(input, "walkthrough");
+    const serviceScope = page.document.getElementById("scope-service");
+    const repoScope = page.document.getElementById("scope-repositories");
+    assert.ok(!shown(serviceScope), "service scope hides when no service settings match");
+    assert.ok(shown(repoScope), "repository defaults scope stays visible");
+    const identityJump = page.document.querySelector('[data-filter-jump="group-identity"]');
+    const contextJump = page.document.querySelector('[data-filter-jump="group-context"]');
+    assert.ok(!shown(identityJump), "jump link for hidden group hides");
+    assert.ok(shown(contextJump), "jump link for matching group stays visible");
+  });
+
+  test("toggles filing destination fields based on the selected kind", () => {
+    const page = openPage(pages.settings.html, "http://minos.test/settings");
+    const form = page.document.querySelector("[data-filing-form]");
+    const repoField = form.querySelector('[data-filing-field="repository"]');
+    const pathField = form.querySelector('[data-filing-field="path"]');
+
+    // Default kind is pull-request-comment: both target repository and file path are hidden.
+    assert.equal(repoField.hidden, true);
+    assert.equal(pathField.hidden, true);
+
+    // Switch to file: both show.
+    const fileRadio = form.querySelector('[data-filing-kind][value="file"]');
+    page.change(fileRadio);
+    assert.equal(repoField.hidden, false);
+    assert.equal(pathField.hidden, false);
+
+    // Switch to issue: repository shows, file path hides.
+    const issueRadio = form.querySelector('[data-filing-kind][value="issue"]');
+    page.change(issueRadio);
+    assert.equal(repoField.hidden, false);
+    assert.equal(pathField.hidden, true);
   });
 });

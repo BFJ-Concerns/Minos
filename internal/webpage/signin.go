@@ -112,7 +112,7 @@ func (site *site) showSignIn(w http.ResponseWriter, r *http.Request) {
 func (site *site) signIn(w http.ResponseWriter, r *http.Request) {
 	form := signInForm{Next: localPath(r.PostFormValue("next"))}
 	if !site.attempts.admit(site.now()) {
-		site.render(w, http.StatusTooManyRequests, signInPage, form, "Too many attempts at once. Wait a moment and try again.")
+		site.render(w, http.StatusTooManyRequests, signInPage, form, "Too many sign-in attempts. Wait a moment and try again.")
 		return
 	}
 	credential, err := site.credential()
@@ -121,7 +121,7 @@ func (site *site) signIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !sameSecret(r.PostFormValue("credential"), credential) {
-		site.render(w, http.StatusUnauthorized, signInPage, form, "That is not the operator credential.")
+		site.render(w, http.StatusUnauthorized, signInPage, form, "Incorrect operator credential.")
 		return
 	}
 	key, err := site.keys.derive(credential)
@@ -146,7 +146,7 @@ func (site *site) signOut(w http.ResponseWriter, r *http.Request) {
 func (site *site) credentialUnavailable(w http.ResponseWriter, err error) {
 	log.Printf("web page: operator credential %s: %v", site.credentialFile, err)
 	site.render(w, http.StatusServiceUnavailable, signInPage, signInForm{Next: "/"},
-		"Nobody can sign in: the service could not read its operator credential. Its log says why.")
+		"Sign-in is currently unavailable because the service could not read its credential file. Check the service logs for details.")
 }
 
 func startSession(w http.ResponseWriter, r *http.Request, key []byte) {

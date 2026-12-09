@@ -55,10 +55,10 @@ func showRepositories(_ *http.Request, read Readings) (any, error) {
 		entry := repositoryDirectoryEntry{
 			RepoConfig:  repo,
 			BotLogin:    cfg.BotLogin(repo.Forge),
-			ReviewMode:  defaultString(repo.Review.Mode, "specialist"),
-			ReviewDepth: defaultString(repo.Review.Depth, "standard"),
+			ReviewMode:  choiceLabel("review.mode", defaultString(repo.Review.Mode, "specialist")),
+			ReviewDepth: choiceLabel("review.depth", defaultString(repo.Review.Depth, "standard")),
 			Threshold:   defaultString(repo.Review.Threshold, "High"),
-			FilingKind:  defaultString(repo.FilingDestination.Kind, shell.FilingKindPullRequestComment),
+			FilingKind:  filingKindLabel(defaultString(repo.FilingDestination.Kind, shell.FilingKindPullRequestComment)),
 		}
 		if read.RepositoryDescription != nil {
 			desc, failure, err := read.RepositoryDescription(repo)
@@ -86,4 +86,19 @@ func defaultString(value, fallback string) string {
 		return fallback
 	}
 	return value
+}
+
+func filingKindLabel(kind string) string {
+	switch kind {
+	case shell.FilingKindPullRequestComment:
+		return "PR comment"
+	case shell.FilingKindFile:
+		return "Repository file"
+	case shell.FilingKindIssue:
+		return "Repository issue"
+	case shell.FilingKindNone:
+		return "None"
+	default:
+		return kind
+	}
 }

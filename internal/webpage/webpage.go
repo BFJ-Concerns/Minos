@@ -31,7 +31,7 @@ type NavGroup string
 
 const (
 	NavMonitor       NavGroup = "Monitor"
-	NavHistory       NavGroup = "History & Insights"
+	NavHistory       NavGroup = "History"
 	NavReliability   NavGroup = "Reliability"
 	NavConfiguration NavGroup = "Configuration"
 )
@@ -274,7 +274,7 @@ func (site *site) fail(w http.ResponseWriter, r *http.Request, page Page, err er
 	if page.Title != "" {
 		failed.Title = page.Title
 	} else if unknownAddress {
-		failed.Title = "No screen at this address"
+		failed.Title = "Page not found"
 	}
 	failed.NavKey = page.activeNavKey()
 	liveRetry := page.Refresh > 0 && status != http.StatusNotFound
@@ -299,5 +299,5 @@ func (site *site) fail(w http.ResponseWriter, r *http.Request, page Page, err er
 
 // unknownAddress answers a path no screen is served at.
 func (site *site) unknownAddress(w http.ResponseWriter, r *http.Request) {
-	site.fail(w, r, Page{}, fmt.Errorf("no screen is served at %s: %w", r.URL.Path, ErrNotFound))
+	site.fail(w, r, Page{}, fmt.Errorf("no page exists at %s: %w", r.URL.Path, ErrNotFound))
 }

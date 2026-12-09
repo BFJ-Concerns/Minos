@@ -3,7 +3,7 @@
 <div class="page-header">
 <div class="page-header-text">
 <h1>Failure ledger</h1>
-<p class="page-subtitle">Recorded non-clean run endings and stopped-head status faults.</p>
+<p class="page-subtitle">Failed runs, incomplete reviews, and status-update errors.</p>
 </div>
 <div class="page-actions">
 <a class="btn btn--sm" href="/salvage">Crash salvage</a>
@@ -14,7 +14,7 @@
 {{- with .ReadError}}
 <div class="banner banner--warning" role="status">
 <span class="banner-icon">{{template "icon-alert"}}</span>
-<div class="banner-body"><span class="banner-title">Failure records could not be read in full</span><pre>{{.}}</pre></div>
+<div class="banner-body"><span class="banner-title">Could not read all failure records</span><pre>{{.}}</pre></div>
 </div>
 {{- end}}
 
@@ -36,13 +36,13 @@
 </div>
 
 <div class="summary-item">
-<span class="summary-label">Ledger sources</span>
+<span class="summary-label">Log sources</span>
 <div class="summary-value">{{len .Sources}}</div>
 </div>
 </section>
 
 <details class="disclosure">
-<summary>Ledger source paths</summary>
+<summary>Log file paths</summary>
 <div class="disclosure-body"><pre>{{join .Sources "\n"}}</pre></div>
 </details>
 {{- end}}
@@ -105,10 +105,11 @@
 <div class="empty-state">
 <span class="empty-state-icon" aria-hidden="true">{{template "icon-failures"}}</span>
 {{- if .Sources}}
-<div class="empty-state-title">No failure entries recorded</div>
+<div class="empty-state-title">No failures recorded</div>
 {{- else}}
-<div class="empty-state-title">No failure ledger is configured</div>
-<a class="btn btn--sm" href="/settings">Open service settings</a>
+<div class="empty-state-title">Failure logging is not configured</div>
+<p class="empty-state-copy">Set a local failure log or failures repository in service settings to record failures here.</p>
+<a class="btn btn--sm" href="/settings#setting-runs.failure-log">Configure in settings</a>
 {{- end}}
 </div>
 {{- end}}
