@@ -928,8 +928,9 @@ review.
 Minos keeps the pull request's summary comment current. A clean or
 changes-requested summary records the result for the head it names.
 The reaction or label and any enabled commit status provide additional
-signals. An incomplete summary names the stage that stopped where the
-driver has a diagnostic for it. The run report holds the details.
+signals. An incomplete summary names the part of the run that stopped
+where it has wording for that part, and otherwise says the review
+stopped before recording a result. The run report holds the details.
 
 The review and repository-brief workflows run through `adjudicated-review`.
 The wrapper finds the launcher in the sibling `runtime/` directory. It
