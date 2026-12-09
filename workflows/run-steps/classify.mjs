@@ -49,8 +49,9 @@ export function groupFindings(verdict, threshold) {
 // filed. Each finding goes to the destination its path routes to
 // (filing-rules.mjs), so only those destinations are read. Where every
 // finding goes to one, what it holds; where they go to several, what each
-// holds under a heading naming the destination and the findings, by group
-// and key, that would be filed there.
+// holds under a heading the stage's prompt describes (judgements/
+// verdict-classification.md): "### <place>, where `<group> <key>`, …
+// would be filed", naming every finding in exactly one heading.
 export async function filedEntries(run, rules, snapshot, findings = {}) {
   if (rules.length === 1) {
     const { match, ...destination } = rules[0];
@@ -63,10 +64,27 @@ export async function filedEntries(run, rules, snapshot, findings = {}) {
   if (reached.length <= 1) return destinationEntries(run, (reached[0] ?? destinations.at(-1)).destination, snapshot);
   const sections = [];
   for (const { destination, entries } of reached) {
-    const labels = entries.map(({ label }) => `\`${label}\``).join(", ");
-    sections.push(`### ${destinationText(destination)}, where ${labels} would be filed\n\n${await destinationEntries(run, destination, snapshot)}`);
+    const labels = entries.map(({ label }) => codeSpan(label)).join(", ");
+    sections.push(`### ${placeText(destination)}, where ${labels} would be filed\n\n${await destinationEntries(run, destination, snapshot)}`);
   }
   return sections.join("\n\n");
+}
+
+// A place in a heading: where it is, and for the none kind that nothing
+// sent there is kept.
+function placeText(destination) {
+  return destination.kind === "none" ? "nowhere (the project keeps no advice sent here)" : destinationText(destination);
+}
+
+// Text as one Markdown code span, whatever backticks it holds: the fence is
+// a run of backticks longer than any inside, padded where the text begins
+// or ends with one. A key made from a finding's place and title (findingKey)
+// may hold backticks.
+export function codeSpan(text) {
+  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = "`".repeat(longest + 1);
+  const pad = text.startsWith("`") || text.endsWith("`") ? " " : "";
+  return `${fence}${pad}${text}${pad}${fence}`;
 }
 
 async function destinationEntries(run, destination, snapshot) {

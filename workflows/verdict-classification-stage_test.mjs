@@ -7,7 +7,7 @@ import test from "node:test";
 
 import { judgementArgs } from "./judgement-stage.mjs";
 import { decisionFrom, stage } from "./judgements/verdict-classification.mjs";
-import { classify, filedEntries, groupFindings } from "./run-steps/classify.mjs";
+import { classify, codeSpan, filedEntries, groupFindings } from "./run-steps/classify.mjs";
 import { operationRoot } from "./temporary-directory-fixture.mjs";
 import { DECISION_KIND } from "./verdict-classification.mjs";
 
@@ -223,7 +223,7 @@ function git(cwd, ...args) {
 // orientation naming one guidance document, a forge holding one earlier
 // thread and one review with a folded finding, and a stage that answers as
 // told.
-function fixtureRun(t, { answer, filing = { kind: "file", path: "ISSUES.md" }, otherReviews = [], issues } = {}) {
+function fixtureRun(t, { answer, filing = { kind: "file", path: "ISSUES.md" }, rules = [filing], otherReviews = [], issues } = {}) {
   const root = operationRoot(t, "minos-classify-");
   const workspace = join(root, "workspace");
   mkdirSync(workspace, { recursive: true });
@@ -270,7 +270,7 @@ function fixtureRun(t, { answer, filing = { kind: "file", path: "ISSUES.md" }, o
   return {
     asked, snapshot,
     run: {
-      env: { ...process.env, MINOS_REVIEW_THRESHOLD: "High", MINOS_FILING_RULES: JSON.stringify([filing]) },
+      env: { ...process.env, MINOS_REVIEW_THRESHOLD: "High", MINOS_FILING_RULES: JSON.stringify(rules) },
       head,
       target: targetCommit,
       runDir: root,
@@ -388,6 +388,48 @@ test("classification is shown what is on file where this round's findings would 
   assert.equal(await filedEntries(run, catchAllFirst, snapshot, findings), "- Use the shared parser.\n");
   assert.equal(await filedEntries(run, [{ match: ["docs/**"], kind: "pull-request-comment" }, filing], snapshot, { main: [{ key: "logic-1", path: "src/parser.go" }] }),
     "- Use the shared parser.\n");
+});
+
+test("the stage's input names every confirmed finding in exactly one heading, in the shape its prompt describes", async (t) => {
+  const filing = { kind: "file", path: "ISSUES.md" };
+  const finding = (id, path, title) => ({ ...verdict.confirmedFindings[0], id, path, title });
+  // A finding with no id is keyed by its place and title, which may hold
+  // commas and backticks.
+  const unnamed = { ...finding(undefined, "docs/a.md", "Uses `x`, not `y`") };
+  delete unnamed.id;
+  const main = { status: "complete", confirmedFindings: [finding("logic-1", "src/parse.go", "One"), unnamed] };
+  const brief = { status: "complete", confirmedFindings: [finding("brief-1", "vendor/x.go", "Two")] };
+  const answer = {
+    main: { verdict: "clean", basis: "Advice.", findings: [disposition({ key: "logic-1", gating: false })] },
+    brief: { verdict: "clean", basis: "Advice.", findings: [disposition({ key: "brief-1", gating: false })] },
+  };
+  const { run, asked } = fixtureRun(t, {
+    filing,
+    rules: [{ match: ["docs/**"], kind: "pull-request-comment" }, { match: ["vendor/**"], kind: "none" }, filing],
+    answer: (count) => {
+      const keys = asked[count - 1].given.findings.main.map(({ key }) => key);
+      return { ...answer, main: { ...answer.main, findings: keys.map((key) => disposition({ key, gating: false })) } };
+    },
+  });
+  await classify(run, { review: main, briefReview: brief });
+  const { given } = asked[0];
+  assert.equal(stage.inputProblem(given), null);
+
+  const headings = given.filedEntries.split("\n").filter((line) => /^### .*, where .* would be filed$/.test(line));
+  const named = [...given.findings.main.map(({ key }) => `main ${key}`), ...given.findings.brief.map(({ key }) => `brief ${key}`)];
+  for (const label of named)
+    assert.equal(headings.filter((heading) => heading.includes(codeSpan(label))).length, 1, label);
+  assert.deepEqual(headings, [
+    `### a comment on the pull request, where ${codeSpan(named[1])} would be filed`,
+    "### nowhere (the project keeps no advice sent here), where `brief brief-1` would be filed",
+    "### the file ISSUES.md on owner/repo, where `main logic-1` would be filed",
+  ]);
+});
+
+test("a label becomes one Markdown code span whatever backticks it holds", () => {
+  assert.equal(codeSpan("main logic-1"), "`main logic-1`");
+  assert.equal(codeSpan('main ["a.go",3,"uses `x`, not y"]'), '``main ["a.go",3,"uses `x`, not y"]``');
+  assert.equal(codeSpan("main `x``"), "``` main `x`` ```");
 });
 
 test("an external file destination is read on its repository's default branch", async (t) => {

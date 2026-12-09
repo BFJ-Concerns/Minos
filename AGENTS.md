@@ -210,8 +210,10 @@ other case, archiving included.
   finding the author already has or, for a finding below the threshold,
   of an entry the filing destination already holds (`already-raised`)
   (`workflows/compose-review-publication.mjs`). The classification stage
-  is shown the destination's entries for that (`filedEntries` in
-  `workflows/run-steps/classify.mjs`). The one exception is a
+  is shown the entries for that at the destinations the round's findings
+  would be filed to, each under a heading naming its findings where there
+  are several, and a finding restates only an entry at its own
+  (`filedEntries` in `workflows/run-steps/classify.mjs`). The one exception is a
   repository that sets `review.file-safeguard-requests`, off by default:
   its `speculative-hardening` findings go to the filing destination as
   safeguard requests, each marked as no defect.
