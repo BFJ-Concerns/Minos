@@ -46,8 +46,8 @@ function enumeratedArgs(
     // a configured secondary repository's document first when the test names one.
     const guidance = [];
     if (secondaryGuidance !== undefined) {
-      const secondaryPath = join(root, "guidance", "owner--plans", "README.md");
-      mkdirSync(join(root, "guidance", "owner--plans"), { recursive: true });
+      const secondaryPath = join(root, "guidance", "owner", "plans", "README.md");
+      mkdirSync(join(root, "guidance", "owner", "plans"), { recursive: true });
       writeFileSync(secondaryPath, secondaryGuidance);
       guidance.push({ source: { repository: "owner/plans", path: "README.md" }, location: secondaryPath, origin: "configured" });
     }
