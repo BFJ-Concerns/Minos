@@ -94,7 +94,7 @@ type settingRow struct {
 	ServiceWideIsCode  bool
 
 	// Editor state.
-	EditorKind    string // "bool", "choice", "number", "text", "push-outcomes", "string-list", "routing", "filing", "admission", "markers", "guidance", "toml"
+	EditorKind    string // "bool", "choice", "number", "text", "push-outcomes", "string-list", "routing", "filing", "filing-rules", "admission", "markers", "guidance", "toml"
 	Field         string
 	Unit          string
 	Placeholder   string
@@ -104,6 +104,7 @@ type settingRow struct {
 	PushOutcomes  *pushOutcomesForm
 	Routing       *routingForm
 	Filing        *filingForm
+	FilingRules   *filingRulesForm
 	Admission     *admissionForm
 	Markers       *markersForm
 	Guidance      *guidanceForm
@@ -309,6 +310,7 @@ func repositoryGroupSpec(state shell.SettingState) groupSpec {
 			description: "Rules deciding which open pull requests are reviewed.",
 		}
 	case name == "filing-destination",
+		name == "filing-rules",
 		name == "review.file-safeguard-requests",
 		name == "markers",
 		name == "review.commit-status":

@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -738,6 +739,20 @@ func TestStructuredSettingFormsSaveAndReloadCleanly(t *testing.T) {
 		t.Fatalf("guidance-sources answered %d: %s", resp.Code, resp.Body)
 	}
 
+	// 8. Filing path rules: rows in order, globs split on commas and
+	// spaces, a blank row left out.
+	resp = submit(site, page, url.Values{
+		"setting":                {"filing-rules"},
+		"format":                 {"structured"},
+		"filing_rule_match":      {"docs/**, *.md", "internal/**", ""},
+		"filing_rule_kind":       {"directory", "issue", "pull-request-comment"},
+		"filing_rule_repository": {"", "bfj/estate-annexe", ""},
+		"filing_rule_path":       {"notes/findings", "ignored", ""},
+	}, session)
+	if resp.Code != http.StatusSeeOther {
+		t.Fatalf("filing-rules answered %d: %s", resp.Code, resp.Body)
+	}
+
 	cfg, err := shell.LoadServiceConfig(root)
 	if err != nil {
 		t.Fatal(err)
@@ -767,6 +782,12 @@ func TestStructuredSettingFormsSaveAndReloadCleanly(t *testing.T) {
 	if len(repo.GuidanceSources) != 2 || repo.GuidanceSources[1] != (shell.GuidanceSource{Repository: "bfj/handbook", Path: "docs/standards.md"}) {
 		t.Errorf("guidance-sources = %+v", repo.GuidanceSources)
 	}
+	if want := []shell.FilingRule{
+		{Match: []string{"docs/**", "*.md"}, FilingDestination: shell.FilingDestination{Kind: "directory", Path: "notes/findings"}},
+		{Match: []string{"internal/**"}, FilingDestination: shell.FilingDestination{Kind: "issue", Repository: "bfj/estate-annexe"}},
+	}; !reflect.DeepEqual(repo.FilingRules, want) {
+		t.Errorf("filing-rules = %+v, want %+v", repo.FilingRules, want)
+	}
 
 	// Verify human-readable summaries render on reload.
 	rendered := visit(site, page, session).Body.String()
@@ -778,6 +799,7 @@ func TestStructuredSettingFormsSaveAndReloadCleanly(t *testing.T) {
 		"admission":                        "Ready and draft PRs · Forks allowed · Labels: ready, review",
 		"markers":                          `While reviewing: label "reviewing" · When clean: rocket reaction`,
 		"guidance-sources":                 "AGENTS.md, bfj/handbook:docs/standards.md",
+		"filing-rules":                     "docs/**, *.md → Directory: notes/findings · internal/** → Issue on bfj/estate-annexe",
 	} {
 		summary := settingSummary(t, settingRowHTML(t, rendered, name))
 		if !strings.Contains(summary, want) {
@@ -802,6 +824,31 @@ func TestStructuredSettingFormsSaveAndReloadCleanly(t *testing.T) {
 	}
 	if repo.FilingDestination != (shell.FilingDestination{Kind: "pull-request-comment"}) {
 		t.Errorf("filing-destination after switch = %+v", repo.FilingDestination)
+	}
+
+	// A rule the loader refuses is not written, and the editor shows the
+	// rows as they were typed.
+	resp = submit(site, page, url.Values{
+		"setting":                {"filing-rules"},
+		"format":                 {"structured"},
+		"filing_rule_match":      {"src/**"},
+		"filing_rule_kind":       {"issue"},
+		"filing_rule_repository": {""},
+		"filing_rule_path":       {""},
+	}, session)
+	if resp.Code == http.StatusSeeOther {
+		t.Fatal("a path rule sending issues to no repository was accepted")
+	}
+	refused := settingRowHTML(t, resp.Body.String(), "filing-rules")
+	if !strings.Contains(refused, `value="src/**"`) || !strings.Contains(refused, `value="issue" selected`) {
+		t.Errorf("the refused rule is not shown as typed:\n%s", refused)
+	}
+	repo, err = shell.FindRepoConfig(cfg, shell.Facts{Forge: "forgejo", Owner: "bfj", Repo: "estate"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(repo.FilingRules) != 2 {
+		t.Errorf("filing-rules after a refused edit = %+v, want the two saved rules", repo.FilingRules)
 	}
 }
 

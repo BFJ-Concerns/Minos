@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/BFJ-Concerns/Minos/internal/shell"
 )
@@ -39,6 +40,32 @@ type filingForm struct {
 	Kind       string
 	Repository string
 	Path       string
+}
+
+// filingRuleRow is one path rule as the editor shows it: its globs as one
+// comma-separated line beside the destination it names.
+type filingRuleRow struct {
+	Match      string
+	Kind       string
+	Repository string
+	Path       string
+}
+
+type filingRulesForm struct {
+	Rows []filingRuleRow
+}
+
+// KindOptions are the destinations each rule's select offers.
+func (filingRulesForm) KindOptions() []choiceOption { return filingKindOptions }
+
+// filingKindOptions are the destinations a path rule may name, in the order
+// the editor offers them.
+var filingKindOptions = []choiceOption{
+	{Value: shell.FilingKindPullRequestComment, Label: "Pull request comment"},
+	{Value: shell.FilingKindFile, Label: "File in a repository"},
+	{Value: shell.FilingKindDirectory, Label: "Directory, one file per finding"},
+	{Value: shell.FilingKindIssue, Label: "Issue on a repository"},
+	{Value: shell.FilingKindNone, Label: "Nowhere (discard)"},
 }
 
 type admissionForm struct {
@@ -224,6 +251,8 @@ func formatDefaultDisplay(setting shell.Setting) (text string, isCode bool) {
 			return "Skip review, incremental, or full", false
 		case "filing-destination":
 			return "Pull request comment", false
+		case "filing-rules":
+			return "None", false
 		default:
 			return setting.Default, false
 		}
@@ -280,6 +309,8 @@ func formatCurrentDisplay(state shell.SettingState) (string, bool) {
 				return "Skip review, incremental, or full", false
 			case name == "filing-destination":
 				return "Pull request comment", false
+			case name == "filing-rules":
+				return "None", false
 			case name == "admission":
 				return "Ready PRs (skips drafts and forks)", false
 			case name == "work-in-progress-branch-prefixes":
@@ -381,34 +412,25 @@ func formatStructuredSummary(name string, value any) (string, bool) {
 		return strings.Join(items, ", "), true
 
 	case name == "filing-destination":
-		m, ok := value.(map[string]any)
+		form, ok := decodeFiling(value)
 		if !ok {
 			return fallbackSpelled(value), true
 		}
-		kind, _ := m["kind"].(string)
-		repo, _ := m["repository"].(string)
-		path, _ := m["path"].(string)
-		switch kind {
-		case shell.FilingKindPullRequestComment:
-			return "Pull request comment", false
-		case shell.FilingKindFile:
-			if repo != "" && path != "" {
-				return fmt.Sprintf("File: %s (%s)", path, repo), false
-			}
-			if path != "" {
-				return "File: " + path, false
-			}
-			return "File in repository", false
-		case shell.FilingKindIssue:
-			if repo != "" {
-				return "Issue on " + repo, false
-			}
-			return "Repository issue", false
-		case shell.FilingKindNone:
-			return "Nowhere (discard)", false
-		default:
+		return filingDestinationSummary(form.Kind, form.Repository, form.Path), false
+
+	case name == "filing-rules":
+		form, ok := decodeFilingRules(value)
+		if !ok {
 			return fallbackSpelled(value), true
 		}
+		if len(form.Rows) == 0 {
+			return "None", false
+		}
+		parts := make([]string, 0, len(form.Rows))
+		for _, rule := range form.Rows {
+			parts = append(parts, rule.Match+" → "+filingDestinationSummary(rule.Kind, rule.Repository, rule.Path))
+		}
+		return strings.Join(parts, " · "), false
 
 	case name == "admission":
 		form, ok := decodeAdmission(value)
@@ -645,6 +667,27 @@ func populateStructuredEditor(row *settingRow, r *http.Request) {
 		row.EditorKind = "filing"
 		row.Filing = &form
 
+	case name == "filing-rules":
+		row.EditorKind = "filing-rules"
+		if row.Refused {
+			form := readFilingRulesPostForm(r)
+			form.Rows = append(form.Rows, filingRuleRow{Kind: shell.FilingKindPullRequestComment})
+			row.FilingRules = &form
+			return
+		}
+		form := filingRulesForm{}
+		if row.Level != shell.SetNowhere {
+			decoded, ok := decodeFilingRules(row.Value)
+			if !ok {
+				row.EditorKind = "toml"
+				row.RawTOMLReason = "These path rules contain unrecognised keys or invalid values. Edit the raw TOML below to repair them, or reset to default."
+				return
+			}
+			form = decoded
+		}
+		form.Rows = append(form.Rows, filingRuleRow{Kind: shell.FilingKindPullRequestComment})
+		row.FilingRules = &form
+
 	case name == "admission":
 		if row.Refused {
 			row.EditorKind = "admission"
@@ -764,22 +807,23 @@ func parseStructuredSettingForm(setting shell.Setting, r *http.Request) (any, er
 		return out, nil
 
 	case name == "filing-destination":
-		kind := strings.TrimSpace(r.PostFormValue("filing_kind"))
-		repo := strings.TrimSpace(r.PostFormValue("filing_repository"))
-		path := strings.TrimSpace(r.PostFormValue("filing_path"))
-		out := map[string]any{"kind": kind}
-		switch kind {
-		case shell.FilingKindFile:
-			if repo != "" {
-				out["repository"] = repo
+		return filingDestinationValue(
+			strings.TrimSpace(r.PostFormValue("filing_kind")),
+			strings.TrimSpace(r.PostFormValue("filing_repository")),
+			strings.TrimSpace(r.PostFormValue("filing_path")),
+		), nil
+
+	case name == "filing-rules":
+		form := readFilingRulesPostForm(r)
+		out := make([]any, 0, len(form.Rows))
+		for _, rule := range form.Rows {
+			entry := filingDestinationValue(rule.Kind, rule.Repository, rule.Path)
+			globs := []any{}
+			for _, glob := range splitGlobs(rule.Match) {
+				globs = append(globs, glob)
 			}
-			if path != "" {
-				out["path"] = path
-			}
-		case shell.FilingKindIssue:
-			if repo != "" {
-				out["repository"] = repo
-			}
+			entry["match"] = globs
+			out = append(out, entry)
 		}
 		return out, nil
 
@@ -926,15 +970,132 @@ func decodeFiling(value any) (filingForm, bool) {
 			return filingForm{}, false
 		}
 	}
-	switch form.Kind {
-	case "", shell.FilingKindPullRequestComment, shell.FilingKindFile, shell.FilingKindIssue, shell.FilingKindNone:
-		if form.Kind == "" {
-			form.Kind = shell.FilingKindPullRequestComment
-		}
-		return form, true
-	default:
+	if form.Kind == "" {
+		form.Kind = shell.FilingKindPullRequestComment
+	}
+	if !knownFilingKind(form.Kind) {
 		return filingForm{}, false
 	}
+	return form, true
+}
+
+func knownFilingKind(kind string) bool {
+	for _, option := range filingKindOptions {
+		if option.Value == kind {
+			return true
+		}
+	}
+	return false
+}
+
+// filingDestinationSummary is a destination in the words the settings page
+// shows it in.
+func filingDestinationSummary(kind, repo, path string) string {
+	switch kind {
+	case shell.FilingKindPullRequestComment:
+		return "Pull request comment"
+	case shell.FilingKindFile, shell.FilingKindDirectory:
+		noun := "File"
+		if kind == shell.FilingKindDirectory {
+			noun = "Directory"
+		}
+		switch {
+		case repo != "" && path != "":
+			return fmt.Sprintf("%s: %s (%s)", noun, path, repo)
+		case path != "":
+			return noun + ": " + path
+		}
+		return noun + " in repository"
+	case shell.FilingKindIssue:
+		if repo != "" {
+			return "Issue on " + repo
+		}
+		return "Repository issue"
+	case shell.FilingKindNone:
+		return "Nowhere (discard)"
+	}
+	return kind
+}
+
+// filingDestinationValue is the configuration value a destination's fields
+// write: only the fields its kind takes, and none left blank.
+func filingDestinationValue(kind, repo, path string) map[string]any {
+	out := map[string]any{"kind": kind}
+	switch kind {
+	case shell.FilingKindFile, shell.FilingKindDirectory:
+		if repo != "" {
+			out["repository"] = repo
+		}
+		if path != "" {
+			out["path"] = path
+		}
+	case shell.FilingKindIssue:
+		if repo != "" {
+			out["repository"] = repo
+		}
+	}
+	return out
+}
+
+func decodeFilingRules(value any) (filingRulesForm, bool) {
+	list, ok := value.([]any)
+	if !ok {
+		return filingRulesForm{}, false
+	}
+	var form filingRulesForm
+	for _, elem := range list {
+		m, ok := elem.(map[string]any)
+		if !ok {
+			return filingRulesForm{}, false
+		}
+		globs, ok := stringSliceValue(m["match"])
+		if !ok {
+			return filingRulesForm{}, false
+		}
+		destination := map[string]any{}
+		for key, val := range m {
+			if key != "match" {
+				destination[key] = val
+			}
+		}
+		filing, ok := decodeFiling(destination)
+		if !ok {
+			return filingRulesForm{}, false
+		}
+		form.Rows = append(form.Rows, filingRuleRow{
+			Match: strings.Join(globs, ", "), Kind: filing.Kind, Repository: filing.Repository, Path: filing.Path,
+		})
+	}
+	return form, true
+}
+
+// readFilingRulesPostForm reads the editor's rows in order, leaving out a
+// row whose every field was left blank.
+func readFilingRulesPostForm(r *http.Request) filingRulesForm {
+	matches := r.PostForm["filing_rule_match"]
+	kinds := r.PostForm["filing_rule_kind"]
+	repos := r.PostForm["filing_rule_repository"]
+	paths := r.PostForm["filing_rule_path"]
+	field := func(values []string, i int) string {
+		if i < len(values) {
+			return strings.TrimSpace(values[i])
+		}
+		return ""
+	}
+	var form filingRulesForm
+	for i := range max(len(matches), len(kinds), len(repos), len(paths)) {
+		rule := filingRuleRow{Match: field(matches, i), Kind: field(kinds, i), Repository: field(repos, i), Path: field(paths, i)}
+		if rule.Match == "" && rule.Repository == "" && rule.Path == "" {
+			continue
+		}
+		form.Rows = append(form.Rows, rule)
+	}
+	return form
+}
+
+// splitGlobs reads a comma- or space-separated list of path globs.
+func splitGlobs(raw string) []string {
+	return strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || unicode.IsSpace(r) })
 }
 
 func decodeAdmission(value any) (admissionForm, bool) {

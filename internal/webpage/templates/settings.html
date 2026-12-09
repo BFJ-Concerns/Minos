@@ -273,7 +273,7 @@
 <input type="hidden" name="format" value="structured">
 <div class="stack-sm" data-filing-form>
 <fieldset class="setting-fieldset">
-<legend class="field-legend">Where advisory findings are sent</legend>
+<legend class="field-legend">Where advisory findings no path rule takes are sent</legend>
 <div class="choice-list">
 <label class="choice-card">
 <input type="radio" name="filing_kind" value="pull-request-comment" data-filing-kind{{if eq .Filing.Kind "pull-request-comment"}} checked{{end}}{{if $refusal}} aria-describedby="refusal-{{.Name}}"{{end}}>
@@ -287,6 +287,13 @@
 <span class="choice-card-text">
 <span class="choice-card-title">File in a repository</span>
 <span class="choice-card-desc">Append advisory findings and open questions to a file on the default branch.</span>
+</span>
+</label>
+<label class="choice-card">
+<input type="radio" name="filing_kind" value="directory" data-filing-kind{{if eq .Filing.Kind "directory"}} checked{{end}}{{if $refusal}} aria-describedby="refusal-{{.Name}}"{{end}}>
+<span class="choice-card-text">
+<span class="choice-card-title">Directory in a repository</span>
+<span class="choice-card-desc">Write each advisory finding and open question as a file of its own in a directory on the default branch.</span>
 </span>
 </label>
 <label class="choice-card">
@@ -308,16 +315,54 @@
 
 <div class="structured-grid structured-grid--two">
 <div class="field" data-filing-field="repository">
-<label for="filing-repo-{{.Name}}">Target repository <span class="muted" data-filing-repo-note>(required for Issue, optional for File)</span></label>
+<label for="filing-repo-{{.Name}}">Target repository <span class="muted" data-filing-repo-note>(required for Issue, optional for File and Directory)</span></label>
 <input class="input" id="filing-repo-{{.Name}}" name="filing_repository" type="text" value="{{.Filing.Repository}}" placeholder="owner/repo" spellcheck="false"{{if .Refused}} aria-invalid="true"{{end}}{{if $refusal}} aria-describedby="refusal-{{.Name}}"{{end}}>
-<p class="field-hint">Another repository on the same forge. For File, leave blank to write into the reviewed repository.</p>
+<p class="field-hint">Another repository on the same forge. For File and Directory, leave blank to write into the reviewed repository.</p>
 </div>
 <div class="field" data-filing-field="path">
-<label for="filing-path-{{.Name}}">File path <span class="muted">(for File)</span></label>
+<label for="filing-path-{{.Name}}">Path <span class="muted">(for File and Directory)</span></label>
 <input class="input" id="filing-path-{{.Name}}" name="filing_path" type="text" value="{{.Filing.Path}}" placeholder="ISSUES.md" spellcheck="false"{{if .Refused}} aria-invalid="true"{{end}}{{if $refusal}} aria-describedby="refusal-{{.Name}}"{{end}}>
-<p class="field-hint">Relative path inside the repository where findings are appended.</p>
+<p class="field-hint">Relative path inside the repository: the file findings are appended to, or the directory each finding gets a file in.</p>
 </div>
 </div>
+</div>
+
+{{- else if eq .EditorKind "filing-rules"}}
+<input type="hidden" name="format" value="structured">
+<div class="stack-sm" data-list-form>
+<div class="list-rows" data-list-rows>
+{{- $settingName := .Name}}
+{{- $options := .FilingRules.KindOptions}}
+{{- range $idx, $rule := .FilingRules.Rows}}
+<div class="filing-rule-row" data-list-row>
+<div class="field">
+<label for="filing-rule-match-{{$settingName}}-{{$idx}}">Paths</label>
+<input class="input" id="filing-rule-match-{{$settingName}}-{{$idx}}" name="filing_rule_match" type="text" value="{{$rule.Match}}" placeholder="e.g. docs/**, *.md" spellcheck="false"{{if $refusal}} aria-describedby="refusal-{{$settingName}}"{{end}}>
+</div>
+<div class="field">
+<label for="filing-rule-kind-{{$settingName}}-{{$idx}}">Send to</label>
+<select class="input" id="filing-rule-kind-{{$settingName}}-{{$idx}}" name="filing_rule_kind"{{if $refusal}} aria-describedby="refusal-{{$settingName}}"{{end}}>
+{{- range $options}}
+<option value="{{.Value}}"{{if eq .Value $rule.Kind}} selected{{end}}>{{.Label}}</option>
+{{- end}}
+</select>
+</div>
+<div class="field">
+<label for="filing-rule-repo-{{$settingName}}-{{$idx}}">Repository <span class="muted">(optional)</span></label>
+<input class="input" id="filing-rule-repo-{{$settingName}}-{{$idx}}" name="filing_rule_repository" type="text" value="{{$rule.Repository}}" placeholder="This repository, or owner/repo" spellcheck="false"{{if $refusal}} aria-describedby="refusal-{{$settingName}}"{{end}}>
+</div>
+<div class="field">
+<label for="filing-rule-path-{{$settingName}}-{{$idx}}">File or directory</label>
+<input class="input" id="filing-rule-path-{{$settingName}}-{{$idx}}" name="filing_rule_path" type="text" value="{{$rule.Path}}" placeholder="e.g. docs/ISSUES.md" spellcheck="false"{{if $refusal}} aria-describedby="refusal-{{$settingName}}"{{end}}>
+</div>
+<button type="button" class="btn btn--ghost btn--sm list-remove js-only" data-list-remove aria-label="Remove rule">Remove</button>
+</div>
+{{- end}}
+</div>
+<div>
+<button type="button" class="btn btn--sm js-only" data-list-add>+ Add rule</button>
+</div>
+<p class="field-hint">Checked in order: the first rule with a pattern matching the file a finding is about takes it, and findings no rule takes go to the advisory findings destination. In a pattern, <code>*</code> matches within one folder and <code>**</code> across folders, so <code>docs/**</code> takes everything under <code>docs/</code>. Separate several patterns with commas. Issues need a repository; a file or directory needs its path.</p>
 </div>
 
 {{- else if eq .EditorKind "admission"}}
@@ -397,11 +442,11 @@
 
 {{- else if eq .EditorKind "guidance"}}
 <input type="hidden" name="format" value="structured">
-<div class="stack-sm" data-guidance-form>
-<div class="guidance-rows" data-guidance-rows>
+<div class="stack-sm" data-list-form>
+<div class="list-rows" data-list-rows>
 {{- $settingName := .Name}}
 {{- range $idx, $g := .Guidance.Rows}}
-<div class="guidance-row" data-guidance-row>
+<div class="guidance-row" data-list-row>
 <div class="field">
 <label for="guidance-path-{{$settingName}}-{{$idx}}">Document path</label>
 <input class="input" id="guidance-path-{{$settingName}}-{{$idx}}" name="guidance_path" type="text" value="{{$g.Path}}" placeholder="e.g. AGENTS.md or docs/standards.md" spellcheck="false">
@@ -410,12 +455,12 @@
 <label for="guidance-repo-{{$settingName}}-{{$idx}}">Repository <span class="muted">(optional)</span></label>
 <input class="input" id="guidance-repo-{{$settingName}}-{{$idx}}" name="guidance_repo" type="text" value="{{$g.Repository}}" placeholder="This repository, or owner/repo" spellcheck="false">
 </div>
-<button type="button" class="btn btn--ghost btn--sm guidance-remove js-only" data-guidance-remove aria-label="Remove document">Remove</button>
+<button type="button" class="btn btn--ghost btn--sm list-remove js-only" data-list-remove aria-label="Remove document">Remove</button>
 </div>
 {{- end}}
 </div>
 <div>
-<button type="button" class="btn btn--sm js-only" data-guidance-add>+ Add document</button>
+<button type="button" class="btn btn--sm js-only" data-list-add>+ Add document</button>
 </div>
 <p class="field-hint">Listed in priority order. Leave all rows blank to use the first of <code>AGENTS.md</code>, <code>CLAUDE.md</code>, or <code>README.md</code> found in the repository.</p>
 </div>
