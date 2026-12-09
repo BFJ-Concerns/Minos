@@ -80,19 +80,10 @@ author, and the forge's own CI remains the build evidence.
    on the pull request is not posted again while the code it cites is
    unchanged, and a finding below the threshold that restates an entry the
    filing destination already holds is not filed again. An earlier
-   blocking finding still counts on a later head until its thread is resolved, the pull request's author rejects it, or
-   the defect is gone from the code. The author rejects a finding by
-   replying in its thread that it is wrong, does not apply, is intended or
-   will not be changed. A finding that could not be anchored to a line
-   sits in the review body with no thread; the author rejects it in a
-   comment, written after that review, that names it by its title or its
-   path and line. The operator's Finding responses page counts a thread
-   reply as a rejection only where the author wrote it and its first line,
-   up to any colon, is `Rejected` or `I reject this finding`, in any
-   capitalisation and with or without a closing `.` or `!`; a reason may
-   follow the colon, as in `Rejected: the limit is checked by the caller`.
-   A reply that opens that way reads as a rejection in both places. A
-   request for a safeguard against a failure the project
+   blocking finding still counts on a later head until its thread is
+   resolved, the pull request's author
+   [rejects it](#rejecting-a-finding), or the defect is gone from the
+   code. A request for a safeguard against a failure the project
    gives no sign of having is recorded with the run and reported nowhere,
    unless the repository sets `review.file-safeguard-requests`: then it is
    filed as a safeguard request, marked apart from defects. So is a fault
@@ -214,6 +205,21 @@ judgement stage reads the round's unverified entries against what the
 destination holds and holds back each one that repeats an entry there, or
 an entry before it in the round
 ([filing deduplication](docs/deployment.md#filing-deduplication)).
+
+### Rejecting a finding
+
+The author rejects a finding by replying in its thread that it is wrong,
+does not apply, is intended or will not be changed. A finding that could
+not be anchored to a line sits in the review body with no thread; the
+author rejects it in a comment, written after that review, that names it
+by its title or its path and line.
+
+The operator's Finding responses page counts a thread reply as a
+rejection only where the author wrote it and its first line, up to any
+colon, is `Rejected` or `I reject this finding`, in any capitalisation and
+with or without a closing `.` or `!`; a reason may follow the colon, as in
+`Rejected: the limit is checked by the caller`. A reply that opens that
+way reads as a rejection in both places.
 
 ### Commands in a comment
 
@@ -376,7 +382,7 @@ Per-repository settings take their defaults from `[repositories]` in
 | `review.file-safeguard-requests` | `false` | Whether a confirmed request for a safeguard against a failure nobody has observed goes to the filing destination, marked as a safeguard request; it never gates either way |
 | `push-inspection.outcomes` | `["no-review", "increment", "full"]` | Which reviews push inspection may choose for a new head: none, only what changed since the head it last finished on, or the whole pull request; `full` is always among them |
 | `filing-rules` | none | Ordered path rules sending findings that do not block on matching paths to a destination of their own; the first rule whose `match` glob matches a finding's path takes it |
-| `filing-destination.kind` | `pull-request-comment` | Where findings that do not block and no filing rule takes go: committed to a `file` in a repository, written as one file per finding in a `directory`, filed as an `issue`, posted as a `pull-request-comment`, or `none` |
+| `filing-destination.kind` | `pull-request-comment` | Where findings that do not block and no filing rule takes go, with every configuration diagnostic whatever the rules match: committed to a `file` in a repository, written as one file per finding in a `directory`, filed as an `issue`, posted as a `pull-request-comment`, or `none` |
 | `markers` | `eyes` in flight, `+1` clean | The reactions or labels Minos puts on a pull request |
 | `work-in-progress-branch-prefixes` | none | Branch prefixes Minos leaves unreviewed |
 | `guidance-sources` | the first of `AGENTS.md`, `CLAUDE.md`, `README.md` that is non-empty and resolves inside the repository | The documents a review is grounded on |
@@ -432,11 +438,16 @@ systemctl --user start minos-sweep.service   # run a sweep pass now
   [setup](docs/deployment.md#serving-run-status-to-an-operator-surface).
 - With an archive host configured, each run's transcripts and run records
   stream to it over SSH as a zstd tarball.
-- A run that fails or ends incomplete writes a line to the failure log
-  `MINOS_FAILURE_LOG` names. Where a run's driver ended without recording
-  its failure, as when it crashed, the sweep writes a digest of the
-  evidence the run left, to the ledger's `FAILURES.md` where a failure
-  ledger is configured and to `runs.failure-log` otherwise:
+- A run that ends other than clean or in a continuation, a request for
+  changes included, writes a line to the failure log `MINOS_FAILURE_LOG`
+  names, and a driver that exits having recorded neither how the run
+  ended nor its failure is logged there at `run-driver`. Where a run's
+  directory is left behind, as when its unit was stopped or killed before
+  the run removed it, the sweep writes a digest of the evidence it holds,
+  unless the driver had already logged the run's ending, or the directory
+  awaits an archive retry or an earlier pass handled it. The digest goes to the ledger's `FAILURES.md`
+  where a failure ledger is configured and to `runs.failure-log`
+  otherwise:
   [how runs and the sweep behave](docs/deployment.md#how-runs-and-the-sweep-behave).
 
 ## Building from source

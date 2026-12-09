@@ -76,10 +76,19 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
 1. On Linux amd64, download `minos-linux-amd64` from the
    [GitHub releases page][releases]. [Check its SHA-256 digest](#check-the-release-binary)
    and install it with `sudo install -m 0755 minos-linux-amd64 /usr/local/bin/minos`.
-   Use the source files for the same tag for the remaining steps. For a
-   release without a binary asset or for another architecture, run
-   `go build -o minos ./cmd/minos` from the source tree with Go 1.27.2 or
-   later. Install it with `sudo install -m 0755 ./minos /usr/local/bin/minos`.
+   The remaining steps install files from the source tree of the same tag
+   and give their paths relative to its root, so fetch it and work from
+   there:
+
+   ```sh
+   tag=vX.Y.Z   # the release's exact tag
+   git clone --depth 1 --branch "$tag" https://github.com/BFJ-Concerns/Minos.git minos-src
+   cd minos-src
+   ```
+
+   For a release without a binary asset or for another architecture, run
+   `go build -o minos ./cmd/minos` in that tree with Go 1.27.2 or later,
+   and install it with `sudo install -m 0755 ./minos /usr/local/bin/minos`.
 2. Install the whole of `scripts/adaptations/` under
    `/opt/minos/adaptations` — one directory per forge (`forgejo`, `github`),
    each keeping its basenames and modes; install the whole of `scripts/run-body/`
@@ -90,21 +99,13 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    Install `scripts/provision-archive-transport` and
    `scripts/provision-failure-checkout` under `/opt/minos`, with executable
    mode; they are used only with an archive host and a failure-ledger
-   repository respectively. Only where runs are archived
-   ([the whole procedure](#set-up-run-archiving)): on the archive
-   host, install `scripts/archive-receiver` where the
-   archive account can run it, copy `scripts/provision-archive-transport`
-   there as well, and provision the account with
-   `provision-archive-transport destination PUBLIC_KEY DESTINATION
-   AUTHORIZED_KEYS BOX_ADDRESS RECEIVER_PATH`: the box's key lands in the
-   account's `authorized_keys` as one `restrict,from=…,command=…` line, so
-   the key opens no shell and works only from the box's address. The command
-   accepts an archive artefact under `DESTINATION`, commits it once the box's
-   pipeline succeeds, and lists timing sidecars or stored bundles.
-   Re-running provisioning replaces an earlier line for the same key. When
-   you upgrade Minos, install that release's `archive-receiver` on the
-   archive host too: an older copy refuses the bundle listing the web page's
-   **Archives** screen asks for. Copy
+   repository respectively. Where runs are archived, the archive host
+   needs `scripts/archive-receiver` and an archive account provisioned for
+   the box: [Set up run archiving](#set-up-run-archiving) does both, and
+   can follow this procedure. When you upgrade Minos, install that
+   release's `archive-receiver` on the archive host too: an older copy
+   refuses the bundle listing the web page's **Archives** screen asks for.
+   Copy
    `docs/` to `/opt/minos/docs` so the installed systemd units can link to the
    guide. Install
    `deploy/environment.d/50-minos-path.conf` as
@@ -236,7 +237,11 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    repository's default branch), `directory` (as `file`, but the path is a
    directory taking one Markdown file per entry, named for its title and a
    short digest of its marker, such as
-   `unchecked-retry-count-3f9a1c2b7d4e.md`),
+   `unchecked-retry-count-3f9a1c2b7d4e.md`, and headed with its title; a
+   diagnostic about a guidance source has no title of its own, so its file
+   is named for its kind, `guidance-source-misconfiguration-`, and the
+   digest, and its heading, like the title of an issue filed for it, names
+   the source as `Guidance source misconfiguration: owner/name:path`),
    `issue` (repository required — the owner/name that takes the issues; no
    path), `pull-request-comment`, or `none`. Unset at both levels, it
    defaults to `pull-request-comment`.
@@ -259,9 +264,11 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    ```
 
    A glob matches a whole path from the repository root: `*` and `?`
-   match within one directory, and `**` across any number of them, so
-   `docs/**` takes everything under `docs/`; every other character stands
-   for itself. The loader refuses a rule with no glob, and a glob that is
+   match within one directory, and a segment that is `**` alone matches
+   any number of directories, none included, so `docs/**` takes everything
+   under `docs/` and `**/testdata/*` a file in a `testdata` directory at
+   any depth. Inside a longer segment, as in `docs**`, `**` matches as `*`
+   does. Every other character stands for itself. The loader refuses a rule with no glob, and a glob that is
    empty, starts with `/`, or holds an empty, `.` or `..` segment. The
    first rule with a glob
    matching the path a finding is about takes it, and `filing-destination`
@@ -706,9 +713,10 @@ account accepts that key only from the box's address and only to run
    sh provision-archive-transport destination PUBLIC_KEY DESTINATION AUTHORIZED_KEYS BOX_ADDRESS RECEIVER_PATH
    ```
 
-   It writes one restricted line for the key into `AUTHORIZED_KEYS` (the
-   account's `~/.ssh/authorized_keys`), replacing any earlier line for the
-   same key, and creates `DESTINATION` (mode 0700). `BOX_ADDRESS` is the
+   It writes one `restrict,from=…,command=…` line for the key into
+   `AUTHORIZED_KEYS` (the account's `~/.ssh/authorized_keys`), so the key
+   opens no shell and works only from the box's address, replacing any
+   earlier line for the same key, and creates `DESTINATION` (mode 0700). `BOX_ADDRESS` is the
    box's address as the archive host sees it, and `RECEIVER_PATH` the
    installed `archive-receiver`.
 4. On the box, set the three values in `/etc/minos/archive.env`:
@@ -889,7 +897,7 @@ A run ends one of five ways:
 |--------|---------|----------|----------------------------|
 | `clean` | Judged, and nothing blocks it; the forge holds the result | Spent | Always |
 | `changes-requested` | Judged, and a blocking finding stands, this run's or an earlier one's; the forge holds the result | Spent | Always |
-| `incomplete` | A step failed or was stopped before the run reached a verdict, so it publishes none; the summary comment says which part ended the attempt | Eligible again | Only where recording the failure and withdrawing the marker both succeeded |
+| `incomplete` | A step failed or was stopped before the run settled its outcome. One that ends before publication publishes no review; one whose publication, final approval or final summary write fails can end incomplete with its review already on the pull request. The summary comment names the part that ended the attempt, or says the review stopped before recording a result where that part has no wording of its own | Eligible again, unless the forge already shows it finished, as below | Only where recording the failure and withdrawing the marker both succeeded |
 | `superseded` | The pull request's head moved during the run | The new head is eligible | Only where recording the failure and withdrawing the marker both succeeded |
 | `continuation` | Memory pressure handed the run to a successor at a stage boundary | Carried on by the successor | Always, since it records and withdraws nothing |
 
@@ -976,8 +984,17 @@ best-effort and cannot change the run result. Until the archive command
 succeeds, the run directory carries a `.archive-pending` file and is kept for
 the sweep to archive again; a run that cannot write that file exits with
 status 74 and keeps its directory. Before each reconciliation pass,
-the sweep records a digest for each dead run with crash evidence whose
-driver did not record the failure itself, and removes its
+the sweep records a digest for each dead run directory that holds
+evidence and carries neither `.archive-pending` nor `.salvage-recorded`.
+The driver writes `.salvage-recorded` when it logs the run's ending to
+`MINOS_FAILURE_LOG`. The sweep marks each directory it has handled, with
+or without a digest, so it records none a second time: `.archive-pending`
+where `runs.archive-command` is set, and `.salvage-recorded` otherwise. A
+directory is dead when no live run unit, no valid pending continuation
+handoff and no `.runwrap-owner` marker holds it. A run leaves one behind
+when its unit is stopped or killed, as at `runs.duration-ceiling`, before
+the run removes its directory, when it exits 74, or when removing the
+directory fails. The sweep removes the
 scratch directory once the configured archive destination accepts its evidence.
 A dead run already marked `.archive-pending` is archived again without a
 second digest. Without an archive command, the sweep removes the directory
@@ -1374,7 +1391,8 @@ workspace is reported as a misconfiguration rather than silently skipped.
 
 The review is grounded on the guidance sources configured per repository:
 a `[[guidance-sources]]` array in the repository's TOML file, each entry
-naming a `path` and an optional `repository` (owner/name on the same forge).
+naming a `path` and an optional `repository` (owner/name on the same forge;
+the loader refuses an owner or name that is `.` or `..`).
 When no sources are configured, the fallback reads the first of
 `AGENTS.md`, `CLAUDE.md`, `README.md` in the reviewed repository that is
 non-empty and whose path, symlinks followed, stays inside the repository —
@@ -1616,5 +1634,4 @@ are repeats, and the report records the reason, naming the destination
 where the round had entries for more than one; the other destinations
 file as usual. The verdict, the review and the verified entries are
 unaffected. A stage the supervisor stops is another matter: the run ends
-incomplete with no review published, or ends superseded where the head
-moved.
+incomplete with no review published, whether or not the head has moved.

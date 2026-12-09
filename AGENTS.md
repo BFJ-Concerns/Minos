@@ -199,7 +199,8 @@ other case, archiving included.
   answer for it, none of the round's unverified material bound for that
   destination is filed and the report says why. The verdict is
   unaffected. Where the supervisor stops the stage, the step rethrows, and the run ends incomplete with no
-  review published (`superseded` where the head moved).
+  review published, never `superseded`: a supervisor stop is no
+  head-moved error (`movedHead`).
   A finding in one of the three never-gating classes stays in the run
   record alone: a gap the pull-request description declares as known or out of scope
   (`declared-out-of-scope`),
