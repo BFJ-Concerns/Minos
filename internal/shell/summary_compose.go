@@ -45,8 +45,7 @@ const summaryComposeTimeout = 20 * time.Second
 // under the name the composer's parts read it by
 // (workflows/summary-comment.mjs). A fact left empty is not sent.
 type summaryFacts struct {
-	// Condition is why the head was not judged, in words its author can
-	// read.
+	// Condition tells the author why the review attempt ended early.
 	Condition string `json:"condition,omitempty"`
 	// Mention is the account a review command names, as written after
 	// the `@` (reviewCommandMention), for a state that tells the author

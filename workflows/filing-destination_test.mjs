@@ -276,7 +276,7 @@ test("an entry already at the destination is not filed twice", async (t) => {
 test("an unreadable guidance source files once, as a configuration diagnostic keyed by repository and source", async (t) => {
   const guidance = {
     kind: "guidance-source-misconfiguration", repository: reviewedRepository,
-    sourceRepository: "owner/guidance", path: "docs/INTENT.md", reason: "is missing or empty",
+    sourceRepository: "owner/guidance", path: "docs/INTENT.md", reason: "is missing or empty", origin: "configured",
   };
   const fixture = await destinationFixture(t, { issues: null });
   assert.equal((await fixture.deliver({ entries: [guidance] })).written, 1);
@@ -286,7 +286,7 @@ test("an unreadable guidance source files once, as a configuration diagnostic ke
     "a second delivery files nothing",
   );
   const issues = fixture.originFile();
-  assert.match(issues, /\n- \*\*Guidance source misconfiguration: owner\/guidance:docs\/INTENT\.md\*\* — configured guidance for /);
+  assert.match(issues, /\n- \*\*Guidance source misconfiguration: owner\/guidance:docs\/INTENT\.md\*\* — Could not read configured guidance for /);
   assert.equal(issues.split(filingMarker(guidance, reviewedRepository)).length - 1, 1);
   assert.notEqual(filingMarker(guidance, reviewedRepository), filingMarker(guidance, "other/project"));
   assert.notEqual(filingMarker(guidance, reviewedRepository), filingMarker({ ...guidance, path: "docs/OTHER.md" }, reviewedRepository));

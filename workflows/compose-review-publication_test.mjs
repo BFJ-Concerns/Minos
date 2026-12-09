@@ -536,7 +536,7 @@ test("a safeguard-request setting that is neither true nor false stops the compo
 const unreadableGuidance = {
   repository: "/run/minos/review-17/workspace",
   source: { owner: "owner", repo: "repo", pr: 4, date: "2026-10-01" },
-  misconfigurations: [{ kind: "guidance-source", source: { repository: "owner/guidance", path: "docs/INTENT.md" }, reason: "is missing or empty" }],
+  misconfigurations: [{ kind: "guidance-source", source: { repository: "owner/guidance", path: "docs/INTENT.md" }, reason: "is missing or empty", origin: "configured" }],
 };
 
 for (const verdictName of ["clean", "request-changes"]) {
@@ -551,11 +551,11 @@ for (const verdictName of ["clean", "request-changes"]) {
     const guidance = readJson(plan.triage.entries).filter((entry) => entry.kind === "guidance-source-misconfiguration");
     assert.deepEqual(guidance, [{
       kind: "guidance-source-misconfiguration", repository: "owner/repo",
-      sourceRepository: "owner/guidance", path: "docs/INTENT.md", reason: "is missing or empty",
+      sourceRepository: "owner/guidance", path: "docs/INTENT.md", reason: "is missing or empty", origin: "configured",
     }]);
     assert.equal(plan.triage.guidanceMisconfigurations, 1);
     assert.match(issueLogEntry(guidance[0], "(PR #4)"),
-      /^- \*\*Guidance source misconfiguration: owner\/guidance:docs\/INTENT\.md\*\* — configured guidance for owner\/repo could not be read: is missing or empty\. \(PR #4\)\.$/);
+      /^- \*\*Guidance source misconfiguration: owner\/guidance:docs\/INTENT\.md\*\* — Could not read configured guidance for owner\/repo \(is missing or empty\)\. \(PR #4\)\.$/);
     for (const post of plan.posts) {
       assert.doesNotMatch(read(post.body), /INTENT\.md/);
       assert.doesNotMatch(read(post.comments), /INTENT\.md/);
@@ -574,18 +574,22 @@ test("a malformed orientation misconfiguration stops the composer with nothing w
   assert.equal(existsSync(join(scratch, "out")), false);
 });
 
-test("a local guidance source's diagnostic names the reviewed repository, never the workspace path", (t) => {
-  const { result, plan, readJson } = compose(t, {
-    main: verdict([]),
-    mainDecision: decision("clean", []),
-    orientation: { ...unreadableGuidance, misconfigurations: [{ kind: "guidance-source", source: { path: "docs/INTENT.md" }, reason: "is missing or empty" }] },
+for (const [origin, label] of [["checked-in", "checked-in guidance"], ["configured", "configured guidance"], [undefined, "guidance"]]) {
+  test(`a local guidance diagnostic identifies its source as ${label}`, (t) => {
+    const { result, plan, readJson } = compose(t, {
+      main: verdict([]),
+      mainDecision: decision("clean", []),
+      orientation: {
+        ...unreadableGuidance,
+        misconfigurations: [{ kind: "guidance-source", source: { path: "AGENTS.md" }, reason: "resolves outside its checkout", origin }],
+      },
+    });
+    assert.equal(result.status, 0, result.stderr);
+    const [entry] = readJson(plan.triage.entries);
+    assert.equal(issueLogEntry(entry, "(PR #4)"),
+      `- **Guidance source misconfiguration: owner/repo:AGENTS.md** — Could not read ${label} for owner/repo (resolves outside its checkout). (PR #4).`);
   });
-  assert.equal(result.status, 0, result.stderr);
-  const [entry] = readJson(plan.triage.entries);
-  assert.equal(entry.repository, "owner/repo");
-  assert.match(issueLogEntry(entry, "(PR #4)"), /^- \*\*Guidance source misconfiguration: owner\/repo:docs\/INTENT\.md\*\* — configured guidance for owner\/repo /);
-  assert.doesNotMatch(issueLogEntry(entry, "(PR #4)"), /\/run\/minos/);
-});
+}
 
 for (const [label, contents] of [["unreadable", null], ["invalid JSON", "{nope"]]) {
   test(`an ${label} orientation stops the composer with exit 1 and nothing written`, (t) => {

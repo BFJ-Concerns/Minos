@@ -47,7 +47,7 @@
 // naming its body file, comments file and the verdict argument for
 // `minos forge review`, and the triage entries file — beside the files it
 // names, and the presentation problems the repository's output settings
-// met (`problems`). ORIENTATION is setup's workspace record: each configured guidance
+// met (`problems`). ORIENTATION is setup's workspace record: each guidance
 // source it could not read becomes a configuration diagnostic for the filing
 // destination on any published outcome, never a finding. A decision that does not validate against its verdict stops the
 // composer with exit 1 and nothing written: nothing leaves the run from an
@@ -371,6 +371,7 @@ for (const misconfiguration of guidanceMisconfigurations)
       sourceRepository: misconfiguration.source.repository || null,
       path: misconfiguration.source.path,
       reason: misconfiguration.reason,
+      origin: misconfiguration.origin,
     });
 const triagePath = join(outputDir, "triage-entries.json");
 writeFileSync(triagePath, `${JSON.stringify(triageEntries)}\n`);
