@@ -736,14 +736,14 @@ func TestStructuredSettingFormsSaveAndReloadCleanly(t *testing.T) {
 	}
 
 	// 8. Filing path rules: rows in order, one glob to a line with its
-	// spaces and commas kept, a blank row left out.
+	// spaces and commas kept.
 	resp = submit(site, page, url.Values{
 		"setting":                {"filing-rules"},
 		"format":                 {"structured"},
-		"filing_rule_match":      {"docs/User Guide/**\r\n  data/a,b/** \n\n*.md", "internal/**", ""},
-		"filing_rule_kind":       {"directory", "issue", "pull-request-comment"},
-		"filing_rule_repository": {"", "bfj/estate-annexe", ""},
-		"filing_rule_path":       {"notes/findings", "ignored", ""},
+		"filing_rule_match":      {"docs/User Guide/**\r\n  data/a,b/** \n\n*.md", "internal/**"},
+		"filing_rule_kind":       {"directory", "issue"},
+		"filing_rule_repository": {"", "bfj/estate-annexe"},
+		"filing_rule_path":       {"notes/findings", "ignored"},
 	}, session)
 	if resp.Code != http.StatusSeeOther {
 		t.Fatalf("filing-rules answered %d: %s", resp.Code, resp.Body)
@@ -852,6 +852,59 @@ func TestStructuredSettingFormsSaveAndReloadCleanly(t *testing.T) {
 	}
 	if len(repo.FilingRules) != 2 {
 		t.Errorf("filing-rules after a refused edit = %+v, want the two saved rules", repo.FilingRules)
+	}
+}
+
+func TestFilingRulesEditorRefusesUnfinishedRules(t *testing.T) {
+	root, read, write := configurationRoot(t)
+	site, _ := testSite(t, read, write)
+	session := signIn(t, site)
+	const page = "/repositories/forgejo/bfj/estate/settings"
+
+	form := url.Values{
+		"setting":                {"filing-rules"},
+		"format":                 {"structured"},
+		"filing_rule_match":      {"docs/**"},
+		"filing_rule_kind":       {"none"},
+		"filing_rule_repository": {""},
+		"filing_rule_path":       {""},
+	}
+	if resp := submit(site, page, form, session); resp.Code != http.StatusSeeOther {
+		t.Fatalf("saving a complete rule answered %d: %s", resp.Code, resp.Body)
+	}
+	repoPath := filepath.Join(root, "repos", "estate.toml")
+	saved := fileText(t, repoPath)
+
+	form["filing_rule_match"][0] = " \r\n "
+	for _, kind := range []string{"none", "pull-request-comment"} {
+		form["filing_rule_kind"][0] = kind
+		resp := submit(site, page, form, session)
+		if resp.Code == http.StatusSeeOther || !strings.Contains(resp.Body.String(), "Enter at least one path pattern for filing rule 1") {
+			t.Fatalf("unfinished %s rule answered %d without a refusal: %s", kind, resp.Code, resp.Body)
+		}
+		editor := settingRowHTML(t, resp.Body.String(), "filing-rules")
+		if !strings.Contains(editor, `value="`+kind+`" selected`) || !strings.Contains(editor, `aria-invalid="true"></textarea>`) {
+			t.Errorf("unfinished %s rule was not retained for correction: %s", kind, editor)
+		}
+		if fileText(t, repoPath) != saved {
+			t.Fatalf("unfinished %s rule changed the saved configuration", kind)
+		}
+	}
+
+	resp := submit(site, page, url.Values{"setting": {"filing-rules"}, "format": {"structured"}}, session)
+	if resp.Code != http.StatusSeeOther {
+		t.Fatalf("saving with no rows answered %d: %s", resp.Code, resp.Body)
+	}
+	cfg, err := shell.LoadServiceConfig(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo, err := shell.FindRepoConfig(cfg, shell.Facts{Forge: "forgejo", Owner: "bfj", Repo: "estate"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(repo.FilingRules) != 0 {
+		t.Errorf("filing-rules after removing the last row = %+v, want none", repo.FilingRules)
 	}
 }
 

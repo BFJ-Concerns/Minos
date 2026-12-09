@@ -333,11 +333,13 @@
 <div class="list-rows" data-list-rows>
 {{- $settingName := .Name}}
 {{- $options := .FilingRules.KindOptions}}
-{{- range $idx, $rule := .FilingRules.Rows}}
+{{- $rowCount := len .FilingRules.Rows}}
+{{- range $idx, $rule := .FilingRules.TemplateRows}}
+{{- if eq $idx $rowCount}}<template data-list-template>{{end}}
 <div class="filing-rule-row" data-list-row>
 <div class="field">
 <label for="filing-rule-match-{{$settingName}}-{{$idx}}">Paths</label>
-<textarea class="input" id="filing-rule-match-{{$settingName}}-{{$idx}}" name="filing_rule_match" rows="2" placeholder="docs/**&#10;*.md" spellcheck="false"{{if $refusal}} aria-describedby="refusal-{{$settingName}}"{{end}}>{{$rule.Match}}</textarea>
+<textarea class="input" id="filing-rule-match-{{$settingName}}-{{$idx}}" name="filing_rule_match" rows="2" placeholder="docs/**&#10;*.md" spellcheck="false"{{if $refusal}} aria-describedby="refusal-{{$settingName}}"{{if and (lt $idx $rowCount) (not $rule.Match)}} aria-invalid="true"{{end}}{{end}}>{{$rule.Match}}</textarea>
 </div>
 <div class="field">
 <label for="filing-rule-kind-{{$settingName}}-{{$idx}}">Send to</label>
@@ -357,6 +359,7 @@
 </div>
 <button type="button" class="btn btn--ghost btn--sm list-remove js-only" data-list-remove aria-label="Remove rule">Remove</button>
 </div>
+{{- if eq $idx $rowCount}}</template>{{end}}
 {{- end}}
 </div>
 <div>

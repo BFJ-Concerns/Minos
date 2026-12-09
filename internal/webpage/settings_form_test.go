@@ -21,6 +21,7 @@ import (
 // changes it, and submitted with the Save button.
 
 var (
+	formTemplate  = regexp.MustCompile(`(?s)<template\b[^>]*>.*?</template>`)
 	formControl   = regexp.MustCompile(`(?s)<(input|textarea|select)\b([^>]*)>`)
 	formOption    = regexp.MustCompile(`(?s)<option\b([^>]*)>(.*?)</option>`)
 	formAttribute = regexp.MustCompile(`([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:="([^"]*)")?`)
@@ -35,7 +36,8 @@ func renderedForm(t *testing.T, row string) url.Values {
 	if start < 0 || end < start {
 		t.Fatalf("the setting has no form:\n%s", row)
 	}
-	form := row[start:end]
+	// Controls in an inert HTML template are never submitted.
+	form := formTemplate.ReplaceAllString(row[start:end], "")
 	values := url.Values{}
 	for _, match := range formControl.FindAllStringSubmatchIndex(form, -1) {
 		tag := form[match[2]:match[3]]

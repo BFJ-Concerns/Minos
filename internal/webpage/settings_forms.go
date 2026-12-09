@@ -59,6 +59,11 @@ type filingRulesForm struct {
 // KindOptions are the destinations each rule's select offers.
 func (filingRulesForm) KindOptions() []choiceOption { return filingKindOptions }
 
+// TemplateRows ends with the inert row the Add rule button copies.
+func (form filingRulesForm) TemplateRows() []filingRuleRow {
+	return append(slices.Clone(form.Rows), filingRuleRow{Kind: shell.FilingKindPullRequestComment})
+}
+
 // filingKindOptions are the destinations a path rule may name, in the order
 // the editor offers them.
 var filingKindOptions = []choiceOption{
@@ -676,7 +681,6 @@ func populateStructuredEditor(row *settingRow, r *http.Request) {
 		row.EditorKind = "filing-rules"
 		if row.Refused {
 			form := readFilingRulesPostForm(r)
-			form.Rows = append(form.Rows, filingRuleRow{Kind: shell.FilingKindPullRequestComment})
 			row.FilingRules = &form
 			return
 		}
@@ -690,7 +694,6 @@ func populateStructuredEditor(row *settingRow, r *http.Request) {
 			}
 			form = decoded
 		}
-		form.Rows = append(form.Rows, filingRuleRow{Kind: shell.FilingKindPullRequestComment})
 		row.FilingRules = &form
 
 	case name == "admission":
@@ -821,7 +824,10 @@ func parseStructuredSettingForm(setting shell.Setting, r *http.Request) (any, er
 	case name == "filing-rules":
 		form := readFilingRulesPostForm(r)
 		out := make([]any, 0, len(form.Rows))
-		for _, rule := range form.Rows {
+		for index, rule := range form.Rows {
+			if rule.Match == "" {
+				return nil, fmt.Errorf("Enter at least one path pattern for filing rule %d, or remove the rule.", index+1)
+			}
 			entry := filingDestinationValue(rule.Kind, rule.Repository, rule.Path)
 			globs := []any{}
 			for _, glob := range splitLines(rule.Match) {
@@ -1074,8 +1080,8 @@ func decodeFilingRules(value any) (filingRulesForm, bool) {
 	return form, true
 }
 
-// readFilingRulesPostForm reads the editor's rows in order, leaving out a
-// row whose every field was left blank.
+// readFilingRulesPostForm reads all the editor's submitted rows in order,
+// including unfinished rows so the save can refuse them.
 func readFilingRulesPostForm(r *http.Request) filingRulesForm {
 	matches := r.PostForm["filing_rule_match"]
 	kinds := r.PostForm["filing_rule_kind"]
@@ -1093,11 +1099,7 @@ func readFilingRulesPostForm(r *http.Request) filingRulesForm {
 		if i < len(matches) {
 			match = strings.Join(splitLines(matches[i]), "\n")
 		}
-		rule := filingRuleRow{Match: match, Kind: field(kinds, i), Repository: field(repos, i), Path: field(paths, i)}
-		if rule.Match == "" && rule.Repository == "" && rule.Path == "" {
-			continue
-		}
-		form.Rows = append(form.Rows, rule)
+		form.Rows = append(form.Rows, filingRuleRow{Match: match, Kind: field(kinds, i), Repository: field(repos, i), Path: field(paths, i)})
 	}
 	return form
 }
