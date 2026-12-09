@@ -578,7 +578,8 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    For a GitHub forge, register a GitHub App. Grant read and write access to
    pull requests, and to commit statuses where `review.commit-status` is
    enabled. Grant read access to contents, with write access where a
-   `file` filing destination or the failure ledger pushes to the repository.
+   `file` or `directory` filing destination or the failure ledger pushes
+   to the repository.
    Grant read and write access to issues where the filing destination
    requires it. Subscribe to pull request, pull request review and issue
    comment events. Point the webhook at `/hooks/github` with the secret,
@@ -888,7 +889,7 @@ A run ends one of five ways:
 |--------|---------|----------|----------------------------|
 | `clean` | Judged, and nothing blocks it; the forge holds the result | Spent | Always |
 | `changes-requested` | Judged, and a blocking finding stands, this run's or an earlier one's; the forge holds the result | Spent | Always |
-| `incomplete` | A step failed, so the head was not judged | Eligible again | Only where recording the failure and withdrawing the marker both succeeded |
+| `incomplete` | A step failed or was stopped before the run reached a verdict, so it publishes none; the summary comment says which part ended the attempt | Eligible again | Only where recording the failure and withdrawing the marker both succeeded |
 | `superseded` | The pull request's head moved during the run | The new head is eligible | Only where recording the failure and withdrawing the marker both succeeded |
 | `continuation` | Memory pressure handed the run to a successor at a stage boundary | Carried on by the successor | Always, since it records and withdraws nothing |
 
@@ -927,8 +928,9 @@ review.
 Minos keeps the pull request's summary comment current. A clean or
 changes-requested summary records the result for the head it names.
 The reaction or label and any enabled commit status provide additional
-signals. An incomplete summary names the stage that stopped where the
-driver has a diagnostic for it. The run report holds the details.
+signals. An incomplete summary names the part of the run that stopped
+where it has wording for that part, and otherwise says the review
+stopped before recording a result. The run report holds the details.
 
 The review and repository-brief workflows run through `adjudicated-review`.
 The wrapper finds the launcher in the sibling `runtime/` directory. It
@@ -974,7 +976,8 @@ best-effort and cannot change the run result. Until the archive command
 succeeds, the run directory carries a `.archive-pending` file and is kept for
 the sweep to archive again; a run that cannot write that file exits with
 status 74 and keeps its directory. Before each reconciliation pass,
-the sweep records a digest for each dead run with crash evidence and removes its
+the sweep records a digest for each dead run with crash evidence whose
+driver did not record the failure itself, and removes its
 scratch directory once the configured archive destination accepts its evidence.
 A dead run already marked `.archive-pending` is archived again without a
 second digest. Without an archive command, the sweep removes the directory
@@ -1372,9 +1375,10 @@ workspace is reported as a misconfiguration rather than silently skipped.
 The review is grounded on the guidance sources configured per repository:
 a `[[guidance-sources]]` array in the repository's TOML file, each entry
 naming a `path` and an optional `repository` (owner/name on the same forge).
-When no sources are configured, the fallback reads the first non-empty file
-from `AGENTS.md`, `CLAUDE.md`, `README.md` in the reviewed repository — the
-first hit wins and later candidates are not combined. Each guidance document
+When no sources are configured, the fallback reads the first of
+`AGENTS.md`, `CLAUDE.md`, `README.md` in the reviewed repository that is
+non-empty and whose path, symlinks followed, stays inside the repository —
+the first hit wins and later candidates are not combined. Each guidance document
 must be at most 256 KiB (262,144 bytes): a larger one passes setup but stops
 the review workflows' input from being built, so the run cannot review. A
 configured source in a
@@ -1389,6 +1393,8 @@ configured source fails, setup stops the run. In the fallback, a
 candidate that is a symlink resolving outside the reviewed repository, or
 to nothing or an empty file, is recorded the same way and the next
 candidate is read; a plain file that is missing or empty is passed over.
+The diagnostic filed for a source that could not be read gives the reason
+and says whether the guidance was configured or checked in.
 
 ## Repository descriptions
 

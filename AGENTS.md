@@ -252,13 +252,14 @@ other case, archiving included.
   first line is the summary record (`internal/product/summary.go`), which
   names a head and its state — inspecting, reviewing, clean, changes
   requested, incomplete or stopped — and, in any state but clean or
-  changes requested, carries the last head a run finished on where there
-  is one, which a stopped record of a head judged before names as that
-  same head (`LastFinished`). Only admission writes `stopped`, and a stop is no
-  judgement: a review command counts a stopped head as judged only where
-  the record's last finished head is it or a Minos review judged it
-  (`headJudged` in `internal/shell/comment_commands.go`). The
-  driver names the state and composes the text. The command writes the
+  changes requested, carries forward the last head a run finished on
+  from the record it replaces, where that record names one (`Next`,
+  `LastFinished`). A stopped record therefore names the head it stops as
+  finished only where the record before it did. Only admission writes
+  `stopped`, and a stop is no judgement: a review command counts a
+  stopped head as judged only where the record's last finished head is it
+  or a Minos review judged it (`headJudged` in
+  `internal/shell/comment_commands.go`). The driver names the state and composes the text. The command writes the
   record and the text.
 - Webhooks and the sweep both reconcile current forge state. The
   completion marker is head-bound — the summary record saying clean,

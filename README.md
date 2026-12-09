@@ -22,8 +22,9 @@ author, and the forge's own CI remains the build evidence.
 2. The run clones the pull request at its head. Minos marks it as in
    progress (on Forgejo it also requests a review from the bot account) and
    reads the project's guidance (the configured sources, or else the first
-   non-empty file among `AGENTS.md`, `CLAUDE.md` and `README.md`) along with
-   the pull request's title and description.
+   of `AGENTS.md`, `CLAUDE.md` and `README.md` that is non-empty and lies
+   inside the repository) along with the pull request's title and
+   description.
 3. Minos decides how much review this head needs, a step called push
    inspection. A pull request's first head is reviewed in full, unless
    nothing in it gives a reviewer anything to judge. A later head is
@@ -72,7 +73,7 @@ author, and the forge's own CI remains the build evidence.
    counts as unsettled whatever the verifier called it, because nobody can
    check it from the repository. Only a confirmed finding is treated as a
    defect; an unsettled one is filed as an open question where the filing destination
-   is a file or an issue, and goes nowhere otherwise. The repository's own
+   is a file, a directory or an issue, and goes nowhere otherwise. The repository's own
    [review briefs](#review-briefs) then run the same way.
 5. Minos classifies the verdict, guided by the repository's severity
    threshold, and publishes the result. A finding Minos has already posted
@@ -200,11 +201,11 @@ a blocking finding or the list of those still standing.
 On either outcome, confirmed findings that do not block go to the
 [filing destination](#configuration) instead of the review, by default a
 separate comment review. Defects reviewers noticed outside the change are
-filed marked as unverified, but only to a file or issue destination: with the
-default comment-review destination they are not posted anywhere. A round
-files at most one unverified entry, these defects and unsettled findings
-alike, for each place, and none at a place where a confirmed finding
-stands, where an earlier blocking finding still stands or where the
+filed marked as unverified, but only to a file, directory or issue
+destination: with the default comment-review destination they are not
+posted anywhere. A round files at most one unverified entry, these
+defects and unsettled findings alike, for each place, and none at a
+place where a confirmed finding stands, where an earlier blocking finding still stands or where the
 destination already holds an entry. A place is a path, a line and
 whether that line is one the change removed, so a removed line and the
 head's line of the same number are two places. A problem that is already on
@@ -378,7 +379,7 @@ Per-repository settings take their defaults from `[repositories]` in
 | `filing-destination.kind` | `pull-request-comment` | Where findings that do not block and no filing rule takes go: committed to a `file` in a repository, written as one file per finding in a `directory`, filed as an `issue`, posted as a `pull-request-comment`, or `none` |
 | `markers` | `eyes` in flight, `+1` clean | The reactions or labels Minos puts on a pull request |
 | `work-in-progress-branch-prefixes` | none | Branch prefixes Minos leaves unreviewed |
-| `guidance-sources` | first non-empty of `AGENTS.md`, `CLAUDE.md`, `README.md` | The documents a review is grounded on |
+| `guidance-sources` | the first of `AGENTS.md`, `CLAUDE.md`, `README.md` that is non-empty and resolves inside the repository | The documents a review is grounded on |
 | `walkthrough.enabled` | `false` | Whether each reviewed head's summary comment carries a walkthrough of the pull request, grouped by what changed with the files each group touched. [Walkthroughs](docs/deployment.md#walkthroughs) |
 | `walkthrough.diagrams` | `false` | Whether the walkthrough carries sequence diagrams of the flows the change touches |
 | `output.templates` | the shipped templates | A directory of the repository's own templates for the summary comment, the review body and the finding comments. [Output settings](docs/deployment.md#output-settings) |
@@ -431,8 +432,12 @@ systemctl --user start minos-sweep.service   # run a sweep pass now
   [setup](docs/deployment.md#serving-run-status-to-an-operator-surface).
 - With an archive host configured, each run's transcripts and run records
   stream to it over SSH as a zstd tarball.
-- With a failure ledger configured, the sweep records summaries of failed
-  runs in the ledger's `FAILURES.md`.
+- A run that fails or ends incomplete writes a line to the failure log
+  `MINOS_FAILURE_LOG` names. Where a run's driver ended without recording
+  its failure, as when it crashed, the sweep writes a digest of the
+  evidence the run left, to the ledger's `FAILURES.md` where a failure
+  ledger is configured and to `runs.failure-log` otherwise:
+  [how runs and the sweep behave](docs/deployment.md#how-runs-and-the-sweep-behave).
 
 ## Building from source
 
