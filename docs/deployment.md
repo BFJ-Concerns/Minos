@@ -132,7 +132,10 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    `repos/`. The service discovers repositories by globbing `repos/*.toml`:
    the shipped `owner--repository.toml.example` is a template, not a loaded
    file — copy and rename it to end in `.toml`. The filename itself carries
-   no identity; `forge`, `owner` and `repo` inside the file do.
+   no identity; `forge`, `owner` and `repo` inside the file do. Every
+   repository file needs those three and `run-body` under `[adaptation]`,
+   the run supervisor each review of the repository starts; the template
+   sets it to the installed `/opt/minos/run-body/run-body`.
 
    `service.toml` and every repository file are read strictly: a key Minos
    does not know stops the load with `unknown TOML keys:` and the file and
@@ -144,7 +147,9 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    use.
 
    A repository file the loader rejects — an unknown key, TOML it cannot
-   parse, a missing `forge`, `owner` or `repo`, or a value it does not
+   parse, a missing `forge`, `owner`, `repo` or `adaptation.run-body`
+   (`forge, owner, repo and adaptation.run-body are required`), or a value
+   it does not
    accept — stops reviews for every repository, not only its own. Each
    sweep pass stops at its start, before it reads any pull request or
    writes a new queue record. A webhook delivery whose event Minos acts on

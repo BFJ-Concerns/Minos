@@ -68,7 +68,12 @@ The sidebar groups the screens under **Monitor**, **History**,
 it reads what it shows each time it is opened, from the configuration, the
 runs directory, the archive host or the forge, so it shows what those say
 at that moment. The one exception is the listing of timing sidecars on the
-archive host, behind **Recent runs**, **Timings**, **Run detail** and the
+archive host. A timing sidecar is a run's timing record (its stages,
+workers, outcome and length), which archiving sends to the archive host
+as a `.timings.json` file beside the run's bundle, so it can be read
+without unpacking the bundle; [Set up run
+archiving](deployment.md#set-up-run-archiving) says how to turn archiving
+on. The listing sits behind **Recent runs**, **Timings**, **Run detail** and the
 overview's check of recent runs: it is cached for two minutes by default,
 and **Recent runs** says when the archive host was last listed. Several screens have nothing to show until the deployment
 sets the setting or reaches the host they read:
