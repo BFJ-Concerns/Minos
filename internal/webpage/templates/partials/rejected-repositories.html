@@ -1,0 +1,14 @@
+{{define "rejected-repositories"}}
+<div class="banner banner--danger" role="alert">
+<span class="banner-icon">{{template "icon-alert"}}</span>
+<div class="banner-body">
+<span class="banner-title">{{if eq (len .) 1}}Repository configuration rejected{{else}}Repository configurations rejected{{end}}</span>
+<p>New reviews are paused for every repository until all invalid repository files are fixed or removed.</p>
+<ul>
+{{- range .}}
+<li>{{.}}</li>
+{{- end}}
+</ul>
+</div>
+</div>
+{{end}}

@@ -33,8 +33,11 @@ page-credential-file = "/etc/minos/page.credential"
 Open the listener's address in a browser and sign in with the file's content.
 The credential is the whole gate, so keep it as you would the forge token: it
 opens every screen and every enrolled repository's settings. The sidebar's
-**Owner access** entry only says that sign-in for individual repository
-owners is not yet available.
+**Owner access** entry opens an inactive preview of sign-in for
+individual repository owners. The example grants name fictional owners
+and repositories. The disabled picker lists repositories from the
+deployment's configuration. If a file is rejected, the screen shows the
+error and counts only repositories with valid configuration.
 
 - A browser stays signed in for 30 days, and each visit in the second half
   of that time renews it. **Sign out** ends the session in that browser.
@@ -93,8 +96,8 @@ screen in its place, with the error as the service reported it:
 - **Overview** and **Repositories** when `service.toml` cannot be loaded
   or the `repos/` directory cannot be read;
 - **Queue** when `service.toml` cannot be loaded;
-- **Walkthroughs** when the configuration cannot be read in full, even
-  where only one repository file is rejected;
+- **Walkthroughs** and **Owner access** when `service.toml` cannot be
+  loaded or the `repos/` directory cannot be read;
 - a repository's **Findings** when the configuration cannot be read at
   all, when that repository's own file is rejected, or when the forge
   cannot list the repository's pull requests;
@@ -107,11 +110,12 @@ screen in its place, with the error as the service reported it:
 Where the error is the configuration's, the failure screen links to
 **Settings**. A screen built on several readings keeps the ones it has and
 says which one failed. A rejected repository file leaves **Overview**,
-**Repositories** and the other repositories' **Findings** working.
-**Overview** and **Repositories** list the file with the loader's error
-and show the repositories whose files are valid; **Findings** shows its
-own repository's threads and does not mention the rejected file. Reviews are stopped for every repository while it stands,
-though, as the [Overview](#overview) item for it says.
+**Repositories**, **Walkthroughs**, **Owner access** and the other
+repositories' **Findings** working. The service-wide screens list the
+rejected file with the loader's error and use the repositories whose files
+are valid. **Findings** shows its own repository's threads. New reviews
+are paused for every repository while any file is rejected. See
+[Overview](#overview).
 
 **Overview**, **Live runs** and **Queue** keep themselves current while the
 browser tab is visible: **Live runs** every 15 seconds, the other two every
@@ -144,8 +148,9 @@ act on, each item with a link to the screen that has the detail:
   [Changing settings](#changing-settings)), or remove it;
 - live runs that could not be read, or that the service read with a
   warning;
-- a sweep record with no completion time, or a last completed sweep more
-  than 15 minutes old, which is overdue against the shipped timer;
+- a sweep record that could not be read, a record with no valid
+  completion time, or a last completed sweep more than 15 minutes old,
+  which is overdue against the shipped timer;
 - a repository the last sweep could not read;
 - a pull request whose head admission stopped, or whose state the sweep
   could not read, with any other reasons the sweep recorded for it;
@@ -159,13 +164,15 @@ only the newest 60 of them where the listing stopped at its limit. A run
 whose sidecar was not delivered is not among them; **Archives** lists its
 bundle with the sidecar missing. Where a check could not be made
 it does not say all is clear: a notice lists what went unchecked, such as
-no completed sweep record yet, a partial sweep, no archive listing
+an unavailable sweep record, a partial sweep, no archive listing
 configured, or recent runs whose outcome is unknown.
 
 Below that are the run slots in use against `runs.max-concurrent`, how
-many pull requests wait for a slot and when the sweep last completed, the
-receiver's last recorded event, the reviews in progress, and the enrolled
-repositories.
+many pull requests were waiting for a slot when the sweep reached them,
+when the sweep completed, the receiver's last recorded event, the
+reviews in progress, and the enrolled repositories. The admission
+deferral count covers pull requests whose main recorded reason is a
+routine deferral, such as a draft or open dependency.
 
 ### Live runs
 
@@ -187,9 +194,11 @@ What the last completed sweep pass decided about each open pull request it
 did not start, and when it completed. The screen lists the repositories
 the sweep could not read, the pull requests that need the operator (a
 stopped head, or a pull request whose state could not be read), those
-waiting for a run slot, and every other deferral with its reason: already
-reviewed, a draft, a work-in-progress branch, an admission rule, open
-dependencies, or a run already in flight. A search box filters the lists.
+waiting for a run slot, and other pull requests that got no new run. The
+last group includes heads with a recorded outcome, runs already in
+progress, and deferrals such as drafts, work-in-progress branches,
+admission rules and open dependencies. Waiting describes the sweep's
+reading of the available slots. A search box filters the lists.
 
 A stopped head is one where a review continuation made no progress beyond
 the run before it, so admission stopped the attempt without a new
@@ -197,8 +206,9 @@ verdict. The screen says so, and that a
 [review command](deployment.md#comment-commands) on the pull request
 clears the stop; the pull request's other admission rules still apply to
 the run that command asks for.
-Until a pass completes, the screen says the queue will appear then; a
-sweep record that is unreadable or malformed reads the same way.
+The screen says when no sweep record is available. A missing, unreadable
+or malformed record can all produce that message. A readable record with
+an invalid completion time still shows the recorded queue.
 
 ### Repositories and a repository's screens
 
@@ -215,7 +225,7 @@ has four tabs:
   request, open, closed and merged alike, ten pull requests to a page, each
   counted as open, resolved, or rejected by the author. A reply counts as
   a rejection by the rule in the [README](../README.md#how-a-review-runs).
-  Findings carried in a review body have no thread and are not counted.
+  Totals cover the inline threads the forge returned for that page.
   The screen asks the forge on each visit, through the repository's
   adaptation, and marks a pull request whose threads it could not read.
 - **Description**: the [description](deployment.md#repository-descriptions) Minos keeps
@@ -270,9 +280,10 @@ The walkthrough kept for each pull request of every enrolled repository,
 the newest first: its overview, the groups of what changed with the files
 each touched, the range the review read, and its sequence diagrams as
 steps. A walkthrough is kept only while the pull request is open (see
-[Walkthroughs](deployment.md#walkthroughs)). With none kept, the screen says how many
-enrolled repositories have `walkthrough.enabled` on. A repository whose
-records cannot be read is named and the rest are shown.
+[Walkthroughs](deployment.md#walkthroughs)). With none kept, the screen
+says how many repositories with valid configuration have
+`walkthrough.enabled` on. It reports rejected configuration files and
+repositories whose records cannot be read, and shows the records it has.
 
 ### Archives
 
@@ -300,10 +311,13 @@ disabled.
 
 The timing records of the runs **Recent runs** lists, compared: the median
 and 95th-percentile run length (of runs that recorded one), each phase's
-median and longest wall time and how often it straggled, each engine and
-model's worker count, median and longest time and failures, and each
-run's slowest worker with a link to its waterfall. It reads the same
-listing as **Recent runs** and says the same when it is disabled.
+median and longest wall time, each engine and model's worker count,
+median and longest time and failures, and each run's slowest worker with
+a link to its waterfall. The straggler count covers phase records where
+a worker took at least twice the median worker time for the phase and
+at least a minute longer. A run without a recorded duration may show the
+span of its recorded activity and is excluded from the run duration
+percentiles. The screen uses the same listing as **Recent runs**.
 
 ### Failure ledger
 

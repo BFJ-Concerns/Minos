@@ -48,14 +48,18 @@ func TestOperatorQueueShowsSweepReasons(t *testing.T) {
 		"acme/widget #2", "Could not read pull request details from the forge", "all 2/2 run slots are occupied",
 		"Already running", "acme/offline", "forge unavailable",
 		"forgejo/acme/widget", "Forgejo unavailable", "github/acme/widget", "GitHub unavailable",
-		"Latest commit already reviewed", "Review stalled without making progress and was stopped.")
+		"Minos already recorded an outcome for the latest commit", "Review stalled without making progress and was stopped.",
+		"Other pull requests (4)", "Waiting for a slot (1)")
 	dependency := tableRow(t, response.Body.String(), "acme/widget #8")
 	if dependency["State"] != "Dependency" || dependency["Reason"] != "open dependencies: acme/error-handling#8" {
 		t.Errorf("dependency row = %v", dependency)
 	}
+	sweep.CompletedAt = "invalid"
+	response = visit(site, "/queue", session)
+	assertMonitoringPage(t, response.Code, response.Body.String(), "The sweep record has no valid completion time.", "Other pull requests (4)")
 	reading = nil
 	response = visit(site, "/queue", session)
-	assertMonitoringPage(t, response.Code, response.Body.String(), "No sweep has completed yet")
+	assertMonitoringPage(t, response.Code, response.Body.String(), "No sweep record available")
 }
 
 func TestOperatorLiveRunsShowStatusWithoutOpeningRunDirectories(t *testing.T) {
@@ -223,7 +227,8 @@ func TestOperatorFindingsUseAuthorRepliesAndCurrentThreadState(t *testing.T) {
 	page := visit(site, url+"?page=2", session)
 	assertMonitoringPage(t, page.Code, page.Body.String(), "Finding responses for acme/widget", "#9", "#8",
 		"Findings in review bodies are not counted.", "Rejected",
-		"Could not load threads", "Newer pull requests", "Older pull requests")
+		"Could not load threads", "Newer pull requests", "Older pull requests",
+		"Threads loaded for 1 of 2 pull requests", "the first line of the pull request author’s reply reads", "in any capitalisation")
 	assertMarkup(t, page.Body.String(), "?page=3")
 	counts := tableRow(t, page.Body.String(), ">#9")
 	if counts["Resolved"] != "1" || counts["Rejected"] != "1" || counts["Open"] != "2" {
@@ -290,8 +295,8 @@ func TestOverviewAllClearSaysWhichRunsItChecked(t *testing.T) {
 		runs int
 		want string
 	}{
-		{2, "failed runs in the last 24 hours."},
-		{recentLimit, "failed runs among the latest 60 runs in the last 24 hours (earlier runs are not checked)."},
+		{2, "failed, incomplete or non-clean runs in the last 24 hours."},
+		{recentLimit, "failed, incomplete or non-clean runs among the latest 60 runs in the last 24 hours (earlier runs are not checked)."},
 	} {
 		clean := make([]shell.RecentRun, example.runs)
 		for i := range clean {
@@ -413,7 +418,7 @@ func TestOverviewAgreesWithQueueAboutSweepAttention(t *testing.T) {
 			if strings.Contains(home.Body.String(), "Nothing needs attention") {
 				t.Fatal("overview showed an all-clear beside a warning")
 			}
-			if tc.reason != "" && strings.Contains(visibleText(home.Body.String()), "1 deferred") {
+			if tc.reason != "" && strings.Contains(visibleText(home.Body.String()), "1 deferred by admission") {
 				t.Fatal("overview counted a pull request needing attention as a routine deferral")
 			}
 		})
@@ -521,6 +526,51 @@ func TestOverviewAndDirectoryKeepValidRepositoriesAvailable(t *testing.T) {
 	}
 }
 
+func TestWalkthroughsAndOwnerAccessKeepValidRepositories(t *testing.T) {
+	root, read, _ := configurationRoot(t)
+	broken := filepath.Join(root, "repos", "broken.toml")
+	if err := os.WriteFile(broken, []byte("unknown-key = true"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	read.Walkthroughs = func(repo shell.RepoConfig) ([]shell.KeptWalkthrough, error) {
+		if repo.Owner != "bfj" || repo.Repo != "estate" {
+			t.Fatalf("read walkthroughs for an unexpected repository: %+v", repo)
+		}
+		return []shell.KeptWalkthrough{keptWalkthrough(12, time.Now(), "Kept walkthrough overview")}, nil
+	}
+	site, _ := testSite(t, read, Settings{})
+	session := signIn(t, site)
+
+	page := visit(site, "/walkthroughs", session)
+	assertMonitoringPage(t, page.Code, page.Body.String(), "Repository configuration rejected", broken,
+		"bfj/estate #12", "Kept walkthrough overview")
+	page = visit(site, "/repositories/forgejo/bfj/estate/walkthroughs", session)
+	assertMonitoringPage(t, page.Code, page.Body.String(), "Kept walkthrough overview")
+
+	page = visit(site, "/access", session)
+	body := page.Body.String()
+	assertMonitoringPage(t, page.Code, body, "Repository configuration rejected", broken,
+		"Repositories with valid configuration 1", "Active owner grants 0",
+		"Example entries use fictional owners and repositories.")
+	grants := enclosing(t, body, "Repository owner grants", "section")
+	if strings.Contains(grants, "bfj/estate") || !strings.Contains(grants, "example/parcel-router") {
+		t.Errorf("preview grants used the live enrolment: %s", grants)
+	}
+	picker := enclosing(t, body, "bfj/estate", "fieldset")
+	assertMarkup(t, picker, "<fieldset", "disabled", "bfj/estate")
+	if strings.Contains(picker, " checked") {
+		t.Errorf("preview selected a live repository: %s", picker)
+	}
+
+	if err := os.Remove(filepath.Join(root, "repos", "estate.toml")); err != nil {
+		t.Fatal(err)
+	}
+	page = visit(site, "/walkthroughs", session)
+	assertMonitoringPage(t, page.Code, page.Body.String(), broken, "No repository configurations accepted.")
+	page = visit(site, "/access", session)
+	assertMonitoringPage(t, page.Code, page.Body.String(), broken, "Repositories with valid configuration 0")
+}
+
 func TestOverviewReportsUnavailableReadingsWithoutAnAllClear(t *testing.T) {
 	read := enrolled()
 	read.Status = func(context.Context) (shell.StatusDocument, error) { return shell.StatusDocument{}, nil }
@@ -529,7 +579,7 @@ func TestOverviewReportsUnavailableReadingsWithoutAnAllClear(t *testing.T) {
 	site, _ := testSite(t, read, Settings{})
 	response := visit(site, "/", signIn(t, site))
 	assertMonitoringPage(t, response.Code, response.Body.String(), "Some checks could not be completed",
-		"No sweep has completed yet.", "Recent run history is not configured.")
+		"No sweep record is available.", "Recent run history is not configured.")
 	if strings.Contains(response.Body.String(), "Nothing needs attention") {
 		t.Fatal("overview reported an all-clear without a sweep or archive reading")
 	}

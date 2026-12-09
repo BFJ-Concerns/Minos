@@ -31,8 +31,8 @@
 <div class="summary-item summary-item--wide">
 <span class="summary-label">Page {{.Page}}</span>
 {{- if gt .UnavailableCount 0}}
-<div class="summary-value summary-value--warning">{{.ReadableCount}} of {{len .Pulls}} pull requests loaded</div>
-<span class="summary-note">{{.UnavailableCount}} {{if eq .UnavailableCount 1}}pull request{{else}}pull requests{{end}} could not be loaded and {{if eq .UnavailableCount 1}}is{{else}}are{{end}} excluded from the totals above.</span>
+<div class="summary-value summary-value--warning">Threads loaded for {{.ReadableCount}} of {{len .Pulls}} pull requests</div>
+<span class="summary-note">The totals cover only pull requests whose threads could be read.</span>
 {{- else}}
 <div class="summary-value">{{len .Pulls}} {{if eq (len .Pulls) 1}}pull request{{else}}pull requests{{end}}</div>
 <span class="summary-note">{{.TotalThreads}} inline {{if eq .TotalThreads 1}}thread{{else}}threads{{end}} on this page.</span>
@@ -98,7 +98,7 @@
 </div>
 </div>
 <div class="card-footer">
-A thread counts as rejected when the author replies starting with <q>Rejected</q> or <q>I reject this finding</q> (optionally followed by a colon and reason). Other threads reflect their resolved or open state on the forge. During reviews, Minos also reads replies and checks the code when deciding whether a finding is settled.
+A thread counts as rejected when the first line of the pull request author’s reply reads <q>Rejected</q> or <q>I reject this finding</q>, in any capitalisation. A closing full stop or exclamation mark is optional. Put a reason after a colon on the first line, or on a later line. Other threads reflect their resolved or open state on the forge. During reviews, Minos also reads replies and checks the code when deciding whether a finding is settled.
 </div>
 </section>
 {{- else}}
