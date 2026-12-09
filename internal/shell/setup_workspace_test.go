@@ -462,7 +462,10 @@ func TestSetupWorkspaceRefusesWhenNoConfiguredSourceIsReadable(t *testing.T) {
 func TestSetupWorkspaceRejectsMalformedGuidanceSources(t *testing.T) {
 	repository, head := createGitRepository(t, "AGENTS.md", "guidance\n")
 	server := newSetupForge(t, head, repository, "")
-	for _, sources := range []string{`not json`, `{"path":"x"}`, `[{"path":""}]`, `[{"path":"/etc/x"}]`, `[{"path":"../x"}]`, `[{"repository":"http://x/y","path":"a"}]`} {
+	for _, sources := range []string{
+		`not json`, `{"path":"x"}`, `[{"path":""}]`, `[{"path":"/etc/x"}]`, `[{"path":"../x"}]`, `[{"repository":"http://x/y","path":"a"}]`,
+		`[{"repository":"./repo","path":"a"}]`, `[{"repository":"../repo","path":"a"}]`, `[{"repository":"owner/.","path":"a"}]`, `[{"repository":"owner/..","path":"a"}]`,
+	} {
 		t.Run(sources, func(t *testing.T) {
 			runDir := t.TempDir()
 			cmd := setupWorkspaceCommand(t, server.Bin, runDir, filepath.Join(runDir, "workspace"), filepath.Join(runDir, "orientation.json"), head)

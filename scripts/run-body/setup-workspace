@@ -193,9 +193,11 @@ if ! printf '%s' "$MINOS_GUIDANCE_SOURCES" | jq -e '
     and (.path | startswith("/") | not)
     and ((.path | split("/") | index("..")) == null)
     and (.repository == null
-      or ((.repository | type) == "string" and (.repository | test("^[^/[:space:]]+/[^/[:space:]]+$")))))
+      or (.repository | type == "string"
+        and test("\\A[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+\\z")
+        and (split("/") | all(. != "." and . != "..")))))
 ' >/dev/null 2>&1; then
-  echo "setup-workspace: MINOS_GUIDANCE_SOURCES must be a JSON array of {repository?, path} entries with relative paths" >&2
+  echo "setup-workspace: MINOS_GUIDANCE_SOURCES must be a JSON array of {repository?, path} entries with relative paths and optional owner/name repositories whose parts cannot be . or .." >&2
   exit 1
 fi
 
