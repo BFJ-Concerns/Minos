@@ -10,32 +10,22 @@
 
 import { canonicalPath, validFilingDestination } from "./filing-destination.mjs";
 
-// A glob as a regular expression over a whole repository path: `**` spans
-// any number of segments (`docs/**` takes everything under docs/ and
-// `**/x.md` an x.md at any depth), `*` and `?` stay within one segment, and
-// every other character stands for itself.
+// A glob matches a whole repository path. A segment of `**` spans any
+// number of segments. Within any other segment, `*` and `?` match characters
+// and everything else stands for itself.
 function globPattern(glob) {
-  let pattern = "";
-  for (let index = 0; index < glob.length; index += 1) {
-    const character = glob[index];
-    if (glob.startsWith("**/", index)) {
-      pattern += "(?:.*/)?";
-      index += 2;
-    } else if (glob.startsWith("/**", index) && index + 3 === glob.length) {
-      pattern += "(?:/.*)?";
-      index += 2;
-    } else if (glob.startsWith("**", index)) {
-      pattern += ".*";
-      index += 1;
-    } else if (character === "*") {
-      pattern += "[^/]*";
-    } else if (character === "?") {
-      pattern += "[^/]";
-    } else {
-      pattern += character.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+  const segments = glob.split("/").filter((segment, index, all) => segment !== "**" || all[index - 1] !== "**");
+  if (segments.length === 1 && segments[0] === "**") return /^.*$/s;
+
+  const pattern = segments.map((segment, index) => {
+    const slash = index > 0 && segments[index - 1] !== "**" ? "/" : "";
+    if (segment === "**") {
+      if (index === segments.length - 1) return "(?:/.*)?";
+      return slash + "(?:[^/]+/)*";
     }
-  }
-  return new RegExp(`^${pattern}$`);
+    return slash + segment.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*+/g, "[^/]*").replaceAll("?", "[^/]");
+  }).join("");
+  return new RegExp(`^${pattern}$`, "s");
 }
 
 export function globMatches(glob, path) {

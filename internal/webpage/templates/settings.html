@@ -365,7 +365,7 @@
 <div>
 <button type="button" class="btn btn--sm js-only" data-list-add>+ Add rule</button>
 </div>
-<p class="field-hint">Checked in order: the first rule with a pattern matching the file a finding is about takes it, and findings no rule takes go to the advisory findings destination. In a pattern, <code>*</code> matches within one folder and <code>**</code> across folders, so <code>docs/**</code> takes everything under <code>docs/</code>. Put each pattern on a line of its own; spaces and commas in a pattern are part of it. Issues need a repository; a file or directory needs its path.</p>
+<p class="field-hint">Checked in order: the first rule with a pattern matching the file a finding is about takes it, and findings no rule takes go to the advisory findings destination. In a pattern, <code>*</code> matches within one path segment. A whole segment of <code>**</code> matches across folders, so <code>docs/**</code> takes everything under <code>docs/</code>. Put each pattern on a line of its own; spaces and commas in a pattern are part of it. Issues need a repository; a file or directory needs its path.</p>
 </div>
 
 {{- else if eq .EditorKind "admission"}}
