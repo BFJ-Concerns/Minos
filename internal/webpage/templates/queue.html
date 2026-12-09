@@ -44,7 +44,7 @@
 <div class="summary-item">
 <span class="summary-label">Waiting for slot</span>
 <div class="summary-value">{{len .Waiting}}</div>
-<span class="summary-note">All slots were occupied at the sweep</span>
+<span class="summary-note">Count from the last sweep</span>
 </div>
 
 <div class="summary-item">
@@ -132,7 +132,7 @@
 <div class="card-header">
 <div class="card-title-group">
 <h2 class="card-title">Waiting for a slot <span class="card-count">({{len .Waiting}})</span></h2>
-<span class="card-subtitle">All run slots were occupied when the sweep reached these pull requests.</span>
+{{if .Waiting}}<span class="card-subtitle">All run slots were occupied when the sweep reached these pull requests.</span>{{end}}
 </div>
 </div>
 {{- if .Waiting}}
