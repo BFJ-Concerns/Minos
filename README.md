@@ -80,19 +80,10 @@ author, and the forge's own CI remains the build evidence.
    on the pull request is not posted again while the code it cites is
    unchanged, and a finding below the threshold that restates an entry the
    filing destination already holds is not filed again. An earlier
-   blocking finding still counts on a later head until its thread is resolved, the pull request's author rejects it, or
-   the defect is gone from the code. The author rejects a finding by
-   replying in its thread that it is wrong, does not apply, is intended or
-   will not be changed. A finding that could not be anchored to a line
-   sits in the review body with no thread; the author rejects it in a
-   comment, written after that review, that names it by its title or its
-   path and line. The operator's Finding responses page counts a thread
-   reply as a rejection only where the author wrote it and its first line,
-   up to any colon, is `Rejected` or `I reject this finding`, in any
-   capitalisation and with or without a closing `.` or `!`; a reason may
-   follow the colon, as in `Rejected: the limit is checked by the caller`.
-   A reply that opens that way reads as a rejection in both places. A
-   request for a safeguard against a failure the project
+   blocking finding still counts on a later head until its thread is
+   resolved, the pull request's author
+   [rejects it](#rejecting-a-finding), or the defect is gone from the
+   code. A request for a safeguard against a failure the project
    gives no sign of having is recorded with the run and reported nowhere,
    unless the repository sets `review.file-safeguard-requests`: then it is
    filed as a safeguard request, marked apart from defects. So is a fault
@@ -214,6 +205,21 @@ judgement stage reads the round's unverified entries against what the
 destination holds and holds back each one that repeats an entry there, or
 an entry before it in the round
 ([filing deduplication](docs/deployment.md#filing-deduplication)).
+
+### Rejecting a finding
+
+The author rejects a finding by replying in its thread that it is wrong,
+does not apply, is intended or will not be changed. A finding that could
+not be anchored to a line sits in the review body with no thread; the
+author rejects it in a comment, written after that review, that names it
+by its title or its path and line.
+
+The operator's Finding responses page counts a thread reply as a
+rejection only where the author wrote it and its first line, up to any
+colon, is `Rejected` or `I reject this finding`, in any capitalisation and
+with or without a closing `.` or `!`; a reason may follow the colon, as in
+`Rejected: the limit is checked by the caller`. A reply that opens that
+way reads as a rejection in both places.
 
 ### Commands in a comment
 

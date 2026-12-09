@@ -76,10 +76,18 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
 1. On Linux amd64, download `minos-linux-amd64` from the
    [GitHub releases page][releases]. [Check its SHA-256 digest](#check-the-release-binary)
    and install it with `sudo install -m 0755 minos-linux-amd64 /usr/local/bin/minos`.
-   Use the source files for the same tag for the remaining steps. For a
-   release without a binary asset or for another architecture, run
-   `go build -o minos ./cmd/minos` from the source tree with Go 1.27.2 or
-   later. Install it with `sudo install -m 0755 ./minos /usr/local/bin/minos`.
+   The remaining steps install files from the source tree of the same tag
+   and give their paths relative to its root, so fetch it and work from
+   there:
+
+   ```sh
+   git clone --depth 1 --branch "$tag" https://github.com/BFJ-Concerns/Minos.git minos-src
+   cd minos-src
+   ```
+
+   For a release without a binary asset or for another architecture, run
+   `go build -o minos ./cmd/minos` in that tree with Go 1.27.2 or later,
+   and install it with `sudo install -m 0755 ./minos /usr/local/bin/minos`.
 2. Install the whole of `scripts/adaptations/` under
    `/opt/minos/adaptations` — one directory per forge (`forgejo`, `github`),
    each keeping its basenames and modes; install the whole of `scripts/run-body/`
@@ -90,21 +98,13 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    Install `scripts/provision-archive-transport` and
    `scripts/provision-failure-checkout` under `/opt/minos`, with executable
    mode; they are used only with an archive host and a failure-ledger
-   repository respectively. Only where runs are archived
-   ([the whole procedure](#set-up-run-archiving)): on the archive
-   host, install `scripts/archive-receiver` where the
-   archive account can run it, copy `scripts/provision-archive-transport`
-   there as well, and provision the account with
-   `provision-archive-transport destination PUBLIC_KEY DESTINATION
-   AUTHORIZED_KEYS BOX_ADDRESS RECEIVER_PATH`: the box's key lands in the
-   account's `authorized_keys` as one `restrict,from=…,command=…` line, so
-   the key opens no shell and works only from the box's address. The command
-   accepts an archive artefact under `DESTINATION`, commits it once the box's
-   pipeline succeeds, and lists timing sidecars or stored bundles.
-   Re-running provisioning replaces an earlier line for the same key. When
-   you upgrade Minos, install that release's `archive-receiver` on the
-   archive host too: an older copy refuses the bundle listing the web page's
-   **Archives** screen asks for. Copy
+   repository respectively. Where runs are archived, the archive host
+   needs `scripts/archive-receiver` and an archive account provisioned for
+   the box: [Set up run archiving](#set-up-run-archiving) does both, and
+   can follow this procedure. When you upgrade Minos, install that
+   release's `archive-receiver` on the archive host too: an older copy
+   refuses the bundle listing the web page's **Archives** screen asks for.
+   Copy
    `docs/` to `/opt/minos/docs` so the installed systemd units can link to the
    guide. Install
    `deploy/environment.d/50-minos-path.conf` as
@@ -712,9 +712,10 @@ account accepts that key only from the box's address and only to run
    sh provision-archive-transport destination PUBLIC_KEY DESTINATION AUTHORIZED_KEYS BOX_ADDRESS RECEIVER_PATH
    ```
 
-   It writes one restricted line for the key into `AUTHORIZED_KEYS` (the
-   account's `~/.ssh/authorized_keys`), replacing any earlier line for the
-   same key, and creates `DESTINATION` (mode 0700). `BOX_ADDRESS` is the
+   It writes one `restrict,from=…,command=…` line for the key into
+   `AUTHORIZED_KEYS` (the account's `~/.ssh/authorized_keys`), so the key
+   opens no shell and works only from the box's address, replacing any
+   earlier line for the same key, and creates `DESTINATION` (mode 0700). `BOX_ADDRESS` is the
    box's address as the archive host sees it, and `RECEIVER_PATH` the
    installed `archive-receiver`.
 4. On the box, set the three values in `/etc/minos/archive.env`:
