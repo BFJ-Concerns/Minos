@@ -99,7 +99,7 @@ type settingRow struct {
 	Unit          string
 	Placeholder   string
 	ChoiceOptions []choiceOption
-	InvalidChoice string
+	ValueProblem  string
 	RawTOMLReason string
 	PushOutcomes  *pushOutcomesForm
 	Routing       *routingForm
@@ -216,7 +216,7 @@ func showRepositorySettings(r *http.Request, read Readings) (any, error) {
 			ResetLabel:   "Reset to service default",
 			FileBase:     file,
 		}
-		if state.ServiceWide == "" {
+		if state.ServiceWide == nil {
 			row.Fallback = "the built-in default"
 			row.ResetLabel = "Reset to default"
 		}
@@ -381,9 +381,6 @@ func (view settingsView) finish(r *http.Request) settingsView {
 					view.HasRefusedRow = true
 				}
 				populateSettingPresentation(row, r)
-				if row.Form == shell.ChoiceForm && len(row.Choices) > 0 && !slices.Contains(row.Choices, row.Field) {
-					row.InvalidChoice = fmt.Sprintf("Current file value %q is invalid. Choose a valid option below.", row.Field)
-				}
 				if r.Method != http.MethodGet {
 					continue
 				}
@@ -464,7 +461,11 @@ func changeSetting(r *http.Request, states []shell.SettingState, page string, wr
 		if r.PostFormValue("format") == "structured" {
 			parsed, err = parseStructuredSettingForm(state.Setting, r)
 		} else {
-			parsed, err = shell.ParseSettingValue(state.Setting, r.PostFormValue("value"))
+			typed := r.PostFormValue("value")
+			if problem := unshownValueProblem(state); problem != "" && typed == "" {
+				return "", Refused(problem)
+			}
+			parsed, err = shell.ParseSettingValue(state.Setting, typed)
 		}
 		if err != nil {
 			return "", Refused(err.Error())

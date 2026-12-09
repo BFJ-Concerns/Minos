@@ -107,8 +107,8 @@
 {{- range .Settings}}
 {{- $refusal := ""}}
 {{- if .Refused}}{{$refusal = $.Refusal}}{{end}}
-{{- $open := or .Refused .Saved (ne .InvalidChoice "") (ne .RawTOMLReason "")}}
-<details class="setting-card{{if .Saved}} setting-card--saved{{end}}" id="{{.Anchor}}" data-filter-item data-filter-tags="{{.ProvenanceKey}}" data-filter-text="{{.Title}} {{.Name}} {{.About}} {{.Source}} {{.DisplayValue}} {{.Spelled}} {{.DefaultDisplay}}"{{if $open}} open{{end}}>
+{{- $open := or .Refused .Saved (ne .ValueProblem "") (ne .RawTOMLReason "")}}
+<details class="setting-card{{if .Saved}} setting-card--saved{{end}}" id="{{.Anchor}}" data-filter-item data-filter-tags="{{.ProvenanceKey}}" data-filter-text="{{.Title}} {{.Name}} {{.FileKey}} {{.About}} {{.Source}} {{.DisplayValue}} {{.Spelled}} {{.DefaultDisplay}}"{{if $open}} open{{end}}>
 <summary class="setting-summary">
 <div class="setting-summary-main">
 <div class="setting-summary-head">
@@ -116,7 +116,7 @@
 <span class="setting-source{{if .Own}} setting-source--own{{else if eq .ProvenanceKey "service"}} setting-source--service{{end}}">{{.Source}}</span>
 {{- if .Refused}}<span class="badge badge--danger">Not saved</span>{{end}}
 {{- if .Saved}}<span class="badge badge--clean">Saved</span>{{end}}
-{{- if or .InvalidChoice .RawTOMLReason}}<span class="badge badge--warning">Needs repair</span>{{end}}
+{{- if or .ValueProblem .RawTOMLReason}}<span class="badge badge--warning">Needs repair</span>{{end}}
 </div>
 <span class="setting-about-inline">{{.About}}</span>
 </div>
@@ -139,10 +139,10 @@
 <div class="banner-body">{{$refusal}}</div>
 </div>
 {{- end}}
-{{- if .InvalidChoice}}
+{{- if .ValueProblem}}
 <div class="banner banner--warning" role="status">
 <span class="banner-icon">{{template "icon-alert"}}</span>
-<div class="banner-body">{{.InvalidChoice}}</div>
+<div class="banner-body">{{.ValueProblem}}</div>
 </div>
 {{- end}}
 {{- if .RawTOMLReason}}
@@ -169,7 +169,7 @@
 <span>On</span>
 </label>
 <label class="segmented-option">
-<input type="radio" name="value" value="false"{{if ne .Field "true"}} checked{{end}}{{if .Refused}} aria-invalid="true"{{end}}{{if $refusal}} aria-describedby="refusal-{{.Name}}"{{end}}>
+<input type="radio" name="value" value="false"{{if eq .Field "false"}} checked{{end}}{{if .Refused}} aria-invalid="true"{{end}}{{if $refusal}} aria-describedby="refusal-{{.Name}}"{{end}}>
 <span>Off</span>
 </label>
 </div>
@@ -211,21 +211,21 @@
 <input type="checkbox" name="outcome" value="no-review"{{if .PushOutcomes.AllowNoReview}} checked{{end}}{{if $refusal}} aria-describedby="refusal-{{.Name}}"{{end}}>
 <span class="choice-card-text">
 <span class="choice-card-title">Allow skipping review</span>
-<span class="choice-card-desc">Skip running a review when push inspection sees nothing a reviewer would flag.</span>
+<span class="choice-card-desc">Push inspection may leave a new head unreviewed where it finds nothing a reviewer would raise.</span>
 </span>
 </label>
 <label class="check-card">
 <input type="checkbox" name="outcome" value="increment"{{if .PushOutcomes.AllowIncrement}} checked{{end}}{{if $refusal}} aria-describedby="refusal-{{.Name}}"{{end}}>
 <span class="choice-card-text">
 <span class="choice-card-title">Allow incremental review</span>
-<span class="choice-card-desc">Review only what changed since the last reviewed commit.</span>
+<span class="choice-card-desc">Review only what changed since the last head Minos finished reviewing, compared by the content of the files.</span>
 </span>
 </label>
 <label class="check-card check-card--locked">
 <input type="checkbox" checked disabled>
 <span class="choice-card-text">
 <span class="choice-card-title">Full pull request review <span class="muted">(always enabled)</span></span>
-<span class="choice-card-desc">Fallback strategy used on the first review or whenever a full pass is needed.</span>
+<span class="choice-card-desc">Review the whole pull request, which every head can take.</span>
 </span>
 </label>
 </div>
@@ -469,7 +469,7 @@
 <div class="field">
 <label for="value-{{.Name}}">Raw TOML value</label>
 <textarea class="input" id="value-{{.Name}}" name="value" spellcheck="false"{{if .Refused}} aria-invalid="true"{{end}}{{if $refusal}} aria-describedby="refusal-{{.Name}}"{{end}}>{{.Field}}</textarea>
-<p class="field-hint">Written after <code>{{.Name}} =</code> in <code>{{.FileBase}}</code>: a "quoted string", a [list], or an {inline = "table"}.</p>
+<p class="field-hint">Written after <code>{{.FileKey}} =</code> in <code>{{.FileBase}}</code>: a "quoted string", a [list], or an {inline = "table"}.</p>
 </div>
 
 {{- else}}
@@ -492,7 +492,7 @@
 {{- if and .Own .ServiceWideDisplay}}
 <span class="setting-meta-item"><strong>Service default:</strong> {{if .ServiceWideIsCode}}<code>{{.ServiceWideDisplay}}</code>{{else}}{{.ServiceWideDisplay}}{{end}}</span>
 {{- end}}
-<span class="setting-meta-item setting-meta-key" title="{{.File}}">Config key: <code>{{.Name}}</code> in <code>{{.FileBase}}</code></span>
+<span class="setting-meta-item setting-meta-key" title="{{.File}}">Config key: <code>{{.FileKey}}</code> in <code>{{.FileBase}}</code></span>
 </div>
 </div>
 </details>

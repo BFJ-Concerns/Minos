@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/BFJ-Concerns/Minos/internal/shell"
@@ -111,10 +112,17 @@ func populateSettingPresentation(row *settingRow, r *http.Request) {
 	row.Unit = settingUnit(name)
 	row.Placeholder = settingPlaceholder(name)
 	row.DefaultDisplay, row.DefaultIsCode = formatDefaultDisplay(row.Setting)
-	if row.ServiceWide != "" {
-		row.ServiceWideDisplay, row.ServiceWideIsCode = formatServiceWideDisplay(row.Setting, row.ServiceWide)
+	if row.ServiceWide != nil {
+		row.ServiceWideDisplay, row.ServiceWideIsCode = formatCurrentDisplay(*row.ServiceWide)
 	}
 	row.DisplayValue, row.DisplayIsCode = formatCurrentDisplay(row.SettingState)
+	if !row.Refused {
+		// A control offers nothing for a value it cannot show, so the
+		// operator types or chooses the value that replaces it.
+		if row.ValueProblem = unshownValueProblem(row.SettingState); row.ValueProblem != "" {
+			row.Field = ""
+		}
+	}
 
 	switch row.Form {
 	case shell.BoolForm:
@@ -130,6 +138,12 @@ func populateSettingPresentation(row *settingRow, r *http.Request) {
 		}
 	case shell.NumberForm:
 		row.EditorKind = "number"
+		// A number the file leaves unset opens on its default; one the file
+		// sets opens on what it holds, even where the loader reads it as the
+		// default.
+		if _, err := strconv.ParseInt(row.Default, 10, 64); err == nil && row.Level == shell.SetNowhere && !row.Refused {
+			row.Field = row.Default
+		}
 	case shell.TextForm:
 		row.EditorKind = "text"
 	case shell.TOMLForm:
@@ -137,6 +151,37 @@ func populateSettingPresentation(row *settingRow, r *http.Request) {
 	default:
 		row.EditorKind = "text"
 	}
+}
+
+// unshownValueProblem says why the value a file holds for a setting with a
+// switch, a set of options, a number field or a text field is one that
+// control cannot show, or is empty where it can. The control then offers no
+// value of its own, and changeSetting refuses it saved empty, so nothing is
+// written that the operator did not choose or type.
+func unshownValueProblem(state shell.SettingState) string {
+	if state.Level == shell.SetNowhere || state.UsesDefault() {
+		return ""
+	}
+	spelled := state.Spelled()
+	switch state.Form {
+	case shell.BoolForm:
+		if _, ok := state.Value.(bool); !ok {
+			return fmt.Sprintf("The file holds %s, which is neither on nor off. Choose one to replace it, or reset the setting.", spelled)
+		}
+	case shell.ChoiceForm:
+		if s, ok := state.Value.(string); !ok || !slices.Contains(state.Choices, s) {
+			return fmt.Sprintf("The file holds %s, which is not one of the options. Choose one to replace it, or reset the setting.", spelled)
+		}
+	case shell.NumberForm:
+		if _, ok := state.Value.(int64); !ok {
+			return fmt.Sprintf("The file holds %s, which is not a whole number. Enter one to replace it, or reset the setting.", spelled)
+		}
+	case shell.TextForm:
+		if _, ok := state.Value.(string); !ok {
+			return fmt.Sprintf("The file holds %s, which is not text. Enter text to replace it, or reset the setting.", spelled)
+		}
+	}
+	return ""
 }
 
 func settingUnit(name string) string {
@@ -190,8 +235,8 @@ func choiceOptionsFor(name string, choices []string) []choiceOption {
 	case "review.mode":
 		return []choiceOption{
 			{Value: "specialist", Label: "Specialist", Description: "Maps the change first, then assigns dedicated specialists for logic, security, failure paths, tests, and codebase fit."},
-			{Value: "quick", Label: "Quick", Description: "Uses general reviewers to scan for all issue types in one pass. Faster and lighter, with the same verification step."},
-			{Value: "automatic", Label: "Automatic", Description: "Inspects each push first and picks Specialist for higher-risk changes or Quick for smaller, lower-risk ones."},
+			{Value: "quick", Label: "Quick", Description: "One general reviewer looks for every kind of problem, joined by others only where the change is too large for one. Lighter, with the same verification step."},
+			{Value: "automatic", Label: "Automatic", Description: "Before each review, a judgement stage reads the change and picks Quick where a defect in it would be cheap or hard to miss, and Specialist otherwise. Size does not decide it."},
 		}
 	case "review.depth":
 		return []choiceOption{
@@ -201,10 +246,10 @@ func choiceOptionsFor(name string, choices []string) []choiceOption {
 		}
 	case "review.threshold":
 		return []choiceOption{
-			{Value: "Critical", Label: "Critical", Description: "Only critical issues block merging."},
-			{Value: "High", Label: "High", Description: "Critical and high-severity issues block merging."},
-			{Value: "Medium", Label: "Medium", Description: "Critical, high, and medium-severity issues block merging."},
-			{Value: "Low", Label: "Low", Description: "All confirmed issues, including low severity, block merging."},
+			{Value: "Critical", Label: "Critical", Description: "By default only critical findings block the pull request."},
+			{Value: "High", Label: "High", Description: "By default critical and high-severity findings block the pull request."},
+			{Value: "Medium", Label: "Medium", Description: "By default critical, high, and medium-severity findings block the pull request."},
+			{Value: "Low", Label: "Low", Description: "By default every confirmed finding blocks the pull request."},
 		}
 	default:
 		options := make([]choiceOption, 0, len(choices))
@@ -264,32 +309,6 @@ func formatDefaultDisplay(setting shell.Setting) (text string, isCode bool) {
 	}
 }
 
-func formatServiceWideDisplay(setting shell.Setting, rawTOML string) (string, bool) {
-	if setting.Form != shell.TOMLForm {
-		switch setting.Form {
-		case shell.BoolForm:
-			if rawTOML == "true" {
-				return "On", false
-			}
-			if rawTOML == "false" {
-				return "Off", false
-			}
-		case shell.ChoiceForm:
-			return choiceLabel(setting.Name(), strings.Trim(rawTOML, `"`)), false
-		case shell.NumberForm:
-			return formatNumberWithUnit(setting.Name(), rawTOML), false
-		case shell.TextForm:
-			return strings.Trim(rawTOML, `"`), true
-		}
-		return rawTOML, true
-	}
-	parsed, err := shell.ParseSettingValue(setting, rawTOML)
-	if err != nil {
-		return rawTOML, true
-	}
-	return formatStructuredSummary(setting.Name(), parsed)
-}
-
 func formatCurrentDisplay(state shell.SettingState) (string, bool) {
 	name := state.Name()
 	if state.UsesDefault() {
@@ -321,9 +340,6 @@ func formatCurrentDisplay(state shell.SettingState) (string, bool) {
 				return "Reviewing: eyes · Clean: +1", false
 			case strings.HasPrefix(name, "routing.concerns."):
 				return "Uses default reviewers routing", false
-			case strings.HasPrefix(name, "routing."):
-				primary, _, _ := strings.Cut(state.Default, ". ")
-				return strings.TrimSuffix(primary, "."), false
 			default:
 				return state.Default, false
 			}
@@ -342,15 +358,15 @@ func formatCurrentDisplay(state shell.SettingState) (string, bool) {
 		}
 		return state.Spelled(), true
 	case shell.ChoiceForm:
-		if s, ok := state.Value.(string); ok {
-			if len(state.Choices) > 0 && !slices.Contains(state.Choices, s) {
-				return s + " (invalid)", true
-			}
+		if s, ok := state.Value.(string); ok && slices.Contains(state.Choices, s) {
 			return choiceLabel(name, s), false
 		}
 		return state.Spelled(), true
 	case shell.NumberForm:
-		return formatNumberWithUnit(name, state.Typed), false
+		if _, ok := state.Value.(int64); ok {
+			return formatNumberWithUnit(name, state.Typed), false
+		}
+		return state.Spelled(), true
 	case shell.TextForm:
 		if s, ok := state.Value.(string); ok {
 			return s, true
@@ -520,7 +536,7 @@ func formatStructuredSummary(name string, value any) (string, bool) {
 		}
 		var parts []string
 		if form.Engine != "" {
-			parts = append(parts, displayEngineName(form.Engine))
+			parts = append(parts, shell.EngineTitle(form.Engine))
 		}
 		if form.Model != "" {
 			parts = append(parts, form.Model)
@@ -534,17 +550,6 @@ func formatStructuredSummary(name string, value any) (string, bool) {
 		return strings.Join(parts, " · "), false
 	}
 	return fallbackSpelled(value), true
-}
-
-func displayEngineName(engine string) string {
-	switch engine {
-	case "claude":
-		return "Claude"
-	case "codex":
-		return "Codex"
-	default:
-		return engine
-	}
 }
 
 func fallbackSpelled(value any) string {

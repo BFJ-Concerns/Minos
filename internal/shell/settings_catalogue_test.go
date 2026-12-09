@@ -3,7 +3,9 @@ package shell
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"sort"
@@ -63,7 +65,7 @@ func TestSettingsCatalogueDescribesEveryKeyTheLoaderAccepts(t *testing.T) {
 		}
 	}
 	var serviceCatalogue, repoCatalogue []string
-	for _, setting := range settingsCatalogue() {
+	for _, setting := range settingsCatalogue(engineProvisioning{}) {
 		switch setting.Scope {
 		case ServiceScope:
 			serviceCatalogue = append(serviceCatalogue, setting.Name())
@@ -103,7 +105,7 @@ func TestSettingsCatalogueDescribesEveryKeyTheLoaderAccepts(t *testing.T) {
 }
 
 func TestEveryChoiceDefaultIsOneOfItsChoices(t *testing.T) {
-	for _, setting := range settingsCatalogue() {
+	for _, setting := range settingsCatalogue(engineProvisioning{}) {
 		if len(setting.Choices) > 0 && !slices.Contains(setting.Choices, setting.Default) {
 			t.Errorf("%s defaults to %q, which is not among %v", setting.Name(), setting.Default, setting.Choices)
 		}
@@ -159,7 +161,7 @@ func TestSettingsSayWhereEachValueComesFrom(t *testing.T) {
 		"review.threshold":                 {SetNowhere, "", "", repo.Path},
 	} {
 		state, found := FindSetting(repository, name)
-		if !found || state.Level != want.level || state.Typed != want.typed || state.ServiceWide != want.serviceWide || state.File != want.file {
+		if !found || state.Level != want.level || state.Typed != want.typed || serviceWideSpelled(state) != want.serviceWide || state.File != want.file {
 			t.Errorf("repository %s = %+v (found %v), want %s %q over %q in %s", name, state, found, want.level, want.typed, want.serviceWide, want.file)
 		}
 	}
@@ -169,7 +171,7 @@ func TestSettingsSayWhereEachValueComesFrom(t *testing.T) {
 }
 
 func TestTypedSettingValuesAreReadByTheirForm(t *testing.T) {
-	catalogue := settingsCatalogue()
+	catalogue := settingsCatalogue(engineProvisioning{})
 	setting := func(name string) Setting {
 		index := slices.IndexFunc(catalogue, func(setting Setting) bool { return setting.Name() == name })
 		if index < 0 {
@@ -241,7 +243,9 @@ console.log(JSON.stringify({
 	if err := json.Unmarshal(out, &defaults); err != nil {
 		t.Fatal(err)
 	}
-	engineNames := map[string]string{"claude": "Claude", "codex": "Codex"}
+	route := func(routing RoleRouting) string {
+		return fmt.Sprintf("%s · %s · %s", EngineTitle(routing.Engine), routing.Model, routing.Effort)
+	}
 	for _, role := range routingRoles {
 		paired := defaults["paired"][role]
 		if sole := defaults[paired.Engine][role]; paired != sole {
@@ -251,11 +255,118 @@ console.log(JSON.stringify({
 		if paired.Engine == "claude" {
 			other = defaults["codex"][role]
 		}
-		want := fmt.Sprintf("%s · %s · %s. With only %s provisioned, this role uses %s · %s.",
-			engineNames[paired.Engine], paired.Model, paired.Effort,
-			engineNames[other.Engine], other.Model, other.Effort)
-		if got := routingRoleDefault(role); got != want {
-			t.Errorf("%s default is %q, want %q from the workflow", role, got, want)
+		for _, test := range []struct {
+			provisioning engineProvisioning
+			want         string
+		}{
+			{engineProvisioning{}, fmt.Sprintf("%s with both engines provisioned, or %s with only %s", route(paired), route(other), EngineTitle(other.Engine))},
+			{engineProvisioning{Known: true, Engines: []string{"claude", "codex"}}, route(paired)},
+			{engineProvisioning{Known: true, Engines: []string{"claude"}}, route(defaults["claude"][role]) + ", the one engine run-body.env provisions"},
+			{engineProvisioning{Known: true, Engines: []string{"codex"}}, route(defaults["codex"][role]) + ", the one engine run-body.env provisions"},
+		} {
+			if got := routingRoleDefault(role, test.provisioning); got != test.want {
+				t.Errorf("%s default with %+v is %q, want %q from the workflow", role, test.provisioning, got, test.want)
+			}
+		}
+	}
+}
+
+// serviceWideSpelled is the service-wide value a repository's setting
+// overrides, in TOML, or empty where service.toml sets none.
+func serviceWideSpelled(state SettingState) string {
+	if state.ServiceWide == nil {
+		return ""
+	}
+	return state.ServiceWide.Spelled()
+}
+
+func TestRoutingDefaultsFollowTheEnginesRunBodyEnvProvisions(t *testing.T) {
+	root, _ := settingsRoot(t)
+	verifierDefault := func() string {
+		t.Helper()
+		states, err := ServiceSettings(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		state, _ := FindSetting(states, "routing.verifier")
+		return state.Default
+	}
+	if got := verifierDefault(); !strings.Contains(got, "with both engines provisioned, or") {
+		t.Errorf("without run-body.env the verifier default = %q, want both routes it can take", got)
+	}
+	for _, test := range []struct {
+		env  string
+		want string
+	}{
+		{"MINOS_CLAUDE_CONFIG_SEED=\"/etc/minos/claude-config-seed\"\nexport MINOS_CODEX_CONFIG_SEED='/etc/minos/codex-config-seed'\n", "Claude · claude-opus-5-5 · medium"},
+		{"MINOS_CLAUDE_CONFIG_SEED=\"\"\nMINOS_CODEX_CONFIG_SEED=\"/etc/minos/codex-config-seed\"\n# MINOS_CLAUDE_CONFIG_SEED=\"/etc/minos/claude-config-seed\"\n", "Codex · gpt-6.1-sol · medium, the one engine run-body.env provisions"},
+		{"MINOS_CLAUDE_CONFIG_SEED=\"/etc/minos/claude-config-seed\"\nMINOS_CODEX_CONFIG_SEED=\"/etc/minos/codex-config-seed\"\nMINOS_CODEX_CONFIG_SEED=\n", "Claude · claude-opus-5-5 · medium, the one engine run-body.env provisions"},
+		{"MINOS_CLAUDE_CONFIG_SEED=\nMINOS_CODEX_CONFIG_SEED=\n", "Claude · claude-opus-5-5 · medium with both engines provisioned, or Codex · gpt-6.1-sol · medium with only Codex"},
+		{"MINOS_CLAUDE_CONFIG_SEED=\"/seed\"\nMINOS_CODEX_CONFIG_SEED=\"\" # disabled\n", "Claude · claude-opus-5-5 · medium, the one engine run-body.env provisions"},
+		{"MINOS_CLAUDE_CONFIG_SEED='' # disabled\nMINOS_CODEX_CONFIG_SEED=/seed # set\n", "Codex · gpt-6.1-sol · medium, the one engine run-body.env provisions"},
+		{"MINOS_CLAUDE_CONFIG_SEED=; MINOS_CODEX_CONFIG_SEED=/seed\nMINOS_CODEX_CONFIG_SEED=/seed\n", "Codex · gpt-6.1-sol · medium, the one engine run-body.env provisions"},
+		{"MINOS_CLAUDE_CONFIG_SEED=\"/etc/minos/\"'claude seed'\nMINOS_CODEX_CONFIG_SEED=\"\"\n", "Claude · claude-opus-5-5 · medium, the one engine run-body.env provisions"},
+		{"MINOS_CLAUDE_CONFIG_SEED=\"$SEEDS/claude\"\nMINOS_CODEX_CONFIG_SEED=\"\"\n", "Claude · claude-opus-5-5 · medium with both engines provisioned, or Codex · gpt-6.1-sol · medium with only Codex"},
+		{"MINOS_CLAUDE_CONFIG_SEED=\"/seed\nMINOS_CODEX_CONFIG_SEED=\"\"\n", "Claude · claude-opus-5-5 · medium with both engines provisioned, or Codex · gpt-6.1-sol · medium with only Codex"},
+	} {
+		if err := os.WriteFile(filepath.Join(root, "run-body.env"), []byte(test.env), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := verifierDefault(); got != test.want {
+			t.Errorf("with run-body.env\n%s\nthe verifier default = %q, want %q", test.env, got, test.want)
+		}
+	}
+}
+
+func TestEachSettingNamesTheKeyAHandEditChanges(t *testing.T) {
+	root, repo := settingsRoot(t)
+	service, err := ServiceSettings(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repository, err := RepositorySettings(root, repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		states []SettingState
+		name   string
+		want   string
+	}{
+		{service, "review.threshold", "repositories.review.threshold"},
+		{service, "routing.verifier", "routing.verifier"},
+		{service, "runs.dir", "runs.dir"},
+		{repository, "review.threshold", "review.threshold"},
+		{repository, "work-in-progress-branch-prefixes", "work-in-progress-branch-prefixes"},
+	} {
+		if state, _ := FindSetting(test.states, test.name); state.FileKey != test.want {
+			t.Errorf("%s in %s is changed at %q, want %q", test.name, filepath.Base(state.File), state.FileKey, test.want)
+		}
+	}
+}
+
+func TestSettingsTheLoaderReadsAsUnsetUseTheirDefault(t *testing.T) {
+	catalogue := settingsCatalogue(engineProvisioning{})
+	for _, test := range []struct {
+		name  string
+		value any
+		want  bool
+	}{
+		{"review.mode", "", true},
+		{"review.depth", "", true},
+		{"review.threshold", "", true},
+		{"review.mode", "quick", false},
+		{"ensemble.agent-ceiling", int64(0), true},
+		{"service.commit-author-name", "", true},
+		{"runs.archive-command", "", true},
+		{"service.status-context", "", false},
+		{"runs.duration-ceiling", "", false},
+		{"service.bot-login", "", false},
+	} {
+		index := slices.IndexFunc(catalogue, func(setting Setting) bool { return setting.Name() == test.name })
+		state := SettingState{Setting: catalogue[index], Level: SetServiceWide, Value: test.value}
+		if got := state.UsesDefault(); got != test.want {
+			t.Errorf("%s = %#v uses the default: %v, want %v", test.name, test.value, got, test.want)
 		}
 	}
 }

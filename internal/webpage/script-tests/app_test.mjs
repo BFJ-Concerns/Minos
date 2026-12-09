@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
-import { openPage, startPreview } from "./script-harness.mjs";
+import { formFields, openPage, startPreview } from "./script-harness.mjs";
 
 const QUEUE_INTERVAL = 30_000;
 const LIVE_INTERVAL = 15_000;
@@ -414,5 +414,39 @@ describe("settings progressive controls", () => {
     page.change(directoryRadio);
     assert.equal(repoField.hidden, false);
     assert.equal(pathField.hidden, false);
+  });
+
+  test("saves the guidance list as its add and remove buttons leave it, and reopens on it", async () => {
+    await preview.scenario("Sample");
+    const page = openPage((await preview.page("/settings")).html, "http://minos.test/settings");
+    const card = page.document.getElementById("setting-guidance-sources");
+    const rows = () => card.querySelectorAll("[data-list-row]");
+    const fill = (row, path, repository) => {
+      page.type(row.querySelector('[name="guidance_path"]'), path);
+      page.type(row.querySelector('[name="guidance_repo"]'), repository);
+    };
+
+    assert.equal(rows().length, 1, "an unset list opens on one empty row");
+    fill(rows()[0], "AGENTS.md", "");
+    page.click(card.querySelector("[data-list-add]"));
+    fill(rows()[1], "STYLE.md", "harbour-works/handbook");
+    page.click(card.querySelector("[data-list-add]"));
+    assert.equal(rows()[2].querySelector('[name="guidance_path"]').value, "", "an added row opens empty");
+    fill(rows()[2], "docs/standards.md", "");
+    page.click(rows()[1].querySelector("[data-list-remove]"));
+    assert.equal(rows().length, 2, "remove takes its own row away");
+
+    const form = card.querySelector("form");
+    const saved = await preview.submit("/settings", formFields(form, form.querySelector('button[value="set"]')));
+    assert.equal(saved.status, 303, "the service refused the list:\n" + saved.html);
+
+    const reopened = openPage((await preview.page(saved.location)).html, "http://minos.test" + saved.location);
+    const kept = reopened.document.getElementById("setting-guidance-sources");
+    assert.deepEqual(
+      kept.querySelectorAll('[name="guidance_path"]').map((input) => input.value),
+      ["AGENTS.md", "docs/standards.md", ""],
+      "the reopened list holds the two documents left, then a row to add another",
+    );
+    assert.equal(kept.querySelector(".setting-current").textContent, "AGENTS.md, docs/standards.md");
   });
 });
