@@ -1516,8 +1516,11 @@ finding again.
 
 A confirmed finding is not held back by its marker alone. The verdict
 classification stage is shown what the destination holds: the review
-bodies Minos has filed on the pull request, the file's text on the default
-branch, or the title and body of every open issue on the tracker. A
+bodies Minos has filed on the pull request, the file's text or the
+directory's files on the default branch, or the title and body of every
+open issue on the tracker. Where filing rules send the round's findings
+to more than one destination, it is shown each of those, headed by the
+findings that would be filed there. A
 finding below the threshold that restates an entry there takes the
 `already-raised` class: it stays in the run record and is filed nowhere.
 A finding at or above the threshold never takes the class on that ground,

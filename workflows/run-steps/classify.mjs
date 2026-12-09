@@ -14,7 +14,7 @@ import { readFileSync } from "node:fs";
 
 import { earlierMinosFindings, placeFacts, resolveNumbering, reviewText } from "../earlier-minos-findings.mjs";
 import { filedReviewBodies, readDefaultBranchDestination, readOpenIssues } from "../filing-destination.mjs";
-import { destinationText, filingDestinations, filingRules, takesText } from "../filing-rules.mjs";
+import { destinationText, filingDestinations, filingRules } from "../filing-rules.mjs";
 import { decisionFrom, stage as verdictClassification } from "../judgements/verdict-classification.mjs";
 import { guidanceFromOrientation } from "../orientation-guidance.mjs";
 import { pullRequestFromOrientation } from "../pull-request-description.mjs";
@@ -45,18 +45,26 @@ export function groupFindings(verdict, threshold) {
   });
 }
 
-// Supply the advice the filing destinations already hold. With one
-// destination, what it holds; with several, what each holds under a
-// heading saying where it is and which findings it takes.
-export async function filedEntries(run, rules, snapshot) {
+// Supply the advice already on file where this round's findings would be
+// filed. Each finding goes to the destination its path routes to
+// (filing-rules.mjs), so only those destinations are read. Where every
+// finding goes to one, what it holds; where they go to several, what each
+// holds under a heading naming the destination and the findings, by group
+// and key, that would be filed there.
+export async function filedEntries(run, rules, snapshot, findings = {}) {
   if (rules.length === 1) {
     const { match, ...destination } = rules[0];
     return destinationEntries(run, destination, snapshot);
   }
-  const destinations = filingDestinations(rules, `${run.pullRequest.owner}/${run.pullRequest.repository}`);
+  const routed = Object.entries(findings).flatMap(([group, list]) =>
+    list.map(({ key, path }) => ({ kind: "advisory-finding", path, label: `${group} ${key}` })));
+  const destinations = filingDestinations(rules, `${run.pullRequest.owner}/${run.pullRequest.repository}`, routed);
+  const reached = destinations.filter(({ entries }) => entries.length > 0);
+  if (reached.length <= 1) return destinationEntries(run, (reached[0] ?? destinations.at(-1)).destination, snapshot);
   const sections = [];
-  for (const group of destinations) {
-    sections.push(`### ${takesText(group)}: ${destinationText(group.destination)}\n\n${await destinationEntries(run, group.destination, snapshot)}`);
+  for (const { destination, entries } of reached) {
+    const labels = entries.map(({ label }) => `\`${label}\``).join(", ");
+    sections.push(`### ${destinationText(destination)}, where ${labels} would be filed\n\n${await destinationEntries(run, destination, snapshot)}`);
   }
   return sections.join("\n\n");
 }
@@ -126,7 +134,7 @@ export async function classify(run, settled) {
     findings,
     earlierFindings: resolveNumbering(earlierMinosFindings(snapshot, threads), run.workspace)
       .map((earlier) => ({ path: earlier.path, line: earlier.line, ...placeFacts(earlier), head: earlier.head, finding: earlier.finding })),
-    filedEntries: await filedEntries(run, filingRules(run.env), snapshot),
+    filedEntries: await filedEntries(run, filingRules(run.env), snapshot, findings),
   };
 
   const answer = await askOnceMore(() => run.judge(verdictClassification, input));

@@ -368,15 +368,26 @@ test("an unread filing destination is distinguished from an empty or missing fil
   assert.match(await filedEntries(offline, [{ kind: "issue", repository: "owner/plans" }], snapshot), /could not be read/);
 });
 
-test("with several destinations, classification is shown what each holds under where it is and which findings it takes", async (t) => {
+test("classification is shown what is on file where this round's findings would go, each destination under the findings it would take", async (t) => {
   const filing = { kind: "file", path: "ISSUES.md" };
   const { run, snapshot } = fixtureRun(t, { filing });
-  const rules = [{ match: ["docs/**", "*.md"], kind: "none" }, { match: ["src/**"], kind: "pull-request-comment" }, filing];
-  assert.equal(await filedEntries(run, rules, snapshot), [
-    "### findings on `docs/**`, `*.md`: nowhere\n\nNothing sent here is filed, so no entries are on file.",
-    "### findings on `src/**`: a comment on the pull request\n\nMinos has filed no entries on this pull request.",
-    "### every finding no other rule takes: the file ISSUES.md on owner/repo\n\n- Use the shared parser.\n",
+  const findings = {
+    main: [{ key: "logic-1", path: "src/parser.go" }, { key: "logic-2", path: "docs/a.md" }],
+    brief: [{ key: "brief-1", path: "lib/x.go" }],
+  };
+  // The rules route by order: src/parser.go reaches the pull-request rule
+  // only where that rule comes before the catch-all one.
+  const srcFirst = [{ match: ["docs/**"], ...filing }, { match: ["src/**"], kind: "pull-request-comment" }, { match: ["**"], ...filing }, { kind: "none" }];
+  assert.equal(await filedEntries(run, srcFirst, snapshot, findings), [
+    "### the file ISSUES.md on owner/repo, where `main logic-2`, `brief brief-1` would be filed\n\n- Use the shared parser.\n",
+    "### a comment on the pull request, where `main logic-1` would be filed\n\nMinos has filed no entries on this pull request.",
   ].join("\n\n"));
+  // Where every finding goes to one destination, only that one is shown,
+  // as a single destination is.
+  const catchAllFirst = [{ match: ["docs/**"], ...filing }, { match: ["**"], ...filing }, { match: ["src/**"], kind: "pull-request-comment" }, { kind: "none" }];
+  assert.equal(await filedEntries(run, catchAllFirst, snapshot, findings), "- Use the shared parser.\n");
+  assert.equal(await filedEntries(run, [{ match: ["docs/**"], kind: "pull-request-comment" }, filing], snapshot, { main: [{ key: "logic-1", path: "src/parser.go" }] }),
+    "- Use the shared parser.\n");
 });
 
 test("an external file destination is read on its repository's default branch", async (t) => {

@@ -2,7 +2,7 @@ import "./isolate-from-live-run.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { destinationText, filingDestinations, filingRules, globMatches, ruleIndexFor, takesText, validFilingRules } from "./filing-rules.mjs";
+import { destinationText, filingDestinations, filingRules, globMatches, ruleIndexFor, validFilingRules } from "./filing-rules.mjs";
 
 test("a glob matches a whole repository path, `*` and `?` within a segment and `**` across any number", () => {
   for (const [glob, path] of [
@@ -66,13 +66,10 @@ test("rules naming one place are one destination, which keeps every glob sending
     finding("docs/a.md"), finding("cmd/x.go"), finding("README.md"), finding("internal/y.go"),
   ]);
   assert.deepEqual(grouped, [
-    { destination: { kind: "directory", path: "findings", repository: "owner/repository" }, match: ["docs/**"], fallback: false, entries: [finding("docs/a.md")] },
-    { destination: { kind: "issue", repository: "owner/plans" }, match: ["docs/guide.md", "internal/**"], fallback: false, entries: [finding("internal/y.go")] },
-    { destination: { kind: "file", repository: "owner/repository", path: "ISSUES.md" }, match: ["cmd/**"], fallback: true, entries: [finding("cmd/x.go"), finding("README.md")] },
+    { destination: { kind: "directory", path: "findings", repository: "owner/repository" }, entries: [finding("docs/a.md")] },
+    { destination: { kind: "issue", repository: "owner/plans" }, entries: [finding("internal/y.go")] },
+    { destination: { kind: "file", repository: "owner/repository", path: "ISSUES.md" }, entries: [finding("cmd/x.go"), finding("README.md")] },
   ]);
-  assert.equal(takesText(grouped[0]), "findings on `docs/**`");
-  assert.equal(takesText(grouped[2]), "findings on `cmd/**` and every finding no other rule takes");
-  assert.equal(takesText({ match: [], fallback: true }), "every finding no other rule takes");
   assert.deepEqual(grouped.map(({ destination }) => destinationText(destination)), [
     "the directory findings on owner/repository", "issues on owner/plans", "the file ISSUES.md on owner/repository",
   ]);

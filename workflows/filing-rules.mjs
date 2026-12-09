@@ -96,21 +96,16 @@ export function ruleIndexFor(entry, rules) {
 }
 
 // Every distinct destination the rules name, in rule order, each with the
-// globs that send findings to it (`fallback` where it is also the
-// fallback's) and the entries routed to it, in the order they came.
+// entries routed to it, in the order they came.
 export function filingDestinations(rules, reviewedRepository, entries = []) {
   const groups = new Map();
   const groupOf = (rule) => {
     const destination = resolvedDestination(rule, reviewedRepository);
     const key = destinationKey(destination);
-    if (!groups.has(key)) groups.set(key, { destination, match: [], fallback: false, entries: [] });
+    if (!groups.has(key)) groups.set(key, { destination, entries: [] });
     return groups.get(key);
   };
-  rules.forEach((rule, index) => {
-    const group = groupOf(rule);
-    if (index === rules.length - 1) group.fallback = true;
-    else group.match.push(...rule.match);
-  });
+  rules.forEach(groupOf);
   for (const entry of entries) groupOf(rules[ruleIndexFor(entry, rules)]).entries.push(entry);
   return [...groups.values()];
 }
@@ -124,11 +119,4 @@ export function destinationText(destination) {
     case "pull-request-comment": return "a comment on the pull request";
     default: return "nowhere";
   }
-}
-
-// Which findings a destination takes, in words.
-export function takesText({ match, fallback }) {
-  const globs = match.map((glob) => `\`${glob}\``).join(", ");
-  if (match.length === 0) return "every finding no other rule takes";
-  return fallback ? `findings on ${globs} and every finding no other rule takes` : `findings on ${globs}`;
 }
