@@ -44,6 +44,7 @@
 
   var states = new WeakMap();
   var activeSet = new Set();
+  var pressed = new Map();
   var hoveredElements = [];
   var rafId = 0;
   var lastTs = 0;
@@ -71,7 +72,7 @@
   function tick(ts) {
     rafId = 0;
     if (document.hidden || isReduced()) {
-      activeSet.clear();
+      resetMotion();
       return;
     }
 
@@ -211,37 +212,62 @@
     if (activeSet.size > 0) ensureRunning();
   }, { passive: true });
 
-  // Tactile spring compression on buttons & pills (mouse and touch alike)
-  var pressedEl = null;
-
-  function releasePressed() {
-    if (!pressedEl) return;
-    var st = getState(pressedEl);
-    st.ts = 1;
-    activeSet.add(pressedEl);
-    pressedEl = null;
+  // A touch can end while another contact is still holding the same control.
+  function releasePointer(e) {
+    var el = pressed.get(e.pointerId);
+    if (!el) return;
+    pressed.delete(e.pointerId);
+    if (Array.from(pressed.values()).includes(el)) return;
+    getState(el).ts = 1;
+    activeSet.add(el);
     ensureRunning();
   }
 
+  function resetMotion() {
+    if (rafId) cancelAnimationFrame(rafId);
+    rafId = 0;
+    var elements = new Set([...activeSet, ...hoveredElements, ...pressed.values()]);
+    elements.forEach(function (el) {
+      el.style.removeProperty("--press-scale");
+      el.style.removeProperty("--mx");
+      el.style.removeProperty("--my");
+      el.style.removeProperty("--mi");
+      states.delete(el);
+    });
+    activeSet.clear();
+    hoveredElements = [];
+    pressed.clear();
+  }
+
   document.addEventListener("pointerdown", function (e) {
-    if (isReduced()) return;
+    if (isReduced() || document.hidden || e.button !== 0) return;
     var target = e.target && e.target.closest ? e.target.closest(PRESSABLE_SELECTOR) : null;
     if (!target || target.closest("[data-preview-inert]")) return;
-    pressedEl = target;
-    var st = getState(target);
-    st.ts = 0.984;
+    pressed.set(e.pointerId, target);
+    getState(target).ts = 0.984;
     activeSet.add(target);
     ensureRunning();
   }, { passive: true });
 
-  document.addEventListener("pointerup", releasePressed, { passive: true });
-  document.addEventListener("pointercancel", releasePressed, { passive: true });
-  window.addEventListener("blur", releasePressed, { passive: true });
-
+  document.addEventListener("pointerout", function (e) {
+    var el = pressed.get(e.pointerId);
+    if (el && !el.contains(e.relatedTarget)) releasePointer(e);
+  }, { passive: true });
+  document.addEventListener("pointermove", function (e) {
+    var el = pressed.get(e.pointerId);
+    // Touch pointers can move outside the control while implicitly captured.
+    if (el && !el.contains(document.elementFromPoint(e.clientX, e.clientY))) releasePointer(e);
+  }, { passive: true });
+  document.addEventListener("pointerup", releasePointer, { passive: true });
+  document.addEventListener("pointercancel", releasePointer, { passive: true });
+  document.addEventListener("lostpointercapture", releasePointer, { passive: true });
+  window.addEventListener("blur", resetMotion);
   document.addEventListener("visibilitychange", function () {
-    if (document.hidden && rafId) {
-      cancelAnimationFrame(rafId);
-      rafId = 0;
-    }
+    if (document.hidden) resetMotion();
   });
+  if (reducedMQ && reducedMQ.addEventListener) {
+    reducedMQ.addEventListener("change", function () {
+      if (isReduced()) resetMotion();
+    });
+  }
 })();

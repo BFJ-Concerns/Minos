@@ -463,12 +463,12 @@
     ];
 
     function buildSheetPoints(targetLayer) {
-      // Packed per-point attributes (13 floats):
-      // aUv (u, v, sheetId, jitter)
+      // Packed per-point attributes (18 floats):
+      // aUv (u, v, strandBias, rSeed)
       // aSpan (x0, x1, y0, y1)
       // aDepth (z0, z1, halfWidth, twistTurns)
       // aMotion (waveY, waveZ, freq, speed)
-      // aMeta (phase, brightness, randSeed)  -> total 19 floats per point
+      // aMeta (phase, brightness)
       var floats = [];
       for (var s = 0; s < sheets.length; s++) {
         var sh = sheets[s];
@@ -781,7 +781,7 @@
       "uniform float uDark;\n" +
       "void main() {\n" +
       "  float d = length(vUv);\n" +
-      "  float falloff = exp(-d * d * 2.4) * smoothstep(1.0, 0.06, d);\n" +
+      "  float falloff = exp(-d * d * 2.4) * (1.0 - smoothstep(0.06, 1.0, d));\n" +
       "  float a = falloff * (uDark > 0.5 ? 0.24 : 0.30);\n" +
       "  outColor = vec4(uAuraColor * a, a);\n" +
       "}\n"
@@ -954,7 +954,7 @@
       "  float rimAmt = clamp(fresnel * (0.42 + accent * 0.65) + backRim * fresnel * 0.58, 0.0, 1.0);\n" +
       "  col = mix(col, uRimColor, rimAmt * (uDark > 0.5 ? 0.66 : 0.44));\n" +
       "  col += (uDark > 0.5 ? vec3(0.78, 0.88, 1.0) : vec3(0.24, 0.38, 0.68)) * spec * (uDark > 0.5 ? 0.46 : 0.14);\n" +
-      "  float depthFog = smoothstep(uCamDist + 3.2, uCamDist - 1.2, vViewZ);\n" +
+      "  float depthFog = 1.0 - smoothstep(uCamDist - 1.2, uCamDist + 3.2, vViewZ);\n" +
       "  col = mix(uBgColor, col, mix(0.58, 1.0, depthFog));\n" +
       "  float alpha = uOpacity * smoothstep(0.04, 0.58, fade);\n" +
       "  outColor = vec4(col * alpha, alpha);\n" +
@@ -1001,7 +1001,7 @@
       "uniform float uFocalDist;\n" +
       "uniform float uCamDist;\n" +
       "void main() {\n" +
-      "  float depthK = smoothstep(uCamDist + 2.4, uCamDist - 1.2, vViewZ);\n" +
+      "  float depthK = 1.0 - smoothstep(uCamDist - 1.2, uCamDist + 2.4, vViewZ);\n" +
       "  vec3 col = mix(uEdgeBase, uEdgeAccent, clamp(vMeta.x * 0.85 + depthK * 0.25, 0.0, 1.0));\n" +
       "  float a = uEdgeOpacity * vMeta.y * (0.30 + 0.70 * depthK) * vMeta.z;\n" +
       "  if (a < 0.01) discard;\n" +

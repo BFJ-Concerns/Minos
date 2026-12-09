@@ -112,8 +112,8 @@
 </tr>
 </thead>
 <tbody>
-{{- range $gIdx, $group := .Record.Groups}}
-<tr class="wt-change-row" data-wt-part="{{$gIdx}}" data-wt-part-title="{{$group.Title}}" data-wt-part-summary="{{$group.Summary}}">
+{{- range $group := .Record.Groups}}
+<tr class="wt-change-row">
 <td class="wt-change-area">
 <div class="wt-change-title">{{$group.Title}}</div>
 {{- if $item.Folded $group}}
@@ -137,13 +137,13 @@
 {{- end}}
 
 {{- range $dIdx, $diag := .Record.Diagrams}}
-<div class="wt-diagram stack-sm" data-wt-diagram="{{$dIdx}}" data-wt-diagram-title="{{$diag.Title}}" data-wt-participants="{{join $diag.Participants "||"}}">
+<div class="wt-diagram stack-sm" data-wt-diagram="{{$dIdx}}" data-wt-diagram-title="{{$diag.Title}}">
 <div class="wt-diagram-head">
 <h3>{{$diag.Title}}</h3>
 <div class="wt-diagram-actions js-only" data-wt-diagram-actions></div>
 </div>
 {{- if $diag.Participants}}
-<p class="participants-line no-js-only">Participants: {{join $diag.Participants " · "}}</p>
+<p class="participants-line no-js-only">Participants: {{range $i, $name := $diag.Participants}}{{if $i}} · {{end}}<span data-wt-participant>{{$name}}</span>{{end}}</p>
 {{- end}}
 <div class="seq-card js-only" data-flow-stage></div>
 <ol class="diagram-canvas sequence-steps" data-wt-fallback-steps>
