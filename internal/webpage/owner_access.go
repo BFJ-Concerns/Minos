@@ -1,7 +1,10 @@
 package webpage
 
 import (
+	"errors"
 	"net/http"
+
+	"github.com/BFJ-Concerns/Minos/internal/shell"
 )
 
 // Owner access is the future view for managing per-repository owner access,
@@ -22,90 +25,39 @@ var ownerAccessPage = Page{
 	Show:     showOwnerAccess,
 }
 
-type ownerAccessGrant struct {
-	Owner        string
-	Role         string
-	Repositories []string
-	Scope        string
-	Credential   string
-}
-
-type ownerAccessRepoOption struct {
-	Name    string
-	Forge   string
-	Checked bool
+type ownerAccessExample struct {
+	Owner      string
+	Repository string
 }
 
 type ownerAccessView struct {
 	TotalRepos int
-	Grants     []ownerAccessGrant
-	RepoPicker []ownerAccessRepoOption
+	RepoPicker []shell.RepoConfig
 	ExtraRepos int
+	Rejected   []error
+}
+
+func (ownerAccessView) Examples() []ownerAccessExample {
+	return []ownerAccessExample{
+		{Owner: "river", Repository: "example/parcel-router"},
+		{Owner: "marta", Repository: "example/warehouse-connector"},
+	}
 }
 
 func showOwnerAccess(_ *http.Request, read Readings) (any, error) {
-	var enrolled []ownerAccessRepoOption
-	if read.Configuration != nil {
-		if _, repos, err := read.Configuration(); err == nil {
-			for _, repo := range repos {
-				enrolled = append(enrolled, ownerAccessRepoOption{
-					Name:  repo.Owner + "/" + repo.Repo,
-					Forge: repo.Forge,
-				})
-			}
+	_, repos, err := read.Configuration()
+	view := ownerAccessView{TotalRepos: len(repos)}
+	if err != nil {
+		var partial *shell.RepositoryConfigurationErrors
+		if !errors.As(err, &partial) {
+			return nil, err
 		}
+		view.Rejected = partial.Files
 	}
 
-	view := ownerAccessView{TotalRepos: len(enrolled)}
-
-	// Ground illustrative rows in the deployment's enrolled repositories when
-	// present, falling back to plain example names when none are enrolled yet.
-	firstRepo := "harbour-works/parcel-router"
-	secondRepo := "harbour-works/warehouse-connector-01"
-	if len(enrolled) >= 1 {
-		firstRepo = enrolled[0].Name
-	}
-	if len(enrolled) >= 2 {
-		secondRepo = enrolled[1].Name
-	}
-
-	secondGrantRepos := []string{secondRepo}
-	if len(enrolled) == 1 {
-		secondGrantRepos = []string{firstRepo}
-	}
-
-	view.Grants = []ownerAccessGrant{
-		{
-			Owner:        "river",
-			Role:         "Repository owner",
-			Repositories: []string{firstRepo},
-			Scope:        "Repository settings",
-			Credential:   "Scoped token · example",
-		},
-		{
-			Owner:        "marta",
-			Role:         "Repository owner",
-			Repositories: secondGrantRepos,
-			Scope:        "Repository settings",
-			Credential:   "Scoped token · example",
-		},
-	}
-
-	if len(enrolled) > 0 {
-		const maxPicker = 6
-		limit := min(len(enrolled), maxPicker)
-		view.RepoPicker = make([]ownerAccessRepoOption, limit)
-		copy(view.RepoPicker, enrolled[:limit])
-		view.RepoPicker[0].Checked = true
-		if len(enrolled) > maxPicker {
-			view.ExtraRepos = len(enrolled) - maxPicker
-		}
-	} else {
-		view.RepoPicker = []ownerAccessRepoOption{
-			{Name: firstRepo, Forge: "example", Checked: true},
-			{Name: secondRepo, Forge: "example"},
-		}
-	}
-
+	const maxPicker = 6
+	limit := min(len(repos), maxPicker)
+	view.RepoPicker = repos[:limit]
+	view.ExtraRepos = len(repos) - limit
 	return view, nil
 }

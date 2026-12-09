@@ -11,10 +11,12 @@
 <span class="badge badge--warning">Sweep overdue</span>
 {{- end}}
 </div>
-{{- if .}}
-<p class="page-subtitle">Last sweep finished {{ago .CompletedAt}} (runs every 10–12 minutes).</p>
+{{- if and . .HasCompletionTime}}
+<p class="page-subtitle">Last sweep finished {{ago .CompletedAt}}.</p>
+{{- else if .}}
+<p class="page-subtitle">The sweep record has no valid completion time.</p>
 {{- else}}
-<p class="page-subtitle">Queued pull requests, skipped items, and unreachable repositories.</p>
+<p class="page-subtitle">Waiting pull requests, other sweep decisions, and unreadable repositories.</p>
 {{- end}}
 </div>
 <div class="page-actions">
@@ -26,8 +28,8 @@
 <section class="summary-strip" aria-label="Sweep summary">
 <div class="summary-item">
 <span class="summary-label">Last sweep</span>
-<div class="summary-value{{if .SweepStale}} summary-value--warning{{end}}">{{ago .CompletedAt}}</div>
-<span class="summary-note">{{if .Partial}}Partial sweep (some repositories skipped){{else if .SweepStale}}Overdue (runs every 10–12 min){{else}}Completed normally{{end}}</span>
+<div class="summary-value{{if .SweepStale}} summary-value--warning{{end}}">{{if .HasCompletionTime}}{{ago .CompletedAt}}{{else}}—{{end}}</div>
+<span class="summary-note">{{if .Partial}}Partial sweep{{else if .SweepStale}}Overdue against the shipped timer{{else if .HasCompletionTime}}Completed{{else}}Completion time unavailable{{end}}</span>
 </div>
 
 {{- $issues := add (len .Skipped) (len .Attention)}}
@@ -42,13 +44,13 @@
 <div class="summary-item">
 <span class="summary-label">Waiting for slot</span>
 <div class="summary-value">{{len .Waiting}}</div>
-<span class="summary-note">Queued until a slot opens</span>
+<span class="summary-note">All slots were occupied at the sweep</span>
 </div>
 
 <div class="summary-item">
-<span class="summary-label">Skipped / deferred</span>
+<span class="summary-label">Other pull requests</span>
 <div class="summary-value">{{len .Deferred}}</div>
-<span class="summary-note">Not started on the last sweep</span>
+<span class="summary-note">Includes runs already in progress and finished heads</span>
 </div>
 </section>
 
@@ -130,7 +132,7 @@
 <div class="card-header">
 <div class="card-title-group">
 <h2 class="card-title">Waiting for a slot <span class="card-count">({{len .Waiting}})</span></h2>
-<span class="card-subtitle">Ready for review once an active run finishes.</span>
+<span class="card-subtitle">All run slots were occupied when the sweep reached these pull requests.</span>
 </div>
 </div>
 {{- if .Waiting}}
@@ -166,8 +168,8 @@
 <section class="card" id="deferrals" data-filter-group>
 <div class="card-header">
 <div class="card-title-group">
-<h2 class="card-title">Skipped pull requests <span class="card-count">({{len .Deferred}})</span></h2>
-<span class="card-subtitle">Open pull requests left untouched on the last sweep.</span>
+<h2 class="card-title">Other pull requests <span class="card-count">({{len .Deferred}})</span></h2>
+<span class="card-subtitle">Includes pull requests deferred by admission, runs already in progress, and heads with a recorded outcome.</span>
 </div>
 </div>
 {{- if .Deferred}}
@@ -197,7 +199,7 @@
 </div>
 {{- else}}
 <div class="card-body">
-<p class="muted">No pull requests were skipped on the last sweep.</p>
+<p class="muted">The sweep recorded no other pull requests.</p>
 </div>
 {{- end}}
 </section>
@@ -205,13 +207,13 @@
 <div class="empty-state" data-filter-empty hidden>
 <span class="empty-state-icon" aria-hidden="true">{{template "icon-search"}}</span>
 <div class="empty-state-title">No matching queue items</div>
-<p class="empty-state-copy">Clear the search box to show all waiting and skipped pull requests.</p>
+<p class="empty-state-copy">Clear the search box to show all queue entries.</p>
 </div>
 {{- else}}
 <div class="empty-state">
 <span class="empty-state-icon" aria-hidden="true">{{template "icon-queue"}}</span>
-<div class="empty-state-title">No sweep has completed yet</div>
-<p class="empty-state-copy">Once the first sweep finishes, waiting pull requests and skip reasons will appear here.</p>
+<div class="empty-state-title">No sweep record available</div>
+<p class="empty-state-copy">The queue appears when Minos can read a completed sweep record.</p>
 </div>
 {{- end}}
 </div>

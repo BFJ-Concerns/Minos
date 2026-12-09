@@ -32,19 +32,20 @@ type queueEntry struct {
 	Highlight bool // true when Category merits a status badge rather than plain text
 	Reason    string
 	Reasons   []string
-	Reviewed  bool
+	Finished  bool
 }
 
 type queueView struct {
-	CompletedAt string
-	SweepStale  bool
-	Partial     bool
-	Skipped     []queueEntry
-	Attention   []queueEntry
-	Waiting     []queueEntry
-	Deferred    []queueEntry
-	Readied     int
-	Terminal    int
+	CompletedAt       string
+	HasCompletionTime bool
+	SweepStale        bool
+	Partial           bool
+	Skipped           []queueEntry
+	Attention         []queueEntry
+	Waiting           []queueEntry
+	Deferred          []queueEntry
+	Readied           int
+	Terminal          int
 }
 
 func showQueue(_ *http.Request, read Readings) (any, error) {
@@ -56,14 +57,15 @@ func showQueue(_ *http.Request, read Readings) (any, error) {
 		return nil, nil
 	}
 	view := queueView{
-		CompletedAt: sweep.CompletedAt,
-		Partial:     sweep.Partial,
-		Readied:     len(sweep.Readied),
-		Terminal:    len(sweep.Terminal),
+		CompletedAt:       sweep.CompletedAt,
+		HasCompletionTime: !moment(sweep.CompletedAt).IsZero(),
+		Partial:           sweep.Partial,
+		Readied:           len(sweep.Readied),
+		Terminal:          len(sweep.Terminal),
 	}
 	view.SweepStale = sweepOverdue(sweep.CompletedAt)
 
-	var routine, reviewed []queueEntry
+	var routine, finished []queueEntry
 	for _, row := range sweep.Deferrals {
 		reason := displayedDeferralReason(row.Reason, row.Reasons)
 		cat, tone, highlight, needsAttention := classifyDeferral(reason)
@@ -74,14 +76,14 @@ func showQueue(_ *http.Request, read Readings) (any, error) {
 			Tone:      tone,
 			Highlight: highlight,
 			Reason:    deferralLabel(reason),
-			Reviewed:  reason == shell.CompletedMarkerReason,
+			Finished:  reason == shell.CompletedMarkerReason,
 		}
 		entry.Reasons = otherDeferralLabels(reason, row.Reason, row.Reasons)
 		switch {
 		case needsAttention:
 			view.Attention = append(view.Attention, entry)
-		case entry.Reviewed:
-			reviewed = append(reviewed, entry)
+		case entry.Finished:
+			finished = append(finished, entry)
 		default:
 			routine = append(routine, entry)
 		}
@@ -101,7 +103,7 @@ func showQueue(_ *http.Request, read Readings) (any, error) {
 			routine = append([]queueEntry{entry}, routine...)
 		}
 	}
-	view.Deferred = append(routine, reviewed...)
+	view.Deferred = append(routine, finished...)
 
 	for name, reason := range sweep.SkippedRepositories {
 		view.Skipped = append(view.Skipped, queueEntry{
@@ -163,7 +165,7 @@ func classifyDeferral(reason string) (category, tone string, highlight, needsAtt
 	case strings.HasPrefix(reason, "open dependencies: "):
 		return "Dependency", "warning", true, false
 	case reason == shell.CompletedMarkerReason:
-		return "Reviewed", "neutral", false, false
+		return "Finished", "neutral", false, false
 	case reason == "draft":
 		return "Draft", "neutral", false, false
 	case strings.HasPrefix(reason, "work-in-progress branch "):
@@ -184,7 +186,7 @@ func classifyDeferral(reason string) (category, tone string, highlight, needsAtt
 func deferralLabel(reason string) string {
 	switch reason {
 	case shell.CompletedMarkerReason:
-		return "Latest commit already reviewed"
+		return "Minos already recorded an outcome for the latest commit"
 	case shell.StoppedHeadReason:
 		return "Review stalled without making progress and was stopped. Post a review command on the pull request to clear the stop (other admission rules still apply)."
 	case "draft":

@@ -15,6 +15,10 @@
 </div>
 {{- end}}
 
+{{- with .Rejected}}
+{{template "rejected-repositories" .}}
+{{- end}}
+
 {{- range .Problems}}
 <div class="banner banner--danger" role="alert">
 <span class="banner-icon">{{template "icon-alert"}}</span>
@@ -28,7 +32,8 @@
 <div class="empty-state-title">No walkthroughs yet</div>
 <p class="empty-state-copy">
 {{- if .Workspace}}Walkthroughs are generated when a review finishes. Enable pull request walkthroughs in this repository's settings to see them here.
-{{- else if .Repositories}}Walkthroughs are generated when a review finishes (enabled on {{.Enabled}} of {{.Repositories}} enrolled {{if eq .Repositories 1}}repository{{else}}repositories{{end}}).
+{{- else if .Repositories}}Walkthroughs are generated when a review finishes (enabled on {{.Enabled}} of {{.Repositories}} {{if not .Rejected}}enrolled {{end}}{{if eq .Repositories 1}}repository{{else}}repositories{{end}}{{if .Rejected}} with valid configuration{{end}}).
+{{- else if .Rejected}}No repository configurations accepted.
 {{- else}}No repositories are enrolled yet.{{end}}</p>
 <a class="btn btn--sm" href="{{if .Workspace}}{{.Workspace.BasePath}}/settings#setting-walkthrough.enabled{{else}}/settings#setting-walkthrough.enabled{{end}}">Open settings</a>
 </div>

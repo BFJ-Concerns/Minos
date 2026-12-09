@@ -182,8 +182,8 @@ func TestTimingsCompareTheWindowsRunsByPhaseAndEngine(t *testing.T) {
 	response := visit(site, "/timings", session)
 	body := response.Body.String()
 	assertMonitoringPage(t, response.Code, body,
-		"Median run", "1m 30s", "10m 00s", "Slow phases",
-		"verify", "explore", "1 straggling",
+		"Median run", "1m 30s", "10m 00s", "Phases with a straggler 1",
+		"verify", "explore", "1 with a straggler",
 		"gpt-6.2-sol", "claude-opus-5-5", "acme/widget #5", "Verify finding 1",
 		"Median run 1m 30s From 2 of 3 archived runs recording a duration",
 		"95th percentile 10m 00s From the same 2 runs", "5h 00m (recorded steps)")
