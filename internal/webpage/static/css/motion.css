@@ -556,6 +556,11 @@
   outline: none;
 }
 
+.seq-diagram-scroll {
+  max-block-size: 60svh;
+  overflow-y: auto;
+}
+
 .seq-svg-wrap {
   width: 100%;
 }
@@ -707,6 +712,7 @@
   align-items: baseline;
   gap: 0.35rem 0.6rem;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .seq-detail-num {
@@ -737,6 +743,8 @@
   font-size: 0.76rem;
   padding: 0.08rem 0.38rem;
   background: var(--bg-surface);
+  overflow-wrap: anywhere;
+  min-width: 0;
 }
 
 .seq-detail-clear {
