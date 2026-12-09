@@ -19,7 +19,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFile
 import { join } from "node:path";
 import { promisify } from "node:util";
 
-import { issueLogEntry, readEntrySites } from "./finding-presentation.mjs";
+import { guidanceDiagnosticTitle, issueLogEntry, readEntrySites } from "./finding-presentation.mjs";
 import { parsePlace, placeKey } from "./finding-places.mjs";
 import { UNVERIFIED_KINDS } from "./unverified-entries.mjs";
 import { normalisedTitle } from "./verdict-classification.mjs";
@@ -508,9 +508,10 @@ function deliverToDirectory({ destination, entries, attribution, reviewedReposit
   });
 }
 
-// A safeguard request's issue says what it is in its title, so a reader of
-// the issue list tells it from a defect without opening it.
+// Issues and directory entries for guidance diagnostics name the source.
+// A safeguard request's title identifies it as such in the issue list.
 export function issueTitle(entry) {
+  if (entry.kind === "guidance-source-misconfiguration") return guidanceDiagnosticTitle(entry);
   return entry.kind === "safeguard-request" ? `Safeguard request: ${entry.title}` : entry.title;
 }
 
