@@ -467,7 +467,7 @@
         var svg = svgEl("svg", {
           class: "seq-diagram-svg",
           viewBox: "0 0 " + W.toFixed(1) + " " + totalH.toFixed(1),
-          role: "img",
+          role: "group",
           "aria-label": (opts.title || "Sequence") + " diagram"
         });
 
@@ -719,8 +719,8 @@
         }
       });
 
-      // Free prose can name components without giving us a direction we
-      // can confidently draw. Keep those components selectable in the map.
+      // Use mention order to lay out undirected edges. Keep isolated
+      // components selectable alongside the connected ones.
       var startId = null;
       var rows = [];
       if (edges.length) {
@@ -812,7 +812,7 @@
       var svg = svgEl("svg", {
         class: "schematic-svg",
         viewBox: "0 0 " + layout.width.toFixed(1) + " " + layout.height.toFixed(1),
-        role: "img",
+        role: "group",
         "aria-label": (opts.title || "Component map") + " schematic"
       });
 
@@ -830,7 +830,7 @@
         if (!a || !b || a === b) return;
 
         var pts, arrTipX, arrTipY, arrDirX, arrDirY;
-        var isReturn = b.layer < a.layer;
+        var isReturn = edge.directed && b.layer < a.layer;
 
         if (b.layer === a.layer) {
           var direction = b.cx > a.cx ? 1 : -1;
@@ -897,24 +897,27 @@
         }
 
         var dStr = orthogonalRoundedPath(pts, 7);
-        var arrStr = chevronPath(arrTipX, arrTipY, arrDirX, arrDirY, 5.2);
+        var message = edge.message ? ": " + edge.message : "";
 
         var gEdge = svgEl("g", {
           class: "schematic-edge" + (isReturn ? " schematic-edge--return" : ""),
           tabindex: "0",
           role: "button",
           "data-schematic-edge": String(edge.index),
-          "aria-label": a.label + " to " + b.label + (edge.message ? ": " + edge.message : "")
+          "aria-label": connectionLabel(edge, " to ") + message
         });
 
         var titleEl = svgEl("title");
-        titleEl.textContent = a.label + " → " + b.label + (edge.message ? ": " + edge.message : "");
+        titleEl.textContent = connectionLabel(edge) + message;
         gEdge.appendChild(titleEl);
         gEdge.appendChild(svgEl("path", { d: dStr, class: "schematic-edge-hit" }));
         var visPath = svgEl("path", { d: dStr, class: "schematic-edge-path" });
         if (isReturn) visPath.setAttribute("stroke-dasharray", "4 3.5");
         gEdge.appendChild(visPath);
-        gEdge.appendChild(svgEl("path", { d: arrStr, class: "schematic-arrowhead", "aria-hidden": "true" }));
+        if (edge.directed) {
+          var arrStr = chevronPath(arrTipX, arrTipY, arrDirX, arrDirY, 5.2);
+          gEdge.appendChild(svgEl("path", { d: arrStr, class: "schematic-arrowhead", "aria-hidden": "true" }));
+        }
         edgeLayer.appendChild(gEdge);
 
         var edgeObj = {
@@ -1112,9 +1115,12 @@
     });
   }
 
-  // The kept description is free prose. Draw an edge only for wording
-  // whose direction can be read from the two named endpoints.
-  function descriptionConnection(block, components) {
+  function connectionLabel(edge, arrow = " → ") {
+    return edge.fromId + (edge.directed ? arrow : " and ") + edge.toId;
+  }
+
+  // An arrow needs wording whose direction can be read from both endpoints.
+  function directedDescriptionConnection(block, components) {
     var code = block.querySelectorAll("code");
     if (code.length !== 2) return null;
     var first = code[0].textContent.trim();
@@ -1129,12 +1135,12 @@
     if (siblings.slice(0, start).map(text).join("").trim()) return null;
     var relation = siblings.slice(start + 1, end).map(text).join("").trim();
     if (/^(?:←|(?:is|are) (?:called|invoked|started|used|read|written) by)$/i.test(relation)) {
-      return { fromId: second, toId: first };
+      return { fromId: second, toId: first, directed: true };
     }
     if (/^(?:→|(?:calls|invokes|starts|uses|reads from|writes to))$/i.test(relation) ||
         /^(?:writes? [^.!?;]+ (?:into|to)|(?:passes|hands|sends|supplies) [^.!?;]+ to|(?:requests|reads|loads|fetches) [^.!?;]+ (?:from|defined in))$/i.test(relation) ||
         /^(?:validates|checks|verifies|normalises) [^.!?;,]+ and (?:calls|invokes|starts)$/i.test(relation)) {
-      return { fromId: first, toId: second };
+      return { fromId: first, toId: second, directed: true };
     }
     return null;
   }
@@ -1186,8 +1192,8 @@
 
     var blocks = Array.prototype.slice.call(doc.querySelectorAll("p, li"));
     var blockLinks = [];
-    var edges = [];
-    var edgeKeys = Object.create(null);
+    var connections = new Map();
+    var directedPairs = new Set();
     var inConnectSection = false;
 
     var children = Array.prototype.slice.call(doc.children);
@@ -1204,9 +1210,24 @@
       }
     });
 
+    function pairKey(edge) {
+      return JSON.stringify([edge.fromId, edge.toId].sort());
+    }
+
+    function addConnection(edge, block) {
+      var pair = pairKey(edge);
+      var key = edge.directed ? JSON.stringify([edge.fromId, edge.toId, true]) : pair;
+      if (connections.has(key)) return;
+      if (edge.directed) directedPairs.add(pair);
+      edge.message = block.textContent.trim().slice(0, 140);
+      edge.blockEl = block;
+      connections.set(key, edge);
+    }
+
     blocks.forEach(function (block) {
       var mentioned = [];
       block.querySelectorAll("code").forEach(function (cEl) {
+        if (cEl.closest("pre") || cEl.closest("p, li") !== block) return;
         var tok = normaliseComponentToken(cEl.textContent);
         if (tok && compSet[tok] && mentioned.indexOf(tok) === -1) {
           mentioned.push(tok);
@@ -1215,16 +1236,22 @@
       if (mentioned.length) blockLinks.push({ el: block, components: mentioned });
 
       if (!connectElements.has(block) && !connectElements.has(block.closest("li"))) return;
-      var edge = descriptionConnection(block, compSet);
-      if (!edge) return;
-      var key = JSON.stringify([edge.fromId, edge.toId]);
-      if (edgeKeys[key]) return;
-      edgeKeys[key] = true;
-      edge.index = edges.length;
-      edge.message = block.textContent.trim().slice(0, 140);
-      edge.blockEl = block;
-      edges.push(edge);
+      var directed = directedDescriptionConnection(block, compSet);
+      if (directed) {
+        addConnection(directed, block);
+        return;
+      }
+      // Join successive mentions in the prose, keeping longer lists readable.
+      for (var i = 1; i < mentioned.length; i++) {
+        addConnection({ fromId: mentioned[i - 1], toId: mentioned[i], directed: false }, block);
+      }
     });
+
+    // An explicit arrow already represents the pair, wherever it is stated.
+    var edges = Array.from(connections.values()).filter(function (edge) {
+      return edge.directed || !directedPairs.has(pairKey(edge));
+    });
+    edges.forEach(function (edge, index) { edge.index = index; });
 
     var graphNodes = candidates.map(function (c) { return { id: c.token, label: c.token }; });
     var pinned = null;
@@ -1255,7 +1282,7 @@
             activeEdges.add(e.index);
             activeNodes.add(e.fromId);
             activeNodes.add(e.toId);
-            relNames.push(e.fromId + " → " + e.toId);
+            relNames.push(connectionLabel(e));
           }
         });
         blockLinks.forEach(function (bl) {
@@ -1269,7 +1296,7 @@
         activeNodes.add(ed.fromId);
         activeNodes.add(ed.toId);
         if (ed.blockEl) activeBlocks.add(ed.blockEl);
-        captionText = ed.fromId + " → " + ed.toId;
+        captionText = connectionLabel(ed);
       } else if (source.type === "block") {
         var bl = blockLinks[source.blockIdx];
         if (!bl) return;

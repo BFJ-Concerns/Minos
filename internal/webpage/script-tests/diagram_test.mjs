@@ -37,7 +37,11 @@ test("a kept walkthrough enhances its fallback list and preserves step selection
   const diagram = page.document.querySelector("[data-wt-diagram]");
   const detail = diagram.querySelector(".seq-detail-bar");
   const status = diagram.querySelector(".seq-stepper-status");
-  const steps = diagram.querySelectorAll("svg [data-seq-step]");
+  const drawing = diagram.querySelector("svg");
+  assert.equal(drawing.getAttribute("role"), "group");
+  const steps = drawing.querySelectorAll("[data-seq-step]");
+  assert.equal(steps[0].getAttribute("role"), "button");
+  assert.match(steps[0].getAttribute("aria-label"), /Read dispatch\/labels\.go/);
   const participants = diagram.querySelectorAll(".seq-participant-btn").map((el) => el.textContent);
   assert.ok(diagram.querySelector("[data-wt-fallback-steps]").hidden);
   assert.ok(participants.includes("Operator||API"));
@@ -79,7 +83,11 @@ test("the rendered repository description links its stated connections and retai
   const page = runDiagram(description);
   const map = page.document.querySelector("[data-desc-map-stage]");
   assert.equal(map.hidden, false);
+  assert.equal(map.querySelector("svg").getAttribute("role"), "group");
+  assert.equal(map.querySelector("[data-schematic-node]").getAttribute("role"), "button");
+  assert.equal(map.querySelectorAll(".schematic-arrowhead").length, 5);
   const edge = map.querySelector('[data-schematic-edge="0"]');
+  assert.equal(edge.getAttribute("role"), "button");
   assert.match(edge.getAttribute("aria-label"), /^intake\/ to routes\/:/);
   page.click(edge);
   const linked = page.document.querySelector(".desc-linked-block.is-linked");
@@ -101,10 +109,15 @@ test("a passive call reverses mention order and a same-row arrow arrives on the 
       <p><code>alpha/</code> calls <code>gamma/</code>.</p>
       <p><code>beta/</code> calls <code>gamma/</code>.</p>
       <p><code>gamma/</code> calls <code>beta/</code>.</p>
-      <p><code>alpha/</code> and <code>beta/</code> share a setting with <code>settings/</code>.</p>`;
+      <p><code>alpha/</code> and <code>beta/</code> share a setting with <code>settings/</code>.</p>
+      <ul><li><p><code>settings/</code> and <code>beta/</code> share a setting.</p></li></ul>
+      <h2>Layout</h2>
+      <p><code>gamma/</code> and <code>settings/</code> are sibling directories.</p>`;
   });
   const edges = page.document.querySelectorAll("[data-schematic-edge]");
-  assert.equal(edges.length, 4);
+  assert.equal(edges.length, 5);
+  assert.equal(page.document.querySelectorAll(".schematic-arrowhead").length, 4);
+  assert.match(edges[4].getAttribute("aria-label"), /^beta\/ and settings\/:/);
   assert.ok(page.document.querySelector('[data-schematic-node="settings/"]'));
   assert.match(edges[0].getAttribute("aria-label"), /^alpha\/ to beta\//);
 
@@ -124,7 +137,7 @@ test("a passive call reverses mention order and a same-row arrow arrives on the 
   check(edges[3], node("beta"), -1);
 });
 
-test("kept descriptions with free prose retain a selectable component map", async () => {
+test("kept descriptions with free prose connect components without an arrow", async () => {
   const records = [
     {
       name: "Trail totals",
@@ -132,6 +145,7 @@ test("kept descriptions with free prose retain a selectable component map", asyn
       prose: "<code>trail_cli.py</code> and <code>tests/test_trail.py</code> both import with <code>from trail import total_distance</code>.",
       next: "<code>argparse</code> converts each argument to <code>float</code> before <code>trail.py</code> sees it.",
       component: "trail_cli.py",
+      connection: "trail_cli.py and tests/test_trail.py",
     },
     {
       name: "Water tank",
@@ -139,6 +153,7 @@ test("kept descriptions with free prose retain a selectable component map", asyn
       prose: "The only import between modules is <code>gauge.py</code> importing <code>low_water</code> from <code>alarm</code>.",
       next: "<code>alarm.py</code> checks the reserve. The status strings are written literally in <code>gauge.py</code>.",
       component: "gauge.py",
+      connection: "alarm.py and gauge.py",
     },
   ];
   for (const record of records) {
@@ -151,9 +166,18 @@ test("kept descriptions with free prose retain a selectable component map", asyn
     const map = page.document.querySelector("[data-desc-map-stage]");
     const node = '[data-schematic-node="' + record.component + '"]';
     assert.equal(map.hidden, false, record.name);
-    assert.equal(map.querySelectorAll("[data-schematic-edge]").length, 0, record.name);
+    const edges = map.querySelectorAll("[data-schematic-edge]");
+    assert.equal(edges.length, 1, record.name);
+    const edge = edges[0];
+    assert.ok(edge.querySelector(".schematic-edge-path"));
+    assert.equal(edge.querySelector(".schematic-arrowhead"), null);
+    assert.ok(edge.getAttribute("aria-label").startsWith(record.connection + ": "));
+    press(edge, "Enter");
+    assert.equal(map.querySelector(".schematic-caption").textContent, record.connection);
+    press(page.document.body, "Escape");
+
     page.click(map.querySelector(node));
-    assert.equal(map.querySelector(".schematic-caption").textContent, record.component);
+    assert.equal(map.querySelector(".schematic-caption").textContent, record.component + " · " + record.connection);
     assert.ok(page.document.querySelectorAll(".desc-linked-block.is-linked").length > 1);
 
     page.window.dispatchEvent(new Event("resize"));
