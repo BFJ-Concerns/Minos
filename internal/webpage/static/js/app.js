@@ -472,15 +472,19 @@
     row.querySelectorAll("select").forEach(function (select) { select.selectedIndex = 0; });
   }
 
+  var addedListRows = 0;
   document.addEventListener("click", function (event) {
     var addBtn = event.target.closest("[data-list-add]");
     if (addBtn) {
       var form = addBtn.closest("[data-list-form]");
       var rowsHost = form ? form.querySelector("[data-list-rows]") : null;
-      var templateRow = rowsHost ? rowsHost.querySelector("[data-list-row]") : null;
-      if (!rowsHost || !templateRow) return;
+      if (!rowsHost) return;
+      var template = rowsHost.querySelector("[data-list-template]");
+      var templateRow = template ? template.content.querySelector("[data-list-row]") : rowsHost.querySelector("[data-list-row]");
+      if (!templateRow) return;
+      event.preventDefault();
       var clone = templateRow.cloneNode(true);
-      var suffix = String(Date.now());
+      var suffix = String(++addedListRows);
       clearListRow(clone);
       clone.querySelectorAll("input, textarea, select").forEach(function (input, idx) {
         var nextId = "list-added-" + suffix + "-" + idx;
@@ -501,7 +505,8 @@
       var row = removeBtn.closest("[data-list-row]");
       var host = removeBtn.closest("[data-list-rows]");
       if (!row || !host) return;
-      if (host.querySelectorAll("[data-list-row]").length <= 1) {
+      event.preventDefault();
+      if (!host.querySelector("[data-list-template]") && host.querySelectorAll("[data-list-row]").length <= 1) {
         clearListRow(row);
       } else {
         row.parentNode.removeChild(row);

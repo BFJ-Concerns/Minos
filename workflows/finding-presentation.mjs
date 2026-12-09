@@ -258,6 +258,10 @@ function removedPlace(entry) {
   return `, a line the change removed, numbered as at the merge base of ${entry.reviewTarget.slice(0, 12)} and the head`;
 }
 
+export function guidanceDiagnosticTitle(entry) {
+  return `Guidance source misconfiguration: ${entry.sourceRepository || entry.repository}:${entry.path}`;
+}
+
 // One issue-log entry: a Markdown list item the project's triage reads cold,
 // carrying the entry's kind, severity where it has one, title, site,
 // explanation, provenance where the run recorded it, and its source. An
@@ -300,10 +304,9 @@ export function issueLogEntry(entry, attribution) {
     return `- **Review brief misconfiguration: ${entry.title}** (\`${entry.brief}\`) — ${sentence(entry.reason)} ${attribution}.`;
   }
   if (entry.kind === "guidance-source-misconfiguration") {
-    const source = `${entry.sourceRepository || entry.repository}:${entry.path}`;
     const guidance = entry.origin === "checked-in" ? "checked-in guidance"
       : entry.origin === "configured" ? "configured guidance" : "guidance";
-    return `- **Guidance source misconfiguration: ${source}** — Could not read ${guidance} for ${entry.repository} (${entry.reason}). ${attribution}.`;
+    return `- **${guidanceDiagnosticTitle(entry)}** — Could not read ${guidance} for ${entry.repository} (${entry.reason}). ${attribution}.`;
   }
   throw new Error(`unknown entry kind ${String(entry.kind)}`);
 }

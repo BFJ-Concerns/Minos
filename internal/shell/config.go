@@ -804,8 +804,8 @@ func validateRepositoryKnobs(where string, knobs RepositoryKnobs) error {
 		if err := validRepositoryPath(source.Path); err != nil {
 			return fmt.Errorf("%s: guidance-sources[%d].path %w", where, index, err)
 		}
-		if source.Repository != "" && !repositoryName.MatchString(source.Repository) {
-			return fmt.Errorf("%s: guidance-sources[%d].repository must be owner/name on the same forge", where, index)
+		if source.Repository != "" && !validGuidanceRepository(source.Repository) {
+			return fmt.Errorf("%s: guidance-sources[%d].repository must be owner/name on the same forge, with neither part equal to . or ..", where, index)
 		}
 	}
 	for _, role := range []string{"in-flight", "clean", "attention"} {
@@ -837,6 +837,11 @@ func validateRepositoryKnobs(where string, knobs RepositoryKnobs) error {
 		}
 	}
 	return nil
+}
+
+func validGuidanceRepository(repository string) bool {
+	owner, name, _ := strings.Cut(repository, "/")
+	return repositoryName.MatchString(repository) && owner != "." && owner != ".." && name != "." && name != ".."
 }
 
 // validate checks a destination's fields against its kind; each error

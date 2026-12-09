@@ -9,10 +9,14 @@ test("a glob matches a whole repository path, `*` and `?` within a segment and `
     ["docs/**", "docs/guide.md"], ["docs/**", "docs/a/b/c.md"], ["docs/**", "docs"],
     ["**/*.md", "README.md"], ["**/*.md", "docs/a/README.md"], ["cmd/*.go", "cmd/main.go"],
     ["internal/**/store.go", "internal/store.go"], ["internal/**/store.go", "internal/a/b/store.go"],
+    ["docs/guide**/index.md", "docs/guide/index.md"], ["docs/guide**/index.md", "docs/guide-v2/index.md"],
+    ["docs/**/**", "docs"], ["docs/**/guide/**", "docs/a/b/guide"], ["docs/**/guide/**", "docs/guide/a/b"],
     ["src/?.c", "src/a.c"], ["a+b/(x).md", "a+b/(x).md"], ["**", "any/path/at/all"],
   ]) assert.equal(globMatches(glob, path), true, `${glob} takes ${path}`);
   for (const [glob, path] of [
     ["docs/**", "documents/guide.md"], ["cmd/*.go", "cmd/sub/main.go"], ["*.md", "docs/README.md"],
+    ["docs/guide**/index.md", "docs/guideindex.md"], ["docs/guide**/index.md", "docs/guide/v2/index.md"],
+    ["docs/guide**", "docs/guide/v2"], ["docs/**guide/index.md", "docs/v2/guide/index.md"],
     ["src/?.c", "src/ab.c"], ["a+b/(x).md", "aab/x.md"], ["docs/**", undefined],
   ]) assert.equal(globMatches(glob, path), false, `${glob} leaves ${path}`);
 });

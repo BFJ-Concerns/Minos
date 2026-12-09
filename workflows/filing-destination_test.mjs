@@ -29,6 +29,11 @@ const source = { owner: "owner", repo: "repository", pr: "17", date: "2026-09-12
 const reviewedRepository = "owner/repository";
 const protection = { headBranch: "feature", pushGuard };
 
+const guidance = {
+  kind: "guidance-source-misconfiguration", repository: reviewedRepository,
+  sourceRepository: "owner/guidance", path: "docs/INTENT.md", reason: "is missing or empty", origin: "configured",
+};
+
 function git(directory, ...args) {
   return execFileSync("git", ["-C", directory, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 }
@@ -274,10 +279,6 @@ test("an entry already at the destination is not filed twice", async (t) => {
 });
 
 test("an unreadable guidance source files once, as a configuration diagnostic keyed by repository and source", async (t) => {
-  const guidance = {
-    kind: "guidance-source-misconfiguration", repository: reviewedRepository,
-    sourceRepository: "owner/guidance", path: "docs/INTENT.md", reason: "is missing or empty", origin: "configured",
-  };
   const fixture = await destinationFixture(t, { issues: null });
   assert.equal((await fixture.deliver({ entries: [guidance] })).written, 1);
   assert.deepEqual(
@@ -291,6 +292,10 @@ test("an unreadable guidance source files once, as a configuration diagnostic ke
   assert.notEqual(filingMarker(guidance, reviewedRepository), filingMarker(guidance, "other/project"));
   assert.notEqual(filingMarker(guidance, reviewedRepository), filingMarker({ ...guidance, path: "docs/OTHER.md" }, reviewedRepository));
   assert.notEqual(filingMarker(guidance, reviewedRepository), filingMarker({ ...guidance, sourceRepository: null }, reviewedRepository));
+  assert.match(directoryEntryText(guidance, "(PR #17)", reviewedRepository),
+    /^# Guidance source misconfiguration: owner\/guidance:docs\/INTENT\.md\n\n/);
+  assert.match(directoryEntryText({ ...guidance, sourceRepository: null, origin: "checked-in" }, "(PR #17)", reviewedRepository),
+    /^# Guidance source misconfiguration: owner\/repository:docs\/INTENT\.md\n\n/);
 });
 
 test("the filing appends to what the destination holds at delivery time", async (t) => {
@@ -749,16 +754,18 @@ webhook-secret-file = "${token}"
 
   await t.test("new entries create separate issues once across heads", async (t) => {
     const f = await fixture(t);
-    assert.deepEqual(await f.deliver([advisory, observation, misconfiguration, advisory, safeguardRequest]),
-      { kind: "issue", outcome: "filed", written: 4, location: "owner/plans" });
+    const entries = [advisory, observation, misconfiguration, safeguardRequest, guidance];
+    assert.deepEqual(await f.deliver([...entries, advisory]),
+      { kind: "issue", outcome: "filed", written: 5, location: "owner/plans" });
     assert.deepEqual(f.posted.map((issue) => issue.title),
-      [advisory.title, observation.title, misconfiguration.title, `Safeguard request: ${safeguardRequest.title}`]);
-    for (const [index, entry] of [advisory, observation, misconfiguration, safeguardRequest].entries()) {
+      [advisory.title, observation.title, misconfiguration.title, `Safeguard request: ${safeguardRequest.title}`,
+        "Guidance source misconfiguration: owner/guidance:docs/INTENT.md"]);
+    for (const [index, entry] of entries.entries()) {
       assert.equal(f.posted[index].body, `${markedFilingEntry(entry, `Filed by ${identity.name} from owner/repository#17, 2026-09-12`, reviewedRepository)}\n`);
     }
-    assert.deepEqual(await f.deliver([advisory, observation, misconfiguration, safeguardRequest], "later-head"),
+    assert.deepEqual(await f.deliver(entries, "later-head"),
       { kind: "issue", outcome: "filed", written: 0, location: "owner/plans" });
-    assert.equal(f.posted.length, 4);
+    assert.equal(f.posted.length, entries.length);
     assert.equal(existsSync(join(f.directory, "publication")), false);
   });
   for (const state of ["open", "closed"]) await t.test(`${state} marker on a later capped page suppresses creation`, async (t) => {

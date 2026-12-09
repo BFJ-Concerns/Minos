@@ -77,7 +77,8 @@ type Page struct {
 	// It returns the path to show next, which the browser is redirected to
 	// so that reloading it repeats nothing. A Refused error shows the page
 	// again, by Show with the submitted form still on the request, and its
-	// message alongside it.
+	// message alongside it. An empty path with no error shows a draft
+	// with the submitted form still on the request.
 	Change func(r *http.Request, read Readings, write Settings) (next string, err error)
 }
 
@@ -234,6 +235,8 @@ func (site *site) change(page Page) http.Handler {
 			site.render(w, http.StatusUnprocessableEntity, page, data, string(refusal))
 		case err != nil:
 			site.fail(w, r, page, err)
+		case next == "":
+			site.show(page).ServeHTTP(w, r)
 		default:
 			http.Redirect(w, r, next, http.StatusSeeOther)
 		}
