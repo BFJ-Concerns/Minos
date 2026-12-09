@@ -28,7 +28,7 @@ import { renderWalkthrough } from "./walkthrough.mjs";
 // What the comment says of the head it names. The three a run can end on
 // are the endings' own names (run-endings.mjs); these two are shown while
 // a run is at work. `minos forge summary` takes those five words. The
-// sixth is admission's alone: it stopped the head's runs unjudged, because
+// sixth is admission's alone: it stopped the head's review attempt because
 // a continuation made no progress beyond the run before it, and the
 // service writes it (compose-summary.mjs), never a run.
 export const INSPECTING = "inspecting";
@@ -67,13 +67,13 @@ function state(facts) {
     lines.push("", given ? `This head has not been judged: ${sentence(condition)}` : "This head has not been judged.");
   }
   if (state === STOPPED) {
-    lines.push("", `This head has not been judged: ${sentence(given ? condition : STOPPED_CONDITION)}`, "", retry(mention));
+    lines.push("", sentence(given ? capitalised(condition.trim()) : STOPPED_CONDITION), "", retry(mention));
   }
   return lines.join("\n");
 }
 
 // Why admission stops a head, where the writer gives no words of its own.
-const STOPPED_CONDITION = "a continuation of its review made no progress beyond the run before it";
+const STOPPED_CONDITION = "The continuation made no progress beyond the previous run";
 
 // How the author of a stopped head has it reviewed again. A review command
 // counts only as the first line of a comment from a user with write

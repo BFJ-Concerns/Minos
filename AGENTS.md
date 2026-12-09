@@ -105,8 +105,8 @@ other case, archiving included.
   `outsideFact` names a fact from outside the repository is `unsettled`
   whatever its `verdict` field says (`findingDisposition`). Only a confirmed
   finding is a defect; a refuted one reaches no surface; an unsettled one
-  is never a defect and is filed as an open question to a `file` or
-  `issue` destination only, the pull-request-comment and `none` kinds
+  is never a defect and is filed as an open question to a `file`,
+  `directory` or `issue` destination only, the pull-request-comment and `none` kinds
   dropping it (`workflows/finding-disposition.mjs`,
   `workflows/filing-destination.mjs`). The brief stage reports a skipped
   concern as skipped, never as passed.
@@ -167,11 +167,16 @@ other case, archiving included.
   since the earlier head.
 - The pull request's review carries only what blocks it. A confirmed
   finding that neither blocks nor takes a class is advisory and goes to
-  the configured filing destination — by default `pull-request-comment`,
+  a filing destination — by default `pull-request-comment`,
   a separate comment review on the pull request
   (`internal/shell/config.go`) — as do unverified observations from
   outside the
-  change where that destination is a `file` or an `issue`. Unverified
+  change where that destination is a `file`, a `directory` or an `issue`.
+  The repository's ordered `filing-rules` choose the destination: the
+  first rule with a glob matching the finding's own `path` takes it, and
+  `filing-destination` takes the rest and every configuration diagnostic
+  (`workflows/filing-rules.mjs`, `MINOS_FILING_RULES`). Everything below
+  about a destination holds for each destination on its own. Unverified
   material (observations and unsettled findings) is held back by place,
   an exact path, line and removed mark, so a removed line and the head's
   line of one number are two places (`placeKey` in
@@ -205,8 +210,10 @@ other case, archiving included.
   finding the author already has or, for a finding below the threshold,
   of an entry the filing destination already holds (`already-raised`)
   (`workflows/compose-review-publication.mjs`). The classification stage
-  is shown the destination's entries for that (`filedEntries` in
-  `workflows/run-steps/classify.mjs`). The one exception is a
+  is shown the entries for that at the destinations the round's findings
+  would be filed to, each under a heading naming its findings where there
+  are several, and a finding restates only an entry at its own
+  (`filedEntries` in `workflows/run-steps/classify.mjs`). The one exception is a
   repository that sets `review.file-safeguard-requests`, off by default:
   its `speculative-hardening` findings go to the filing destination as
   safeguard requests, each marked as no defect.

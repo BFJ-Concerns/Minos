@@ -15,7 +15,7 @@ export async function writeReport(run, settled, ending, closingProblems = []) {
     settled.workingStatusProblem, settled.summaryLayoutProblem, settled.terminalStatusProblem, settled.terminalMarkerProblem,
     settled.reviewMode?.problem && `The review-mode stage gave no usable answer, so the head got the specialist review: ${settled.reviewMode.problem}`,
     settled.reviewDispatchProblem, settled.briefDispatchProblem,
-    filingRepeats?.problem && `${unverifiedCount(filingRepeats.heldBack.length)} of this round ${filingRepeats.heldBack.length === 1 ? "was" : "were"} not filed, because whether any repeats a problem already on file could not be judged. ${filingRepeats.problem}`,
+    filingRepeats?.problem && `${unverifiedCount(unjudgedCount(filingRepeats))} of this round ${unjudgedCount(filingRepeats) === 1 ? "was" : "were"} not filed, because whether any repeats a problem already on file could not be judged. ${filingRepeats.problem}`,
     publication?.filingRecordProblem,
     ...(publication?.plan.problems ?? []),
     ...(publication?.filing.outcome === "unfiled" ? [publication.filing.reason] : []),
@@ -51,6 +51,7 @@ export async function writeReport(run, settled, ending, closingProblems = []) {
     ...earlierFindings.map(({ key, outcome, reason }) => `  - ${key} — ${outcome}. ${reason}`),
     ...filingRepeatLines(filingRepeats),
     ...(publication ? [`- Triage delivery — ${publication.filing.outcome}`] : []),
+    ...deliveryLines(publication?.filing),
     ...skipped,
     ...(run.forgeNotes?.length ? ["", "## Forge notes", "", ...run.forgeNotes.map((note) => `- ${note}`)] : []),
     "", "## Timings", "", ...timings,
@@ -79,15 +80,32 @@ function unverifiedCount(count) {
 // anomalies explain.
 function filingRepeatLines(filingRepeats) {
   if (!filingRepeats) return [];
-  if (filingRepeats.problem) return [`- ${unverifiedCount(filingRepeats.heldBack.length)} held back from filing, unjudged.`];
+  const unjudged = filingRepeats.problem ? [`- ${unverifiedCount(unjudgedCount(filingRepeats))} held back from filing, unjudged.`] : [];
+  if (filingRepeats.judged.length === 0) return unjudged;
   return [
-    `- ${unverifiedCount(filingRepeats.judged.length)} read for repeats — ${filingRepeats.heldBack.length} held back from filing`,
+    ...unjudged,
+    `- ${unverifiedCount(filingRepeats.judged.length)} read for repeats — ${filingRepeats.heldBack.length - unjudgedCount(filingRepeats)} held back from filing`,
     ...filingRepeats.judged.map((entry) => {
       const { title, outcome, listedAt, filedEntry, reason } = entry;
       const repeated = listedAt ? ` of the entry at ${placeMarkdown(parsePlace(listedAt))}` : filedEntry ? ` of “${filedEntry}”` : "";
       return `  - ${placeMarkdown(entry)} ${title} — ${outcome}${repeated}. ${reason}`;
     }),
   ];
+}
+
+// How many of the held-back entries were held back unjudged: those of a
+// destination whose entries could not be judged.
+function unjudgedCount(filingRepeats) {
+  return filingRepeats.unjudged ?? (filingRepeats.problem ? filingRepeats.heldBack.length : 0);
+}
+
+// Where the round's filing went, one line for each destination, where the
+// filing rules sent entries to more than one.
+function deliveryLines(filing) {
+  const deliveries = filing?.deliveries ?? [];
+  if (deliveries.length < 2) return [];
+  return deliveries.map(({ destination, outcome, written }) =>
+    `  - ${destination} — ${outcome}${Number.isInteger(written) && written > 0 ? `, ${written} written` : ""}`);
 }
 
 async function timingLines(run, problems) {

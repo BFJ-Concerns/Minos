@@ -559,8 +559,9 @@ func TestRunBodyCarriesANoReviewHeadThroughTheScriptedDriver(t *testing.T) {
 set -eu
 mkdir -p "$MINOS_WORKSPACE"
 printf '%s\n' 'Fixture repository guidance.' >"$MINOS_WORKSPACE/AGENTS.md"
-jq -n --arg location "$MINOS_WORKSPACE/AGENTS.md" '{
-  guidance: [{source: {path: "AGENTS.md"}, origin: "checked-in", location: $location}]
+jq -n --arg repository "$MINOS_WORKSPACE" '{
+  repository: $repository,
+  guidance: [{source: {path: "AGENTS.md"}, origin: "checked-in", location: ($repository + "/AGENTS.md")}]
 }' >"$MINOS_ORIENTATION"
 `)
 	writeScript(t, filepath.Join(filepath.Dir(fixture.setupStub), "dispatch-stage"), `#!/usr/bin/env sh

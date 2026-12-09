@@ -399,6 +399,54 @@ func TestSetupWorkspaceRecordsAnUnreadableConfiguredSourceAsMisconfiguration(t *
 	}
 }
 
+func TestSetupWorkspaceRejectsGuidanceOutsideItsCheckout(t *testing.T) {
+	repository, _ := createGitRepository(t, "README.md", "Project guidance\n")
+	secondary := createGitRepositoryAtHead(t, "README.md", "Secondary guidance\n")
+
+	outside := t.TempDir()
+	if err := os.WriteFile(filepath.Join(outside, "guide.md"), []byte("Outside guidance\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, link := range []struct{ repo, path, target string }{
+		{repository, "AGENTS.md", filepath.Join(outside, "guide.md")},
+		{repository, "CLAUDE.md", "README.md"},
+		{secondary, "docs", outside},
+	} {
+		if err := os.Symlink(link.target, filepath.Join(link.repo, link.path)); err != nil {
+			t.Fatal(err)
+		}
+		runGit(t, link.repo, "add", link.path)
+		runGit(t, link.repo, "commit", "-m", "Add guidance link")
+	}
+	head := gitOutput(t, repository, "rev-parse", "HEAD")
+	server := newSetupForge(t, head, repository, secondary)
+	for _, scenario := range []struct {
+		name, sources, accepted string
+		rejected                []guidanceSourceRecord
+	}{
+		{"checked-in", "[]", "CLAUDE.md", []guidanceSourceRecord{{Path: "AGENTS.md"}}},
+		{"configured", `[{"path":"AGENTS.md"},{"repository":"owner/repository-plans","path":"docs/guide.md"},{"path":"README.md"}]`,
+			"README.md", []guidanceSourceRecord{{Path: "AGENTS.md"}, {Repository: "owner/repository-plans", Path: "docs/guide.md"}}},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			runDir := t.TempDir()
+			orientation := filepath.Join(runDir, "orientation.json")
+			runSetupWorkspaceWithGuidance(t, server.Bin, runDir, filepath.Join(runDir, "workspace"), orientation, head, scenario.sources)
+			state := readOrientation(t, orientation)
+			if len(state.Guidance) != 1 || state.Guidance[0].Source.Path != scenario.accepted {
+				t.Fatalf("guidance = %+v, want %s alone", state.Guidance, scenario.accepted)
+			}
+			want := make([]orientationMisconfiguration, 0, len(scenario.rejected))
+			for _, source := range scenario.rejected {
+				want = append(want, orientationMisconfiguration{Kind: "guidance-source", Source: source, Reason: "resolves outside its checkout"})
+			}
+			if !reflect.DeepEqual(state.Misconfigurations, want) {
+				t.Fatalf("misconfigurations = %+v, want %+v", state.Misconfigurations, want)
+			}
+		})
+	}
+}
+
 func TestSetupWorkspaceRefusesWhenNoConfiguredSourceIsReadable(t *testing.T) {
 	repository, head := createGitRepository(t, "AGENTS.md", "unconfigured guidance\n")
 	server := newSetupForge(t, head, repository, "")

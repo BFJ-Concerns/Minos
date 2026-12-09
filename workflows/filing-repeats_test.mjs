@@ -129,12 +129,12 @@ test("an entry repeats only one listed before it, so the first on a problem is n
 // A run as the step sees it, filing to the tracker `owner/issues` unless
 // told otherwise: a forge that returns the open issues given, and a stage
 // that answers as told.
-function stepRun({ destination = { kind: "issue", repository: "owner/issues" }, issues = [], answer: given, forge } = {}) {
+function stepRun({ destination = { kind: "issue", repository: "owner/issues" }, rules = [destination], issues = [], answer: given, forge } = {}) {
   const asked = [];
   return {
     asked,
     run: {
-      env: { MINOS_FILING_DESTINATION: JSON.stringify(destination) },
+      env: { MINOS_FILING_RULES: JSON.stringify(rules) },
       head,
       pullRequest: { owner: "owner", repository: "repo" },
       forge: forge ?? (async (command, ...args) => {
@@ -304,6 +304,7 @@ test("a destination that cannot be read holds back every unverified entry of the
       heldBack: [{ path: "internal/legacy.go", line: 8 }, { path: "internal/legacy.go", line: 9 }],
       judged: [],
       problem: "What the filing destination holds could not be read.",
+      unjudged: 2,
     });
   }
 });
@@ -390,4 +391,39 @@ test("a file destination is read on its default branch, people's own lines inclu
   Object.assign(missing.run, { runDir: root, env: { ...process.env, ...missing.run.env } });
   assert.equal(await settle(missing.run, { review: verdict({ outOfScopeObservations: [observation(40)] }) }), undefined);
   assert.equal(missing.asked.length, 0);
+});
+
+test("each destination the rules send unverified entries to is judged on its own, and one that cannot be read holds back only its own", async () => {
+  const docs = (line) => observation(line, { path: `docs/page-${line}.md`, title: `Stale page ${line}` });
+  const review = verdict({ outOfScopeObservations: [observation(8), docs(3), docs(4), observation(5, { path: "pkg/x.go" })] });
+  const onFile = filedIssue({ kind: "out-of-scope-observation", ...observation(40, { title: "Another leak" }) });
+  const { run, asked } = stepRun({
+    rules: [
+      { match: ["docs/**"], kind: "issue", repository: "owner/docs" },
+      { match: ["internal/**"], kind: "issue", repository: "owner/issues" },
+      { kind: "pull-request-comment" },
+    ],
+    forge: async (command, repository) => {
+      assert.equal(command, "open-issues");
+      if (repository === "owner/docs") throw new Error("tracker unavailable");
+      assert.equal(repository, "owner/issues");
+      return [onFile];
+    },
+    answer: answer(answered("entry-1")),
+  });
+
+  const settled = await settle(run, { review });
+
+  // Only the internal/ entry is put to the stage, against its own tracker;
+  // the pkg/ entry goes to the pull request, which takes no unverified
+  // material, and is neither judged nor held back here.
+  assert.equal(asked.length, 1);
+  assert.deepEqual(asked[0].entries.map(({ path, line }) => `${path}:${line}`), ["internal/legacy.go:8"]);
+  assert.equal(asked[0].filedEntries, `${onFile.title}\n\n${onFile.body.trim()}`);
+  assert.deepEqual(settled.filingRepeats, {
+    heldBack: [{ path: "docs/page-3.md", line: 3 }, { path: "docs/page-4.md", line: 4 }],
+    judged: [{ path: "internal/legacy.go", line: 8, title: "Leak noticed at line 8", outcome: NOT_A_REPEAT, reason: "It resembles nothing on file or listed before it." }],
+    problem: "What issues on owner/docs holds could not be read.",
+    unjudged: 2,
+  });
 });

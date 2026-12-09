@@ -15,7 +15,6 @@ import { DOMParser, Event, cssEscape, parseDocument } from "./page-document.mjs"
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repository = resolve(here, "../../..");
-const scriptSource = readFileSync(join(here, "../static/js/app.js"), "utf8");
 
 // ---- The preview service ----------------------------------------------------
 
@@ -111,7 +110,7 @@ export function settle() {
 // the script makes wait in `requests` until the test answers them with
 // `respond` or lets the script's own deadline abort them; `advance` moves the
 // page's clock, firing its timers in order.
-export function openPage(html, url = "http://minos.test/") {
+export function openPage(html, url = "http://minos.test/", { script = "app.js", prepare } = {}) {
   const document = parseDocument(html);
   const clock = { now: Date.UTC(2026, 11, 4, 12, 0, 0), timers: [], nextId: 1 };
   const requests = [];
@@ -192,8 +191,9 @@ export function openPage(html, url = "http://minos.test/") {
     },
   };
   window.window = window;
+  prepare?.(document, window);
   vm.createContext(window);
-  vm.runInContext(scriptSource, window, { filename: "app.js" });
+  vm.runInContext(readFileSync(join(here, "../static/js", script), "utf8"), window, { filename: script });
 
   return {
     document,

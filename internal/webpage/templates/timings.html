@@ -4,7 +4,7 @@
 <div class="page-header-text">
 <h1>Timings</h1>
 {{- if .TakenAt.IsZero}}
-<p class="page-subtitle">Stage and worker timings across completed runs.</p>
+<p class="page-subtitle">Stage and worker timings across archived runs.</p>
 {{- else}}
 <p class="page-subtitle">Performance across up to {{.Limit}} runs in the last {{.Hours}} hours · Updated {{ago .TakenAt}}</p>
 {{- end}}
@@ -25,7 +25,7 @@
 {{- else if not .Runs}}
 <div class="empty-state">
 <span class="empty-state-icon" aria-hidden="true">{{template "icon-timings"}}</span>
-<div class="empty-state-title">No completed runs in the last {{.Hours}} hours</div>
+<div class="empty-state-title">No archived timing records in the last {{.Hours}} hours</div>
 <p class="empty-state-copy">Timings for runs archived in the last {{.Hours}} hours will appear here.</p>
 </div>
 {{- else}}
@@ -49,9 +49,9 @@
 </div>
 
 <div class="summary-item">
-<span class="summary-label">Slow phases</span>
+<span class="summary-label">Phases with a straggler</span>
 <div class="summary-value{{if gt .StragglerCount 0}} summary-value--warning{{end}}">{{.StragglerCount}}</div>
-<span class="summary-note">Delayed by one slow worker</span>
+<span class="summary-note">Counts phases where a worker took at least twice the median worker time and at least a minute longer</span>
 </div>
 </section>
 
@@ -66,7 +66,7 @@
 <div class="card-body gantt-grid">
 {{- range .Phases}}
 <div class="gantt-row">
-<span class="gantt-label"><span class="gantt-name">{{.Phase}}</span><span class="muted">{{.Runs}} {{if eq .Runs 1}}run{{else}}runs{{end}} · {{.Arms}} {{if eq .Arms 1}}worker{{else}}workers{{end}} · longest {{.Longest}}{{if .Stragglers}} · {{.Stragglers}} straggling{{end}}</span></span>
+<span class="gantt-label"><span class="gantt-name">{{.Phase}}</span><span class="muted">{{.Runs}} {{if eq .Runs 1}}run{{else}}runs{{end}} · {{.Arms}} {{if eq .Arms 1}}worker{{else}}workers{{end}} · longest {{.Longest}}{{if .Stragglers}} · {{.Stragglers}} with a straggler{{end}}</span></span>
 <div class="gantt-track" aria-hidden="true">
 <svg class="progress-svg" viewBox="0 0 1000 10" preserveAspectRatio="none"><rect class="gantt-bar gantt-bar--{{if .Stragglers}}warning{{else}}active{{end}}" x="0" y="1.5" width="{{printf "%.1f" .Bar}}" height="7"/></svg>
 </div>

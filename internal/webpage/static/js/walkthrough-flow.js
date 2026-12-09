@@ -60,65 +60,6 @@
     return [truncateLabel(line1, maxCharsPerLine), truncateLabel(rest, maxCharsPerLine)];
   }
 
-  // ---- Lexical stemmer to match diagram steps to changed files ------------
-  var STOP_WORDS = Object.create(null);
-  ("a an the and or for from with that this into onto over under when where which while " +
-   "of to in on at by as is are be was were been has have had its their our your " +
-   "not no all any each every one two new old same other more most also only just " +
-   "keep keeps kept return returns returned read reads send sends sent pass passes passed " +
-   "get set use uses used make makes made file files code test tests spec go js mjs ts " +
-   "html css json toml md txt sh py rs").split(" ").forEach(function (w) {
-    STOP_WORDS[w] = true;
-  });
-
-  function stemWord(w) {
-    var s = w.toLowerCase();
-    if (s.length <= 2 || STOP_WORDS[s]) return "";
-    if (s.length > 5 && s.endsWith("ing")) s = s.slice(0, -3);
-    else if (s.length > 5 && s.endsWith("tion")) s = s.slice(0, -4);
-    else if (s.length > 5 && s.endsWith("ment")) s = s.slice(0, -4);
-    else if (s.length > 4 && s.endsWith("er")) s = s.slice(0, -2);
-    else if (s.length > 4 && s.endsWith("or")) s = s.slice(0, -2);
-    else if (s.length > 4 && s.endsWith("ed")) s = s.slice(0, -2);
-    else if (s.length > 4 && s.endsWith("es")) s = s.slice(0, -2);
-    else if (s.length > 3 && s.endsWith("s") && !s.endsWith("ss")) s = s.slice(0, -1);
-    if (s.length > 4 && s.endsWith("e")) s = s.slice(0, -1);
-    return s.length >= 3 && !STOP_WORDS[s] ? s : "";
-  }
-
-  function extractStems(text) {
-    var set = Object.create(null);
-    if (!text) return set;
-    var expanded = String(text)
-      .replace(/([a-z])([A-Z])/g, "$1 $2")
-      .replace(/[^a-zA-Z0-9]+/g, " ");
-    var parts = expanded.split(/\s+/);
-    for (var i = 0; i < parts.length; i++) {
-      var st = stemWord(parts[i]);
-      if (st) set[st] = true;
-    }
-    return set;
-  }
-
-  function overlapScore(setA, setB) {
-    var hits = 0;
-    for (var k in setA) {
-      if (setB[k]) {
-        hits += 2;
-        continue;
-      }
-      if (k.length >= 4) {
-        for (var j in setB) {
-          if (j.length >= 4 && (j.indexOf(k) === 0 || k.indexOf(j) === 0)) {
-            hits += 1;
-            break;
-          }
-        }
-      }
-    }
-    return hits;
-  }
-
   function chevronPath(tipX, tipY, dirX, dirY, size) {
     var len = Math.hypot(dirX, dirY) || 1;
     var ux = dirX / len;
@@ -174,9 +115,8 @@
       lifelines: Object.create(null),
       stepEls: [],
       detailBar: null,
-      statusBtn: null,
-      prevBtn: null,
-      nextBtn: null
+      scrollArea: null,
+      statusBtn: null
     };
 
     // Quiet opt-in stepper in diagram header:  ←  All  →  (or  ←  2 / 6  →)
@@ -212,35 +152,21 @@
       actionsHost.innerHTML = "";
       actionsHost.appendChild(stepper);
 
-      ui.prevBtn = prevBtn;
       ui.statusBtn = statusBtn;
-      ui.nextBtn = nextBtn;
 
       prevBtn.addEventListener("click", function (ev) {
         ev.stopPropagation();
-        if (!active || active.type !== "step") {
-          setSelection({ type: "step", index: steps.length - 1 });
-        } else if (active.index > 0) {
-          setSelection({ type: "step", index: active.index - 1 });
-        } else {
-          setSelection(null);
-        }
+        moveStep(-1);
       });
 
       nextBtn.addEventListener("click", function (ev) {
         ev.stopPropagation();
-        if (!active || active.type !== "step") {
-          setSelection({ type: "step", index: 0 });
-        } else if (active.index + 1 < steps.length) {
-          setSelection({ type: "step", index: active.index + 1 });
-        } else {
-          setSelection(null);
-        }
+        moveStep(1);
       });
 
       statusBtn.addEventListener("click", function (ev) {
         ev.stopPropagation();
-        setSelection(null);
+        select(null);
       });
     }
 
@@ -281,7 +207,7 @@
         if (st.files && st.files.length) {
           var filesWrap = document.createElement("div");
           filesWrap.className = "seq-detail-files";
-          st.files.slice(0, 4).forEach(function (fp) {
+          st.files.forEach(function (fp) {
             var c = document.createElement("code");
             c.textContent = fp;
             filesWrap.appendChild(c);
@@ -309,7 +235,7 @@
         clr.textContent = "Show all";
         clr.addEventListener("click", function (ev) {
           ev.stopPropagation();
-          setSelection(null);
+          select(null);
         });
         bar.appendChild(clr);
       }
@@ -367,16 +293,55 @@
       renderDetailBar();
     }
 
-    function setSelection(next) {
-      if (next && active &&
-          next.type === active.type &&
-          next.index === active.index &&
-          next.name === active.name) {
-        active = null;
-      } else {
-        active = next;
-      }
+    function select(next) {
+      active = next;
       applySelection();
+      if (active && active.type === "step") {
+        revealStep();
+        revealMessage();
+      }
+    }
+
+    function toggleStep(index) {
+      select(active && active.type === "step" && active.index === index ?
+        null : { type: "step", index: index });
+    }
+
+    function moveStep(direction, focusedIndex) {
+      var index = focusedIndex;
+      if (index === undefined) {
+        index = active && active.type === "step" ? active.index : (direction > 0 ? -1 : steps.length);
+      }
+      var next = Math.max(0, Math.min(steps.length - 1, index + direction));
+      if (!active || active.type !== "step" || active.index !== next) {
+        select({ type: "step", index: next });
+      }
+      if (focusedIndex !== undefined) ui.stepEls[next].el.focus({ preventScroll: true });
+    }
+
+    function bindStepKeys(el, index) {
+      el.addEventListener("keydown", function (ev) {
+        if (ev.key === "ArrowRight" || ev.key === "ArrowDown") {
+          ev.preventDefault();
+          moveStep(1, index);
+        } else if (ev.key === "ArrowLeft" || ev.key === "ArrowUp") {
+          ev.preventDefault();
+          moveStep(-1, index);
+        }
+      });
+    }
+
+    function revealStep() {
+      if (!active || active.type !== "step") return;
+      var area = ui.scrollArea;
+      var view = area.getBoundingClientRect();
+      var item = ui.stepEls[active.index].el.getBoundingClientRect();
+      if (item.top < view.top) area.scrollTop += item.top - view.top;
+      else if (item.bottom > view.bottom) area.scrollTop += item.bottom - view.bottom;
+    }
+
+    function revealMessage() {
+      ui.detailBar.scrollIntoView({ block: "nearest", inline: "nearest" });
     }
 
     function renderDiagram() {
@@ -387,7 +352,15 @@
       var hostW = host.clientWidth || 880;
       var narrow = hostW < Math.max(520, participants.length * 104);
 
+      var focusedStep = ui.scrollArea && ui.scrollArea.contains(document.activeElement) ?
+        document.activeElement.getAttribute("data-seq-step") : null;
+      var bounds = host.getBoundingClientRect();
+      var keepMessageVisible = active && active.type === "step" &&
+        bounds.top < window.innerHeight && bounds.bottom > 0;
       host.innerHTML = "";
+      var scrollArea = document.createElement("div");
+      scrollArea.className = "seq-diagram-scroll";
+      ui.scrollArea = scrollArea;
 
       if (narrow) {
         // Clean compact vertical list on phones / very narrow screens
@@ -396,6 +369,7 @@
         steps.forEach(function (st) {
           var row = document.createElement("button");
           row.type = "button";
+          row.setAttribute("data-seq-step", String(st.index));
           row.className = "seq-compact-row" + (st.reply ? " seq-compact-row--reply" : "");
           var num = document.createElement("span");
           num.className = "seq-compact-num";
@@ -423,10 +397,11 @@
           ui.stepEls.push({ index: st.index, el: row });
           row.addEventListener("click", function (ev) {
             ev.stopPropagation();
-            setSelection({ type: "step", index: st.index });
+            toggleStep(st.index);
           });
+          bindStepKeys(row, st.index);
         });
-        host.appendChild(list);
+        scrollArea.appendChild(list);
       } else {
         // Classic full-width self-contained sequence diagram
         var headRow = document.createElement("div");
@@ -445,7 +420,8 @@
 
           btn.addEventListener("click", function (ev) {
             ev.stopPropagation();
-            setSelection({ type: "participant", name: name });
+            select(active && active.type === "participant" && active.name === name ?
+              null : { type: "participant", name: name });
           });
         });
         host.appendChild(headRow);
@@ -491,7 +467,7 @@
         var svg = svgEl("svg", {
           class: "seq-diagram-svg",
           viewBox: "0 0 " + W.toFixed(1) + " " + totalH.toFixed(1),
-          role: "img",
+          role: "group",
           "aria-label": (opts.title || "Sequence") + " diagram"
         });
 
@@ -628,30 +604,22 @@
 
           gStep.addEventListener("click", function (ev) {
             ev.stopPropagation();
-            setSelection({ type: "step", index: st.index });
+            toggleStep(st.index);
           });
+          bindStepKeys(gStep, st.index);
           gStep.addEventListener("keydown", function (ev) {
             if (ev.key === "Enter" || ev.key === " ") {
               ev.preventDefault();
-              setSelection({ type: "step", index: st.index });
-            } else if (ev.key === "ArrowRight" || ev.key === "ArrowDown") {
-              ev.preventDefault();
-              var nextIdx = Math.min(steps.length - 1, st.index + 1);
-              setSelection({ type: "step", index: nextIdx });
-              if (ui.stepEls[nextIdx]) ui.stepEls[nextIdx].el.focus();
-            } else if (ev.key === "ArrowLeft" || ev.key === "ArrowUp") {
-              ev.preventDefault();
-              var prevIdx = Math.max(0, st.index - 1);
-              setSelection({ type: "step", index: prevIdx });
-              if (ui.stepEls[prevIdx]) ui.stepEls[prevIdx].el.focus();
+              toggleStep(st.index);
             }
           });
         });
 
         svg.appendChild(stepsGroup);
         svgWrap.appendChild(svg);
-        host.appendChild(svgWrap);
+        scrollArea.appendChild(svgWrap);
       }
+      host.appendChild(scrollArea);
 
       // Slim inline detail bar attached directly to the bottom of the diagram
       // (appears only when a step or participant is spotlighted — zero clutter at rest)
@@ -662,6 +630,9 @@
       ui.detailBar = detailBar;
 
       applySelection();
+      revealStep();
+      if (focusedStep !== null) ui.stepEls[Number(focusedStep)].el.focus({ preventScroll: true });
+      if (keepMessageVisible) revealMessage();
     }
 
     renderDiagram();
@@ -673,14 +644,14 @@
     }, { passive: true });
 
     document.addEventListener("click", function () {
-      if (active) setSelection(null);
+      if (active) select(null);
     });
     document.addEventListener("keydown", function (ev) {
-      if (ev.key === "Escape" && active) setSelection(null);
+      if (ev.key === "Escape" && active) select(null);
     });
 
     return {
-      clear: function () { setSelection(null); }
+      clear: function () { select(null); }
     };
   }
 
@@ -689,12 +660,12 @@
     var host = opts.host;
     var nodes = opts.nodes;
     var edges = opts.edges;
-    if (!host || nodes.length < 2 || !edges.length) return null;
+    if (!host || nodes.length < 2) return null;
 
     var state = {
       nodeEls: Object.create(null),
       edgeEls: [],
-      captionEl: null
+      highlight: null
     };
 
     var headBar = document.createElement("div");
@@ -710,7 +681,6 @@
     var footer = document.createElement("div");
     footer.className = "schematic-caption";
     footer.textContent = "Hover or click a component or paragraph";
-    state.captionEl = footer;
 
     host.innerHTML = "";
     host.appendChild(headBar);
@@ -749,47 +719,48 @@
         }
       });
 
-      var startId = edges[0].fromId;
-      for (var ni = 0; ni < nodes.length; ni++) {
-        if (inDeg[nodes[ni].id] === 0) {
-          startId = nodes[ni].id;
-          break;
+      // Use mention order to lay out undirected edges. Keep isolated
+      // components selectable alongside the connected ones.
+      var startId = null;
+      var rows = [];
+      if (edges.length) {
+        startId = edges[0].fromId;
+        for (var ni = 0; ni < nodes.length; ni++) {
+          if (inDeg[nodes[ni].id] === 0 && out[nodes[ni].id].length) {
+            startId = nodes[ni].id;
+            break;
+          }
+        }
+
+        byId[startId].layer = 0;
+        var queue = [startId];
+        while (queue.length) {
+          var current = byId[queue.shift()];
+          (rows[current.layer] ||= []).push(current);
+          out[current.id].forEach(function (id) {
+            if (byId[id].layer === -1) {
+              byId[id].layer = current.layer + 1;
+              queue.push(id);
+            }
+          });
         }
       }
 
-      byId[startId].layer = 0;
-      var q = [startId];
-      while (q.length) {
-        var cid = q.shift();
-        var cLayer = byId[cid].layer;
-        out[cid].forEach(function (nxt) {
-          if (byId[nxt].layer === -1) {
-            byId[nxt].layer = cLayer + 1;
-            q.push(nxt);
-          }
-        });
-      }
+      var unplaced = nodes.map(function (node) { return byId[node.id]; })
+        .filter(function (node) { return node.layer === -1; });
+      while (unplaced.length) rows.push(unplaced.splice(0, 2));
 
-      var maxLayer = 0;
-      nodes.forEach(function (nd) {
-        if (byId[nd.id].layer > maxLayer) maxLayer = byId[nd.id].layer;
+      rows.forEach(function (row, layer) {
+        row.sort(function (a, b) { return a.index - b.index; });
+        row.forEach(function (node) { node.layer = layer; });
       });
-      nodes.forEach(function (nd) {
-        if (byId[nd.id].layer === -1) byId[nd.id].layer = maxLayer + 1;
-        if (byId[nd.id].layer > maxLayer) maxLayer = byId[nd.id].layer;
-      });
-
-      var rows = [];
-      for (var r = 0; r <= maxLayer; r++) rows.push([]);
-      nodes.forEach(function (nd) { rows[byId[nd.id].layer].push(byId[nd.id]); });
-      rows = rows.filter(function (arr) { return arr.length > 0; });
 
       var backCount = 0;
       var skipCount = 0;
       edges.forEach(function (e) {
         var a = byId[e.fromId], b = byId[e.toId];
         if (!a || !b || a === b) return;
-        if (b.layer <= a.layer) backCount++;
+        if (b.layer < a.layer) backCount++;
         else if (b.layer - a.layer > 1) skipCount++;
       });
 
@@ -811,7 +782,7 @@
             nd.cx = spineX;
           } else {
             var span = usableW / count;
-            nd.w = Math.min(nd.w, Math.max(76, span - 14));
+            nd.w = Math.min(nd.w, span - 14);
             nd.cx = leftRailSpace + (cIdx + 0.5) * span;
           }
           nd.cy = cy;
@@ -841,7 +812,7 @@
       var svg = svgEl("svg", {
         class: "schematic-svg",
         viewBox: "0 0 " + layout.width.toFixed(1) + " " + layout.height.toFixed(1),
-        role: "img",
+        role: "group",
         "aria-label": (opts.title || "Component map") + " schematic"
       });
 
@@ -859,9 +830,29 @@
         if (!a || !b || a === b) return;
 
         var pts, arrTipX, arrTipY, arrDirX, arrDirY;
-        var isReturn = b.layer <= a.layer;
+        var isReturn = edge.directed && b.layer < a.layer;
 
-        if (b.layer === a.layer + 1 && Math.abs(b.cx - a.cx) < 1) {
+        if (b.layer === a.layer) {
+          var direction = b.cx > a.cx ? 1 : -1;
+          if (Math.abs(a.col - b.col) === 1) {
+            pts = [
+              { x: a.cx + direction * (a.w * 0.5 + 1), y: a.cy },
+              { x: b.cx - direction * (b.w * 0.5 + 2), y: b.cy }
+            ];
+            arrTipX = b.cx - direction * (b.w * 0.5 + 1.5); arrTipY = b.cy;
+            arrDirX = direction; arrDirY = 0;
+          } else {
+            var railY = a.cy - a.h * 0.5 - 10;
+            pts = [
+              { x: a.cx, y: a.cy - a.h * 0.5 - 1 },
+              { x: a.cx, y: railY },
+              { x: b.cx, y: railY },
+              { x: b.cx, y: b.cy - b.h * 0.5 - 2 }
+            ];
+            arrTipX = b.cx; arrTipY = b.cy - b.h * 0.5 - 1.5;
+            arrDirX = 0; arrDirY = 1;
+          }
+        } else if (b.layer === a.layer + 1 && Math.abs(b.cx - a.cx) < 1) {
           // Dead-straight vertical flow down the spine
           pts = [
             { x: a.cx, y: a.cy + a.h * 0.5 + 1 },
@@ -906,24 +897,27 @@
         }
 
         var dStr = orthogonalRoundedPath(pts, 7);
-        var arrStr = chevronPath(arrTipX, arrTipY, arrDirX, arrDirY, 5.2);
+        var message = edge.message ? ": " + edge.message : "";
 
         var gEdge = svgEl("g", {
           class: "schematic-edge" + (isReturn ? " schematic-edge--return" : ""),
           tabindex: "0",
           role: "button",
           "data-schematic-edge": String(edge.index),
-          "aria-label": a.label + " to " + b.label + (edge.message ? ": " + edge.message : "")
+          "aria-label": connectionLabel(edge, " to ") + message
         });
 
         var titleEl = svgEl("title");
-        titleEl.textContent = a.label + " → " + b.label + (edge.message ? ": " + edge.message : "");
+        titleEl.textContent = connectionLabel(edge) + message;
         gEdge.appendChild(titleEl);
         gEdge.appendChild(svgEl("path", { d: dStr, class: "schematic-edge-hit" }));
         var visPath = svgEl("path", { d: dStr, class: "schematic-edge-path" });
         if (isReturn) visPath.setAttribute("stroke-dasharray", "4 3.5");
         gEdge.appendChild(visPath);
-        gEdge.appendChild(svgEl("path", { d: arrStr, class: "schematic-arrowhead", "aria-hidden": "true" }));
+        if (edge.directed) {
+          var arrStr = chevronPath(arrTipX, arrTipY, arrDirX, arrDirY, 5.2);
+          gEdge.appendChild(svgEl("path", { d: arrStr, class: "schematic-arrowhead", "aria-hidden": "true" }));
+        }
         edgeLayer.appendChild(gEdge);
 
         var edgeObj = {
@@ -1027,30 +1021,32 @@
       svgWrap.appendChild(svg);
     }
 
+    function setHighlights(activeNodes, activeEdges, captionText) {
+      state.highlight = { nodes: activeNodes, edges: activeEdges, caption: captionText };
+      host.classList.toggle("is-highlighting", activeNodes.size > 0 || activeEdges.size > 0);
+      for (var id in state.nodeEls) {
+        state.nodeEls[id].el.classList.toggle("is-linked", activeNodes.has(id));
+      }
+      state.edgeEls.forEach(function (eo) {
+        eo.el.classList.toggle("is-linked", activeEdges.has(eo.index));
+      });
+      footer.textContent = captionText || "Hover or click a component or paragraph";
+      footer.classList.toggle("is-active", !!captionText);
+    }
+
     renderSvg();
 
     var resizeTimer = 0;
     window.addEventListener("resize", function () {
       clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(renderSvg, 150);
+      resizeTimer = setTimeout(function () {
+        renderSvg();
+        var highlight = state.highlight;
+        if (highlight) setHighlights(highlight.nodes, highlight.edges, highlight.caption);
+      }, 150);
     }, { passive: true });
 
-    return {
-      setHighlights: function (activeNodes, activeEdges, captionText) {
-        var any = activeNodes.size > 0 || activeEdges.size > 0;
-        host.classList.toggle("is-highlighting", any);
-        for (var id in state.nodeEls) {
-          state.nodeEls[id].el.classList.toggle("is-linked", activeNodes.has(id));
-        }
-        state.edgeEls.forEach(function (eo) {
-          eo.el.classList.toggle("is-linked", activeEdges.has(eo.index));
-        });
-        if (state.captionEl) {
-          state.captionEl.textContent = captionText || "Hover or click a component or paragraph";
-          state.captionEl.classList.toggle("is-active", !!captionText);
-        }
-      }
-    };
+    return { setHighlights: setHighlights };
   }
 
   // ---- 3. Wire up Walkthrough detail screen -------------------------------
@@ -1058,19 +1054,9 @@
     var root = document.querySelector("[data-wt-root]");
     if (!root) return;
 
-    // Collect changed areas & file paths so the diagram's inline spotlight
-    // footer can show which files relate to a spotlighted step.
-    var partEls = Array.prototype.slice.call(root.querySelectorAll("[data-wt-part]"));
-    var parts = partEls.map(function (el) {
-      var title = el.getAttribute("data-wt-part-title") || "";
-      var summary = el.getAttribute("data-wt-part-summary") || "";
-      var files = Array.prototype.slice.call(el.querySelectorAll("[data-wt-file]")).map(function (fEl) {
-        var p = fEl.getAttribute("data-wt-file") || fEl.textContent || "";
-        return { path: p, stems: extractStems(p) };
-      });
-      var allText = title + " " + summary + " " + files.map(function (f) { return f.path; }).join(" ");
-      return { files: files, stems: extractStems(allText) };
-    });
+    var changedFiles = new Set(Array.from(root.querySelectorAll("[data-wt-file]"), function (el) {
+      return el.getAttribute("data-wt-file");
+    }));
 
     var diagramRoots = Array.prototype.slice.call(root.querySelectorAll("[data-wt-diagram]"));
     diagramRoots.forEach(function (dRoot) {
@@ -1078,7 +1064,9 @@
       var actionsHost = dRoot.querySelector("[data-wt-diagram-actions]");
       var fallbackList = dRoot.querySelector("[data-wt-fallback-steps]");
       var title = dRoot.getAttribute("data-wt-diagram-title") || "Sequence";
-      var rawParticipants = (dRoot.getAttribute("data-wt-participants") || "").split("||").filter(Boolean);
+      var rawParticipants = Array.from(dRoot.querySelectorAll("[data-wt-participant]"), function (el) {
+        return el.textContent;
+      });
       var stepEls = Array.prototype.slice.call(dRoot.querySelectorAll("[data-step-index]"));
 
       var participantOrder = [];
@@ -1095,25 +1083,11 @@
         ensureParticipant(from);
         ensureParticipant(to);
 
-        // Match the most relevant changed files for this step's inline detail strip
-        var stems = extractStems(from + " " + to + " " + msg);
-        var matchedFiles = [];
-        var bestPartScore = 0;
-        var partScores = parts.map(function (pt) {
-          var sc = overlapScore(stems, pt.stems);
-          if (sc > bestPartScore) bestPartScore = sc;
-          return sc;
-        });
-        if (bestPartScore > 0) {
-          var threshold = bestPartScore >= 4 ? Math.max(2, bestPartScore - 2) : 1;
-          for (var pi = 0; pi < parts.length; pi++) {
-            if (partScores[pi] < threshold) continue;
-            var direct = parts[pi].files.filter(function (f) { return overlapScore(stems, f.stems) > 0; });
-            var chosen = direct.length ? direct : parts[pi].files.slice(0, 2);
-            chosen.forEach(function (f) {
-              if (matchedFiles.indexOf(f.path) === -1) matchedFiles.push(f.path);
-            });
-          }
+        // A step has no file list of its own. Use only paths the message names.
+        var names = new Set();
+        for (var token of msg.matchAll(/`([^`]+)`|[\p{L}\p{N}_.@/+-]+/gu)) {
+          var path = token[1] || token[0].replace(/[.]+$/, "");
+          if (changedFiles.has(path)) names.add(path);
         }
 
         return {
@@ -1122,7 +1096,7 @@
           to: to,
           message: msg,
           reply: reply,
-          files: matchedFiles
+          files: Array.from(names)
         };
       });
 
@@ -1139,6 +1113,48 @@
         }
       }
     });
+  }
+
+  function connectionLabel(edge, arrow = " → ") {
+    return edge.fromId + (edge.directed ? arrow : " and ") + edge.toId;
+  }
+
+  // An arrow needs wording whose direction can be read from both endpoints.
+  function directedDescriptionConnection(block, componentFor) {
+    var code = Array.from(block.querySelectorAll("code"));
+    if (code.length < 2 || code.length > 3) return null;
+    if (code.some(function (el) { return el.parentNode !== block; })) return null;
+
+    var siblings = Array.from(block.childNodes);
+    var positions = code.map(function (el) { return siblings.indexOf(el); });
+    function textBetween(start, end) {
+      return siblings.slice(start, end).map(function (node) { return node.textContent; }).join("").trim();
+    }
+
+    var first = componentFor(code[0].textContent);
+    var last = componentFor(code.at(-1).textContent, code.length === 3);
+    if (!first || !last || first === last) return null;
+
+    var lead = textBetween(0, positions[0]);
+    var relation = textBetween(positions[0] + 1, positions[1]);
+    if (code.length === 3) {
+      if ((!lead || /^(?:the )?(?:only )?import between modules is$/i.test(lead)) &&
+          /^(?:imports|importing)$/i.test(relation) &&
+          /^from$/i.test(textBetween(positions[1] + 1, positions[2]))) {
+        return { fromId: first, toId: last, directed: true };
+      }
+      return null;
+    }
+    if (lead) return null;
+    if (/^(?:←|(?:is|are) (?:called|invoked|started|used|read|written) by)$/i.test(relation)) {
+      return { fromId: last, toId: first, directed: true };
+    }
+    if (/^(?:→|(?:calls|invokes|starts|uses|reads from|writes to))$/i.test(relation) ||
+        /^(?:writes? [^.!?;]+ (?:into|to)|(?:passes|hands|sends|supplies) [^.!?;]+ to|(?:requests|reads|loads|fetches) [^.!?;]+ (?:from|defined in))$/i.test(relation) ||
+        /^(?:validates|checks|verifies|normalises) [^.!?;,]+ and (?:calls|invokes|starts)$/i.test(relation)) {
+      return { fromId: first, toId: last, directed: true };
+    }
+    return null;
   }
 
   // ---- 4. Wire up Repository Description sticky vertical schematic --------
@@ -1186,62 +1202,105 @@
     var compSet = Object.create(null);
     candidates.forEach(function (c) { compSet[c.token] = c; });
 
+    // A bare Python import name can identify a displayed module file. Check
+    // every recorded path for ambiguity, including files outside the map.
+    var pythonModules = new Map();
+    firstOrder.forEach(function (token) {
+      var module = /(?:^|\/)([a-zA-Z_][\w]*)\.py$/.exec(token);
+      if (!module) return;
+      var name = module[1];
+      pythonModules.set(name, pythonModules.has(name) ? null : token);
+    });
+
+    function componentFor(raw, importTarget = false) {
+      var token = raw.trim();
+      var importName = /^from ([a-zA-Z_][\w]*) import [a-zA-Z_]/.exec(token);
+      var moduleName = importName ? importName[1] : token;
+      if ((!importTarget && !importName) || !pythonModules.has(moduleName)) {
+        if (compSet[token]) return token;
+      }
+      var module = pythonModules.get(moduleName);
+      return module && compSet[module] ? module : null;
+    }
+
     var blocks = Array.prototype.slice.call(doc.querySelectorAll("p, li"));
     var blockLinks = [];
-    var edges = [];
-    var edgeKeys = Object.create(null);
-    var inConnectSection = false;
+    var connections = new Map();
+    var directedPairs = new Set();
+    var section = "";
 
     var children = Array.prototype.slice.call(doc.children);
-    var connectElements = new Set();
+    var sections = new Map();
     children.forEach(function (child) {
-      if (/^H[34]$/.test(child.tagName)) {
-        inConnectSection = /connect|flow|interact|pipeline|architecture/i.test(child.textContent || "");
-      } else if (inConnectSection) {
+      if (/^H[1-6]$/.test(child.tagName)) {
+        section = child.textContent.trim().toLowerCase();
+      } else if (section === "how the components connect" || section === "layout") {
         if (child.tagName === "UL" || child.tagName === "OL") {
-          child.querySelectorAll("li").forEach(function (li) { connectElements.add(li); });
+          child.querySelectorAll("li").forEach(function (li) { sections.set(li, section); });
         } else {
-          connectElements.add(child);
+          sections.set(child, section);
         }
       }
     });
 
-    blocks.forEach(function (block, bIdx) {
+    function pairKey(edge) {
+      return JSON.stringify([edge.fromId, edge.toId].sort());
+    }
+
+    function addConnection(edge, block) {
+      var pair = pairKey(edge);
+      var key = edge.directed ? JSON.stringify([edge.fromId, edge.toId, true]) : pair;
+      if (connections.has(key)) return;
+      if (edge.directed) directedPairs.add(pair);
+      edge.message = block.textContent.trim().slice(0, 140);
+      edge.blockEl = block;
+      connections.set(key, edge);
+    }
+
+    var declarations = [];
+    blocks.forEach(function (block) {
       var mentioned = [];
       block.querySelectorAll("code").forEach(function (cEl) {
-        var tok = normaliseComponentToken(cEl.textContent);
-        if (tok && compSet[tok] && mentioned.indexOf(tok) === -1) {
-          mentioned.push(tok);
-        }
+        if (cEl.closest("pre") || cEl.closest("p, li") !== block) return;
+        var token = componentFor(cEl.textContent);
+        if (!token) return;
+        if (token !== cEl.textContent.trim()) compSet[token].els.push(cEl);
+        if (mentioned.indexOf(token) === -1) mentioned.push(token);
       });
-      if (!mentioned.length) return;
-      block.classList.add("desc-linked-block");
-      blockLinks.push({ index: bIdx, el: block, components: mentioned });
+      if (mentioned.length) blockLinks.push({ el: block, components: mentioned });
 
-      if (mentioned.length >= 2) {
-        var priority = connectElements.has(block);
-        for (var i = 0; i < mentioned.length - 1; i++) {
-          var from = mentioned[i];
-          var to = mentioned[i + 1];
-          var key = from + "->" + to;
-          if (!edgeKeys[key] && (priority || edges.length < 10)) {
-            edgeKeys[key] = true;
-            edges.push({
-              index: edges.length,
-              fromId: from,
-              toId: to,
-              message: (block.textContent || "").trim().slice(0, 140),
-              blockEl: block
-            });
-          }
+      var blockSection = sections.get(block) || sections.get(block.closest("li"));
+      if (blockSection === "layout") {
+        var code = block.querySelectorAll("code");
+        if (code.length < 2 || code[0].closest("p, li") !== block || code[1].closest("p, li") !== block) return;
+        var from = code[0].textContent.trim();
+        var to = code[1].textContent.trim();
+        if (from !== to && compSet[from] && compSet[to] &&
+            block.textContent.trim().startsWith(from + ": " + to)) {
+          declarations.push({ edge: { fromId: from, toId: to, directed: false }, block: block });
         }
+        return;
+      }
+      if (blockSection !== "how the components connect") return;
+      var directed = directedDescriptionConnection(block, componentFor);
+      if (directed) {
+        addConnection(directed, block);
+        return;
+      }
+      // Join successive mentions in the prose, keeping longer lists readable.
+      for (var i = 1; i < mentioned.length; i++) {
+        addConnection({ fromId: mentioned[i - 1], toId: mentioned[i], directed: false }, block);
       }
     });
 
-    if (edges.length < 1) {
-      stage.hidden = true;
-      return;
-    }
+    // Layout entries of the form `file`: `symbol` also identify ownership.
+    declarations.forEach(function (entry) { addConnection(entry.edge, entry.block); });
+
+    // An explicit arrow already represents the pair, wherever it is stated.
+    var edges = Array.from(connections.values()).filter(function (edge) {
+      return edge.directed || !directedPairs.has(pairKey(edge));
+    });
+    edges.forEach(function (edge, index) { edge.index = index; });
 
     var graphNodes = candidates.map(function (c) { return { id: c.token, label: c.token }; });
     var pinned = null;
@@ -1272,7 +1331,7 @@
             activeEdges.add(e.index);
             activeNodes.add(e.fromId);
             activeNodes.add(e.toId);
-            relNames.push(e.fromId + " → " + e.toId);
+            relNames.push(connectionLabel(e));
           }
         });
         blockLinks.forEach(function (bl) {
@@ -1286,7 +1345,7 @@
         activeNodes.add(ed.fromId);
         activeNodes.add(ed.toId);
         if (ed.blockEl) activeBlocks.add(ed.blockEl);
-        captionText = ed.fromId + " → " + ed.toId;
+        captionText = connectionLabel(ed);
       } else if (source.type === "block") {
         var bl = blockLinks[source.blockIdx];
         if (!bl) return;
@@ -1297,7 +1356,7 @@
             activeEdges.add(e.index);
           }
         });
-        captionText = bl.components.join(" → ");
+        captionText = bl.components.join(", ");
       }
 
       root.setAttribute("data-desc-highlighting", "true");
@@ -1341,6 +1400,7 @@
     });
 
     blockLinks.forEach(function (bl, idx) {
+      bl.el.classList.add("desc-linked-block");
       bl.el.addEventListener("pointerenter", function (ev) {
         if (ev.pointerType === "touch" || pinned) return;
         applyDescHighlight({ type: "block", blockIdx: idx });

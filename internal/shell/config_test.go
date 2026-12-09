@@ -5,6 +5,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -326,6 +327,44 @@ func TestRepositoryKnobsLayerServiceDefaultsUnderEachRepository(t *testing.T) {
 	}
 }
 
+// Filing rules are a knob of their own beside the fallback destination: a
+// repository that sets rules keeps the service's fallback, one that sets
+// only the fallback keeps the service's rules, and a run receives the rules
+// in order with the fallback last and matching everything.
+func TestFilingRulesLayerBesideTheFallbackDestination(t *testing.T) {
+	root := t.TempDir()
+	cfg := loadServiceConfigWith(t, root, "[[repositories.filing-rules]]\nmatch = [\"docs/**\"]\nkind = \"none\"\n"+
+		"[repositories.filing-destination]\nkind = \"issue\"\nrepository = \"owner/plans\"\n")
+	writeRepoConfig(t, root, "rules.toml", repoConfig(
+		"[[filing-rules]]\nmatch = [\"internal/**\", \"cmd/*.go\"]\nkind = \"directory\"\npath = \"findings\"\n"+
+			"[[filing-rules]]\nmatch = [\"**/*.md\"]\nkind = \"pull-request-comment\"\n"))
+	writeRepoConfig(t, root, "fallback.toml", repoConfig("[filing-destination]\nkind = \"file\"\npath = \"ISSUES.md\"\n"))
+	repos, err := LoadRepoConfigs(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	routes := map[string][]FilingRule{}
+	for _, repo := range repos {
+		routes[filepath.Base(repo.Path)] = repo.FilingRoutes()
+	}
+	want := map[string][]FilingRule{
+		"rules.toml": {
+			{Match: []string{"internal/**", "cmd/*.go"}, FilingDestination: FilingDestination{Kind: FilingKindDirectory, Path: "findings"}},
+			{Match: []string{"**/*.md"}, FilingDestination: FilingDestination{Kind: FilingKindPullRequestComment}},
+			{FilingDestination: FilingDestination{Kind: FilingKindIssue, Repository: "owner/plans"}},
+		},
+		"fallback.toml": {
+			{Match: []string{"docs/**"}, FilingDestination: FilingDestination{Kind: FilingKindNone}},
+			{FilingDestination: FilingDestination{Kind: FilingKindFile, Path: "ISSUES.md"}},
+		},
+	}
+	for name, rules := range want {
+		if !reflect.DeepEqual(routes[name], rules) {
+			t.Fatalf("%s filing routes = %+v, want %+v", name, routes[name], rules)
+		}
+	}
+}
+
 // The description is off for a repository until enabled: unset at both
 // levels it is off, a service-wide true turns it on for a repository that
 // says nothing, and a repository's own false keeps it off under that.
@@ -480,7 +519,7 @@ func TestRepositoryKnobsAreValidatedAtBothLevels(t *testing.T) {
 		{name: "guidance source leaving the repository", toml: "[[guidance-sources]]\npath = \"../secrets.md\"\n", want: "cannot leave the repository"},
 		{name: "guidance source with an absolute path", toml: "[[guidance-sources]]\npath = \"/etc/passwd\"\n", want: "must be relative"},
 		{name: "guidance repository that is not owner/name", toml: "[[guidance-sources]]\nrepository = \"https://forge/x/y\"\npath = \"a.md\"\n", want: "guidance-sources[0].repository must be owner/name"},
-		{name: "unknown filing kind", toml: "[filing-destination]\nkind = \"email\"\n", want: "filing-destination.kind must be one of file, issue, pull-request-comment, none"},
+		{name: "unknown filing kind", toml: "[filing-destination]\nkind = \"email\"\n", want: "filing-destination.kind must be one of file, directory, issue, pull-request-comment, none"},
 		{name: "kind-less destination with a path", toml: "[filing-destination]\npath = \"ISSUES.md\"\n", want: "filing-destination.kind is required when its repository or path is set"},
 		{name: "file kind without a path", toml: "[filing-destination]\nkind = \"file\"\n", want: "filing-destination.path is required"},
 		{name: "issue kind without a repository", toml: "[filing-destination]\nkind = \"issue\"\n", want: "filing-destination.repository must name"},
@@ -493,6 +532,12 @@ func TestRepositoryKnobsAreValidatedAtBothLevels(t *testing.T) {
 		{name: "marker reaction that is not a name", toml: "[markers]\nin-flight = {reaction = \"thumbs up\"}\n", want: "markers.in-flight reaction must be a reaction name"},
 		{name: "marker label with surrounding space", toml: "[markers]\nin-flight = {label = \" minos\"}\n", want: "markers.in-flight label must be a label name"},
 		{name: "comment kind with a path", toml: "[filing-destination]\nkind = \"pull-request-comment\"\npath = \"x\"\n", want: "do not apply to the pull-request-comment kind"},
+		{name: "directory kind without a path", toml: "[filing-destination]\nkind = \"directory\"\n", want: "filing-destination.path is required"},
+		{name: "filing rule without a glob", toml: "[[filing-rules]]\nkind = \"none\"\n", want: "filing-rules[0].match must name at least one path glob"},
+		{name: "filing rule glob leaving the repository", toml: "[[filing-rules]]\nmatch = [\"../x/**\"]\nkind = \"none\"\n", want: "filing-rules[0].match \"../x/**\" must not hold an empty, . or .. segment"},
+		{name: "filing rule glob that is absolute", toml: "[[filing-rules]]\nmatch = [\"/docs/**\"]\nkind = \"none\"\n", want: "must be relative to the repository root"},
+		{name: "filing rule without a kind", toml: "[[filing-rules]]\nmatch = [\"docs/**\"]\n", want: "filing-rules[0].kind is required"},
+		{name: "filing rule issue kind without a repository", toml: "[[filing-rules]]\nmatch = [\"docs/**\"]\nkind = \"issue\"\n", want: "filing-rules[0].repository must name"},
 	} {
 		t.Run("repository: "+test.name, func(t *testing.T) {
 			root := t.TempDir()
@@ -507,6 +552,7 @@ func TestRepositoryKnobsAreValidatedAtBothLevels(t *testing.T) {
 			root := t.TempDir()
 			serviceLevel := strings.ReplaceAll(test.toml, "[[guidance-sources]]", "[[repositories.guidance-sources]]")
 			serviceLevel = strings.ReplaceAll(serviceLevel, "[filing-destination]", "[repositories.filing-destination]")
+			serviceLevel = strings.ReplaceAll(serviceLevel, "[[filing-rules]]", "[[repositories.filing-rules]]")
 			serviceLevel = strings.ReplaceAll(serviceLevel, "[markers]", "[repositories.markers]")
 			serviceLevel = strings.ReplaceAll(serviceLevel, "[push-inspection]", "[repositories.push-inspection]")
 			serviceLevel = strings.ReplaceAll(serviceLevel, "[review]", "[repositories.review]")

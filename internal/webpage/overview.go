@@ -49,17 +49,17 @@ type overview struct {
 	RecentRunsCovered  string
 	RecentProblemCount int
 	// Optional live telemetry populated when Status / Sweep readings are wired.
-	HasStatus          bool
-	ActiveRuns         []shell.StatusRun
-	SlotPercent        int
-	ReceiverRecordedAt string
-	ReceiverActivity   string
-	ReceiverBind       string
-	HasSweep           bool
-	SweepCompletedAt   string
-	SweepPartial       bool
-	WaitingCount       int
-	DeferredCount      int
+	HasStatus              bool
+	ActiveRuns             []shell.StatusRun
+	SlotPercent            int
+	ReceiverRecordedAt     string
+	ReceiverActivity       string
+	ReceiverBind           string
+	HasSweep               bool
+	SweepCompletedAt       string
+	SweepPartial           bool
+	WaitingCount           int
+	AdmissionDeferredCount int
 }
 
 type overviewRepository struct {
@@ -148,18 +148,19 @@ func showOverview(r *http.Request, read Readings) (any, error) {
 			Detail: sweepErr.Error(), Href: "/queue", ActionLabel: "View queue",
 		})
 	} else if sweep == nil {
-		view.Unchecked = append(view.Unchecked, "No sweep has completed yet.")
+		view.Unchecked = append(view.Unchecked, "No sweep record is available.")
 	} else {
 		view.HasSweep = true
-		view.SweepCompletedAt = sweep.CompletedAt
 		view.SweepPartial = sweep.Partial
-		switch {
-		case moment(sweep.CompletedAt).IsZero():
+		if moment(sweep.CompletedAt).IsZero() {
 			view.Attention = append(view.Attention, attentionItem{
 				Kind: "Sweep", Tone: "warning", Title: "Sweep timestamp missing",
 				Detail: "The sweep record is missing a valid completion time.", Href: "/queue", ActionLabel: "View queue",
 			})
-		case sweepOverdue(sweep.CompletedAt):
+		} else {
+			view.SweepCompletedAt = sweep.CompletedAt
+		}
+		if sweepOverdue(sweep.CompletedAt) {
 			view.Attention = append(view.Attention, attentionItem{
 				Kind: "Sweep", Tone: "warning", Title: "Sweep overdue",
 				Detail: "The last sweep finished more than 15 minutes ago (expected every 10–12 minutes).",
@@ -197,7 +198,7 @@ func showOverview(r *http.Request, read Readings) (any, error) {
 					Detail: strings.Join(details, " · "), Href: "/queue#attention", ActionLabel: "View queue",
 				})
 			case reason != shell.CompletedMarkerReason:
-				view.DeferredCount++
+				view.AdmissionDeferredCount++
 			}
 		}
 
@@ -263,7 +264,7 @@ func showOverview(r *http.Request, read Readings) (any, error) {
 				view.Attention = append(view.Attention, attentionItem{
 					Kind:        "Recent runs",
 					Tone:        "danger",
-					Title:       fmt.Sprintf("%d more failed or incomplete %s in the last %d hours", extra, plural(extra, "run", "runs"), recentHours),
+					Title:       fmt.Sprintf("%d more %s with problems in the last %d hours", extra, plural(extra, "run", "runs"), recentHours),
 					Detail:      "Check recent runs or the failure ledger for details.",
 					Href:        "/recent",
 					ActionLabel: "Recent runs",

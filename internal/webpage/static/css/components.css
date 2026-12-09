@@ -900,8 +900,10 @@ a.cell-primary:hover {
   text-decoration: none;
 }
 
-.btn:active {
-  transform: scale(0.985);
+@media (prefers-reduced-motion: no-preference) {
+  .btn:active {
+    transform: scale(0.985);
+  }
 }
 
 .btn svg {
@@ -1593,7 +1595,7 @@ textarea.input--lines {
   max-width: none;
 }
 
-.guidance-rows {
+.list-rows {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -1611,7 +1613,18 @@ textarea.input--lines {
   max-width: none;
 }
 
-.guidance-remove {
+.filing-rule-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--space-2) var(--space-3);
+}
+
+.filing-rule-row .input {
+  max-width: none;
+}
+
+.list-remove {
   margin-bottom: 0.15rem;
 }
 
@@ -1916,7 +1929,8 @@ textarea.input--lines {
   .structured-grid--three,
   .marker-row,
   .marker-row-controls,
-  .guidance-row {
+  .guidance-row,
+  .filing-rule-row {
     grid-template-columns: minmax(0, 1fr);
   }
 

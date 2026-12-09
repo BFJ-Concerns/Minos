@@ -255,7 +255,7 @@ func SpawnRun(ctx context.Context, cfg ServiceConfig, repo RepoConfig, facts Fac
 	// reads "configured empty" rather than guessing from an absent variable.
 	for key, value := range map[string]any{
 		"MINOS_GUIDANCE_SOURCES":         nonNilSources(repo.GuidanceSources),
-		"MINOS_FILING_DESTINATION":       repo.FilingDestination,
+		"MINOS_FILING_RULES":             repo.FilingRoutes(),
 		"MINOS_ROUTING":                  repo.Routing.Roles(),
 		"MINOS_CONCERN_ROUTING":          repo.Routing.ConcernRoutes(),
 		"MINOS_MARKERS":                  repo.Markers,
@@ -365,7 +365,7 @@ func nonNilSources(sources []GuidanceSource) []GuidanceSource {
 
 // stoppedSummaryText is what the summary comment tells the author of a
 // stopped head where the composer cannot be run (composeSummaryText).
-const stoppedSummaryText = "Review stopped: this head has not been judged, because a continuation of its review made no progress beyond the run before it. Push a new head to have it reviewed, or ask again with a review command."
+const stoppedSummaryText = "Review stopped. The continuation made no progress beyond the previous run. Push a new head to have it reviewed, or ask again with a review command."
 
 func stopStalledContinuation(ctx context.Context, cfg ServiceConfig, repo RepoConfig, unit string, facts Facts, handoffFile string, handoff *runHandoff) (SpawnResult, error) {
 	cause := fmt.Sprintf("successor made no progress beyond stage %q and published no new head or review", handoff.Progress.Stage)
@@ -387,8 +387,7 @@ func stopStalledContinuation(ctx context.Context, cfg ServiceConfig, repo RepoCo
 	}
 	// The summary comment records the stop, with the status off as with it
 	// on: its record holds the head stopped (headCompletion), and carries
-	// the last judged head on as a later head's baseline, since this one
-	// was never judged.
+	// the last judged head on as a later head's baseline.
 	text, err := composeSummaryText(ctx, cfg, repo, guard, product.SummaryStopped, summaryFacts{Mention: reviewCommandMention(cfg, facts.Forge)})
 	if err != nil {
 		log.Printf("%s/%s#%s: stopped summary comment written without its layout: %v", facts.Owner, facts.Repo, facts.PR, err)

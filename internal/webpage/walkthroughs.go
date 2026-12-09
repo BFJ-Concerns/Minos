@@ -1,6 +1,7 @@
 package webpage
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
 	"sort"
@@ -38,6 +39,7 @@ type walkthroughsView struct {
 	Selected  *walkthroughItem
 	// Problems names each repository whose walkthroughs could not be read.
 	Problems []string
+	Rejected []error
 	// Enabled counts the repositories with walkthrough.enabled on, of
 	// Repositories enrolled; the repository tab leaves both zero.
 	Enabled      int
@@ -68,10 +70,14 @@ func (walkthroughItem) Folded(group shell.WalkthroughGroup) bool {
 
 func showWalkthroughs(r *http.Request, read Readings) (any, error) {
 	_, repos, err := read.Configuration()
-	if err != nil {
-		return nil, err
-	}
 	view := walkthroughsView{Repositories: len(repos)}
+	if err != nil {
+		var partial *shell.RepositoryConfigurationErrors
+		if !errors.As(err, &partial) {
+			return nil, err
+		}
+		view.Rejected = partial.Files
+	}
 	for _, repo := range repos {
 		if repo.Walkthrough.Enabled {
 			view.Enabled++

@@ -186,6 +186,8 @@ class Element extends Node {
   get attributes() { return this._attributes.map(({ name, value }) => ({ name, value })); }
   get id() { return this.getAttribute("id") || ""; }
   set id(id) { this.setAttribute("id", id); }
+  get className() { return this.getAttribute("class") || ""; }
+  set className(value) { this.setAttribute("class", value); }
   get hidden() { return this.hasAttribute("hidden"); }
   set hidden(on) { if (on) this.setAttribute("hidden", ""); else this.removeAttribute("hidden"); }
   get checked() { return this.hasAttribute("checked"); }
@@ -203,6 +205,9 @@ class Element extends Node {
   // Nothing is laid out, so nothing has a size or a positioned parent; a
   // hidden element reads as unrendered.
   get offsetWidth() { return 0; }
+  get isConnected() { return this.ownerDocument.contains(this); }
+  getBoundingClientRect() { return { top: 0, bottom: 0 }; }
+  scrollIntoView() {}
   get offsetParent() { return this.hidden ? null : this.parentNode; }
 
   get value() {
@@ -329,6 +334,7 @@ export class Document extends Node {
 
   getElementById(id) { return this.querySelectorAll("[id]").find((element) => element.id === id) || null; }
   createElement(name) { return new Element(this, name); }
+  createElementNS(_namespace, name) { return this.createElement(name); }
   createTextNode(text) { return new Text(this, text); }
   importNode(node) { return cloneNode(this, node); }
   queryCommandSupported() { return false; }

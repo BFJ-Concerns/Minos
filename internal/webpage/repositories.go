@@ -2,6 +2,7 @@ package webpage
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/BFJ-Concerns/Minos/internal/shell"
@@ -58,7 +59,7 @@ func showRepositories(_ *http.Request, read Readings) (any, error) {
 			ReviewMode:  choiceLabel("review.mode", defaultString(repo.Review.Mode, "specialist")),
 			ReviewDepth: choiceLabel("review.depth", defaultString(repo.Review.Depth, "standard")),
 			Threshold:   defaultString(repo.Review.Threshold, "High"),
-			FilingKind:  filingKindLabel(defaultString(repo.FilingDestination.Kind, shell.FilingKindPullRequestComment)),
+			FilingKind:  filingLabel(repo.RepositoryKnobs),
 		}
 		if read.RepositoryDescription != nil {
 			desc, failure, err := read.RepositoryDescription(repo)
@@ -88,12 +89,28 @@ func defaultString(value, fallback string) string {
 	return value
 }
 
+// filingLabel names where a repository's advisory notes go: the fallback
+// destination's kind, with how many path rules send some elsewhere first.
+func filingLabel(knobs shell.RepositoryKnobs) string {
+	label := filingKindLabel(defaultString(knobs.FilingDestination.Kind, shell.FilingKindPullRequestComment))
+	switch rules := len(knobs.FilingRules); rules {
+	case 0:
+		return label
+	case 1:
+		return label + ", after 1 path rule"
+	default:
+		return fmt.Sprintf("%s, after %d path rules", label, rules)
+	}
+}
+
 func filingKindLabel(kind string) string {
 	switch kind {
 	case shell.FilingKindPullRequestComment:
 		return "PR comment"
 	case shell.FilingKindFile:
 		return "Repository file"
+	case shell.FilingKindDirectory:
+		return "Repository directory"
 	case shell.FilingKindIssue:
 		return "Repository issue"
 	case shell.FilingKindNone:

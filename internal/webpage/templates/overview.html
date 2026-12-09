@@ -41,7 +41,7 @@
 <div class="all-clear-bar" role="status">
 <span class="status-dot status-dot--clean" aria-hidden="true"></span>
 <span class="all-clear-title">Nothing needs attention</span>
-<span>No stalled reviews, unreachable pull requests, or failed runs {{.RecentRunsCovered}}.</span>
+<span>No stalled reviews or unavailable pull requests. No failed, incomplete or non-clean runs {{.RecentRunsCovered}}.</span>
 </div>
 {{- end}}
 {{- if .Unchecked}}
@@ -75,13 +75,13 @@
 <span class="summary-label">Queue &amp; sweep</span>
 {{- if .HasSweep}}
 <div class="summary-value">
-<span>{{.WaitingCount}} waiting</span>
+<span>{{.WaitingCount}} waiting for a slot</span>
 {{- if .SweepPartial}}<span class="badge badge--warning">Partial</span>{{end}}
 </div>
-<span class="summary-note">Swept {{ago .SweepCompletedAt}}{{if gt .DeferredCount 0}} · <a href="/queue">{{.DeferredCount}} deferred</a>{{end}}</span>
+<span class="summary-note">{{if .SweepCompletedAt}}Swept {{ago .SweepCompletedAt}}{{else}}Completion time unavailable{{end}}{{if gt .AdmissionDeferredCount 0}} · <a href="/queue#deferrals">{{.AdmissionDeferredCount}} deferred by admission</a>{{end}}</span>
 {{- else}}
 <div class="summary-value">—</div>
-<span class="summary-note">No sweep has completed yet</span>
+<span class="summary-note">No sweep record available</span>
 {{- end}}
 </div>
 
