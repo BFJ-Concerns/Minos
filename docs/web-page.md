@@ -130,7 +130,9 @@ screen in its place, with the error as the service reported it:
 - **Run detail** when both the live runs and the archive listing fail.
 
 Where the error is the configuration's, the failure screen links to
-**Settings**, which itself fails while `service.toml` cannot be read as
+**Settings**. A repository's **Walkthroughs** tab is the exception: when
+`service.toml` cannot be loaded there, the failure screen shows the error
+with no link. **Settings** itself fails while `service.toml` cannot be read as
 TOML or `repos/` cannot be read; the error the failure screen shows says
 which. A screen built on several readings keeps the ones it has and
 says which one failed. A rejected repository file leaves **Overview**,
