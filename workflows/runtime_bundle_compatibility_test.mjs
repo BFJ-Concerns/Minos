@@ -18,7 +18,7 @@ const pinnedRuntimePath = join(repositoryRoot, "runtime", "ensemble.mjs");
 const installerBundle = "DISTINCT-INSTALLER-BUNDLE-0728\n";
 
 const optionBlockPattern =
-  /\{\s*\n\s*engine:\s*[^,\n]+,\s*\n\s*schema:\s*[^,\n]+,\s*\n\s*model:\s*[^,\n]+,\s*\n\s*effort:\s*[^,\n]+,\s*\n(?:\s*strip:\s*\[[^\n]+\],\s*\n)?(?:\s*identity:\s*true,\s*\n)?\s*label:\s*[^,\n]+,\s*\n\s*phase:\s*[^,\n]+,\s*\n\s*\}/g;
+  /\{\s*\n\s*engine:\s*[^,\n]+,\s*\n\s*schema:\s*[^,\n]+,\s*\n\s*model:\s*[^,\n]+,\s*\n\s*effort:\s*[^,\n]+,\s*\n(?:\s*strip:\s*[^\n]+,\s*\n)?(?:\s*identity:\s*true,\s*\n)?\s*label:\s*[^,\n]+,\s*\n\s*phase:\s*[^,\n]+,\s*\n\s*\}/g;
 
 const expectedCallSites = new Map([
   ["judgement.js", 1],

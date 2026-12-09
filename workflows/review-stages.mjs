@@ -27,6 +27,7 @@
 // reviewStages returns.
 
 import { fillPrompt } from "./review-prompts.mjs";
+import { withheldCapabilities } from "./role-routing.mjs";
 
 function pick(record, fields) {
   return Object.fromEntries(fields.filter((field) => record[field] !== undefined).map((field) => [field, record[field]]));
@@ -100,7 +101,7 @@ export function reviewStages({ agent, parallel, routing, contracts, prompts, rev
       schema: unit.schema || contracts.specialistSchema,
       model: routeOf(unit).model,
       effort: routeOf(unit).effort,
-      strip: ["skills", "agents"],
+      strip: withheldCapabilities(routeOf(unit).engine),
       identity: true,
       label: unit.label,
       phase: phaseName,
@@ -134,7 +135,7 @@ export function reviewStages({ agent, parallel, routing, contracts, prompts, rev
         schema: contracts.mergeSchema,
         model: routing.verifier.model,
         effort: routing.verifier.effort,
-        strip: ["skills", "agents"],
+        strip: withheldCapabilities(routing.verifier.engine),
         identity: true,
         label: mergeLabel,
         phase: phaseName,
@@ -249,7 +250,7 @@ export function reviewStages({ agent, parallel, routing, contracts, prompts, rev
           schema: contracts.verifierSchema,
           model: route.model,
           effort: route.effort,
-          strip: ["skills", "agents"],
+          strip: withheldCapabilities(route.engine),
           identity: true,
           label: batch.label,
           phase: phaseName,

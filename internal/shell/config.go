@@ -86,14 +86,15 @@ type ServiceConfig struct {
 	// Routing names, per workflow role and per specialist concern, the
 	// engine, model and effort the operator chose for every repository. A
 	// repository's own [routing] replaces any role or concern it sets. A role
-	// left unset at both levels defaults at run time to the cross-family
-	// pairing when both engines are provisioned and to the one provisioned
-	// engine otherwise, and a concern left unset proposes on the proposer's
-	// routing; only set entries are exported.
+	// left unset at both levels defaults at run time as defaultEngine in
+	// workflows/role-routing.mjs says (routingRoleEngine here), and a
+	// concern left unset proposes on the proposer's routing; only set
+	// entries are exported.
 	Routing  Routing `toml:"routing"`
 	Ensemble struct {
 		ConcurrencyClaude int `toml:"concurrency-claude"`
 		ConcurrencyCodex  int `toml:"concurrency-codex"`
+		ConcurrencyAgy    int `toml:"concurrency-agy"`
 		// AgentCeiling caps a workflow's live agents across all engines
 		// together, the same way the per-engine knobs cap each engine.
 		// Zero leaves the runtime's own default in force.
@@ -250,7 +251,9 @@ func resolveRouting(service, own Routing, defined func(...string) bool) Routing 
 	return resolved
 }
 
-var routingEngines = []string{"claude", "codex"}
+// routingEngines are the engines a route may name. `agy` is Google's
+// Antigravity CLI, the one way Minos reaches Gemini.
+var routingEngines = []string{"claude", "codex", "agy"}
 
 // routingEfforts is the Ensemble runtime's canonical effort domain
 // (CANONICAL_EFFORT_DOMAIN in runtime/ensemble.mjs); the run-time resolver
@@ -580,8 +583,11 @@ func loadServiceConfigFile(root, path string) (ServiceConfig, error) {
 	if !metadata.IsDefined("ensemble", "concurrency-codex") {
 		cfg.Ensemble.ConcurrencyCodex = defaultEngineConcurrency
 	}
-	if cfg.Ensemble.ConcurrencyClaude < 1 || cfg.Ensemble.ConcurrencyCodex < 1 {
-		return ServiceConfig{}, fmt.Errorf("service.toml: ensemble concurrency-claude and concurrency-codex must be positive")
+	if !metadata.IsDefined("ensemble", "concurrency-agy") {
+		cfg.Ensemble.ConcurrencyAgy = defaultEngineConcurrency
+	}
+	if cfg.Ensemble.ConcurrencyClaude < 1 || cfg.Ensemble.ConcurrencyCodex < 1 || cfg.Ensemble.ConcurrencyAgy < 1 {
+		return ServiceConfig{}, fmt.Errorf("service.toml: ensemble concurrency-claude, concurrency-codex and concurrency-agy must be positive")
 	}
 	if cfg.Ensemble.AgentCeiling < 0 {
 		return ServiceConfig{}, fmt.Errorf("service.toml: ensemble agent-ceiling must be positive when set")

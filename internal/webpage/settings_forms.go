@@ -32,8 +32,18 @@ type routingForm struct {
 	Engine        string
 	Model         string
 	Effort        string
-	EngineOptions []string
+	EngineOptions []choiceOption
 	EffortOptions []string
+}
+
+// routingEngineOptions are the engines a route may name, each labelled as
+// the settings name it.
+func routingEngineOptions() []choiceOption {
+	var options []choiceOption
+	for _, engine := range shell.RoutingEngines() {
+		options = append(options, choiceOption{Value: engine, Label: shell.EngineTitle(engine)})
+	}
+	return options
 }
 
 type filingForm struct {
@@ -201,7 +211,7 @@ func settingUnit(name string) string {
 		return "concurrent runs"
 	case "review.request-changes-rounds":
 		return "rounds"
-	case "ensemble.concurrency-claude", "ensemble.concurrency-codex", "ensemble.agent-ceiling":
+	case "ensemble.concurrency-claude", "ensemble.concurrency-codex", "ensemble.concurrency-agy", "ensemble.agent-ceiling":
 		return "agents"
 	default:
 		return ""
@@ -629,7 +639,7 @@ func populateStructuredEditor(row *settingRow, r *http.Request) {
 				Engine:        strings.TrimSpace(r.PostFormValue("routing_engine")),
 				Model:         strings.TrimSpace(r.PostFormValue("routing_model")),
 				Effort:        strings.TrimSpace(r.PostFormValue("routing_effort")),
-				EngineOptions: shell.RoutingEngines(),
+				EngineOptions: routingEngineOptions(),
 				EffortOptions: shell.RoutingEfforts(),
 			}
 			return
@@ -637,7 +647,7 @@ func populateStructuredEditor(row *settingRow, r *http.Request) {
 		if row.Level == shell.SetNowhere {
 			row.EditorKind = "routing"
 			row.Routing = &routingForm{
-				EngineOptions: shell.RoutingEngines(),
+				EngineOptions: routingEngineOptions(),
 				EffortOptions: shell.RoutingEfforts(),
 			}
 			return
@@ -648,7 +658,7 @@ func populateStructuredEditor(row *settingRow, r *http.Request) {
 			row.RawTOMLReason = "This routing table contains unrecognised keys or invalid values. Edit the raw TOML below to repair it, or reset to default."
 			return
 		}
-		form.EngineOptions = shell.RoutingEngines()
+		form.EngineOptions = routingEngineOptions()
 		form.EffortOptions = shell.RoutingEfforts()
 		row.EditorKind = "routing"
 		row.Routing = &form

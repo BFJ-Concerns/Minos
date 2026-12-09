@@ -215,6 +215,35 @@ func TestRunBodyExportsTheProvisionedEnginesFromTheSeedsItNames(t *testing.T) {
 	}
 }
 
+func TestRunBodyProvisionsAgyFromItsSeedInTheRunsOwnGeminiDirectory(t *testing.T) {
+	fixture := newRunBodyFixture(t)
+	seed := filepath.Join(fixture.root, "agy-seed", ".gemini")
+	if err := os.MkdirAll(filepath.Join(seed, "antigravity-cli"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(seed, "antigravity-cli", "antigravity-oauth-token"), []byte("agy-sign-in\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fixture.appendConfig(t, map[string]string{"MINOS_AGY_CONFIG_SEED": seed})
+	fixture.run(t, nil)
+	assertContainsFile(t, fixture.record+".worker-env", "MINOS_PROVISIONED_ENGINES=claude codex agy\n")
+	token := filepath.Join(fixture.runDir, "home", ".gemini", "antigravity-cli", "antigravity-oauth-token")
+	info, err := os.Stat(token)
+	if err != nil {
+		t.Fatalf("agy sign-in in the run's home: %v", err)
+	}
+	if info.Mode().Perm()&0o077 != 0 {
+		t.Fatalf("agy sign-in mode = %v, want no group or other access", info.Mode().Perm())
+	}
+
+	unprovisioned := newRunBodyFixture(t)
+	unprovisioned.run(t, nil)
+	entries, err := os.ReadDir(filepath.Join(unprovisioned.runDir, "home", ".gemini"))
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("unprovisioned agy home = %v (%v), want an empty directory", entries, err)
+	}
+}
+
 func TestRunBodyUsesConfiguredGatewayCredentials(t *testing.T) {
 	fixture := newRunBodyFixture(t)
 	credentialFile := filepath.Join(fixture.root, "gateway.token")

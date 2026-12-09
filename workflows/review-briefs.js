@@ -20,7 +20,7 @@ function slug(value) {
 // attached, beside the builder's own module; the prompt slots; and the
 // proposing, merge and verification stages every review runs.
 const { contractsFromInput } = await import("./review-contracts.mjs");
-const { routingFromInput } = await import("./role-routing.mjs");
+const { routingFromInput, withheldCapabilities } = await import("./role-routing.mjs");
 const { projectGuidanceFromInput, projectGuidanceSection } = await import("./orientation-guidance.mjs");
 const { repositoryDescriptionFromInput, repositoryDescriptionSection } = await import("./repository-description.mjs");
 const { pullRequestFromInput, pullRequestSection } = await import("./pull-request-description.mjs");
@@ -232,7 +232,7 @@ if (relevanceCandidates.length > 0) {
       schema: relevanceSchema,
       model: routing["brief-planner"].model,
       effort: routing["brief-planner"].effort,
-      strip: ["skills", "agents"],
+      strip: withheldCapabilities(routing["brief-planner"].engine),
       label: "brief-relevance",
       phase: "Relevance",
     },
@@ -305,7 +305,7 @@ if (partitionRequests.length > 0) {
       schema: partitionSchema,
       model: routing["brief-planner"].model,
       effort: routing["brief-planner"].effort,
-      strip: ["skills", "agents"],
+      strip: withheldCapabilities(routing["brief-planner"].engine),
       identity: true,
       label: request.label,
       phase: "Partition",

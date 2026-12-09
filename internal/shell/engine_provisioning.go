@@ -14,6 +14,7 @@ import (
 var engineSeedVariables = []struct{ engine, variable string }{
 	{"claude", "MINOS_CLAUDE_CONFIG_SEED"},
 	{"codex", "MINOS_CODEX_CONFIG_SEED"},
+	{"agy", "MINOS_AGY_CONFIG_SEED"},
 }
 
 // engineProvisioning is which engines the configuration root's run-body.env

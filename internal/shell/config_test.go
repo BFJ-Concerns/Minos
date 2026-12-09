@@ -75,6 +75,7 @@ func TestLoadServiceConfigRequiresPositiveEnsembleConcurrency(t *testing.T) {
 	for _, setting := range []string{
 		"concurrency-claude = 0\nconcurrency-codex = 6\n",
 		"concurrency-claude = 10\nconcurrency-codex = 0\n",
+		"concurrency-claude = 10\nconcurrency-codex = 6\nconcurrency-agy = 0\n",
 	} {
 		t.Run(strings.TrimSpace(setting), func(t *testing.T) {
 			root := t.TempDir()
@@ -93,11 +94,12 @@ func TestLoadServiceConfigRequiresPositiveEnsembleConcurrency(t *testing.T) {
 
 func TestLoadServiceConfigDefaultsEachUnsetEngineConcurrency(t *testing.T) {
 	for _, test := range []struct {
-		engine        string
-		claude, codex int
+		engine             string
+		claude, codex, agy int
 	}{
-		{"claude", 3, 2},
-		{"codex", 2, 3},
+		{"claude", 3, 2, 2},
+		{"codex", 2, 3, 2},
+		{"agy", 2, 2, 3},
 	} {
 		t.Run(test.engine, func(t *testing.T) {
 			root := t.TempDir()
@@ -107,8 +109,8 @@ func TestLoadServiceConfigDefaultsEachUnsetEngineConcurrency(t *testing.T) {
 				t.Fatal(err)
 			}
 			cfg, err := LoadServiceConfig(root)
-			if err != nil || cfg.Ensemble.ConcurrencyClaude != test.claude || cfg.Ensemble.ConcurrencyCodex != test.codex {
-				t.Fatalf("concurrency = %d/%d (%v), want %d/%d", cfg.Ensemble.ConcurrencyClaude, cfg.Ensemble.ConcurrencyCodex, err, test.claude, test.codex)
+			if err != nil || cfg.Ensemble.ConcurrencyClaude != test.claude || cfg.Ensemble.ConcurrencyCodex != test.codex || cfg.Ensemble.ConcurrencyAgy != test.agy {
+				t.Fatalf("concurrency = %d/%d/%d (%v), want %d/%d/%d", cfg.Ensemble.ConcurrencyClaude, cfg.Ensemble.ConcurrencyCodex, cfg.Ensemble.ConcurrencyAgy, err, test.claude, test.codex, test.agy)
 			}
 		})
 	}
@@ -122,7 +124,7 @@ func TestLoadServiceConfigDefaultsEnsembleConcurrency(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg, err := LoadServiceConfig(root)
-	if err != nil || cfg.Ensemble.ConcurrencyClaude != 2 || cfg.Ensemble.ConcurrencyCodex != 2 {
+	if err != nil || cfg.Ensemble.ConcurrencyClaude != 2 || cfg.Ensemble.ConcurrencyCodex != 2 || cfg.Ensemble.ConcurrencyAgy != 2 {
 		t.Fatalf("ensemble defaults = %+v, error = %v", cfg.Ensemble, err)
 	}
 }
@@ -633,11 +635,18 @@ func TestLoadServiceConfigDecodesAndValidatesRouting(t *testing.T) {
 	if got := cfg.Routing.Roles(); len(got) != 2 || got["verifier"] != want["verifier"] || got["brief-planner"] != want["brief-planner"] {
 		t.Fatalf("routing roles = %+v, want %+v", got, want)
 	}
+	agy := loadServiceConfigWith(t, root, "[routing.walkthrough]\nengine = \"agy\"\n[routing.concerns.logic]\nengine = \"agy\"\neffort = \"high\"\n")
+	if got := agy.Routing.Roles()["walkthrough"]; got != (RoleRouting{Engine: "agy"}) {
+		t.Fatalf("walkthrough routing = %+v, want the agy engine", got)
+	}
+	if got := agy.Routing.Concerns["logic"]; got != (RoleRouting{Engine: "agy", Effort: "high"}) {
+		t.Fatalf("logic concern routing = %+v, want the agy engine", got)
+	}
 	if roles := loadServiceConfigWith(t, root, "").Routing.Roles(); len(roles) != 0 {
 		t.Fatalf("unset routing exports roles %+v, want none", roles)
 	}
 	for _, test := range []struct{ name, toml, want string }{
-		{name: "unknown engine", toml: "[routing.proposer]\nengine = \"opencode\"\n", want: "routing.proposer.engine must be one of claude, codex"},
+		{name: "unknown engine", toml: "[routing.proposer]\nengine = \"opencode\"\n", want: "routing.proposer.engine must be one of claude, codex, agy"},
 		{name: "model without engine", toml: "[routing.proposer]\nmodel = \"gpt-6-astra\"\n", want: "routing.proposer.model needs routing.proposer.engine"},
 		{name: "unknown effort", toml: "[routing.exploration]\neffort = \"maximal\"\n", want: "routing.exploration.effort must be one of none, minimal, low, medium, high, xhigh, max"},
 		{name: "unknown role", toml: "[routing.judge]\nengine = \"claude\"\n", want: "unknown TOML keys: routing.judge"},

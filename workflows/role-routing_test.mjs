@@ -4,7 +4,7 @@ import test from "node:test";
 
 import { readFileSync } from "node:fs";
 
-import { EFFORTS, ENGINES, ROLES, resolveRouting, routingFromEnvironment } from "./role-routing.mjs";
+import { EFFORTS, ENGINES, ROLES, resolveRouting, routingFromEnvironment, withheldCapabilities } from "./role-routing.mjs";
 
 test("both engines provisioned and nothing configured is the cross-family pairing at the documented efforts", () => {
   const routing = resolveRouting({ provisioned: ["claude", "codex"] });
@@ -26,10 +26,48 @@ test("one provisioned engine routes every role to it, on the model each role tak
     const routing = resolveRouting({ provisioned: [engine] });
     assert.ok(ROLES.every((role) => routing[role].engine === engine), engine);
     for (const role of ROLES) {
-      const expected = engine === "claude" ? "claude-opus-5-5" : role === "proposer" ? "gpt-6.2-sol" : "gpt-6.1-sol";
+      const expected = { claude: "claude-opus-5-5", agy: "gemini-4-neon" }[engine]
+        || (role === "proposer" ? "gpt-6.2-sol" : "gpt-6.1-sol");
       assert.equal(routing[role].model, expected, `${engine} ${role}`);
     }
   }
+});
+
+test("a provisioned agy takes the walkthrough's diagram tracing on Gemini Neon at xhigh and no other role", () => {
+  const pairing = resolveRouting({ provisioned: ["claude", "codex"] });
+  const withAgy = resolveRouting({ provisioned: ["claude", "codex", "agy"] });
+  assert.deepEqual(withAgy["walkthrough-diagrams"], { engine: "agy", model: "gemini-4-neon", effort: "xhigh" });
+  assert.deepEqual(withAgy.walkthrough, { engine: "claude", model: "claude-opus-5-5", effort: "xhigh" });
+  for (const role of ROLES.filter((role) => role !== "walkthrough-diagrams"))
+    assert.deepEqual(withAgy[role], pairing[role], role);
+});
+
+test("agy beside one other engine leaves every other role on that engine", () => {
+  for (const engine of ["claude", "codex"]) {
+    const routing = resolveRouting({ provisioned: ["agy", engine] });
+    assert.equal(routing["walkthrough-diagrams"].engine, "agy", engine);
+    for (const role of ROLES.filter((role) => role !== "walkthrough-diagrams"))
+      assert.equal(routing[role].engine, engine, `${engine} ${role}`);
+  }
+});
+
+test("a route may name agy, its model defaulting to Gemini Neon", () => {
+  const routing = resolveRouting({
+    provisioned: ["claude", "codex", "agy"],
+    configured: { verifier: { engine: "agy" }, "walkthrough-diagrams": { engine: "codex" } },
+  });
+  assert.deepEqual(routing.verifier, { engine: "agy", model: "gemini-4-neon", effort: "medium" });
+  assert.deepEqual(routing["walkthrough-diagrams"], { engine: "codex", model: "gpt-6.1-sol", effort: "xhigh" });
+  assert.throws(
+    () => resolveRouting({ provisioned: ["claude", "codex"], configured: { verifier: { engine: "agy" } } }),
+    /names agy, which this deployment has not provisioned/,
+  );
+});
+
+test("a leg withholds skills and subagents on every engine but agy, which cannot withhold them", () => {
+  assert.deepEqual(withheldCapabilities("claude"), ["skills", "agents"]);
+  assert.deepEqual(withheldCapabilities("codex"), ["skills", "agents"]);
+  assert.deepEqual(withheldCapabilities("agy"), []);
 });
 
 test("a configured role overrides only the fields it sets, the model defaulting to the chosen engine's", () => {
@@ -50,7 +88,7 @@ test("routing that cannot be honoured is refused before any dispatch could read 
     [{ provisioned: both, configured: [] }, /routing must be an object keyed by role/],
     [{ provisioned: both, configured: { judge: {} } }, /routing\.judge is not a workflow role/],
     [{ provisioned: both, configured: { verifier: "claude" } }, /routing\.verifier must be an object/],
-    [{ provisioned: both, configured: { verifier: { engine: "opencode" } } }, /routing\.verifier\.engine must be one of claude, codex/],
+    [{ provisioned: both, configured: { verifier: { engine: "opencode" } } }, /routing\.verifier\.engine must be one of claude, codex, agy/],
     [{ provisioned: both, configured: { verifier: { model: "" } } }, /routing\.verifier\.model must be a non-empty string/],
     [{ provisioned: both, configured: { verifier: { effort: "maximal" } } }, /routing\.verifier\.effort must be one of none, minimal, low, medium, high, xhigh, max/],
     [{ provisioned: both, configured: { verifier: { model: "gpt-6-astra" } } }, /routing\.verifier\.model needs routing\.verifier\.engine/],

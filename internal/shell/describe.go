@@ -242,6 +242,7 @@ func spawnDescription(ctx context.Context, cfg ServiceConfig, repo RepoConfig, c
 		"MINOS_ROUTING":               string(routing),
 		"ENSEMBLE_CONCURRENCY_CLAUDE": strconv.Itoa(cfg.Ensemble.ConcurrencyClaude),
 		"ENSEMBLE_CONCURRENCY_CODEX":  strconv.Itoa(cfg.Ensemble.ConcurrencyCodex),
+		"ENSEMBLE_CONCURRENCY_AGY":    strconv.Itoa(cfg.Ensemble.ConcurrencyAgy),
 	}
 	if cfg.Ensemble.AgentCeiling > 0 {
 		env["ENSEMBLE_AGENT_CEILING"] = strconv.Itoa(cfg.Ensemble.AgentCeiling)

@@ -24,13 +24,15 @@ if (
   typeof routing.effort !== "string" || routing.effort === ""
 ) throw new Error("deterministic input omitted the stage's routing");
 
+const { withheldCapabilities } = await import("./role-routing.mjs");
+
 phase("Judge");
 const settlement = await agent(input.prompt, {
   engine: routing.engine,
   schema: input.schema,
   model: routing.model,
   effort: routing.effort,
-  strip: ["skills", "agents"],
+  strip: withheldCapabilities(routing.engine),
   identity: true,
   label: stage,
   phase: "Judge",

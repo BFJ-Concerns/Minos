@@ -22,3 +22,4 @@ find	find --version	any	required
 ps	ps -e -o pid= -o ppid=	any	required
 claude	claude --version	>=2.1.300	engine
 codex	codex --version	>=0.162.1	engine
+agy	agy --version	>=1.5.25	engine

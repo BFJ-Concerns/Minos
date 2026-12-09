@@ -14,7 +14,7 @@ export const meta = {
 // attached, beside the builder's own module; the prompt slots; and the
 // proposing, merge and verification stages every review runs.
 const { contractsFromInput } = await import("./review-contracts.mjs");
-const { routingFromInput } = await import("./role-routing.mjs");
+const { routingFromInput, withheldCapabilities } = await import("./role-routing.mjs");
 const { concernRoutingFromInput } = await import("./concern-routing.mjs");
 const { projectGuidanceFromInput, projectGuidanceSection } = await import("./orientation-guidance.mjs");
 const { repositoryDescriptionFromInput, repositoryDescriptionSection } = await import("./repository-description.mjs");
@@ -131,7 +131,7 @@ const explorationResult = await agent(
     schema: contracts.explorationSchema,
     model: routing.exploration.model,
     effort: routing.exploration.effort,
-    strip: ["skills", "agents"],
+    strip: withheldCapabilities(routing.exploration.engine),
     label: "exploration",
     phase: "Explore",
   }
