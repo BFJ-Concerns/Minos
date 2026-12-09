@@ -1629,5 +1629,4 @@ are repeats, and the report records the reason, naming the destination
 where the round had entries for more than one; the other destinations
 file as usual. The verdict, the review and the verified entries are
 unaffected. A stage the supervisor stops is another matter: the run ends
-incomplete with no review published, or ends superseded where the head
-moved.
+incomplete with no review published, whether or not the head has moved.
