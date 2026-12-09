@@ -45,9 +45,16 @@ func readEngineProvisioning(root string) engineProvisioning {
 			continue
 		}
 		for _, seed := range engineSeedVariables {
-			if name == seed.variable {
-				seeds[seed.engine] = unquoteShellWord(value)
+			if name != seed.variable {
+				continue
 			}
+			word, literal := shellAssignedWord(value)
+			if !literal {
+				// An expansion's value is the environment's, which the
+				// service cannot see.
+				return engineProvisioning{}
+			}
+			seeds[seed.engine] = word
 		}
 	}
 	if scanner.Err() != nil {
@@ -63,11 +70,55 @@ func readEngineProvisioning(root string) engineProvisioning {
 	return provisioning
 }
 
-// unquoteShellWord is value without the one pair of quotes wrapping it.
-func unquoteShellWord(value string) string {
-	value = strings.TrimSpace(value)
-	if len(value) >= 2 && (value[0] == '"' || value[0] == '\'') && value[len(value)-1] == value[0] {
-		return value[1 : len(value)-1]
+// shellAssignedWord is the value the shell assigns from the text after a
+// line's `=`: quoted and unquoted parts joined, up to the first unquoted
+// blank or `;`, so a trailing comment or command is left out. literal is
+// false where the word holds an expansion or a quote left open, whose value
+// this cannot know.
+func shellAssignedWord(text string) (word string, literal bool) {
+	var out strings.Builder
+	for index := 0; index < len(text); index++ {
+		switch c := text[index]; c {
+		case ' ', '\t', ';':
+			return out.String(), true
+		case '\'':
+			end := strings.IndexByte(text[index+1:], '\'')
+			if end < 0 {
+				return "", false
+			}
+			out.WriteString(text[index+1 : index+1+end])
+			index += end + 1
+		case '"':
+			closing := -1
+			for at := index + 1; at < len(text) && closing < 0; at++ {
+				switch text[at] {
+				case '"':
+					closing = at
+				case '$', '`':
+					return "", false
+				case '\\':
+					at++
+					if at < len(text) {
+						out.WriteByte(text[at])
+					}
+				default:
+					out.WriteByte(text[at])
+				}
+			}
+			if closing < 0 {
+				return "", false
+			}
+			index = closing
+		case '$', '`':
+			return "", false
+		case '\\':
+			if index+1 < len(text) {
+				index++
+				out.WriteByte(text[index])
+			}
+		default:
+			out.WriteByte(c)
+		}
 	}
-	return value
+	return out.String(), true
 }

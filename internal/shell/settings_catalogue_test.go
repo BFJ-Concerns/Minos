@@ -302,6 +302,12 @@ func TestRoutingDefaultsFollowTheEnginesRunBodyEnvProvisions(t *testing.T) {
 		{"MINOS_CLAUDE_CONFIG_SEED=\"\"\nMINOS_CODEX_CONFIG_SEED=\"/etc/minos/codex-config-seed\"\n# MINOS_CLAUDE_CONFIG_SEED=\"/etc/minos/claude-config-seed\"\n", "Codex · gpt-6.1-sol · medium, the one engine run-body.env provisions"},
 		{"MINOS_CLAUDE_CONFIG_SEED=\"/etc/minos/claude-config-seed\"\nMINOS_CODEX_CONFIG_SEED=\"/etc/minos/codex-config-seed\"\nMINOS_CODEX_CONFIG_SEED=\n", "Claude · claude-opus-5-5 · medium, the one engine run-body.env provisions"},
 		{"MINOS_CLAUDE_CONFIG_SEED=\nMINOS_CODEX_CONFIG_SEED=\n", "Claude · claude-opus-5-5 · medium with both engines provisioned, or Codex · gpt-6.1-sol · medium with only Codex"},
+		{"MINOS_CLAUDE_CONFIG_SEED=\"/seed\"\nMINOS_CODEX_CONFIG_SEED=\"\" # disabled\n", "Claude · claude-opus-5-5 · medium, the one engine run-body.env provisions"},
+		{"MINOS_CLAUDE_CONFIG_SEED='' # disabled\nMINOS_CODEX_CONFIG_SEED=/seed # set\n", "Codex · gpt-6.1-sol · medium, the one engine run-body.env provisions"},
+		{"MINOS_CLAUDE_CONFIG_SEED=; MINOS_CODEX_CONFIG_SEED=/seed\nMINOS_CODEX_CONFIG_SEED=/seed\n", "Codex · gpt-6.1-sol · medium, the one engine run-body.env provisions"},
+		{"MINOS_CLAUDE_CONFIG_SEED=\"/etc/minos/\"'claude seed'\nMINOS_CODEX_CONFIG_SEED=\"\"\n", "Claude · claude-opus-5-5 · medium, the one engine run-body.env provisions"},
+		{"MINOS_CLAUDE_CONFIG_SEED=\"$SEEDS/claude\"\nMINOS_CODEX_CONFIG_SEED=\"\"\n", "Claude · claude-opus-5-5 · medium with both engines provisioned, or Codex · gpt-6.1-sol · medium with only Codex"},
+		{"MINOS_CLAUDE_CONFIG_SEED=\"/seed\nMINOS_CODEX_CONFIG_SEED=\"\"\n", "Claude · claude-opus-5-5 · medium with both engines provisioned, or Codex · gpt-6.1-sol · medium with only Codex"},
 	} {
 		if err := os.WriteFile(filepath.Join(root, "run-body.env"), []byte(test.env), 0o600); err != nil {
 			t.Fatal(err)
