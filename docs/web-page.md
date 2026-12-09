@@ -250,12 +250,14 @@ has four tabs:
   description has been written yet, where the last attempt failed, and
   where the kept record cannot be read. With scripts on, a component map
   beside the description draws the first seven components it names in
-  code spans (paths, and names it mentions at least twice). Its
+  code spans: paths of up to 36 characters, and names of 3 to 27
+  letters, digits, `.`, `_` and `-` beginning with a letter that it
+  mentions at least twice. Its
   connections are the map's reading of the description's prose, not
   connections the description declares. Under **How the components
-  connect**, a paragraph or list item such as "`a` calls `b`" draws an
+  connect**, a paragraph or list item such as "`server` calls `store`" draws an
   arrow, and one naming components without such wording joins them
-  without a direction; under **Layout**, an entry such as "`a`: `b`"
+  without a direction; under **Layout**, an entry such as "`server.go`: `handleHook`"
   joins the two. Pointing at or clicking a paragraph picks out the
   components it names on the map, and the map's components and
   connections pick out their paragraphs. A

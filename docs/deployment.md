@@ -236,7 +236,11 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    repository's default branch), `directory` (as `file`, but the path is a
    directory taking one Markdown file per entry, named for its title and a
    short digest of its marker, such as
-   `unchecked-retry-count-3f9a1c2b7d4e.md`),
+   `unchecked-retry-count-3f9a1c2b7d4e.md`, and headed with its title; a
+   diagnostic about a guidance source has no title of its own, so its file
+   is named for its kind, `guidance-source-misconfiguration-`, and the
+   digest, and its heading, like the title of an issue filed for it, names
+   the source as `Guidance source misconfiguration: owner/name:path`),
    `issue` (repository required — the owner/name that takes the issues; no
    path), `pull-request-comment`, or `none`. Unset at both levels, it
    defaults to `pull-request-comment`.
@@ -259,9 +263,11 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    ```
 
    A glob matches a whole path from the repository root: `*` and `?`
-   match within one directory, and `**` across any number of them, so
-   `docs/**` takes everything under `docs/`; every other character stands
-   for itself. The loader refuses a rule with no glob, and a glob that is
+   match within one directory, and a segment that is `**` alone matches
+   any number of directories, none included, so `docs/**` takes everything
+   under `docs/` and `**/testdata/*` a file in a `testdata` directory at
+   any depth. Inside a longer segment, as in `docs**`, `**` matches as `*`
+   does. Every other character stands for itself. The loader refuses a rule with no glob, and a glob that is
    empty, starts with `/`, or holds an empty, `.` or `..` segment. The
    first rule with a glob
    matching the path a finding is about takes it, and `filing-destination`
@@ -889,7 +895,7 @@ A run ends one of five ways:
 |--------|---------|----------|----------------------------|
 | `clean` | Judged, and nothing blocks it; the forge holds the result | Spent | Always |
 | `changes-requested` | Judged, and a blocking finding stands, this run's or an earlier one's; the forge holds the result | Spent | Always |
-| `incomplete` | A step failed or was stopped before the run reached a verdict, so it publishes none; the summary comment says which part ended the attempt | Eligible again | Only where recording the failure and withdrawing the marker both succeeded |
+| `incomplete` | A step failed or was stopped before the run settled its outcome. One that ends before publication publishes no review; one whose publication, final approval or final summary write fails can end incomplete with its review already on the pull request. The summary comment names the part that ended the attempt, or says the review stopped before recording a result where that part has no wording of its own | Eligible again | Only where recording the failure and withdrawing the marker both succeeded |
 | `superseded` | The pull request's head moved during the run | The new head is eligible | Only where recording the failure and withdrawing the marker both succeeded |
 | `continuation` | Memory pressure handed the run to a successor at a stage boundary | Carried on by the successor | Always, since it records and withdraws nothing |
 
@@ -976,8 +982,13 @@ best-effort and cannot change the run result. Until the archive command
 succeeds, the run directory carries a `.archive-pending` file and is kept for
 the sweep to archive again; a run that cannot write that file exits with
 status 74 and keeps its directory. Before each reconciliation pass,
-the sweep records a digest for each dead run with crash evidence whose
-driver did not record the failure itself, and removes its
+the sweep records a digest for each dead run directory that holds
+evidence and whose driver wrote no line to `MINOS_FAILURE_LOG`. A
+directory is dead when no live run unit and no valid pending continuation
+handoff holds it; a run leaves one behind when it exits 74 or when its unit
+is stopped or killed, as at `runs.duration-ceiling`, before the run removes
+its directory. A driver failure the supervisor logs at `run-driver`, as
+above, gets a digest only where the run also exits 74. The sweep removes the
 scratch directory once the configured archive destination accepts its evidence.
 A dead run already marked `.archive-pending` is archived again without a
 second digest. Without an archive command, the sweep removes the directory
@@ -1374,7 +1385,8 @@ workspace is reported as a misconfiguration rather than silently skipped.
 
 The review is grounded on the guidance sources configured per repository:
 a `[[guidance-sources]]` array in the repository's TOML file, each entry
-naming a `path` and an optional `repository` (owner/name on the same forge).
+naming a `path` and an optional `repository` (owner/name on the same forge;
+the loader refuses an owner or name that is `.` or `..`).
 When no sources are configured, the fallback reads the first of
 `AGENTS.md`, `CLAUDE.md`, `README.md` in the reviewed repository that is
 non-empty and whose path, symlinks followed, stays inside the repository —

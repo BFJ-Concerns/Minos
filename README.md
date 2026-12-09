@@ -376,7 +376,7 @@ Per-repository settings take their defaults from `[repositories]` in
 | `review.file-safeguard-requests` | `false` | Whether a confirmed request for a safeguard against a failure nobody has observed goes to the filing destination, marked as a safeguard request; it never gates either way |
 | `push-inspection.outcomes` | `["no-review", "increment", "full"]` | Which reviews push inspection may choose for a new head: none, only what changed since the head it last finished on, or the whole pull request; `full` is always among them |
 | `filing-rules` | none | Ordered path rules sending findings that do not block on matching paths to a destination of their own; the first rule whose `match` glob matches a finding's path takes it |
-| `filing-destination.kind` | `pull-request-comment` | Where findings that do not block and no filing rule takes go: committed to a `file` in a repository, written as one file per finding in a `directory`, filed as an `issue`, posted as a `pull-request-comment`, or `none` |
+| `filing-destination.kind` | `pull-request-comment` | Where findings that do not block and no filing rule takes go, with every configuration diagnostic whatever the rules match: committed to a `file` in a repository, written as one file per finding in a `directory`, filed as an `issue`, posted as a `pull-request-comment`, or `none` |
 | `markers` | `eyes` in flight, `+1` clean | The reactions or labels Minos puts on a pull request |
 | `work-in-progress-branch-prefixes` | none | Branch prefixes Minos leaves unreviewed |
 | `guidance-sources` | the first of `AGENTS.md`, `CLAUDE.md`, `README.md` that is non-empty and resolves inside the repository | The documents a review is grounded on |
@@ -432,11 +432,14 @@ systemctl --user start minos-sweep.service   # run a sweep pass now
   [setup](docs/deployment.md#serving-run-status-to-an-operator-surface).
 - With an archive host configured, each run's transcripts and run records
   stream to it over SSH as a zstd tarball.
-- A run that fails or ends incomplete writes a line to the failure log
-  `MINOS_FAILURE_LOG` names. Where a run's driver ended without recording
-  its failure, as when it crashed, the sweep writes a digest of the
-  evidence the run left, to the ledger's `FAILURES.md` where a failure
-  ledger is configured and to `runs.failure-log` otherwise:
+- A run that ends other than clean or in a continuation, a request for
+  changes included, writes a line to the failure log `MINOS_FAILURE_LOG`
+  names, and a driver that exits without recording how the run ended is
+  logged there at `run-driver`. Where a run's unit was stopped or killed
+  before the run removed its directory and its driver had written nothing
+  to that log, the sweep writes a digest of the evidence the directory
+  holds, to the ledger's `FAILURES.md` where a failure ledger is configured and to
+  `runs.failure-log` otherwise:
   [how runs and the sweep behave](docs/deployment.md#how-runs-and-the-sweep-behave).
 
 ## Building from source
