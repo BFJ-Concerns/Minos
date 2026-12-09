@@ -260,6 +260,7 @@ kill -KILL $$
   const guidance = join(run.workspace, "README.md");
   writeFileSync(guidance, "A parser library.\n");
   writeFileSync(run.orientation, JSON.stringify({
+    repository: run.workspace,
     guidance: [{ source: { path: "README.md" }, location: guidance, origin: "checked-in" }],
   }));
   const ending = await driveRun(run, {

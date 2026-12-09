@@ -24,8 +24,19 @@ snapshot_file="${MINOS_ORIENTATION}.snapshot"
 protected_refs_tmp=""
 trap 'rm -f "$snapshot_file" ${protected_refs_tmp:+"$protected_refs_tmp"}' 0
 
-guidance_has_content() {
-  [ -f "$1" ] && grep -q '[^[:space:]]' "$1"
+# Resolve relative to the checkout that owns the source, including any
+# directory symlinks on the way to it. Only then inspect the file's content.
+guidance_problem() {
+  if ! relative_location="$(realpath -e --relative-to="$1" -- "$2" 2>/dev/null)"; then
+    printf '%s\n' "is missing or empty"
+    return
+  fi
+  case "$relative_location" in
+    ..|../*|/*) printf '%s\n' "resolves outside its checkout"; return ;;
+  esac
+  if ! [ -f "$2" ] || ! grep -qs '[^[:space:]]' "$2"; then
+    printf '%s\n' "is missing or empty"
+  fi
 }
 
 workspace_is_git_repository() {
@@ -199,7 +210,7 @@ guidance_clone_path() {
   printf '%s/%s' "$guidance_root" "$1"
 }
 
-# A configured source that cannot be read is recorded in the orientation,
+# A guidance misconfiguration is recorded in the orientation,
 # never passed over silently; the driver carries the record into the run report.
 record_guidance_misconfiguration() {
   misconfigurations="$(printf '%s\n%s\n' "$misconfigurations" "$1" | jq -cs --arg reason "$2" \
@@ -247,12 +258,14 @@ while [ "$source_index" -lt "$source_count" ]; do
       record_guidance_misconfiguration "$guidance_source" "$clone_failure"
       continue
     fi
-    guidance_location="$(guidance_clone_path "$source_repository")/$source_path"
+    guidance_checkout="$(guidance_clone_path "$source_repository")"
   else
-    guidance_location="$MINOS_WORKSPACE/$source_path"
+    guidance_checkout="$MINOS_WORKSPACE"
   fi
-  if ! guidance_has_content "$guidance_location"; then
-    record_guidance_misconfiguration "$guidance_source" "is missing or empty"
+  guidance_location="$guidance_checkout/$source_path"
+  problem="$(guidance_problem "$guidance_checkout" "$guidance_location")"
+  if [ -n "$problem" ]; then
+    record_guidance_misconfiguration "$guidance_source" "$problem"
     continue
   fi
   guidance_entries="$(printf '%s\n%s\n' "$guidance_entries" "$guidance_source" | jq -cs --arg location "$guidance_location" \
@@ -261,11 +274,19 @@ done
 
 if [ "$source_count" -eq 0 ]; then
   for candidate in AGENTS.md CLAUDE.md README.md; do
-    if guidance_has_content "$MINOS_WORKSPACE/$candidate"; then
-      guidance_entries="$(jq -nc --arg path "$candidate" --arg location "$MINOS_WORKSPACE/$candidate" \
-        '[{source: {path: $path}, location: $location, origin: "checked-in"}]')"
-      break
+    guidance_location="$MINOS_WORKSPACE/$candidate"
+    problem="$(guidance_problem "$MINOS_WORKSPACE" "$guidance_location")"
+    if [ "$problem" = "is missing or empty" ] && ! [ -L "$guidance_location" ]; then
+      continue
     fi
+    guidance_source="$(jq -nc --arg path "$candidate" '{path: $path}')"
+    if [ -n "$problem" ]; then
+      record_guidance_misconfiguration "$guidance_source" "$problem"
+      continue
+    fi
+    guidance_entries="$(printf '%s' "$guidance_source" | jq -c --arg location "$guidance_location" \
+      '[{source: ., location: $location, origin: "checked-in"}]')"
+    break
   done
   if [ "$guidance_entries" = '[]' ]; then
     echo "setup-workspace: no guidance source is configured and the repository has no non-empty checked-in guidance (AGENTS.md, CLAUDE.md or README.md)" >&2

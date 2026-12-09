@@ -44,6 +44,7 @@ function automaticRun(t, answer, { carried } = {}) {
   const runDir = operationRoot(t, "minos-review-mode-");
   const orientation = join(runDir, "orientation.json");
   writeFileSync(orientation, JSON.stringify({
+    repository: runDir,
     guidance: [{ source: { path: "AGENTS.md" }, location: join(runDir, "AGENTS.md"), origin: "checked-in" }],
     misconfigurations: [],
   }));
