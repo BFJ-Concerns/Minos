@@ -29,6 +29,10 @@ repo = "REPLACE_WITH_FORGEJO_REPOSITORY"
 # kind = "file"
 # repository = "REPLACE_WITH_OWNER/REPLACE_WITH_PLANNING_REPOSITORY"
 # path = "ISSUES.md"
+# [[filing-rules]]
+# match = ["docs/**", "*.md"]
+# kind = "issue"
+# repository = "REPLACE_WITH_OWNER/REPLACE_WITH_DOCS_REPOSITORY"
 # [description]
 # enabled = true
 # [markers]

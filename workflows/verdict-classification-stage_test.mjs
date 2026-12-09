@@ -7,7 +7,7 @@ import test from "node:test";
 
 import { judgementArgs } from "./judgement-stage.mjs";
 import { decisionFrom, stage } from "./judgements/verdict-classification.mjs";
-import { classify, filedEntries, groupFindings } from "./run-steps/classify.mjs";
+import { classify, codeSpan, filedEntries, groupFindings } from "./run-steps/classify.mjs";
 import { operationRoot } from "./temporary-directory-fixture.mjs";
 import { DECISION_KIND } from "./verdict-classification.mjs";
 
@@ -223,7 +223,7 @@ function git(cwd, ...args) {
 // orientation naming one guidance document, a forge holding one earlier
 // thread and one review with a folded finding, and a stage that answers as
 // told.
-function fixtureRun(t, { answer, filing = { kind: "file", path: "ISSUES.md" }, otherReviews = [], issues } = {}) {
+function fixtureRun(t, { answer, filing = { kind: "file", path: "ISSUES.md" }, rules = [filing], otherReviews = [], issues } = {}) {
   const root = operationRoot(t, "minos-classify-");
   const workspace = join(root, "workspace");
   mkdirSync(workspace, { recursive: true });
@@ -270,7 +270,7 @@ function fixtureRun(t, { answer, filing = { kind: "file", path: "ISSUES.md" }, o
   return {
     asked, snapshot,
     run: {
-      env: { ...process.env, MINOS_REVIEW_THRESHOLD: "High", MINOS_FILING_DESTINATION: JSON.stringify(filing) },
+      env: { ...process.env, MINOS_REVIEW_THRESHOLD: "High", MINOS_FILING_RULES: JSON.stringify(rules) },
       head,
       target: targetCommit,
       runDir: root,
@@ -359,19 +359,83 @@ test("a run with no review classifies nothing, and one with no confirmed finding
 
 test("an unread filing destination is distinguished from an empty or missing filing file", async (t) => {
   const { run, snapshot } = fixtureRun(t);
-  assert.match(await filedEntries(run, { kind: "pull-request-comment" }, snapshot), /filed no entries/);
-  assert.match(await filedEntries(run, { kind: "none" }, snapshot), /files nothing/);
-  assert.match(await filedEntries(run, { kind: "file", path: "MISSING.md" }, snapshot), /does not exist on the default branch/);
-  assert.match(await filedEntries(run, { kind: "file", path: "EMPTY.md" }, snapshot), /EMPTY.md is empty/);
+  assert.match(await filedEntries(run, [{ kind: "pull-request-comment" }], snapshot), /filed no entries/);
+  assert.match(await filedEntries(run, [{ kind: "none" }], snapshot), /Nothing sent here is filed, so no entries are on file/);
+  assert.match(await filedEntries(run, [{ kind: "file", path: "MISSING.md" }], snapshot), /does not exist on the default branch/);
+  assert.match(await filedEntries(run, [{ kind: "file", path: "EMPTY.md" }], snapshot), /EMPTY.md is empty/);
   const offline = { ...run, forge: async () => { throw new Error("network unavailable"); } };
-  assert.match(await filedEntries(offline, { kind: "file", path: "ISSUES.md" }, snapshot), /could not be read/);
-  assert.match(await filedEntries(offline, { kind: "issue", repository: "owner/plans" }, snapshot), /could not be read/);
+  assert.match(await filedEntries(offline, [{ kind: "file", path: "ISSUES.md" }], snapshot), /could not be read/);
+  assert.match(await filedEntries(offline, [{ kind: "issue", repository: "owner/plans" }], snapshot), /could not be read/);
+});
+
+test("classification is shown what is on file where this round's findings would go, each destination under the findings it would take", async (t) => {
+  const filing = { kind: "file", path: "ISSUES.md" };
+  const { run, snapshot } = fixtureRun(t, { filing });
+  const findings = {
+    main: [{ key: "logic-1", path: "src/parser.go" }, { key: "logic-2", path: "docs/a.md" }],
+    brief: [{ key: "brief-1", path: "lib/x.go" }],
+  };
+  // The rules route by order: src/parser.go reaches the pull-request rule
+  // only where that rule comes before the catch-all one.
+  const srcFirst = [{ match: ["docs/**"], ...filing }, { match: ["src/**"], kind: "pull-request-comment" }, { match: ["**"], ...filing }, { kind: "none" }];
+  assert.equal(await filedEntries(run, srcFirst, snapshot, findings), [
+    "### the file ISSUES.md on owner/repo, where `main logic-2`, `brief brief-1` would be filed\n\n- Use the shared parser.\n",
+    "### a comment on the pull request, where `main logic-1` would be filed\n\nMinos has filed no entries on this pull request.",
+  ].join("\n\n"));
+  // Where every finding goes to one destination, only that one is shown,
+  // as a single destination is.
+  const catchAllFirst = [{ match: ["docs/**"], ...filing }, { match: ["**"], ...filing }, { match: ["src/**"], kind: "pull-request-comment" }, { kind: "none" }];
+  assert.equal(await filedEntries(run, catchAllFirst, snapshot, findings), "- Use the shared parser.\n");
+  assert.equal(await filedEntries(run, [{ match: ["docs/**"], kind: "pull-request-comment" }, filing], snapshot, { main: [{ key: "logic-1", path: "src/parser.go" }] }),
+    "- Use the shared parser.\n");
+});
+
+test("the stage's input names every confirmed finding in exactly one heading, in the shape its prompt describes", async (t) => {
+  const filing = { kind: "file", path: "ISSUES.md" };
+  const finding = (id, path, title) => ({ ...verdict.confirmedFindings[0], id, path, title });
+  // A finding with no id is keyed by its place and title, which may hold
+  // commas and backticks.
+  const unnamed = { ...finding(undefined, "docs/a.md", "Uses `x`, not `y`") };
+  delete unnamed.id;
+  const main = { status: "complete", confirmedFindings: [finding("logic-1", "src/parse.go", "One"), unnamed] };
+  const brief = { status: "complete", confirmedFindings: [finding("brief-1", "vendor/x.go", "Two")] };
+  const answer = {
+    main: { verdict: "clean", basis: "Advice.", findings: [disposition({ key: "logic-1", gating: false })] },
+    brief: { verdict: "clean", basis: "Advice.", findings: [disposition({ key: "brief-1", gating: false })] },
+  };
+  const { run, asked } = fixtureRun(t, {
+    filing,
+    rules: [{ match: ["docs/**"], kind: "pull-request-comment" }, { match: ["vendor/**"], kind: "none" }, filing],
+    answer: (count) => {
+      const keys = asked[count - 1].given.findings.main.map(({ key }) => key);
+      return { ...answer, main: { ...answer.main, findings: keys.map((key) => disposition({ key, gating: false })) } };
+    },
+  });
+  await classify(run, { review: main, briefReview: brief });
+  const { given } = asked[0];
+  assert.equal(stage.inputProblem(given), null);
+
+  const headings = given.filedEntries.split("\n").filter((line) => /^### .*, where .* would be filed$/.test(line));
+  const named = [...given.findings.main.map(({ key }) => `main ${key}`), ...given.findings.brief.map(({ key }) => `brief ${key}`)];
+  for (const label of named)
+    assert.equal(headings.filter((heading) => heading.includes(codeSpan(label))).length, 1, label);
+  assert.deepEqual(headings, [
+    `### a comment on the pull request, where ${codeSpan(named[1])} would be filed`,
+    "### nowhere (the project keeps no advice sent here), where `brief brief-1` would be filed",
+    "### the file ISSUES.md on owner/repo, where `main logic-1` would be filed",
+  ]);
+});
+
+test("a label becomes one Markdown code span whatever backticks it holds", () => {
+  assert.equal(codeSpan("main logic-1"), "`main logic-1`");
+  assert.equal(codeSpan('main ["a.go",3,"uses `x`, not y"]'), '``main ["a.go",3,"uses `x`, not y"]``');
+  assert.equal(codeSpan("main `x``"), "``` main `x`` ```");
 });
 
 test("an external file destination is read on its repository's default branch", async (t) => {
   const filing = { kind: "file", repository: "owner/plans", path: "ISSUES.md" };
   const { run, snapshot } = fixtureRun(t, { filing });
-  assert.equal(await filedEntries(run, filing, snapshot), "- Use the public decoder.\n");
+  assert.equal(await filedEntries(run, [filing], snapshot), "- Use the public decoder.\n");
 });
 
 test("classification sees human and Minos issues from the configured tracker", async (t) => {
@@ -388,9 +452,9 @@ test("classification sees human and Minos issues from the configured tracker", a
   assert.equal(asked[0].given.filedEntries, issues.map(({ title, body }) => `${title}\n\n${body}`).join("\n\n"));
   assert.deepEqual(decisions.main.findings, [{ key: "logic-1", gating: false, class: "already-raised" }]);
   const empty = { ...run, forge: async () => [] };
-  assert.match(await filedEntries(empty, filing), /no open issues on owner\/plans/);
+  assert.match(await filedEntries(empty, [filing]), /no open issues on owner\/plans/);
   const malformed = { ...run, forge: async () => null };
-  assert.match(await filedEntries(malformed, filing), /could not be read/);
+  assert.match(await filedEntries(malformed, [filing]), /could not be read/);
 });
 
 test("classification receives marked filing comments from Minos, including on older heads", async (t) => {

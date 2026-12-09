@@ -144,8 +144,12 @@ export const stage = {
   //                           request before, as { path, line, removed,
   //                           head, finding } with what numbers a removed
   //                           line (`placeFacts` in earlier-minos-findings.mjs)
-  //   filedEntries            the filing destination's text, or a sentence
-  //                           saying why the run could not read it
+  //   filedEntries            what is on file where the findings would be
+  //                           filed (`filedEntries` in run-steps/classify.mjs):
+  //                           one destination's text, or one section per
+  //                           destination under a heading naming its
+  //                           findings; a sentence in place of a text the
+  //                           run could not read
   // }
   inputProblem(input) {
     if (!input || typeof input !== "object" || Array.isArray(input)) return "the input must be an object";

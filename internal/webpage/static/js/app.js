@@ -402,8 +402,8 @@
     var repoField = form.querySelector('[data-filing-field="repository"]');
     var pathField = form.querySelector('[data-filing-field="path"]');
     var repoNote = form.querySelector("[data-filing-repo-note]");
-    if (repoField) repoField.hidden = kind !== "file" && kind !== "issue";
-    if (pathField) pathField.hidden = kind !== "file";
+    if (repoField) repoField.hidden = kind !== "file" && kind !== "directory" && kind !== "issue";
+    if (pathField) pathField.hidden = kind !== "file" && kind !== "directory";
     if (repoNote) {
       repoNote.textContent = kind === "issue" ? "(required)" : "(optional)";
     }
@@ -465,18 +465,25 @@
     }
   });
 
+  // A row of a list editor (guidance documents, filing path rules) cleared
+  // to its blank state: text emptied and each select on its first option.
+  function clearListRow(row) {
+    row.querySelectorAll("input, textarea").forEach(function (input) { input.value = ""; });
+    row.querySelectorAll("select").forEach(function (select) { select.selectedIndex = 0; });
+  }
+
   document.addEventListener("click", function (event) {
-    var addBtn = event.target.closest("[data-guidance-add]");
+    var addBtn = event.target.closest("[data-list-add]");
     if (addBtn) {
-      var form = addBtn.closest("[data-guidance-form]");
-      var rowsHost = form ? form.querySelector("[data-guidance-rows]") : null;
-      var templateRow = rowsHost ? rowsHost.querySelector("[data-guidance-row]") : null;
+      var form = addBtn.closest("[data-list-form]");
+      var rowsHost = form ? form.querySelector("[data-list-rows]") : null;
+      var templateRow = rowsHost ? rowsHost.querySelector("[data-list-row]") : null;
       if (!rowsHost || !templateRow) return;
       var clone = templateRow.cloneNode(true);
       var suffix = String(Date.now());
-      clone.querySelectorAll("input").forEach(function (input, idx) {
-        input.value = "";
-        var nextId = "guidance-added-" + suffix + "-" + idx;
+      clearListRow(clone);
+      clone.querySelectorAll("input, textarea, select").forEach(function (input, idx) {
+        var nextId = "list-added-" + suffix + "-" + idx;
         var prevId = input.id;
         input.id = nextId;
         if (prevId) {
@@ -485,17 +492,17 @@
         }
       });
       rowsHost.appendChild(clone);
-      var firstInput = clone.querySelector("input");
+      var firstInput = clone.querySelector("input, textarea");
       if (firstInput) firstInput.focus();
       return;
     }
-    var removeBtn = event.target.closest("[data-guidance-remove]");
+    var removeBtn = event.target.closest("[data-list-remove]");
     if (removeBtn) {
-      var row = removeBtn.closest("[data-guidance-row]");
-      var host = removeBtn.closest("[data-guidance-rows]");
+      var row = removeBtn.closest("[data-list-row]");
+      var host = removeBtn.closest("[data-list-rows]");
       if (!row || !host) return;
-      if (host.querySelectorAll("[data-guidance-row]").length <= 1) {
-        row.querySelectorAll("input").forEach(function (input) { input.value = ""; });
+      if (host.querySelectorAll("[data-list-row]").length <= 1) {
+        clearListRow(row);
       } else {
         row.parentNode.removeChild(row);
       }

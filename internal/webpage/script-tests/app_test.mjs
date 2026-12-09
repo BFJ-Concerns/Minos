@@ -408,5 +408,11 @@ describe("settings progressive controls", () => {
     page.change(issueRadio);
     assert.equal(repoField.hidden, false);
     assert.equal(pathField.hidden, true);
+
+    // Switch to directory: like a file, both show.
+    const directoryRadio = form.querySelector('[data-filing-kind][value="directory"]');
+    page.change(directoryRadio);
+    assert.equal(repoField.hidden, false);
+    assert.equal(pathField.hidden, false);
   });
 });

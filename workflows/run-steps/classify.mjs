@@ -13,7 +13,8 @@
 import { readFileSync } from "node:fs";
 
 import { earlierMinosFindings, placeFacts, resolveNumbering, reviewText } from "../earlier-minos-findings.mjs";
-import { filedReviewBodies, readDefaultBranchFile, readOpenIssues } from "../filing-destination.mjs";
+import { filedReviewBodies, readDefaultBranchDestination, readOpenIssues } from "../filing-destination.mjs";
+import { destinationText, filingDestinations, filingRules } from "../filing-rules.mjs";
 import { decisionFrom, stage as verdictClassification } from "../judgements/verdict-classification.mjs";
 import { guidanceFromOrientation } from "../orientation-guidance.mjs";
 import { pullRequestFromOrientation } from "../pull-request-description.mjs";
@@ -44,9 +45,50 @@ export function groupFindings(verdict, threshold) {
   });
 }
 
-// Supply the advice the filing destination already holds.
-export async function filedEntries(run, destination, snapshot) {
-  if (destination.kind === "none") return "This repository files nothing, so no entries are on file.";
+// Supply the advice already on file where this round's findings would be
+// filed. Each finding goes to the destination its path routes to
+// (filing-rules.mjs), so only those destinations are read. Where every
+// finding goes to one, what it holds; where they go to several, what each
+// holds under a heading the stage's prompt describes (judgements/
+// verdict-classification.md): "### <place>, where `<group> <key>`, …
+// would be filed", naming every finding in exactly one heading.
+export async function filedEntries(run, rules, snapshot, findings = {}) {
+  if (rules.length === 1) {
+    const { match, ...destination } = rules[0];
+    return destinationEntries(run, destination, snapshot);
+  }
+  const routed = Object.entries(findings).flatMap(([group, list]) =>
+    list.map(({ key, path }) => ({ kind: "advisory-finding", path, label: `${group} ${key}` })));
+  const destinations = filingDestinations(rules, `${run.pullRequest.owner}/${run.pullRequest.repository}`, routed);
+  const reached = destinations.filter(({ entries }) => entries.length > 0);
+  if (reached.length <= 1) return destinationEntries(run, (reached[0] ?? destinations.at(-1)).destination, snapshot);
+  const sections = [];
+  for (const { destination, entries } of reached) {
+    const labels = entries.map(({ label }) => codeSpan(label)).join(", ");
+    sections.push(`### ${placeText(destination)}, where ${labels} would be filed\n\n${await destinationEntries(run, destination, snapshot)}`);
+  }
+  return sections.join("\n\n");
+}
+
+// A place in a heading: where it is, and for the none kind that nothing
+// sent there is kept.
+function placeText(destination) {
+  return destination.kind === "none" ? "nowhere (the project keeps no advice sent here)" : destinationText(destination);
+}
+
+// Text as one Markdown code span, whatever backticks it holds: the fence is
+// a run of backticks longer than any inside, padded where the text begins
+// or ends with one. A key made from a finding's place and title (findingKey)
+// may hold backticks.
+export function codeSpan(text) {
+  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = "`".repeat(longest + 1);
+  const pad = text.startsWith("`") || text.endsWith("`") ? " " : "";
+  return `${fence}${pad}${text}${pad}${fence}`;
+}
+
+async function destinationEntries(run, destination, snapshot) {
+  if (destination.kind === "none") return "Nothing sent here is filed, so no entries are on file.";
   if (destination.kind === "pull-request-comment") {
     try {
       const text = filedReviewBodies(snapshot).map(reviewText).join("\n\n");
@@ -55,14 +97,14 @@ export async function filedEntries(run, destination, snapshot) {
       return "The pull-request filing comments could not be read in this run.";
     }
   }
-  if (destination.kind === "file") {
+  if (destination.kind === "file" || destination.kind === "directory") {
     const repository = destination.repository || `${run.pullRequest.owner}/${run.pullRequest.repository}`;
     try {
-      const text = await readDefaultBranchFile(run, repository, destination.path);
+      const text = await readDefaultBranchDestination(run, destination, repository);
       if (text === null) return `${destination.path} does not exist on the default branch of ${repository}.`;
       return text.trim() === "" ? `${destination.path} is empty.` : text;
     } catch {
-      return `The filing file ${destination.path} on the default branch of ${repository} could not be read in this run.`;
+      return `The filing ${destination.kind} ${destination.path} on the default branch of ${repository} could not be read in this run.`;
     }
   }
   if (destination.kind === "issue") {
@@ -75,14 +117,6 @@ export async function filedEntries(run, destination, snapshot) {
     }
   }
   return `The filing destination (${destination.kind} on ${destination.repository}) could not be read in this run.`;
-}
-
-export function filingDestination(env) {
-  try {
-    return JSON.parse(env.MINOS_FILING_DESTINATION);
-  } catch {
-    throw new Error("MINOS_FILING_DESTINATION is missing or not valid JSON");
-  }
 }
 
 // The decision a group with no confirmed findings takes. Nothing is left
@@ -118,7 +152,7 @@ export async function classify(run, settled) {
     findings,
     earlierFindings: resolveNumbering(earlierMinosFindings(snapshot, threads), run.workspace)
       .map((earlier) => ({ path: earlier.path, line: earlier.line, ...placeFacts(earlier), head: earlier.head, finding: earlier.finding })),
-    filedEntries: await filedEntries(run, filingDestination(run.env), snapshot),
+    filedEntries: await filedEntries(run, filingRules(run.env), snapshot, findings),
   };
 
   const answer = await askOnceMore(() => run.judge(verdictClassification, input));

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { execFileSync, spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,7 +11,10 @@ import { fileURLToPath } from "node:url";
 import { issueLogEntry } from "./finding-presentation.mjs";
 import { placeKey } from "./finding-places.mjs";
 
-import { SAFEGUARD_REQUESTS_HEADING, appendFilingEntries, deliverFilingEntries, filingMarker, heldPlaces, markedFilingEntry, validFilingDestination, withOccurrences } from "./filing-destination.mjs";
+import {
+  SAFEGUARD_REQUESTS_HEADING, appendFilingEntries, deliverFilingEntries, directoryEntryName, directoryEntryText, filingMarker, heldPlaces,
+  markedFilingEntry, readDefaultBranchDirectory, validFilingDestination, withOccurrences,
+} from "./filing-destination.mjs";
 
 // The filing drives real git against a bare "origin" the test owns and a
 // fixture forge that answers the repository lookup, so what these tests
@@ -33,6 +36,15 @@ function git(directory, ...args) {
 // The CLI answers its forge lookup against a server in this process, so it
 // runs asynchronously: a synchronous spawn would block the loop the fixture
 // forge needs to reply on.
+// The one destination's own outcome from the CLI's report of a round filed
+// to a single destination, which the round's outcome repeats.
+function soleDelivery(filing) {
+  assert.equal(filing.deliveries.length, 1, "a single destination takes the round");
+  const { destination, ...delivery } = filing.deliveries[0];
+  assert.equal(filing.outcome, delivery.outcome);
+  return delivery;
+}
+
 function runCli(args, env) {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [fileTriageCli, ...args], { env, stdio: ["ignore", "pipe", "pipe"] });
@@ -504,13 +516,101 @@ test("the destination validator admits exactly the configured shapes", () => {
   for (const valid of [
     { kind: "file", path: "ISSUES.md" }, { kind: "file", repository: "o/r", path: "a/b.md" },
     { kind: "issue", repository: "o/r" }, { kind: "pull-request-comment" }, { kind: "none" },
+    { kind: "directory", path: "findings" }, { kind: "directory", repository: "o/r", path: "notes/findings" },
   ]) assert.equal(validFilingDestination(valid), true, JSON.stringify(valid));
   for (const invalid of [
     null, "file", { kind: "email" }, { kind: "file" }, { kind: "file", path: "" }, { kind: "issue" }, { kind: "none", path: 3 },
     { kind: "none", path: "ISSUES.md" }, { kind: "pull-request-comment", repository: "o/r" }, { kind: "issue", repository: "o/r", path: "x" },
     { kind: "file", path: "../ISSUES.md" }, { kind: "file", path: "/etc/ISSUES.md" }, { kind: "file", repository: "http://x/y", path: "a" },
-    { kind: "file", path: "a", branch: "main" },
+    { kind: "file", path: "a", branch: "main" }, { kind: "directory" }, { kind: "directory", path: "../x" },
   ]) assert.equal(validFilingDestination(invalid), false, JSON.stringify(invalid));
+});
+
+test("the directory kind writes one file per entry on the default branch, each once, in one commit", async (t) => {
+  const fixture = await destinationFixture(t);
+  const destination = { kind: "directory", repository: "owner/plans", path: "findings" };
+  const outcome = await fixture.deliver({ destination, entries: [advisory, safeguardRequest, misconfiguration] });
+  assert.deepEqual(outcome, { kind: "directory", outcome: "filed", written: 3, location: "owner/plans:findings/" });
+  const attribution = `Filed by ${identity.name} from owner/repository#17, 2026-09-12`;
+  for (const entry of [advisory, safeguardRequest, misconfiguration]) {
+    const name = directoryEntryName(entry, reviewedRepository);
+    assert.equal(fixture.originFile(`findings/${name}`), directoryEntryText(entry, attribution, reviewedRepository));
+  }
+  assert.match(directoryEntryName(advisory, reviewedRepository), /^lost-update-on-concurrent-write-[0-9a-f]{12}\.md$/);
+  assert.match(fixture.originFile(`findings/${directoryEntryName(safeguardRequest, reviewedRepository)}`), /^# Safeguard request: Retry the lookup on a timeout\n\n- /);
+  const commits = git(fixture.seed, "--git-dir", fixture.origin, "log", "--format=%s", "main").trim().split("\n");
+  assert.deepEqual(commits, ["issues: record review material for triage", "seed"]);
+
+  assert.deepEqual(await fixture.deliver({ destination, entries: [advisory, safeguardRequest] }),
+    { kind: "directory", outcome: "filed", written: 0, location: "owner/plans:findings/" }, "an entry on file is not filed again");
+  const elsewhere = { ...observation, path: advisory.path, line: advisory.line, title: "Write race" };
+  assert.deepEqual(await fixture.deliver({ destination, entries: [elsewhere, unsettled] }),
+    { kind: "directory", outcome: "filed", written: 1, location: "owner/plans:findings/" },
+    "unverified material adds nothing at a place a file in the directory holds");
+  const held = await readDefaultBranchDirectory({ runDir: fixture.runDir, env: process.env }, "owner/plans", "findings");
+  for (const entry of [advisory, safeguardRequest, misconfiguration, unsettled])
+    assert.ok(held.includes(filingMarker(entry, reviewedRepository)), entry.title);
+  assert.equal(held.includes(filingMarker(elsewhere, reviewedRepository)), false);
+  assert.equal(await readDefaultBranchDirectory({ runDir: fixture.runDir, env: process.env }, "owner/plans", "missing"), null);
+
+  // Every spelling of the directory names the one place: it reads the
+  // same, and an entry on file there is not filed again.
+  for (const spelling of ["findings/", "./findings", "findings//"]) {
+    assert.equal(await readDefaultBranchDirectory({ runDir: fixture.runDir, env: process.env }, "owner/plans", spelling), held, spelling);
+    assert.deepEqual(await fixture.deliver({ destination: { ...destination, path: spelling }, entries: [advisory] }),
+      { kind: "directory", outcome: "filed", written: 0, location: "owner/plans:findings/" }, spelling);
+  }
+});
+
+test("the repository's root is a directory destination like any other", async (t) => {
+  const fixture = await destinationFixture(t);
+  mkdirSync(fixture.runDir, { recursive: true });
+  const read = (path) => readDefaultBranchDirectory({ runDir: fixture.runDir, env: process.env }, "owner/plans", path);
+  assert.equal(await read("."), "# Issues\n\n- An existing entry.\n\n# Plans\n");
+  assert.deepEqual(await fixture.deliver({ destination: { kind: "directory", repository: "owner/plans", path: "." }, entries: [advisory] }),
+    { kind: "directory", outcome: "filed", written: 1, location: "owner/plans:/" });
+  const name = directoryEntryName(advisory, reviewedRepository);
+  assert.match(fixture.originFile(name), /Lost update on concurrent write/);
+  assert.ok((await read("./")).includes(filingMarker(advisory, reviewedRepository)));
+  assert.equal((await fixture.deliver({ destination: { kind: "directory", repository: "owner/plans", path: "./" }, entries: [advisory] })).written, 0);
+});
+
+test("the file-triage CLI sends each entry to the first rule its path matches, and the rest to the fallback", async (t) => {
+  const fixture = await destinationFixture(t);
+  const entriesPath = join(fixture.scratch, "triage-entries.json");
+  const orientationPath = join(fixture.scratch, "orientation.json");
+  // The observation cites pkg/server.go and the unsettled finding
+  // pkg/stream.go, which the first rule takes; the advisory finding's
+  // internal/ path matches no rule, and the diagnostic cites no path of the
+  // change, so both go to the fallback. The second rule, which would also
+  // take pkg/server.go, comes too late.
+  writeFileSync(entriesPath, JSON.stringify([advisory, observation, misconfiguration, unsettled]));
+  writeFileSync(orientationPath, JSON.stringify({ repository: "/workspace", guidance: [], source }));
+  const env = {
+    ...process.env,
+    MINOS_FILING_RULES: JSON.stringify([
+      { match: ["docs/**", "pkg/*.go"], kind: "directory", repository: "owner/plans", path: "findings" },
+      { match: ["pkg/server.go"], kind: "none" },
+      { kind: "file", repository: "owner/plans", path: "ISSUES.md" },
+    ]),
+    ...fixture.forgeEnvironment,
+    MINOS_OWNER: "owner", MINOS_REPO_NAME: "repository", MINOS_RUN_DIR: fixture.runDir,
+    MINOS_COMMIT_AUTHOR_NAME: identity.name, MINOS_COMMIT_AUTHOR_EMAIL: identity.email,
+    MINOS_HEAD_BRANCH: "feature", MINOS_SETUP_WORKSPACE: join(dirname(pushGuard), "setup-workspace"),
+  };
+
+  const filed = await runCli([entriesPath, orientationPath], env);
+  assert.equal(filed.status, 0, filed.stderr);
+  assert.deepEqual(JSON.parse(filed.stdout), { outcome: "filed", written: 4, deliveries: [
+    { kind: "directory", outcome: "filed", written: 2, location: "owner/plans:findings/", destination: "the directory findings on owner/plans" },
+    { kind: "file", outcome: "filed", written: 2, location: "owner/plans:ISSUES.md", destination: "the file ISSUES.md on owner/plans" },
+  ] });
+  const issues = fixture.originFile();
+  for (const entry of [advisory, misconfiguration]) assert.ok(issues.includes(filingMarker(entry, reviewedRepository)), entry.title);
+  for (const entry of [observation, unsettled]) {
+    assert.equal(issues.includes(filingMarker(entry, reviewedRepository)), false, entry.title);
+    assert.match(fixture.originFile(`findings/${directoryEntryName(entry, reviewedRepository)}`), new RegExp(entry.title));
+  }
 });
 
 test("the file-triage CLI delivers to the destination the environment names and never writes a fallback review", async (t) => {
@@ -521,7 +621,7 @@ test("the file-triage CLI delivers to the destination the environment names and 
   writeFileSync(orientationPath, JSON.stringify({ repository: "/workspace", guidance: [], source }));
   const env = {
     ...process.env,
-    MINOS_FILING_DESTINATION: JSON.stringify({ kind: "file", repository: "owner/plans", path: "ISSUES.md" }),
+    MINOS_FILING_RULES: JSON.stringify([{ kind: "file", repository: "owner/plans", path: "ISSUES.md" }]),
     ...fixture.forgeEnvironment,
     MINOS_OWNER: "owner",
     MINOS_REPO_NAME: "repository",
@@ -534,20 +634,24 @@ test("the file-triage CLI delivers to the destination the environment names and 
 
   const filed = await runCli([entriesPath, orientationPath], env);
   assert.equal(filed.status, 0, filed.stderr);
-  assert.deepEqual(JSON.parse(filed.stdout), { kind: "file", outcome: "filed", written: 3, location: "owner/plans:ISSUES.md" });
+  assert.deepEqual(JSON.parse(filed.stdout), { outcome: "filed", written: 3, deliveries: [
+    { kind: "file", outcome: "filed", written: 3, location: "owner/plans:ISSUES.md", destination: "the file ISSUES.md on owner/plans" },
+  ] });
   assert.equal(existsSync(join(fixture.runDir, "publication")), false, "a filed batch writes no pull-request payload");
 
-  const discarded = await runCli([entriesPath, orientationPath], { ...env, MINOS_FILING_DESTINATION: JSON.stringify({ kind: "none" }) });
-  assert.deepEqual(JSON.parse(discarded.stdout), { kind: "none", outcome: "discarded", written: 0 });
+  const discarded = await runCli([entriesPath, orientationPath], { ...env, MINOS_FILING_RULES: JSON.stringify([{ kind: "none" }]) });
+  assert.deepEqual(JSON.parse(discarded.stdout), { outcome: "discarded", written: 0, deliveries: [
+    { kind: "none", outcome: "discarded", written: 0, destination: "nowhere" },
+  ] });
 
   writeFileSync(entriesPath, "[]");
   const empty = await runCli([entriesPath, orientationPath], env);
-  assert.deepEqual(JSON.parse(empty.stdout), { kind: "file", outcome: "nothing-to-file", written: 0 });
+  assert.deepEqual(JSON.parse(empty.stdout), { outcome: "nothing-to-file", written: 0, deliveries: [] });
 
   const usage = await runCli(["one"], env);
   assert.equal(usage.status, 2);
   assert.match(usage.stderr, /^usage: node workflows\/file-triage\.mjs ENTRIES_FILE ORIENTATION/);
-  for (const [name, value] of [["MINOS_FILING_DESTINATION", "not json"], ["MINOS_FILING_DESTINATION", '{"kind":"email"}'], ["MINOS_RUN_DIR", ""], ["MINOS_COMMIT_AUTHOR_EMAIL", ""], ["MINOS_HEAD_BRANCH", ""], ["MINOS_SETUP_WORKSPACE", ""]]) {
+  for (const [name, value] of [["MINOS_FILING_RULES", "not json"], ["MINOS_FILING_RULES", '[{"kind":"email"}]'], ["MINOS_FILING_RULES", '[{"match":["docs/**"],"kind":"none"}]'], ["MINOS_RUN_DIR", ""], ["MINOS_COMMIT_AUTHOR_EMAIL", ""], ["MINOS_HEAD_BRANCH", ""], ["MINOS_SETUP_WORKSPACE", ""]]) {
     const rejected = await runCli([entriesPath, orientationPath], { ...env, [name]: value });
     assert.equal(rejected.status, 2, `${name}=${JSON.stringify(value)} is a usage error`);
     assert.match(rejected.stderr, new RegExp(name));
@@ -630,7 +734,7 @@ webhook-secret-file = "${token}"
     writeFileSync(orientationPath, JSON.stringify({ source }));
     const env = {
       ...process.env, MINOS_BIN: binary, MINOS_CONFIG: directory, MINOS_FORGE: "forgejo", MINOS_PR: "17",
-      MINOS_FILING_DESTINATION: JSON.stringify({ kind: "issue", repository: "owner/plans" }),
+      MINOS_FILING_RULES: JSON.stringify([{ kind: "issue", repository: "owner/plans" }]),
       MINOS_API_BASE: apiBase, MINOS_OWNER: "owner", MINOS_REPO_NAME: "repository", MINOS_RUN_DIR: directory,
       MINOS_COMMIT_AUTHOR_NAME: identity.name, MINOS_COMMIT_AUTHOR_EMAIL: identity.email,
       MINOS_HEAD_BRANCH: "feature", MINOS_SETUP_WORKSPACE: join(dirname(pushGuard), "setup-workspace"),
@@ -639,7 +743,7 @@ webhook-secret-file = "${token}"
       writeFileSync(entriesPath, JSON.stringify(entries));
       const result = await runCli([entriesPath, orientationPath], { ...env, MINOS_HEAD_SHA: head });
       assert.equal(result.status, 0, result.stderr);
-      return JSON.parse(result.stdout);
+      return soleDelivery(JSON.parse(result.stdout));
     } };
   }
 
@@ -750,7 +854,7 @@ if (args.join(" ") === "forge snapshot") {
     const env = {
       ...process.env, MINOS_BIN: binary, FILING_TEST_STATE: statePath,
       MINOS_HEAD_SHA: "a".repeat(40), MINOS_TARGET_SHA: "b".repeat(40),
-      MINOS_FILING_DESTINATION: JSON.stringify({ kind: "pull-request-comment" }),
+      MINOS_FILING_RULES: JSON.stringify([{ kind: "pull-request-comment" }]),
       MINOS_OWNER: "owner", MINOS_REPO_NAME: "repository", MINOS_RUN_DIR: directory,
       MINOS_COMMIT_AUTHOR_NAME: identity.name, MINOS_COMMIT_AUTHOR_EMAIL: identity.email,
       MINOS_HEAD_BRANCH: "feature", MINOS_SETUP_WORKSPACE: join(dirname(pushGuard), "setup-workspace"),
@@ -778,7 +882,7 @@ if (args.join(" ") === "forge snapshot") {
         writeFileSync(entriesPath, JSON.stringify(entries));
         const result = await runCli([entriesPath, orientationPath], env);
         assert.equal(result.status, 0, result.stderr);
-        return JSON.parse(result.stdout);
+        return soleDelivery(JSON.parse(result.stdout));
       },
     };
   }

@@ -2,6 +2,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { filingRules } from "../filing-rules.mjs";
 import { runCommand } from "../run-process.mjs";
 import { DEFAULT_THRESHOLD } from "../verdict-classification.mjs";
 import { applied, currentSnapshot, movedHead } from "./forge-writes.mjs";
@@ -37,8 +38,7 @@ export async function publish(run, { review, briefReview, reviewFile, briefRevie
   try {
     const { entries, ...counts } = plan.triage;
     if (Object.values(counts).some((count) => count > 0)) {
-      const { kind } = JSON.parse(run.env.MINOS_FILING_DESTINATION);
-      if (kind === "file" || kind === "issue") await currentSnapshot(run);
+      if (filingRules(run.env).some(({ kind }) => ["file", "directory", "issue"].includes(kind))) await currentSnapshot(run);
     }
     const result = await runCommand(run, process.execPath, [helper("file-triage.mjs"), entries, run.orientation]);
     filing = JSON.parse(result);

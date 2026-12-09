@@ -209,11 +209,11 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    safeguard requests are filed, the outcomes push inspection may choose,
    work-in-progress branch
    prefixes, the guidance sources a review is grounded on, the filing
-   destination for advisory material and configuration diagnostics,
+   rules and destination for advisory material and configuration diagnostics,
    and the markers Minos writes on a pull request — are set once under
    `[repositories]` in `service.toml` and overridden by any repository's
    own file that sets them. A repository's `admission`, `markers`,
-   `filing-destination`, `guidance-sources` and
+   `filing-rules`, `filing-destination`, `guidance-sources` and
    `work-in-progress-branch-prefixes` replace the service's whole; under
    `[review]`, `[push-inspection]`, `[description]`, `[walkthrough]` and
    `[output]` each key it sets replaces the service's key alone, and
@@ -228,15 +228,48 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    configuration diagnostics — brief misconfigurations and unreadable guidance
    sources — are delivered: `kind` is one of `file`
    (path required; repository optional, defaulting to the reviewed
-   repository's default branch), `issue` (repository required — the
-   owner/name that takes the issues; no path), `pull-request-comment`, or
-   `none`. Unset at both levels, it defaults to `pull-request-comment`.
+   repository's default branch), `directory` (as `file`, but the path is a
+   directory taking one Markdown file per entry, named for its title),
+   `issue` (repository required — the owner/name that takes the issues; no
+   path), `pull-request-comment`, or `none`. Unset at both levels, it
+   defaults to `pull-request-comment`.
+
+   Filing rules send findings on given paths to other destinations
+   first. `filing-rules` is an ordered list; each rule names `match`, one
+   or more globs over repository paths, and a destination in the same
+   fields as `filing-destination`:
+
+   ```toml
+   [[filing-rules]]
+   match = ["docs/**", "*.md"]
+   kind = "directory"
+   path = "notes/findings"
+
+   [[filing-rules]]
+   match = ["internal/forge/**"]
+   kind = "issue"
+   repository = "owner/forge-issues"
+   ```
+
+   A glob matches a whole path from the repository root: `*` and `?`
+   match within one directory, and `**` across any number of them, so
+   `docs/**` takes everything under `docs/`. The first rule with a glob
+   matching the path a finding is about takes it, and `filing-destination`
+   is the fallback: it takes every finding no rule matches and every
+   configuration diagnostic, which is about no path of the change. A
+   finding that cites several places goes by the first, the place it is
+   published and marked at. Unset, there are no rules, and everything goes
+   to `filing-destination` as it always has. A repository's own
+   `filing-rules` replace the service's whole and keep the service's
+   `filing-destination` unless the repository sets that too. Each
+   destination is deduplicated, held against and read on its own, as below.
    The `pull-request-comment` kind deduplicates against the service
    account's existing review bodies on the pull request, then posts one
    comment-review with the remaining advisory entries; when none remain,
    nothing is posted — there is no all-clear comment. This kind never posts
    unverified material: observations and unsettled findings reach no
-   surface on a repository whose destination is `pull-request-comment`.
+   surface where the rule or destination that takes them is
+   `pull-request-comment`.
    An entry files once, known by its marker; a confirmed finding below the
    threshold that restates an entry already at the destination is not
    filed again; and unverified material files
@@ -246,7 +279,7 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    repeats no problem already on file;
    [Filing deduplication](#filing-deduplication) gives the rules.
    The `none` kind discards everything it is given. A
-   file-kind destination is a separate write path committed as
+   file or directory destination is a separate write path committed as
    `service.commit-author-name` (default: the bot login) and
    `service.commit-author-email` (default: the bot login at
    `minos.invalid`), as are the failure ledger's commits. If delivery is
@@ -1444,8 +1477,8 @@ toggle is set to `false`, which hides it:
 The other things a run posts have settings of their own: the walkthrough
 and its diagrams (`walkthrough.enabled`, `walkthrough.diagrams`), the
 commit status (`review.commit-status`), the reactions or labels
-(`markers`), and where advice is filed (`filing-destination`, whose `none`
-kind files nothing). The sentence that suggests stepping back from the
+(`markers`), and where advice is filed (`filing-rules` and
+`filing-destination`, whose `none` kind files nothing). The sentence that suggests stepping back from the
 configured round on (`review.request-changes-rounds`) is added by the
 service as it posts the review, below the template's text.
 
@@ -1483,8 +1516,11 @@ finding again.
 
 A confirmed finding is not held back by its marker alone. The verdict
 classification stage is shown what the destination holds: the review
-bodies Minos has filed on the pull request, the file's text on the default
-branch, or the title and body of every open issue on the tracker. A
+bodies Minos has filed on the pull request, the file's text or the
+directory's files on the default branch, or the title and body of every
+open issue on the tracker. Where filing rules send the round's findings
+to more than one destination, it is shown each of those, headed by the
+findings that would be filed there. A
 finding below the threshold that restates an entry there takes the
 `already-raised` class: it stays in the run record and is filed nowhere.
 A finding at or above the threshold never takes the class on that ground,

@@ -255,7 +255,7 @@ func SpawnRun(ctx context.Context, cfg ServiceConfig, repo RepoConfig, facts Fac
 	// reads "configured empty" rather than guessing from an absent variable.
 	for key, value := range map[string]any{
 		"MINOS_GUIDANCE_SOURCES":         nonNilSources(repo.GuidanceSources),
-		"MINOS_FILING_DESTINATION":       repo.FilingDestination,
+		"MINOS_FILING_RULES":             repo.FilingRoutes(),
 		"MINOS_ROUTING":                  repo.Routing.Roles(),
 		"MINOS_CONCERN_ROUTING":          repo.Routing.ConcernRoutes(),
 		"MINOS_MARKERS":                  repo.Markers,

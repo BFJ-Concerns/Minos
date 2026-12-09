@@ -95,7 +95,7 @@ printf '%s\\n' '{"outcome":"applied","written":1}'
     ...process.env, MINOS_BIN: minos, MINOS_SETUP_WORKSPACE: setup, MINOS_ORIENTATION: orientation, MINOS_WORKSPACE: workspace,
     MINOS_REVIEW_THRESHOLD: "High", MINOS_PROVISIONED_ENGINES: "claude", MINOS_ROUTING: "{}",
     MINOS_RUN_DIR: runDir, MINOS_HANDOFF: join(runDir, "handoff.json"), MINOS_FAILURE_LOG: failureLog,
-    MINOS_FILING_DESTINATION: advisory || filesUnverified ? '{"kind":"issue","repository":"owner/issues"}' : '{"kind":"none"}', MINOS_COMMIT_AUTHOR_NAME: "Minos",
+    MINOS_FILING_RULES: advisory || filesUnverified ? '[{"kind":"issue","repository":"owner/issues"}]' : '[{"kind":"none"}]', MINOS_COMMIT_AUTHOR_NAME: "Minos",
     MINOS_COMMIT_AUTHOR_EMAIL: "minos@example.test", MINOS_OWNER: "owner", MINOS_REPO_NAME: "repo",
     MINOS_HEAD_BRANCH: "work", MINOS_PR: "7", MINOS_TARGET_SHA: target,
     MINOS_PUSH_INSPECTION_OUTCOMES: '["no-review","increment","full"]',

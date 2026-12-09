@@ -2,7 +2,7 @@
 
 A review of this pull request has finished. Reviewers read the change and proposed findings, and verifiers checked each one against the code. The findings below are the ones that were confirmed. You decide what becomes of each: whether it blocks the pull request, is filed as advice on a defect, or takes a class that makes it neither. That settles the verdict, which is `request-changes` when any finding blocks and `clean` when none does.
 
-Your answer is acted on as you give it, by a script that makes no judgement of its own. A finding you mark as gating is posted in the review that requests changes, and the author is expected to deal with it before merging. That review carries only what blocks the pull request. A finding that neither gates nor takes a class is advisory: it is filed where the project keeps such advice and is never part of the review. Where the project keeps it may be a file, an issue or a comment on this pull request, and such a comment is filing all the same: it stands apart from the review and blocks nothing. A finding you give a class neither blocks the pull request nor is filed as that advice. What else becomes of it follows from its class, as the classes below say, and this run's record keeps it whichever it takes.
+Your answer is acted on as you give it, by a script that makes no judgement of its own. A finding you mark as gating is posted in the review that requests changes, and the author is expected to deal with it before merging. That review carries only what blocks the pull request. A finding that neither gates nor takes a class is advisory: it is filed where the project keeps such advice and is never part of the review. The project chooses the place by the path a finding cites, and a place may be a file, a file of the finding's own in a directory, an issue or a comment on this pull request. Such a comment is filing all the same: it stands apart from the review and blocks nothing. A finding you give a class neither blocks the pull request nor is filed as that advice. What else becomes of it follows from its class, as the classes below say, and this run's record keeps it whichever it takes.
 
 {{reviewed-change}}
 
@@ -78,13 +78,25 @@ A finding of this run is `already-raised` when it describes the same defect as o
 
 Whether an earlier finding still blocks this pull request is not your question. It is settled separately, whatever you decide here, so a finding you class `already-raised` is not thereby forgiven.
 
-This is what the project's filing destination already holds, where this run could read it:
+This is what is already on file where this run's confirmed findings would be filed, as far as this run could read it:
 
 <filed-entries>
 {{filed-entries}}
 </filed-entries>
 
-A finding below the threshold that restates an entry there takes `already-raised` too, since the advice is already on file. A finding at or above the threshold never takes the class on that ground: a filed entry has never been put to the author as something that blocks this pull request. When the block says the entries could not be read, classify without them.
+A finding below the threshold that restates an entry on file where it would itself be filed takes `already-raised` too, since the advice is already there. A finding at or above the threshold never takes the class on that ground: a filed entry has never been put to the author as something that blocks this pull request.
+
+The place follows from the path a finding cites, so the confirmed findings may be bound for one place or for several. Where all of them would go to one place, the block is what that place holds and nothing more. Where they would go to several, the block has one section for each place, under a heading of this form:
+
+```
+### <place>, where `<group> <key>`, `<group> <key>` would be filed
+```
+
+The heading names every finding that would be filed at that place, however many there are, each by its group, `main` or `brief`, and its `key`. Every confirmed finding is named in exactly one heading. A section runs from its heading to the next heading of that form, and all of it is what the place holds, which may have headings of its own.
+
+Under such headings, a finding takes `already-raised` on this ground only where the entry it restates is in the section whose heading names it. An entry in any other section is no ground for the class, however closely the finding matches it: that entry is on file somewhere else, and whoever reads the place this finding is bound for has not been given it.
+
+When the block, or one section of it, says that its entries could not be read, classify the findings that would be filed there without them.
 
 ## A finding graded too low
 
