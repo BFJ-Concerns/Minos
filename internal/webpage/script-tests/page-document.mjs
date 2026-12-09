@@ -185,6 +185,7 @@ class Element extends Node {
   get tagName() { return this.localName.toUpperCase(); }
   get attributes() { return this._attributes.map(({ name, value }) => ({ name, value })); }
   get id() { return this.getAttribute("id") || ""; }
+  set id(id) { this.setAttribute("id", id); }
   get hidden() { return this.hasAttribute("hidden"); }
   set hidden(on) { if (on) this.setAttribute("hidden", ""); else this.removeAttribute("hidden"); }
   get checked() { return this.hasAttribute("checked"); }
@@ -239,6 +240,12 @@ class Element extends Node {
       if (at.matches(selector)) return at;
     }
     return null;
+  }
+
+  cloneNode(deep = false) {
+    const copy = cloneNode(this.ownerDocument, this);
+    if (!deep) copy._detachChildren();
+    return copy;
   }
 
   focus() { this.ownerDocument._focus(this); }

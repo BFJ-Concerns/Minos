@@ -57,6 +57,12 @@ export async function startPreview() {
       const answer = await fetch(base + path, { headers: { cookie }, redirect: "manual" });
       return { status: answer.status, html: await answer.text() };
     },
+    // Submits `fields` (a URLSearchParams) to `path` as a browser submits a
+    // form, answering where the service sends the browser next.
+    async submit(path, fields) {
+      const answer = await fetch(base + path, { method: "POST", headers: { cookie }, body: fields, redirect: "manual" });
+      return { status: answer.status, location: answer.headers.get("location"), html: await answer.text() };
+    },
     async stop() {
       const exited = new Promise((done) => child.once("exit", done));
       child.kill("SIGTERM");
@@ -64,6 +70,33 @@ export async function startPreview() {
       rmSync(dir, { recursive: true, force: true });
     },
   };
+}
+
+// ---- Submitting a form --------------------------------------------------------
+
+// The fields `form` sends when `submitter` is pressed, as a browser builds
+// them: each named control not disabled, a radio or checkbox only when
+// checked, a select by its selected option or else its first, a textarea
+// and an input by the value they hold now.
+export function formFields(form, submitter) {
+  const fields = new URLSearchParams();
+  for (const control of form.querySelectorAll("input, textarea, select")) {
+    const name = control.getAttribute("name");
+    if (!name || control.disabled) continue;
+    if (control.localName === "select") {
+      const options = control.querySelectorAll("option");
+      const chosen = options.find((option) => option.hasAttribute("selected")) || options[0];
+      if (chosen) fields.append(name, chosen.hasAttribute("value") ? chosen.getAttribute("value") : chosen.textContent);
+      continue;
+    }
+    const type = control.type;
+    if (type === "submit" || type === "button") continue;
+    if ((type === "radio" || type === "checkbox") && !control.checked) continue;
+    if ((type === "radio" || type === "checkbox") && !control.hasAttribute("value")) fields.append(name, "on");
+    else fields.append(name, control.value);
+  }
+  if (submitter && submitter.getAttribute("name")) fields.append(submitter.getAttribute("name"), submitter.getAttribute("value") || "");
+  return fields;
 }
 
 // ---- A page with the script running -----------------------------------------

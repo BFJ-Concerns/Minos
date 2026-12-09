@@ -341,10 +341,21 @@ links on **Settings**, showing whether each setting is overridden in the
 repository's file, inherited from `service.toml`, or at its built-in
 default. Open a setting to change it with structured controls — toggles,
 described options, checklists, and labelled fields — or to reset it so the
-next level out applies again. Each expanded setting also shows its
-underlying TOML key and file for reference, and the search box matches
-plain-English names, descriptions, and TOML keys alike.
+next level out applies again. Each expanded setting also shows the key
+and file a hand edit would change — a repository default on **Settings**
+sits under `repositories.` in `service.toml`, except the model routing,
+which sits at the top level — and the search box matches plain-English
+names, descriptions, and keys alike. A model routing role left unset shows
+the route it takes on this deployment, read from the engine seeds
+`run-body.env` in the configuration directory sets; where that file names
+neither, the card gives the route with both engines and the route with one.
 
+- A setting shows the value in force. A value the loader reads as the
+  default, such as a review mode set to the empty string, is shown as that
+  default and not as invalid. A value its control cannot show, such as a
+  switch set to something other than `true` or `false`, is named in a
+  warning with no choice made for it, so saving the card unchanged is
+  refused rather than written as a choice you did not make.
 - A change is written to the same file you would edit by hand, `service.toml`
   or the repository's file under `repos/`. The surrounding comments and
   layout stay where they are. Replacing or removing a multiline value can
