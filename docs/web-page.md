@@ -112,8 +112,10 @@ screen in its place, with the error as the service reported it:
 - **Settings**, and a repository's **Settings** tab, when `service.toml`
   cannot be read as TOML or the `repos/` directory cannot be read. A
   repository whose own file is not valid TOML, or lacks `forge`, `owner`
-  or `repo`, has no tabs: its address shows the not-found screen, and
-  **Settings** lists the file as unavailable with its error;
+  or `repo`, shows the not-found screen on its **Settings**,
+  **Description** and **Walkthroughs** tabs and the failure screen on its
+  **Findings** tab, as below, and **Settings** lists the file as
+  unavailable with its error;
 - a repository's **Findings** when the configuration cannot be read at
   all, when that repository's own file is rejected, or when the forge
   cannot list the repository's pull requests;

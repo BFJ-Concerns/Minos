@@ -987,7 +987,9 @@ status 74 and keeps its directory. Before each reconciliation pass,
 the sweep records a digest for each dead run directory that holds
 evidence and carries neither `.archive-pending` nor `.salvage-recorded`.
 The driver writes `.salvage-recorded` when it logs the run's ending to
-`MINOS_FAILURE_LOG`, and the sweep writes it after recording a digest. A
+`MINOS_FAILURE_LOG`. The sweep marks each directory it has handled, with
+or without a digest, so it records none a second time: `.archive-pending`
+where `runs.archive-command` is set, and `.salvage-recorded` otherwise. A
 directory is dead when no live run unit, no valid pending continuation
 handoff and no `.runwrap-owner` marker holds it. A run leaves one behind
 when its unit is stopped or killed, as at `runs.duration-ceiling`, before

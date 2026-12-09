@@ -444,8 +444,8 @@ systemctl --user start minos-sweep.service   # run a sweep pass now
   ended nor its failure is logged there at `run-driver`. Where a run's
   directory is left behind, as when its unit was stopped or killed before
   the run removed it, the sweep writes a digest of the evidence it holds,
-  unless the driver had already logged the run's ending or the directory
-  awaits an archive retry. The digest goes to the ledger's `FAILURES.md`
+  unless the driver had already logged the run's ending, or the directory
+  awaits an archive retry or an earlier pass handled it. The digest goes to the ledger's `FAILURES.md`
   where a failure ledger is configured and to `runs.failure-log`
   otherwise:
   [how runs and the sweep behave](docs/deployment.md#how-runs-and-the-sweep-behave).
