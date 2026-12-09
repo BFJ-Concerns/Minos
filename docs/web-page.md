@@ -250,16 +250,15 @@ has four tabs:
   description has been written yet, where the last attempt failed, and
   where the kept record cannot be read. With scripts on, a component map
   beside the description draws the first seven components it names in
-  code spans (paths, and names it mentions at least twice). The map infers
-  the connections between them from the description's wording. Under
-  **How the components connect**, a paragraph or list item that opens
-  with one component and names a second after a word such as "calls",
-  "uses", "reads from" or "is called by" draws an arrow between them. Any
-  other paragraph there joins each component it names to the next it
-  names, without a direction. Under **Layout**, an entry that opens with
-  one component, a colon and another joins those two. Pointing at or
-  clicking a paragraph picks out the components it names on the map, and
-  the map's components and connections pick out their paragraphs. A
+  code spans (paths, and names it mentions at least twice). Its
+  connections are the map's reading of the description's prose, not
+  connections the description declares. Under **How the components
+  connect**, a paragraph or list item such as "`a` calls `b`" draws an
+  arrow, and one naming components without such wording joins them
+  without a direction; under **Layout**, an entry such as "`a`: `b`"
+  joins the two. Pointing at or clicking a paragraph picks out the
+  components it names on the map, and the map's components and
+  connections pick out their paragraphs. A
   description that names fewer than two such components has no map.
 - **Walkthroughs**: the repository's part of the **Walkthroughs** screen.
   Where the repository's records cannot be read, the tab shows the

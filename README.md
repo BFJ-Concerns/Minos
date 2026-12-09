@@ -201,11 +201,11 @@ a blocking finding or the list of those still standing.
 On either outcome, confirmed findings that do not block go to the
 [filing destination](#configuration) instead of the review, by default a
 separate comment review. Defects reviewers noticed outside the change are
-filed marked as unverified, but only to a file or issue destination: with the
-default comment-review destination they are not posted anywhere. A round
-files at most one unverified entry, these defects and unsettled findings
-alike, for each place, and none at a place where a confirmed finding
-stands, where an earlier blocking finding still stands or where the
+filed marked as unverified, but only to a file, directory or issue
+destination: with the default comment-review destination they are not
+posted anywhere. A round files at most one unverified entry, these
+defects and unsettled findings alike, for each place, and none at a
+place where a confirmed finding stands, where an earlier blocking finding still stands or where the
 destination already holds an entry. A place is a path, a line and
 whether that line is one the change removed, so a removed line and the
 head's line of the same number are two places. A problem that is already on
