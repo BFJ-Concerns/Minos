@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { execFileSync, spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -552,6 +552,27 @@ test("the directory kind writes one file per entry on the default branch, each o
     assert.ok(held.includes(filingMarker(entry, reviewedRepository)), entry.title);
   assert.equal(held.includes(filingMarker(elsewhere, reviewedRepository)), false);
   assert.equal(await readDefaultBranchDirectory({ runDir: fixture.runDir, env: process.env }, "owner/plans", "missing"), null);
+
+  // Every spelling of the directory names the one place: it reads the
+  // same, and an entry on file there is not filed again.
+  for (const spelling of ["findings/", "./findings", "findings//"]) {
+    assert.equal(await readDefaultBranchDirectory({ runDir: fixture.runDir, env: process.env }, "owner/plans", spelling), held, spelling);
+    assert.deepEqual(await fixture.deliver({ destination: { ...destination, path: spelling }, entries: [advisory] }),
+      { kind: "directory", outcome: "filed", written: 0, location: "owner/plans:findings/" }, spelling);
+  }
+});
+
+test("the repository's root is a directory destination like any other", async (t) => {
+  const fixture = await destinationFixture(t);
+  mkdirSync(fixture.runDir, { recursive: true });
+  const read = (path) => readDefaultBranchDirectory({ runDir: fixture.runDir, env: process.env }, "owner/plans", path);
+  assert.equal(await read("."), "# Issues\n\n- An existing entry.\n\n# Plans\n");
+  assert.deepEqual(await fixture.deliver({ destination: { kind: "directory", repository: "owner/plans", path: "." }, entries: [advisory] }),
+    { kind: "directory", outcome: "filed", written: 1, location: "owner/plans:/" });
+  const name = directoryEntryName(advisory, reviewedRepository);
+  assert.match(fixture.originFile(name), /Lost update on concurrent write/);
+  assert.ok((await read("./")).includes(filingMarker(advisory, reviewedRepository)));
+  assert.equal((await fixture.deliver({ destination: { kind: "directory", repository: "owner/plans", path: "./" }, entries: [advisory] })).written, 0);
 });
 
 test("the file-triage CLI sends each entry to the first rule its path matches, and the rest to the fallback", async (t) => {

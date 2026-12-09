@@ -31,6 +31,10 @@ test("rules are refused unless every rule but the last names globs, the last nam
     [{ kind: "email" }],
   ]) assert.equal(validFilingRules(invalid), false, JSON.stringify(invalid));
   assert.deepEqual(filingRules({ MINOS_FILING_RULES: '[{"kind":"none"}]' }), [{ kind: "none" }]);
+  // A path is read in one spelling, whichever the configuration used.
+  assert.deepEqual(filingRules({ MINOS_FILING_RULES: JSON.stringify([
+    { match: ["docs/**"], kind: "directory", path: "notes/findings/" }, { match: ["a"], kind: "directory", path: "./" }, { kind: "file", path: "./docs//ISSUES.md" },
+  ]) }).map(({ path }) => path), ["notes/findings", ".", "docs/ISSUES.md"]);
   assert.throws(() => filingRules({}), /MINOS_FILING_RULES is missing or not valid JSON/);
   assert.throws(() => filingRules({ MINOS_FILING_RULES: '{"kind":"none"}' }), /MINOS_FILING_RULES must be a list of rules/);
 });

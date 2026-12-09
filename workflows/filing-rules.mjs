@@ -8,7 +8,7 @@
 // text. An entry that cites no path of the reviewed change, a configuration
 // diagnostic, goes to the fallback.
 
-import { validFilingDestination } from "./filing-destination.mjs";
+import { canonicalPath, validFilingDestination } from "./filing-destination.mjs";
 
 // A glob as a regular expression over a whole repository path: `**` spans
 // any number of segments (`docs/**` takes everything under docs/ and
@@ -70,7 +70,7 @@ export function filingRules(env) {
   }
   if (!validFilingRules(rules))
     throw new Error("MINOS_FILING_RULES must be a list of rules, each naming a destination of kind file, directory, issue, pull-request-comment or none with the fields that kind takes, every rule but the last matching at least one path glob and the last matching none");
-  return rules;
+  return rules.map((rule) => (rule.path === undefined ? rule : { ...rule, path: canonicalPath(rule.path) }));
 }
 
 const destinationOf = ({ match, ...destination }) => destination;

@@ -202,6 +202,14 @@ export function appendFilingEntries(contents, entries, attribution, reviewedRepo
   };
 }
 
+// A destination's path in one spelling, so every reader and writer names
+// one place one way: empty and `.` segments dropped (`notes/findings/`
+// and `./notes/findings` are `notes/findings`), and `.` for the
+// repository's root.
+export function canonicalPath(path) {
+  return path.split("/").filter((segment) => segment !== "" && segment !== ".").join("/") || ".";
+}
+
 // Mirrors the loader's per-kind rules (internal/shell/config.go): the
 // environment is the contract, so a value the loader would refuse is refused
 // here too rather than normalised.
@@ -324,6 +332,7 @@ async function readDefaultBranch(run, repository, read) {
 
 // A file's text on the default branch, or null where there is no file.
 export async function readDefaultBranchFile(run, repository, path) {
+  path = canonicalPath(path);
   return readDefaultBranch(run, repository, (inClone) => {
     if (!inClone("--literal-pathspecs", "ls-tree", "-z", "HEAD", "--", path)) return null;
     return inClone("cat-file", "blob", `HEAD:${path}`);
@@ -334,14 +343,17 @@ export async function readDefaultBranchFile(run, repository, path) {
 // texts of the files directly in it joined in name order, or null where
 // there is no directory.
 export async function readDefaultBranchDirectory(run, repository, path) {
+  const tree = canonicalPath(path) === "." ? "" : canonicalPath(path);
   return readDefaultBranch(run, repository, (inClone) => {
-    const listing = inClone("--literal-pathspecs", "ls-tree", "-z", "HEAD", "--", path);
-    if (!listing || !listing.startsWith("040000 tree ")) return null;
-    const names = inClone("ls-tree", "-z", "--name-only", `HEAD:${path}`).split("\0").filter(Boolean).sort();
-    return names.map((name) => {
-      const type = inClone("cat-file", "-t", `HEAD:${path}/${name}`).trim();
-      return type === "blob" ? inClone("cat-file", "blob", `HEAD:${path}/${name}`) : "";
-    }).filter((text) => text !== "").join("\n");
+    if (tree !== "") {
+      const listing = inClone("--literal-pathspecs", "ls-tree", "-z", "HEAD", "--", tree);
+      if (!listing || !listing.startsWith("040000 tree ")) return null;
+    }
+    // Each line of the listing is "<mode> <type> <object>\t<name>".
+    return inClone("ls-tree", "-z", `HEAD:${tree}`).split("\0").filter(Boolean)
+      .map((line) => { const [meta, name] = line.split("\t"); return { type: meta.split(" ")[1], name }; })
+      .filter(({ type }) => type === "blob").map(({ name }) => name).sort()
+      .map((name) => inClone("cat-file", "blob", `HEAD:${tree === "" ? "" : `${tree}/`}${name}`)).join("\n");
   });
 }
 
@@ -476,10 +488,12 @@ export function freshDirectoryEntries(held, entries, reviewedRepository) {
 
 function deliverToDirectory({ destination, entries, attribution, reviewedRepository, ...rest }) {
   const repository = destination.repository || reviewedRepository;
+  const tree = canonicalPath(destination.path);
+  const inTree = (name) => (tree === "." ? name : `${tree}/${name}`);
   return commitToDefaultBranch({
-    ...rest, kind: "directory", location: `${repository}:${destination.path}/`, repository, reviewedRepository,
+    ...rest, kind: "directory", location: `${repository}:${tree === "." ? "" : tree}/`, repository, reviewedRepository,
     write(clone) {
-      const directory = join(clone, destination.path);
+      const directory = join(clone, tree);
       const held = existsSync(directory)
         ? readdirSync(directory, { withFileTypes: true }).filter((item) => item.isFile()).map((item) => item.name).sort()
           .map((name) => readFileSync(join(directory, name), "utf8")).join("\n")
@@ -489,7 +503,7 @@ function deliverToDirectory({ destination, entries, attribution, reviewedReposit
       if (fresh.length > 0) mkdirSync(directory, { recursive: true });
       for (const { entry, name } of fresh)
         writeFileSync(join(directory, name), directoryEntryText(entry, attribution, reviewedRepository));
-      return { paths: fresh.map(({ name }) => `${destination.path}/${name}`), written: fresh.length };
+      return { paths: fresh.map(({ name }) => inTree(name)), written: fresh.length };
     },
   });
 }
