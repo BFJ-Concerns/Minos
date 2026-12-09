@@ -11,7 +11,7 @@ judgement module is missing.
 - `internal/shell/` — the Go service: webhook receiver, sweep, run
   lifecycle, configuration and the `minos forge` commands a run uses.
 - `internal/webpage/` — the web page the service serves its operator: the
-  one sign-in, the layout, the stylesheets, script and fonts under
+  one sign-in, the layout, the stylesheets, scripts and fonts under
   `static/`, and a Go file and a template for each kind of screen, listed
   in `pages` in `webpage.go`; the service's settings page and a
   repository's share `settings.go` and `settings.html`, and the
@@ -195,10 +195,10 @@ other case, archiving included.
   (`workflows/run-steps/settle-filing-repeats.mjs`), and one the stage
   calls a repeat, of an entry on file or of an entry before it in the
   round, is held back (`compose-review-publication.mjs --held-back`).
-  Where the destination cannot be read or the stage gives no usable
-  answer, none of the round's unverified material is filed and the
-  report says why. The verdict is unaffected. Where the supervisor
-  stops the stage, the step rethrows, and the run ends incomplete with no
+  Where a destination cannot be read or the stage gives no usable
+  answer for it, none of the round's unverified material bound for that
+  destination is filed and the report says why. The verdict is
+  unaffected. Where the supervisor stops the stage, the step rethrows, and the run ends incomplete with no
   review published (`superseded` where the head moved).
   A finding in one of the three never-gating classes stays in the run
   record alone: a gap the pull-request description declares as known or out of scope
@@ -251,8 +251,13 @@ other case, archiving included.
   (`minos forge summary`, each adaptation's `guarded-write-summary`). Its
   first line is the summary record (`internal/product/summary.go`), which
   names a head and its state — inspecting, reviewing, clean, changes
-  requested, incomplete or stopped — and carries the last head a run finished on
-  while a later one is in hand. Only admission writes `stopped`. The
+  requested, incomplete or stopped — and, in any state but clean or
+  changes requested, carries the last head a run finished on where there
+  is one, which a stopped record of a head judged before names as that
+  same head (`LastFinished`). Only admission writes `stopped`, and a stop is no
+  judgement: a review command counts a stopped head as judged only where
+  the record's last finished head is it or a Minos review judged it
+  (`headJudged` in `internal/shell/comment_commands.go`). The
   driver names the state and composes the text. The command writes the
   record and the text.
 - Webhooks and the sweep both reconcile current forge state. The
@@ -327,7 +332,9 @@ turns it red.
   and temporary configuration until interrupted, and prints the address
   and the sign-in credential.
 - `node --test internal/webpage/script-tests/*_test.mjs` runs the web
-  page's script (`internal/webpage/static/js/app.js`) on screens the
-  sample-data preview renders, in a small document of its own
-  (`page-document.mjs`) with a clock and a network the test drives. It
-  builds the webpage package's test binary, so it needs the Go toolchain.
+  page's scripts under `internal/webpage/static/js/` (`app.js`,
+  `walkthrough-flow.js`, `motion-surfaces.js`) on screens the sample-data
+  preview renders or on a page the test writes, inside a stand-in
+  document (`page-document.mjs`) with a clock and a network the test
+  drives. It builds the webpage package's test binary, so it
+  needs the Go toolchain.

@@ -132,7 +132,10 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    `repos/`. The service discovers repositories by globbing `repos/*.toml`:
    the shipped `owner--repository.toml.example` is a template, not a loaded
    file — copy and rename it to end in `.toml`. The filename itself carries
-   no identity; `forge`, `owner` and `repo` inside the file do.
+   no identity; `forge`, `owner` and `repo` inside the file do. Every
+   repository file needs those three and `run-body` under `[adaptation]`,
+   the run supervisor each review of the repository starts; the template
+   sets it to the installed `/opt/minos/run-body/run-body`.
 
    `service.toml` and every repository file are read strictly: a key Minos
    does not know stops the load with `unknown TOML keys:` and the file and
@@ -144,7 +147,9 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    use.
 
    A repository file the loader rejects — an unknown key, TOML it cannot
-   parse, a missing `forge`, `owner` or `repo`, or a value it does not
+   parse, a missing `forge`, `owner`, `repo` or `adaptation.run-body`
+   (`forge, owner, repo and adaptation.run-body are required`), or a value
+   it does not
    accept — stops reviews for every repository, not only its own. Each
    sweep pass stops at its start, before it reads any pull request or
    writes a new queue record. A webhook delivery whose event Minos acts on
@@ -225,11 +230,13 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    The filing destination controls where confirmed advisory findings,
    unverified material — observations from outside the change and findings
    a verifier left unsettled, filed as open questions — and
-   configuration diagnostics — brief misconfigurations and unreadable guidance
-   sources — are delivered: `kind` is one of `file`
+   configuration diagnostics — brief misconfigurations and guidance
+   sources a run could not use — are delivered: `kind` is one of `file`
    (path required; repository optional, defaulting to the reviewed
    repository's default branch), `directory` (as `file`, but the path is a
-   directory taking one Markdown file per entry, named for its title),
+   directory taking one Markdown file per entry, named for its title and a
+   short digest of its marker, such as
+   `unchecked-retry-count-3f9a1c2b7d4e.md`),
    `issue` (repository required — the owner/name that takes the issues; no
    path), `pull-request-comment`, or `none`. Unset at both levels, it
    defaults to `pull-request-comment`.
@@ -253,7 +260,10 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
 
    A glob matches a whole path from the repository root: `*` and `?`
    match within one directory, and `**` across any number of them, so
-   `docs/**` takes everything under `docs/`. The first rule with a glob
+   `docs/**` takes everything under `docs/`; every other character stands
+   for itself. The loader refuses a rule with no glob, and a glob that is
+   empty, starts with `/`, or holds an empty, `.` or `..` segment. The
+   first rule with a glob
    matching the path a finding is about takes it, and `filing-destination`
    is the fallback: it takes every finding no rule matches and every
    configuration diagnostic, which is about no path of the change. A
@@ -812,8 +822,10 @@ one included:
   answers it.
 - The run it starts may not choose `no-review`. It is given a full review
   alone where the command asked for one or a run already judged the head,
-  over which an increment would be empty; a head admission stopped
-  unjudged is not one. Otherwise the
+  over which an increment would be empty. A stop by admission is no
+  judgement: a stopped head counts as judged only where the summary
+  comment's record names it as the last head a run finished on, or a
+  Minos review approved it or requested changes on it. Otherwise the
   repository's `push-inspection.outcomes` apply without `no-review`.
 
 Minos keeps, in `.commands/` under `runs.dir`, one file per pull request:
@@ -1367,10 +1379,16 @@ must be at most 256 KiB (262,144 bytes): a larger one passes setup but stops
 the review workflows' input from being built, so the run cannot review. A
 configured source in a
 secondary repository is cloned read-only beside the workspace; the clone's
-push URL is disabled. A configured source that is missing or empty is recorded
-as a misconfiguration and reported with the run's configuration
-diagnostics, never silently skipped; when
-every configured source fails, setup stops the run.
+push URL is disabled. A source is read only where its path, symlinks
+followed, stays inside the checkout it names: the reviewed repository's,
+or the secondary repository's clone. A configured source that is missing
+or empty, or whose path resolves outside its checkout, is recorded as a
+misconfiguration and reported with the run's configuration diagnostics,
+never silently skipped; the other sources are still read, and when every
+configured source fails, setup stops the run. In the fallback, a
+candidate that is a symlink resolving outside the reviewed repository, or
+to nothing or an empty file, is recorded the same way and the next
+candidate is read; a plain file that is missing or empty is passed over.
 
 ## Repository descriptions
 
@@ -1493,7 +1511,8 @@ The run report names each step.
 
 ## Filing deduplication
 
-Each filed entry — whether to a file, an issue, or a pull-request comment —
+Each filed entry — whether to a file, a directory, an issue, or a
+pull-request comment —
 carries a hidden HTML comment marker (`<!-- minos:… -->`). The marker's
 identity depends on the entry kind: a review finding keys on kind, reviewed
 repository, path, line, and title, the title compared without regard to
@@ -1553,7 +1572,9 @@ observation, and files none at a place where any of these stands:
   its marker's place, removed or not, and, for a merged finding, at each
   other place its text lists after "also at". A configuration diagnostic holds no place.
 
-For a `file` destination, the held entries are those in the file. For an
+For a `file` destination, the held entries are those in the file; for a
+`directory` destination, those in the files directly inside the directory,
+not in its subdirectories. For an
 `issue` destination, they are the open issues the service account filed
 that carry a marker; a closed issue holds back only its own marker, so once
 the project has closed it, a new entry may file at its place. Where the
@@ -1566,9 +1587,11 @@ so the line an entry on file names goes stale, and two reviewers of one
 round name one defect a line apart. The `filing-repeats` judgement stage reads the unverified entries
 that the rules of place leave, before the run publishes anything. It is
 shown those entries in the order they would be filed, with what the
-destination holds: the file's text on the default branch, lines people
-wrote by hand included, or the title and body of every open issue on the
-tracker, whoever wrote it. It reads the code where it must to tell what an
+destination holds: the file's text or the directory's files on the
+default branch, lines people wrote by hand included, or the title and body
+of every open issue on the tracker, whoever wrote it. Where filing rules
+send the round's entries to more than one destination, each destination's
+entries are judged against that destination alone. It reads the code where it must to tell what an
 entry is about, and names each entry that describes a problem already on
 file, or one an entry before it in the round describes. Those entries are
 held back: they stay in the run record and are filed nowhere. Of the
@@ -1580,10 +1603,12 @@ filed. The stage is not asked where it has nothing to judge: the
 destination holds nothing and the round has a single such entry.
 
 The run report lists each entry the stage read with its answer and the
-reason. Where the run could not read what the destination holds, or the
-stage gave no usable answer, the round files none of its unverified
-entries, since it cannot tell which are repeats, and the report records
-the reason. The verdict, the review and the verified entries are
+reason. Where the run could not read what a destination holds, or the
+stage gave no usable answer for it, the round files none of the
+unverified entries bound for that destination, since it cannot tell which
+are repeats, and the report records the reason, naming the destination
+where the round had entries for more than one; the other destinations
+file as usual. The verdict, the review and the verified entries are
 unaffected. A stage the supervisor stops is another matter: the run ends
 incomplete with no review published, or ends superseded where the head
 moved.
