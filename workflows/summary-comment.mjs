@@ -63,8 +63,8 @@ function state(facts) {
   const { state, head, target, condition, mention } = facts;
   const lines = [`**${capitalised(HEADLINE[state])}.**`, "", `Head \`${short(head)}\` against target \`${short(target)}\`.`];
   const given = typeof condition === "string" && condition.trim() !== "";
-  if (state === INCOMPLETE) {
-    lines.push("", given ? `This head has not been judged: ${sentence(condition)}` : "This head has not been judged.");
+  if (state === INCOMPLETE && given) {
+    lines.push("", sentence(capitalised(condition.trim())));
   }
   if (state === STOPPED) {
     lines.push("", sentence(given ? capitalised(condition.trim()) : STOPPED_CONDITION), "", retry(mention));

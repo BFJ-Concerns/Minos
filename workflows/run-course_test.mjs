@@ -39,7 +39,7 @@ function findingDecision(blocking, advisory = false, classification = "") {
 
 function fixture(t, {
   skip = false, outstanding = false, blocking = false, briefBlocks = false, advisory = false, advisoryClass,
-  refusedReview = false, refusedMarker = false, failedSettlement = false, incomplete = false,
+  refusedReview = false, refusedMarker = false, failedSettlement = false, incomplete = false, priorReviewState,
   pressure = false, pressureOnPublish = false, moved = false, movedAtSnapshot, movedOnReview = false,
   carry = false, killedFirstReview = false, refusedSummary, refusedStatus, movedOnSummary, movedOnMarker,
   reviewMode, modeAnswer, earlierOutcome = "stands", standsAt = ["lexer.go:5"], approval = "not-needed",
@@ -115,7 +115,10 @@ printf '%s\\n' '{"outcome":"applied","written":1}'
         if (++snapshots === movedAtSnapshot) headMoved = true;
         return {
           head_sha: headMoved ? head : run.head, target_sha: reviewBase, authenticated_user: "minos",
-          reviews: [{ id: 7, user: "minos", commit_id: run.head }, { id: 12, user: "author", commit_id: run.head }],
+          reviews: [
+            { id: 7, user: "minos", commit_id: run.head, state: priorReviewState },
+            { id: 12, user: "author", commit_id: run.head },
+          ],
         };
       }
       if (operation === "open-issues") return openIssues;
@@ -460,13 +463,14 @@ test("a no-review run approves only a clean outcome and never restates earlier f
 
 test("an incomplete review or unconfirmed write withdraws the run without a clean marker", async (t) => {
   for (const [options, condition] of [
-    [{ incomplete: true }, /the specialist review did not complete/],
-    [{ incomplete: true, reviewMode: "quick" }, /the quick review did not complete/],
+    // A review command can start a run on a head with a terminal review.
+    [{ incomplete: true, priorReviewState: "APPROVED" }, "The specialist review did not complete."],
+    [{ incomplete: true, reviewMode: "quick" }, "The quick review did not complete."],
     [{ incomplete: true, reviewMode: "automatic", modeAnswer: { mode: "quick", reason: "Fixture choice." } },
-      /the quick review did not complete/],
+      "The quick review did not complete."],
     [{ incomplete: true, reviewMode: "automatic", modeAnswer: { mode: "specialist", reason: "Fixture choice." } },
-      /the specialist review did not complete/],
-    [{ blocking: true, refusedReview: true }, /the publication of the findings could not be confirmed/],
+      "The specialist review did not complete."],
+    [{ blocking: true, refusedReview: true }, "The publication of the findings could not be confirmed."],
   ]) {
     const f = fixture(t, options);
     const ending = await f.drive();
@@ -478,7 +482,7 @@ test("an incomplete review or unconfirmed write withdraws the run without a clea
     ]);
     assert.equal(f.read("failure-log").trim().split("\n").length, 1);
     assert.deepEqual(f.summaries.map(({ state }) => state), ["inspecting", "reviewing", "incomplete"]);
-    assert.match(f.summaries.at(-1).body, condition);
+    assert.equal(f.summaries.at(-1).body.trimEnd().split("\n\n")[2], condition);
     assert.doesNotMatch(f.summaries.at(-1).body, /Minos/);
   }
 });
@@ -771,7 +775,7 @@ test("an unconfirmed terminal summary leaves the run incomplete before writing a
   assert.equal(ending.outcome, "incomplete");
   assert.equal(ending.step, "conclude");
   assert.deepEqual(f.summaries.map(({ state }) => state), ["inspecting", "incomplete"]);
-  assert.match(f.summaries.at(-1).body, /the final result could not be confirmed/);
+  assert.match(f.summaries.at(-1).body, /The final result could not be confirmed/);
   assert.doesNotMatch(f.summaries.at(-1).body, /summary write could not be discovered/);
   assert.match(f.read("report.md"), /summary write could not be discovered/);
   assert.equal(f.calls.some(([op, , , state]) => op === "status" && state === "clean"), false);

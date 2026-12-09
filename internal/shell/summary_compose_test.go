@@ -63,7 +63,7 @@ func TestComposeSummaryTextIsTheTextARunWouldWrite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "**Review incomplete.**\n\nHead `aaaaaaa` against target `bbbbbbb`.\n\nThis head has not been judged: the review was stopped."
+	want := "**Review incomplete.**\n\nHead `aaaaaaa` against target `bbbbbbb`.\n\nThe review was stopped."
 	if text != want {
 		t.Fatalf("composed %q, want %q", text, want)
 	}
@@ -92,7 +92,7 @@ func TestComposeSummaryTextCarriesTheKeptWalkthroughAndTheRepositorysLayout(t *t
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "This head has not been judged.\n\n---\n\n### Walkthrough of `ccccccc`\n\nThe parser learns to read empty tokens."
+	want := "Head `aaaaaaa` against target `bbbbbbb`.\n\n---\n\n### Walkthrough of `ccccccc`\n\nThe parser learns to read empty tokens."
 	if !strings.Contains(text, want) {
 		t.Fatalf("composed %q, want it to hold %q", text, want)
 	}

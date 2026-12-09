@@ -85,10 +85,11 @@ test("a part with nothing to say leaves no gap", () => {
     "**No blocking findings.**\n\nHead `aaaaaaa` against target `bbbbbbb`.");
 });
 
-test("an incomplete head shows why it was not judged", () => {
-  assert.match(summary({ state: INCOMPLETE, head, target, condition: "a verifier did not finish" }),
-    /\n\nThis head has not been judged: a verifier did not finish\.$/);
-  assert.match(summary({ state: INCOMPLETE, head, target }), /\n\nThis head has not been judged\.$/);
+test("an incomplete summary describes the attempt without a verdict on the head", () => {
+  const incomplete = "**Review incomplete.**\n\nHead `aaaaaaa` against target `bbbbbbb`.";
+  assert.equal(summary({ state: INCOMPLETE, head, target, condition: "a verifier did not finish" }),
+    `${incomplete}\n\nA verifier did not finish.`);
+  assert.equal(summary({ state: INCOMPLETE, head, target }), incomplete);
   assert.doesNotMatch(summary({ state: CLEAN, head, target, condition: "left over" }), /left over/);
 });
 
@@ -263,7 +264,7 @@ test("the text with no template is every part that renders, in the shipped order
   assert.match(plainSummary({ state: CHANGES_REQUESTED, head, target, sections: [{ kind: BRIEF, name: ".review/security.md", findings: 2 }] }).text,
     /\| Brief `\.review\/security\.md` \| 2 \|/);
   assert.match(plainSummary({ state: INCOMPLETE, head, target, condition: "a verifier did not finish" }).text,
-    /This head has not been judged: a verifier did not finish\.$/);
+    /A verifier did not finish\.$/);
   const outstanding = Array.from({ length: 400 }, (_, index) => ({ path: `pkg/${"p".repeat(83)}.go`, line: index + 1, head: raisedOn, title: "t".repeat(60) }));
   const sections = Array.from({ length: 50 }, (_, index) => ({ kind: BRIEF, name: `.review/b-${index}.md`, findings: 1 }));
   const { text, problems } = plainSummary({ state: CHANGES_REQUESTED, head, target, outstanding, sections });

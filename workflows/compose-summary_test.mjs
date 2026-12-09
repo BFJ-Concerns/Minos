@@ -27,7 +27,7 @@ test("a head no run holds gets the text a run would write of it", () => {
   const facts = { condition: "the review was stopped" };
   const answer = requestedSummary({ state: INCOMPLETE, head, target, facts }, {});
   assert.deepEqual(answer, { text: summaryText({ env: {}, head, target }, INCOMPLETE, facts).text });
-  assert.match(answer.text, /^\*\*Review incomplete\.\*\*\n\nHead `aaaaaaa` against target `bbbbbbb`\.\n\nThis head has not been judged: the review was stopped\.$/);
+  assert.match(answer.text, /^\*\*Review incomplete\.\*\*\n\nHead `aaaaaaa` against target `bbbbbbb`\.\n\nThe review was stopped\.$/);
 });
 
 test("the kept walkthrough and the repository's own layout are in the text", (t) => {
@@ -47,7 +47,7 @@ test("the kept walkthrough and the repository's own layout are in the text", (t)
     [RECORD_VARIABLE]: record,
   });
   assert.equal(problem, undefined);
-  assert.match(text, /This head has not been judged\.\n\n---\n\n### Walkthrough of `ccccccc`\n\nThe parser learns to read empty tokens\./);
+  assert.match(text, /Head `aaaaaaa` against target `bbbbbbb`\.\n\n---\n\n### Walkthrough of `ccccccc`\n\nThe parser learns to read empty tokens\./);
 });
 
 test("what the layout gave way on is the answer's problem and costs no text", () => {
