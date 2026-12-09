@@ -432,8 +432,12 @@ systemctl --user start minos-sweep.service   # run a sweep pass now
   [setup](docs/deployment.md#serving-run-status-to-an-operator-surface).
 - With an archive host configured, each run's transcripts and run records
   stream to it over SSH as a zstd tarball.
-- With a failure ledger configured, the sweep records summaries of failed
-  runs in the ledger's `FAILURES.md`.
+- A run that fails or ends incomplete writes a line to the failure log
+  `MINOS_FAILURE_LOG` names. Where a run's driver ended without recording
+  its failure, as when it crashed, the sweep writes a digest of the
+  evidence the run left, to the ledger's `FAILURES.md` where a failure
+  ledger is configured and to `runs.failure-log` otherwise:
+  [how runs and the sweep behave](docs/deployment.md#how-runs-and-the-sweep-behave).
 
 ## Building from source
 
