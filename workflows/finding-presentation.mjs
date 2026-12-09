@@ -303,7 +303,7 @@ export function issueLogEntry(entry, attribution) {
     const source = `${entry.sourceRepository || entry.repository}:${entry.path}`;
     const guidance = entry.origin === "checked-in" ? "checked-in guidance"
       : entry.origin === "configured" ? "configured guidance" : "guidance";
-    return `- **Guidance source misconfiguration: ${source}** — Minos could not read ${guidance} for ${entry.repository} (${entry.reason}). ${attribution}.`;
+    return `- **Guidance source misconfiguration: ${source}** — Could not read ${guidance} for ${entry.repository} (${entry.reason}). ${attribution}.`;
   }
   throw new Error(`unknown entry kind ${String(entry.kind)}`);
 }

@@ -482,8 +482,17 @@ test("an incomplete review or unconfirmed write withdraws the run without a clea
     ]);
     assert.equal(f.read("failure-log").trim().split("\n").length, 1);
     assert.deepEqual(f.summaries.map(({ state }) => state), ["inspecting", "reviewing", "incomplete"]);
-    assert.equal(f.summaries.at(-1).body.trimEnd().split("\n\n")[2], condition);
-    assert.doesNotMatch(f.summaries.at(-1).body, /Minos/);
+    const body = f.summaries.at(-1).body.trimEnd();
+    if (options.priorReviewState === "APPROVED") {
+      assert.equal(body, [
+        "**Review incomplete.**",
+        `Head \`${f.run.head.slice(0, 7)}\` against target \`${target.slice(0, 7)}\`.`,
+        condition,
+      ].join("\n\n"));
+    } else {
+      assert.equal(body.split("\n\n")[2], condition);
+    }
+    assert.doesNotMatch(body, /Minos/);
   }
 });
 

@@ -555,7 +555,7 @@ for (const verdictName of ["clean", "request-changes"]) {
     }]);
     assert.equal(plan.triage.guidanceMisconfigurations, 1);
     assert.match(issueLogEntry(guidance[0], "(PR #4)"),
-      /^- \*\*Guidance source misconfiguration: owner\/guidance:docs\/INTENT\.md\*\* — Minos could not read configured guidance for owner\/repo \(is missing or empty\)\. \(PR #4\)\.$/);
+      /^- \*\*Guidance source misconfiguration: owner\/guidance:docs\/INTENT\.md\*\* — Could not read configured guidance for owner\/repo \(is missing or empty\)\. \(PR #4\)\.$/);
     for (const post of plan.posts) {
       assert.doesNotMatch(read(post.body), /INTENT\.md/);
       assert.doesNotMatch(read(post.comments), /INTENT\.md/);
@@ -587,7 +587,7 @@ for (const [origin, label] of [["checked-in", "checked-in guidance"], ["configur
     assert.equal(result.status, 0, result.stderr);
     const [entry] = readJson(plan.triage.entries);
     assert.equal(issueLogEntry(entry, "(PR #4)"),
-      `- **Guidance source misconfiguration: owner/repo:AGENTS.md** — Minos could not read ${label} for owner/repo (resolves outside its checkout). (PR #4).`);
+      `- **Guidance source misconfiguration: owner/repo:AGENTS.md** — Could not read ${label} for owner/repo (resolves outside its checkout). (PR #4).`);
   });
 }
 
