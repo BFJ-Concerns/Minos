@@ -34,10 +34,15 @@ Open the listener's address in a browser and sign in with the file's content.
 The credential is the whole gate, so keep it as you would the forge token: it
 opens every screen and every enrolled repository's settings. The sidebar's
 **Owner access** entry opens an inactive preview of sign-in for
-individual repository owners. The example grants name fictional owners
-and repositories. The disabled picker lists repositories from the
-deployment's configuration. If a file is rejected, the screen shows the
-error and counts only repositories with valid configuration.
+individual repository owners: none can be granted yet. The example grants
+name fictional owners and repositories, and the disabled picker lists up to
+six repositories from the deployment's configuration. If a repository file
+is rejected, the screen shows the error and counts only repositories with
+valid configuration.
+
+The sign-in screen draws an animated figure behind the sign-in form. It
+pauses while the tab is hidden, and a browser set to reduce motion gets a
+still picture.
 
 - A browser stays signed in for 30 days, and each visit in the second half
   of that time renews it. **Sign out** ends the session in that browser.
@@ -63,7 +68,12 @@ The sidebar groups the screens under **Monitor**, **History**,
 it reads what it shows each time it is opened, from the configuration, the
 runs directory, the archive host or the forge, so it shows what those say
 at that moment. The one exception is the listing of timing sidecars on the
-archive host, behind **Recent runs**, **Timings**, **Run detail** and the
+archive host. A timing sidecar is a run's timing record (its stages,
+workers, outcome and length), which archiving sends to the archive host
+as a `.timings.json` file beside the run's bundle, so it can be read
+without unpacking the bundle; [Set up run
+archiving](deployment.md#set-up-run-archiving) says how to turn archiving
+on. The listing sits behind **Recent runs**, **Timings**, **Run detail** and the
 overview's check of recent runs: it is cached for two minutes by default,
 and **Recent runs** says when the archive host was last listed. Several screens have nothing to show until the deployment
 sets the setting or reaches the host they read:
@@ -81,6 +91,7 @@ sets the setting or reaches the host they read:
 | Failure ledger | `/failures` | `runs.failure-log` and `FAILURES.md` in the `runs.failures-repo` checkout | Either of those set |
 | Crash salvage | `/salvage` | `runs.dir`, the run units, and the same two failure records | Nothing |
 | Settings | `/settings` | `service.toml` and `repos/` | Nothing; changes need write access |
+| Owner access | `/access` | `service.toml` and `repos/` | Nothing; it is a preview |
 
 The shipped `service.toml` sets neither `runs.timings-command` nor
 `runs.recent-timings-command`; [serving run
@@ -183,7 +194,7 @@ worker's time counts up. Each card links to the run in detail.
 
 The workers come from the run's timing record, which `runs.timings-command`
 assembles. Without that setting the card says live worker timings are
-disabled. Where a run's record cannot be read, or the service cannot
+off and links to the setting. Where a run's record cannot be read, or the service cannot
 settle which directory is the run's, its card says so and the screen's
 worker total says how many runs it could not count. With no run in
 progress the screen says every slot is idle.
@@ -233,7 +244,14 @@ has four tabs:
   of the repository, with the default-branch commit it describes and when
   it was recorded. It says where `description.enabled` is off, where no
   description has been written yet, where the last attempt failed, and
-  where the kept record cannot be read.
+  where the kept record cannot be read. With scripts on, a component map
+  beside the description draws up to seven of the components it names in
+  code spans (paths, and names it mentions at least twice), joined by the
+  connections its **How the components connect** and **Layout** sections
+  state. Pointing at or clicking a paragraph picks out the components it
+  names on the map, and the map's components and connections pick out
+  their paragraphs. A
+  description that names fewer than two such components has no map.
 - **Walkthroughs**: the repository's part of the **Walkthroughs** screen.
   Where the repository's records cannot be read, the tab shows the
   failure screen.
@@ -257,8 +275,8 @@ the archive host was last listed: the listing is cached as
 `/runs/recent`'s is, and the same cache serves **Timings**, **Run detail**
 and the overview's check, so a screen opened again within the cache's
 time shows the same answer, or the same error. Without
-`runs.recent-timings-command`, the screen says archived run listings are
-disabled.
+`runs.recent-timings-command`, the screen says run history is not
+configured and links to the setting.
 
 ### Run detail
 
@@ -277,10 +295,16 @@ errors.
 
 ### Kept walkthroughs
 
-The walkthrough kept for each pull request of every enrolled repository,
-the newest first: its overview, the groups of what changed with the files
-each touched, the range the review read, and its sequence diagrams as
-steps. A walkthrough is kept only while the pull request is open (see
+The walkthroughs kept for the pull requests of every enrolled repository,
+listed newest first. The screen opens on the newest; choose another from
+the list to read it. A walkthrough shows its overview, the range the review
+read, the groups of what changed with the files each touched, and its
+sequence diagrams, with the models that wrote them. Without scripts a
+diagram is a numbered list of steps. With scripts on, a diagram of two or
+more participants is drawn as a sequence chart in the list's place:
+clicking an arrow or using the previous and next buttons picks out one
+step, and clicking a participant shows only its exchanges. A
+walkthrough is kept only while the pull request is open (see
 [Walkthroughs](deployment.md#walkthroughs)). With none kept, the screen
 says how many repositories with valid configuration have
 `walkthrough.enabled` on. It reports rejected configuration files and
@@ -305,8 +329,8 @@ host. `destination is not a directory` means the destination its
 `authorized_keys` line names is missing or is not a directory, and
 `could not enumerate destination` that it could not be listed. Its
 `inventory` request uses GNU `find -printf` and `stat -c`. Without
-`runs.recent-timings-command`, the screen says the archive listing is
-disabled.
+`runs.recent-timings-command`, the screen says the archive listing is not
+configured and links to the setting.
 
 ### Timings
 
@@ -318,7 +342,9 @@ a link to its waterfall. The straggler count covers phase records where
 a worker took at least twice the median worker time for the phase and
 at least a minute longer. A run without a recorded duration may show the
 span of its recorded activity and is excluded from the run duration
-percentiles. The screen uses the same listing as **Recent runs**.
+percentiles. The screen uses the same listing as **Recent runs**, and
+without `runs.recent-timings-command` it too says run history is not
+configured and links to the setting.
 
 ### Failure ledger
 
@@ -329,7 +355,8 @@ and week and the stage that failed most this week. Filters narrow by stage
 and a search box by text. The run body writes its entries to the file
 `MINOS_FAILURE_LOG` names, so the screen shows them only while that and
 `runs.failure-log` are the same file, as shipped. With neither setting,
-the screen says no failure ledger is configured.
+the screen says failure logging is not configured and links to
+`runs.failure-log`.
 
 ### Crash salvage
 
@@ -346,11 +373,14 @@ not yet pushed. The reading can be out of date as soon as a sweep starts.
 
 ## Changing settings
 
-**Settings** organises `service.toml` into plain-English sections — first
-the service configuration (identity, capacity, web server, forges, and
-storage), then the defaults inherited by every enrolled repository (review
-behaviour, pull request filtering, feedback, walkthroughs, output, and
-model routing). Each enrolled repository has a settings page of its own,
+**Settings** organises `service.toml` into two sections of named groups.
+**Service configuration** holds the identity and bot account, the web
+server and authentication, each forge, capacity and concurrency, and
+storage, logs and archiving. **Default settings for all repositories**
+holds what every enrolled repository inherits: review behaviour, pull
+request filtering, feedback and filing, walkthroughs and context, output
+and formatting, model routing and specialist overrides. Each enrolled
+repository has a settings page of its own,
 reached from **Repositories** or from the repository-specific settings
 links on **Settings**, showing whether each setting is overridden in the
 repository's file, inherited from `service.toml`, or at its built-in
@@ -360,7 +390,11 @@ next level out applies again. Each expanded setting also shows the key
 and file a hand edit would change — a repository default on **Settings**
 sits under `repositories.` in `service.toml`, except the model routing,
 which sits at the top level — and the search box matches plain-English
-names, descriptions, and keys alike. A model routing role left unset shows
+names, descriptions, and keys alike. Buttons beside it narrow the list to
+the settings a file sets, those at their default, or, on a repository's
+page, those it takes from `service.toml`. A repository's page also has an
+**Execution** group for the supervisor script its runs start with. A model
+routing role left unset shows
 the route it takes on this deployment, read from the engine seeds
 `run-body.env` in the configuration directory sets; where that file names
 neither, the card gives the route with both engines and the route with one.
