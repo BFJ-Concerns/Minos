@@ -660,7 +660,7 @@
     var host = opts.host;
     var nodes = opts.nodes;
     var edges = opts.edges;
-    if (!host || nodes.length < 2 || !edges.length) return null;
+    if (!host || nodes.length < 2) return null;
 
     var state = {
       nodeEls: Object.create(null),
@@ -719,40 +719,41 @@
         }
       });
 
-      var startId = edges[0].fromId;
-      for (var ni = 0; ni < nodes.length; ni++) {
-        if (inDeg[nodes[ni].id] === 0) {
-          startId = nodes[ni].id;
-          break;
+      // Free prose can name components without giving us a direction we
+      // can confidently draw. Keep those components selectable in the map.
+      var startId = null;
+      var rows = [];
+      if (edges.length) {
+        startId = edges[0].fromId;
+        for (var ni = 0; ni < nodes.length; ni++) {
+          if (inDeg[nodes[ni].id] === 0 && out[nodes[ni].id].length) {
+            startId = nodes[ni].id;
+            break;
+          }
+        }
+
+        byId[startId].layer = 0;
+        var queue = [startId];
+        while (queue.length) {
+          var current = byId[queue.shift()];
+          (rows[current.layer] ||= []).push(current);
+          out[current.id].forEach(function (id) {
+            if (byId[id].layer === -1) {
+              byId[id].layer = current.layer + 1;
+              queue.push(id);
+            }
+          });
         }
       }
 
-      byId[startId].layer = 0;
-      var q = [startId];
-      while (q.length) {
-        var cid = q.shift();
-        var cLayer = byId[cid].layer;
-        out[cid].forEach(function (nxt) {
-          if (byId[nxt].layer === -1) {
-            byId[nxt].layer = cLayer + 1;
-            q.push(nxt);
-          }
-        });
-      }
+      var unplaced = nodes.map(function (node) { return byId[node.id]; })
+        .filter(function (node) { return node.layer === -1; });
+      while (unplaced.length) rows.push(unplaced.splice(0, 2));
 
-      var maxLayer = 0;
-      nodes.forEach(function (nd) {
-        if (byId[nd.id].layer > maxLayer) maxLayer = byId[nd.id].layer;
+      rows.forEach(function (row, layer) {
+        row.sort(function (a, b) { return a.index - b.index; });
+        row.forEach(function (node) { node.layer = layer; });
       });
-      nodes.forEach(function (nd) {
-        if (byId[nd.id].layer === -1) byId[nd.id].layer = maxLayer + 1;
-        if (byId[nd.id].layer > maxLayer) maxLayer = byId[nd.id].layer;
-      });
-
-      var rows = [];
-      for (var r = 0; r <= maxLayer; r++) rows.push([]);
-      nodes.forEach(function (nd) { rows[byId[nd.id].layer].push(byId[nd.id]); });
-      rows = rows.filter(function (arr) { return arr.length > 0; });
 
       var backCount = 0;
       var skipCount = 0;
@@ -1224,11 +1225,6 @@
       edge.blockEl = block;
       edges.push(edge);
     });
-
-    if (edges.length < 1) {
-      stage.hidden = true;
-      return;
-    }
 
     var graphNodes = candidates.map(function (c) { return { id: c.token, label: c.token }; });
     var pinned = null;

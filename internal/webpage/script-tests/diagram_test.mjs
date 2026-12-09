@@ -101,10 +101,11 @@ test("a passive call reverses mention order and a same-row arrow arrives on the 
       <p><code>alpha/</code> calls <code>gamma/</code>.</p>
       <p><code>beta/</code> calls <code>gamma/</code>.</p>
       <p><code>gamma/</code> calls <code>beta/</code>.</p>
-      <p><code>alpha/</code> and <code>beta/</code> share a setting.</p>`;
+      <p><code>alpha/</code> and <code>beta/</code> share a setting with <code>settings/</code>.</p>`;
   });
   const edges = page.document.querySelectorAll("[data-schematic-edge]");
   assert.equal(edges.length, 4);
+  assert.ok(page.document.querySelector('[data-schematic-node="settings/"]'));
   assert.match(edges[0].getAttribute("aria-label"), /^alpha\/ to beta\//);
 
   const node = (name) => page.document.querySelector('[data-schematic-node="' + name + '/"]');
@@ -121,4 +122,52 @@ test("a passive call reverses mention order and a same-row arrow arrives on the 
   };
   check(edges[2], node("gamma"), 1);
   check(edges[3], node("beta"), -1);
+});
+
+test("kept descriptions with free prose retain a selectable component map", async () => {
+  const records = [
+    {
+      name: "Trail totals",
+      layout: "<code>trail.py</code>, <code>trail_cli.py</code> and <code>tests/test_trail.py</code>",
+      prose: "<code>trail_cli.py</code> and <code>tests/test_trail.py</code> both import with <code>from trail import total_distance</code>.",
+      next: "<code>argparse</code> converts each argument to <code>float</code> before <code>trail.py</code> sees it.",
+      component: "trail_cli.py",
+    },
+    {
+      name: "Water tank",
+      layout: "<code>inlet.py</code>, <code>outlet.py</code>, <code>alarm.py</code> and <code>gauge.py</code>",
+      prose: "The only import between modules is <code>gauge.py</code> importing <code>low_water</code> from <code>alarm</code>.",
+      next: "<code>alarm.py</code> checks the reserve. The status strings are written literally in <code>gauge.py</code>.",
+      component: "gauge.py",
+    },
+  ];
+  for (const record of records) {
+    const page = runDiagram(description, (document) => {
+      document.querySelector(".description-doc").innerHTML = `
+        <h2>Layout</h2><p>${record.layout}</p>
+        <h2>How the components connect</h2>
+        <p>${record.prose}</p><p>${record.next}</p>`;
+    });
+    const map = page.document.querySelector("[data-desc-map-stage]");
+    const node = '[data-schematic-node="' + record.component + '"]';
+    assert.equal(map.hidden, false, record.name);
+    assert.equal(map.querySelectorAll("[data-schematic-edge]").length, 0, record.name);
+    page.click(map.querySelector(node));
+    assert.equal(map.querySelector(".schematic-caption").textContent, record.component);
+    assert.ok(page.document.querySelectorAll(".desc-linked-block.is-linked").length > 1);
+
+    page.window.dispatchEvent(new Event("resize"));
+    await page.advance(150);
+    assert.ok(map.querySelector(node + ".is-linked"));
+    press(page.document.body, "Escape");
+    assert.equal(map.querySelectorAll(".is-linked").length, 0);
+  }
+});
+
+test("a description with fewer than two components keeps its prose without a map", () => {
+  const page = runDiagram(description, (document) => {
+    document.querySelector(".description-doc").innerHTML = "<p><code>trail.py</code> adds distances.</p>";
+  });
+  assert.equal(page.document.querySelector("[data-desc-map-stage]").hidden, true);
+  assert.equal(page.document.querySelector(".description-doc").textContent, "trail.py adds distances.");
 });
