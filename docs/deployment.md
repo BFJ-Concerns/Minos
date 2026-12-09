@@ -21,7 +21,9 @@ default routing uses both engines: `claude-opus-5-5` on Claude Code, and
 `gpt-6.2-sol` and `gpt-6.1-sol` on Codex. That takes a Claude Code
 subscription or gateway credential for the Claude engine, and a Codex
 (ChatGPT) account or a model provider Codex can reach, such as a gateway,
-for the Codex engine. A host with only one engine
+for the Codex engine. Where the Antigravity CLI (`agy`) is provisioned
+as well, the walkthrough's diagram tracing takes `gemini-4-neon` on it,
+which takes a Google account signed in to that CLI. A host with only one engine
 provisioned runs every role on it, and so checks no finding with a family
 other than the one that proposed it. The default pairs the families
 because a verifier from the proposer's own family measurably prefers that
@@ -42,7 +44,7 @@ source of the enrolled repositories, and so does the provider of the
 are enabled, since that stage clones and reads the default branch outside
 any run. With the default routing and both engines provisioned, that is
 both: the review agents and judgement stages read the diff and the repository's files through their
-engine, and the description stage reads the default branch's files, so Anthropic, OpenAI or a gateway
+engine, and the description stage reads the default branch's files, so Anthropic, OpenAI, Google or a gateway
 in between sees that source. The run archives carry it too. Each archive
 holds the run's Claude transcripts, Codex rollouts and Ensemble records, and
 those hold the source the agents read, so the archive host and its
@@ -120,7 +122,7 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
 3. Run `scripts/install-review-runtime /opt/minos`. Before installing
    anything it checks the host's tools against
    `scripts/expected-tool-versions`: it stops, naming every gap, when a
-   required tool check fails, neither engine CLI is installed, or the review
+   required tool check fails, no engine CLI is installed, or the review
    runtime refuses to start under the installed Node. For tools with a
    recommended minimum, it warns about older or unrecognised versions.
    It then installs the complete test-free
@@ -170,8 +172,8 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
 
    - the run body starts `/opt/minos/workflows/run-driver.mjs` in the
      standard install. Set `MINOS_RUN_DRIVER` if the driver is installed
-     elsewhere. Review workers and judgement stages resolve `claude`
-     and `codex` through the inherited PATH (the `environment.d` file
+     elsewhere. Review workers and judgement stages resolve `claude`,
+     `codex` and `agy` through the inherited PATH (the `environment.d` file
      from step 2), which must reach every engine the deployment runs;
    - set `MINOS_CLAUDE_CONFIG_SEED` to a directory containing known-good,
      non-interactive Claude configuration to provision Claude. Install
@@ -183,8 +185,18 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
      to run without the Codex engine: an engine is provisioned exactly
      when its seed is named, and the workflows route every role by what is
      provisioned (`[routing]` in `service.toml` names any role the operator
-     pins; unset roles pair the families when both are provisioned and
-     run on the one engine otherwise); and
+     pins; unset roles pair the families when Claude and Codex are both
+     provisioned and run on the one of them provisioned otherwise);
+   - set `MINOS_AGY_CONFIG_SEED` to the `.gemini` directory of a signed-in
+     Antigravity CLI (below) to provision `agy`, Google's Antigravity CLI,
+     or leave it unset to run without it. Minos reaches Gemini only
+     through that CLI, signed in on the machine that runs it: no gateway
+     or other client stands in for it. Where `agy` is provisioned, the
+     walkthrough's diagram tracing runs on it, on `gemini-4-neon` at
+     `xhigh`, unless `[routing]` names another route for
+     `walkthrough-diagrams`; any other role runs on `agy` only where
+     `[routing]` names it, or where neither Claude nor Codex is
+     provisioned; and
    - check that `MINOS_REVIEW_WORKFLOW`, `MINOS_SETUP_WORKSPACE`,
    `MINOS_ARCHIVE_RUN` and the
    other installed paths match the deployment. Configure `archive.env` with
@@ -381,24 +393,28 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    percentage of the run ceiling (1–100, default 85); the watch signals after
    two consecutive samples of anonymous memory plus swap at that threshold.
    With a higher concurrency cap, raise the envelope toward the runs'
-   combined peak, measured as below. Each run paces `ensemble.concurrency-claude` and
-   `concurrency-codex` workers of its own (the loader defaults each one left
-   unset to 2; the shipped example comments both at 2).
+   combined peak, measured as below. Each run paces `ensemble.concurrency-claude`,
+   `concurrency-codex` and `concurrency-agy` workers of its own (the loader
+   defaults each one left unset to 2; the shipped example comments each at 2).
    `ensemble.agent-ceiling` optionally caps a workflow's agents across
-   both engines together; unset, the runtime applies no combined cap (the
+   all engines together; unset, the runtime applies no combined cap (the
    shipped example comments an illustrative value of 4).
 
    `[routing]` maps each workflow role — `exploration`, `proposer`,
    `verifier`, `brief-planner`, `judgement`, `description`,
    `walkthrough`, `walkthrough-diagrams` — to an
-   engine, model and effort. A role left unset defaults at run time: with
-   both engines provisioned, proposing and planning roles (`exploration`,
-   `proposer`, `brief-planner`) and `walkthrough-diagrams` run on Codex,
-   and the `verifier`, `judgement`, `description` and `walkthrough` on
-   Claude. With one engine provisioned, every
-   role runs on it. A role on
+   engine — `claude`, `codex` or `agy` — model and effort. A role left
+   unset defaults at run time. With `agy` provisioned,
+   `walkthrough-diagrams` runs on it. With Claude and Codex both
+   provisioned, proposing and planning roles (`exploration`, `proposer`,
+   `brief-planner`) and `walkthrough-diagrams` where `agy` is not
+   provisioned run on Codex, and the `verifier`, `judgement`,
+   `description` and `walkthrough` on Claude. With only one of Claude and
+   Codex provisioned, every other role runs on it, and with neither, on
+   `agy`. A role on
    Claude defaults to `claude-opus-5-5`; on Codex the `proposer` defaults to
-   `gpt-6.2-sol` and every other role to `gpt-6.1-sol`. Default effort is
+   `gpt-6.2-sol` and every other role to `gpt-6.1-sol`; on `agy` every role
+   defaults to `gemini-4-neon`. Default effort is
    `high` for `exploration` and `brief-planner`, `xhigh` for `walkthrough` and
    `walkthrough-diagrams`, and `medium` for `proposer`,
    `verifier`, `judgement` and `description`. `judgement` is the role
@@ -408,7 +424,8 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    `walkthrough` and `walkthrough-diagrams` the roles of the two stages
    that write a pull request's [walkthrough](#walkthroughs). An effort is one of the Ensemble
    runtime's levels: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`
-   or `max`. The verifier's routing also carries
+   or `max`; `agy` refuses at dispatch a level its model does not offer,
+   and Gemini Neon offers `low` to `xhigh`. The verifier's routing also carries
    the leg that merges findings one fix would resolve before they are
    verified. A finding a verifier raises while checking another is
    verified on the `proposer`'s routing when that runs on the other engine,
@@ -480,8 +497,12 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
 
    Provision a seed directory for each engine the deployment uses. Each
    run copies the seeds into its private `HOME`: Claude state goes to
-   `$HOME/.claude` and Codex state to `$HOME/.codex`. Workers launch with
-   their skill surfaces stripped. For a provisioned Claude engine,
+   `$HOME/.claude`, Codex state to `$HOME/.codex` and Antigravity state to
+   `$HOME/.gemini`. Claude and Codex workers launch with their skills and
+   subagents withheld. The runtime knows no way to withhold them from an
+   `agy` worker, so an `agy` worker has whatever skills, rules and MCP
+   servers its seed holds, and the skills and subagents `agy` has built
+   in. For a provisioned Claude engine,
    Minos writes `$HOME/.claude/.claude.json` with onboarding consent,
    bypass-permissions consent and trust for the resolved repository clone.
    Ensemble's Claude background workers launch from that clone. Store seed
@@ -509,6 +530,21 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    CODEX_HOME=/etc/minos/codex-config-seed codex login --device-auth
    CODEX_HOME=/etc/minos/codex-config-seed codex login status
    ```
+
+   The Antigravity CLI offers no variable that moves its configuration
+   directory, so sign it in under a home of its own. The seed is the
+   `.gemini` directory that sign-in leaves there, which is the path the
+   shipped `run-body.env` names in its commented
+   `MINOS_AGY_CONFIG_SEED` line:
+
+   ```sh
+   sudo install -d -m 700 -o "$USER" /etc/minos/agy-config-seed
+   HOME=/etc/minos/agy-config-seed agy   # sign in, then quit
+   ```
+
+   Sign in under a home made for the seed, never by copying your own
+   `~/.gemini`: whatever rules, skills and MCP servers a seed holds
+   reach every `agy` worker.
 
    Make only the seeds for the engines the deployment runs. With gateway
    authentication, the Claude seed needs no sign-in: the gateway settings

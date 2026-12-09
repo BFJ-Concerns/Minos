@@ -249,6 +249,7 @@ func SpawnRun(ctx context.Context, cfg ServiceConfig, repo RepoConfig, facts Fac
 		"MINOS_STATUS_CONTEXT":             cfg.Service.StatusContext,
 		"ENSEMBLE_CONCURRENCY_CLAUDE":      strconv.Itoa(cfg.Ensemble.ConcurrencyClaude),
 		"ENSEMBLE_CONCURRENCY_CODEX":       strconv.Itoa(cfg.Ensemble.ConcurrencyCodex),
+		"ENSEMBLE_CONCURRENCY_AGY":         strconv.Itoa(cfg.Ensemble.ConcurrencyAgy),
 	}
 	// Structured knobs cross into the run as one JSON value each, always
 	// present: an empty guidance list is exported as [] so the run script

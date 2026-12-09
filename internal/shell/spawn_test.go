@@ -764,6 +764,7 @@ func TestSpawnRunExportsRunContractAndHardTimeout(t *testing.T) {
 	cfg.Service.StatusContext = "Review Bot"
 	cfg.Ensemble.ConcurrencyClaude = 10
 	cfg.Ensemble.ConcurrencyCodex = 6
+	cfg.Ensemble.ConcurrencyAgy = 4
 	cfg.Ensemble.AgentCeiling = 12
 	cfg.Forges = map[string]ForgeConfig{
 		"forgejo": {APIBase: "http://forge.local", CredentialFile: "/etc/minos/forge.token"},
@@ -844,6 +845,7 @@ func TestSpawnRunExportsRunContractAndHardTimeout(t *testing.T) {
 		`MINOS_CONCERN_ROUTING={"security":{"engine":"claude","effort":"high"}}`,
 		"ENSEMBLE_CONCURRENCY_CLAUDE=10",
 		"ENSEMBLE_CONCURRENCY_CODEX=6",
+		"ENSEMBLE_CONCURRENCY_AGY=4",
 		"ENSEMBLE_AGENT_CEILING=12",
 	} {
 		name, want, _ := strings.Cut(value, "=")

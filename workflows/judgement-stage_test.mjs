@@ -82,6 +82,17 @@ test("the judgement workflow sends the prompt it was handed on the stage's routi
   });
 });
 
+test("a judgement stage routed to agy is dispatched withholding nothing, which agy cannot do", async () => {
+  const { calls } = await invokeWorkflow(script, {
+    ...workflowArgs,
+    routing: { engine: "agy", model: "gemini-4-neon", effort: "xhigh" },
+  }, () => ({ choice: "this" }));
+
+  assert.equal(calls[0].opts.engine, "agy");
+  assert.equal(calls[0].opts.model, "gemini-4-neon");
+  assert.deepEqual(calls[0].opts.strip, []);
+});
+
 test("the judgement workflow names the model that answered, which may be another than the one routed", async () => {
   const { result } = await invokeWorkflow(script, workflowArgs, (label) => ({
     identityEnvelope: {

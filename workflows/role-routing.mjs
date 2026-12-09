@@ -1,9 +1,8 @@
 // Resolves which engine, model and effort each workflow role runs on.
 // The service exports the operator's explicit choices as MINOS_ROUTING and
 // the run body exports the engines whose auth it seeded as
-// MINOS_PROVISIONED_ENGINES; an unset role defaults to the cross-family
-// pairing when both engines are provisioned and to the one provisioned
-// engine otherwise. The input builders attach the resolved table to every
+// MINOS_PROVISIONED_ENGINES; an unset role defaults by `defaultEngine`
+// below. The input builders attach the resolved table to every
 // workflow's arguments, so no workflow carries an engine or model of its
 // own — a workflow that received no routing fails before dispatch.
 
@@ -18,13 +17,15 @@ export const ROLES = [
   "exploration", "proposer", "verifier", "brief-planner", "judgement", "description",
   "walkthrough", "walkthrough-diagrams",
 ];
-export const ENGINES = ["claude", "codex"];
+// `agy` is Google's Antigravity CLI, the one way Minos reaches Gemini: the
+// runtime drives the CLI signed in on the machine, never another client.
+export const ENGINES = ["claude", "codex", "agy"];
 // The Ensemble runtime's canonical effort domain; the Go loader validates the
 // configured value against the same list, so nothing the run receives can be
 // refused at dispatch, and a test holds both to the vendored runtime's.
 export const EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
 
-const DEFAULT_MODEL = { claude: "claude-opus-5-5", codex: "gpt-6.1-sol" };
+const DEFAULT_MODEL = { claude: "claude-opus-5-5", codex: "gpt-6.1-sol", agy: "gemini-4-neon" };
 // GPT-6.2 Sol keeps proposal costs down. Claude Opus verifies the findings
 // and grades their severity. Both run at medium effort by default.
 const PAIRED_MODEL = { proposer: { codex: "gpt-6.2-sol" } };
@@ -46,9 +47,8 @@ const DEFAULT_EFFORT = {
 // and checked by none. The walkthrough is published prose checked by none
 // and takes Claude as well; its diagrams are a tracing of the code, a
 // read-and-report leg, which Codex takes. The project's owner chose Claude
-// Opus for the first and Gemini Neon for the second, both at xhigh; Neon
-// runs on an engine ENGINES does not hold, so until it does the tracing
-// defaults to the other provisioned family.
+// Opus for the first and Gemini Neon for the second, both at xhigh, so the
+// tracing takes agy wherever agy is provisioned (PREFERRED_ENGINE).
 const PAIRED_ENGINE = {
   exploration: "codex",
   proposer: "codex",
@@ -59,6 +59,30 @@ const PAIRED_ENGINE = {
   walkthrough: "claude",
   "walkthrough-diagrams": "codex",
 };
+
+// A role whose preferred engine is provisioned takes it ahead of the
+// pairing.
+const PREFERRED_ENGINE = { "walkthrough-diagrams": "agy" };
+
+// The engine an unset role takes: its preferred engine where that is
+// provisioned; the Claude–Codex pairing where both are; otherwise the first
+// provisioned engine in ENGINES order, so agy takes a role only where
+// neither Claude nor Codex is provisioned.
+export function defaultEngine(role, provisioned) {
+  const preferred = PREFERRED_ENGINE[role];
+  if (preferred && provisioned.includes(preferred)) return preferred;
+  if (provisioned.includes("claude") && provisioned.includes("codex")) return PAIRED_ENGINE[role];
+  return ENGINES.find((engine) => provisioned.includes(engine));
+}
+
+// The capabilities a leg on engine is dispatched without. A leg goes
+// without skills and subagents wherever its engine can withhold them. The
+// runtime knows no way to withhold them from one agy session and refuses
+// the request there, so a leg on agy withholds nothing; what that leg
+// can reach is what the run's agy seed gives it.
+export function withheldCapabilities(engine) {
+  return engine === "agy" ? [] : ["skills", "agents"];
+}
 
 export function defaultModel(role, engine) {
   return (PAIRED_MODEL[role] && PAIRED_MODEL[role][engine]) || DEFAULT_MODEL[engine];
@@ -87,14 +111,13 @@ export function resolveRouting({ configured = {}, provisioned }) {
     throw new Error("routing must be an object keyed by role");
   for (const role of Object.keys(configured))
     if (!ROLES.includes(role)) throw new Error(`routing.${role} is not a workflow role`);
-  const bothProvisioned = ENGINES.every((engine) => provisioned.includes(engine));
   const routing = {};
   for (const role of ROLES) {
     const entry = configured[role];
     assertConfiguredRole(role, entry);
     const engine = entry && entry.engine !== undefined
       ? entry.engine
-      : (bothProvisioned ? PAIRED_ENGINE[role] : provisioned[0]);
+      : defaultEngine(role, provisioned);
     if (!provisioned.includes(engine))
       throw new Error(`routing.${role}.engine names ${engine}, which this deployment has not provisioned`);
     routing[role] = {

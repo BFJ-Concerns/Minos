@@ -248,7 +248,7 @@
 <option value=""{{if eq .Routing.Engine ""}} selected{{end}}>Default</option>
 {{- $curEngine := .Routing.Engine}}
 {{- range .Routing.EngineOptions}}
-<option value="{{.}}"{{if eq . $curEngine}} selected{{end}}>{{if eq . "claude"}}Claude{{else if eq . "codex"}}Codex{{else}}{{.}}{{end}}</option>
+<option value="{{.Value}}"{{if eq .Value $curEngine}} selected{{end}}>{{.Label}}</option>
 {{- end}}
 </select>
 </div>

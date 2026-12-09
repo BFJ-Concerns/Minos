@@ -166,14 +166,16 @@ signature-header = "X-Forgejo-Signature"
 # Workflow role routing: which engine, model and effort each role runs on.
 # Roles: exploration, proposer, verifier, brief-planner, judgement,
 # description, walkthrough and walkthrough-diagrams.
-# With both engines provisioned, proposing and planning roles default to
-# Codex. The proposer uses gpt-6.2-sol at medium effort. Planning roles
-# use gpt-6.1-sol at high effort.
+# An engine is claude, codex or agy (the Antigravity CLI, Gemini).
+# With Claude and Codex both provisioned, proposing and planning roles
+# default to Codex. The proposer uses gpt-6.2-sol at medium effort.
+# Planning roles use gpt-6.1-sol at high effort.
 # The verifier, the judgement stages and the description stage default to
 # Claude at medium effort (claude-opus-5-5). The walkthrough defaults to
-# Claude and its diagrams to Codex (gpt-6.1-sol), both at xhigh effort.
-# With one engine provisioned
-# every role runs on it. The verifier's routing also carries the finding
+# Claude at xhigh effort, and its diagrams to agy (gemini-4-neon) at xhigh
+# where agy is provisioned, otherwise to Codex (gpt-6.1-sol) at xhigh.
+# With only one of Claude and Codex provisioned every other role runs on
+# it, and with neither, on agy. The verifier's routing also carries the finding
 # merge. A model needs its engine named.
 #
 # A specialist concern (failure, fit, logic, security, tests) proposes on the
@@ -225,8 +227,9 @@ archive-command = "/opt/minos/run-body/archive-run"
 # engine's allowance and the box's memory.
 # concurrency-claude = 2
 # concurrency-codex = 2
-# Caps a workflow's live agents across both engines together. Unset, there
+# concurrency-agy = 2
+# Caps a workflow's live agents across all engines together. Unset, there
 # is no combined cap: only the per-engine limits above apply. Setting it
-# bounds a run's total agents; raising it lets more run at once across both
+# bounds a run's total agents; raising it lets more run at once across
 # engines, up to the per-engine limits.
 # agent-ceiling = 4

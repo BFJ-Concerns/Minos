@@ -127,10 +127,9 @@ var forgeSettings = []Setting{
 }
 
 // routingRoleRoute is the route role-routing.mjs gives an unset role on
-// engine: with both engines provisioned, the role's paired engine; with one,
-// that engine.
+// engine.
 func routingRoleRoute(role, engine string) string {
-	model := map[string]string{"claude": "claude-opus-5-5", "codex": "gpt-6.1-sol"}[engine]
+	model := map[string]string{"claude": "claude-opus-5-5", "codex": "gpt-6.1-sol", "agy": "gemini-4-neon"}[engine]
 	if role == "proposer" && engine == "codex" {
 		model = "gpt-6.2-sol"
 	}
@@ -145,7 +144,7 @@ func routingRoleRoute(role, engine string) string {
 }
 
 // routingRolePairedEngine is the engine role-routing.mjs pairs role with
-// when both engines are provisioned.
+// when Claude and Codex are both provisioned.
 func routingRolePairedEngine(role string) string {
 	switch role {
 	case "exploration", "proposer", "brief-planner", "walkthrough-diagrams":
@@ -155,6 +154,36 @@ func routingRolePairedEngine(role string) string {
 	}
 }
 
+// routingRolePreferredEngine is the engine role-routing.mjs gives role
+// ahead of the pairing wherever that engine is provisioned, or "" where
+// the role has none.
+func routingRolePreferredEngine(role string) string {
+	if role == "walkthrough-diagrams" {
+		return "agy"
+	}
+	return ""
+}
+
+// routingRoleEngine is the engine an unset role takes on a deployment
+// provisioning engines, as defaultEngine in workflows/role-routing.mjs
+// decides it: the role's preferred engine where provisioned, the pairing
+// where Claude and Codex both are, and otherwise the first provisioned
+// engine in routingEngines order.
+func routingRoleEngine(role string, engines []string) string {
+	if preferred := routingRolePreferredEngine(role); preferred != "" && slices.Contains(engines, preferred) {
+		return preferred
+	}
+	if slices.Contains(engines, "claude") && slices.Contains(engines, "codex") {
+		return routingRolePairedEngine(role)
+	}
+	for _, engine := range routingEngines {
+		if slices.Contains(engines, engine) {
+			return engine
+		}
+	}
+	return ""
+}
+
 // EngineTitle is engine as the settings name it.
 func EngineTitle(engine string) string {
 	switch engine {
@@ -162,29 +191,36 @@ func EngineTitle(engine string) string {
 		return "Claude"
 	case "codex":
 		return "Codex"
+	case "agy":
+		return "Antigravity"
 	default:
 		return engine
 	}
 }
 
 // routingRoleDefault is the route an unset role takes on a deployment
-// provisioning the given engines, or both routes it can take where which
+// provisioning the given engines, or the routes it can take where which
 // engines are provisioned is not known.
 func routingRoleDefault(role string, provisioning engineProvisioning) string {
-	paired := routingRolePairedEngine(role)
-	other := "claude"
-	if paired == "claude" {
-		other = "codex"
+	if !provisioning.Known {
+		paired := routingRolePairedEngine(role)
+		other := "claude"
+		if paired == "claude" {
+			other = "codex"
+		}
+		routes := fmt.Sprintf("%s with Claude and Codex provisioned, or %s with %s and not %s",
+			routingRoleRoute(role, paired), routingRoleRoute(role, other), EngineTitle(other), EngineTitle(paired))
+		if preferred := routingRolePreferredEngine(role); preferred != "" {
+			return fmt.Sprintf("%s with %s provisioned; otherwise %s",
+				routingRoleRoute(role, preferred), EngineTitle(preferred), routes)
+		}
+		return routes
 	}
-	switch {
-	case !provisioning.Known:
-		return fmt.Sprintf("%s with both engines provisioned, or %s with only %s",
-			routingRoleRoute(role, paired), routingRoleRoute(role, other), EngineTitle(other))
-	case len(provisioning.Engines) == 1:
-		return routingRoleRoute(role, provisioning.Engines[0]) + ", the one engine run-body.env provisions"
-	default:
-		return routingRoleRoute(role, paired)
+	route := routingRoleRoute(role, routingRoleEngine(role, provisioning.Engines))
+	if len(provisioning.Engines) == 1 {
+		return route + ", the one engine run-body.env provisions"
 	}
+	return route
 }
 
 func routingRoleCopy(role string) (title, about string) {
@@ -244,6 +280,7 @@ func settingsCatalogue(provisioning engineProvisioning) []Setting {
 		serviceSetting("runs.duration-ceiling", "Maximum run duration", "Time limit before an active run is stopped, written as a Go duration (for example 12h or 90m).", defaultRunDurationCeiling, TextForm),
 		serviceSetting("ensemble.concurrency-claude", "Concurrent Claude agents", "Maximum number of Claude agents a single review workflow may run at the same time.", strconv.Itoa(defaultEngineConcurrency), NumberForm),
 		serviceSetting("ensemble.concurrency-codex", "Concurrent Codex agents", "Maximum number of Codex agents a single review workflow may run at the same time.", strconv.Itoa(defaultEngineConcurrency), NumberForm),
+		serviceSetting("ensemble.concurrency-agy", "Concurrent Antigravity agents", "Maximum number of Antigravity (Gemini) agents a single review workflow may run at the same time.", strconv.Itoa(defaultEngineConcurrency), NumberForm),
 		serviceSetting("ensemble.agent-ceiling", "Total concurrent agents per workflow", "Maximum number of agents a review workflow may run at once across all engines combined.", "Uses the runtime's default limit", NumberForm),
 		serviceSetting("runs.dir", "Run working directory", "Directory where each active review run stores its working files.", "", TextForm),
 		serviceSetting("runs.failure-log", "Local failure log", "File outside the run directory where the service records a stalled continuation it stops and an attention status it could not write, and where the sweep records a crashed run when no failures repository is set. A run's own failures go to the file MINOS_FAILURE_LOG names in run-body.env, which the shipped files set to the same path.", "Not set: the service keeps no record of stops, and without a failures repository the sweep keeps the directory of a crashed run that left failure evidence rather than delete it unrecorded.", TextForm),

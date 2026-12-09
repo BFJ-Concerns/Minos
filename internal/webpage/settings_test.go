@@ -172,18 +172,23 @@ func TestSettingsPagesShowEachRoutingRolesOwnDefault(t *testing.T) {
 		response := visit(site, path, session)
 		assertMonitoringPage(t, response.Code, response.Body.String())
 		for role, want := range map[string]string{
-			"exploration":          "Codex · gpt-6.1-sol · high with both engines provisioned, or Claude · claude-opus-5-5 · high with only Claude",
-			"proposer":             "Codex · gpt-6.2-sol · medium with both engines provisioned, or Claude · claude-opus-5-5 · medium with only Claude",
-			"verifier":             "Claude · claude-opus-5-5 · medium with both engines provisioned, or Codex · gpt-6.1-sol · medium with only Codex",
-			"brief-planner":        "Codex · gpt-6.1-sol · high with both engines provisioned, or Claude · claude-opus-5-5 · high with only Claude",
-			"judgement":            "Claude · claude-opus-5-5 · medium with both engines provisioned, or Codex · gpt-6.1-sol · medium with only Codex",
-			"description":          "Claude · claude-opus-5-5 · medium with both engines provisioned, or Codex · gpt-6.1-sol · medium with only Codex",
-			"walkthrough":          "Claude · claude-opus-5-5 · xhigh with both engines provisioned, or Codex · gpt-6.1-sol · xhigh with only Codex",
-			"walkthrough-diagrams": "Codex · gpt-6.1-sol · xhigh with both engines provisioned, or Claude · claude-opus-5-5 · xhigh with only Claude",
+			"exploration":          "Codex · gpt-6.1-sol · high with Claude and Codex provisioned, or Claude · claude-opus-5-5 · high with Claude and not Codex",
+			"proposer":             "Codex · gpt-6.2-sol · medium with Claude and Codex provisioned, or Claude · claude-opus-5-5 · medium with Claude and not Codex",
+			"verifier":             "Claude · claude-opus-5-5 · medium with Claude and Codex provisioned, or Codex · gpt-6.1-sol · medium with Codex and not Claude",
+			"brief-planner":        "Codex · gpt-6.1-sol · high with Claude and Codex provisioned, or Claude · claude-opus-5-5 · high with Claude and not Codex",
+			"judgement":            "Claude · claude-opus-5-5 · medium with Claude and Codex provisioned, or Codex · gpt-6.1-sol · medium with Codex and not Claude",
+			"description":          "Claude · claude-opus-5-5 · medium with Claude and Codex provisioned, or Codex · gpt-6.1-sol · medium with Codex and not Claude",
+			"walkthrough":          "Claude · claude-opus-5-5 · xhigh with Claude and Codex provisioned, or Codex · gpt-6.1-sol · xhigh with Codex and not Claude",
+			"walkthrough-diagrams": "Antigravity · gemini-4-neon · xhigh with Antigravity provisioned; otherwise Codex · gpt-6.1-sol · xhigh with Claude and Codex provisioned, or Claude · claude-opus-5-5 · xhigh with Claude and not Codex",
 		} {
 			row := settingRowHTML(t, response.Body.String(), "routing."+role)
 			if summary := settingSummary(t, row); !strings.HasSuffix(summary, " "+want) {
 				t.Errorf("%s routing.%s summary = %q, want suffix %q", path, role, summary, want)
+			}
+			for _, option := range []string{`<option value="claude">Claude</option>`, `<option value="codex">Codex</option>`, `<option value="agy">Antigravity</option>`} {
+				if !strings.Contains(row, option) {
+					t.Errorf("%s routing.%s engine choices lack %s", path, role, option)
+				}
 			}
 		}
 	}

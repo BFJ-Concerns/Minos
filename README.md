@@ -106,7 +106,10 @@ With both engines available, specialists propose findings on Codex
 both at medium effort, so every finding is checked by the family that did
 not propose it. Minos pairs the families because a verifier from the
 proposer's own family measurably prefers that family's proposals. The
-planning roles run on Codex (`gpt-6.1-sol`).
+planning roles run on Codex (`gpt-6.1-sol`). Where Google's Antigravity
+CLI (`agy`) is provisioned as well, the walkthrough's diagram tracing runs
+on Gemini (`gemini-4-neon`) at xhigh effort; Minos reaches Gemini only
+through that CLI, signed in on the machine that runs it.
 `[routing]` in `service.toml` moves any role, or any one specialist
 concern, to another engine, model or effort, and a repository's own
 `[routing]` replaces any role or concern it sets; a box with only one
@@ -255,7 +258,7 @@ the code the change does carry can still block.
   as a transient user unit, started with `ExitType=main`, which systemd
   added in version 250. In a container, that means an image that runs
   systemd as its init.
-- Claude Code or the Codex CLI (one is enough), Node.js 24.14.0 or later
+- Claude Code, the Codex CLI or the Antigravity CLI (one is enough), Node.js 24.14.0 or later
   (26.12.0 or later recommended), Git, Bash, curl, jq, openssl, the
   OpenSSH client tools, tar, zstd, sha256sum, GNU find and `ps` (procps).
   Building the service binary from source also requires Go.
@@ -265,7 +268,8 @@ the code the change does carry can still block.
   versions draw a warning. Failed required tool checks or no engine CLI stop
   installation, including when the review runtime refuses the installed Node.
 - Model access: a Claude Code subscription or gateway credential, a Codex
-  (ChatGPT) account or a gateway Codex can reach, or both. One engine is
+  (ChatGPT) account or a gateway Codex can reach, a Google account the
+  Antigravity CLI signs in to, or any of them together. One engine is
   enough.
 - Memory: concurrent runs share an 8 GiB envelope by default
   (`runs.memory-envelope-gib`); the [deployment guide](docs/deployment.md)
@@ -293,7 +297,7 @@ are enabled, since that stage reads the default branch outside any run.
 With the default routing and both engines provisioned, that is both. The
 review agents and judgement stages read the pull request's diff and the repository's files through their
 engine, and the description stage the default branch's files, so Anthropic (for Claude Code), OpenAI (for
-Codex) or the gateway in between sees that source.
+Codex), Google (for the Antigravity CLI) or the gateway in between sees that source.
 With an archive host configured, each run's archive carries it too: the
 agents' transcripts and run records hold the source they read. So does the
 failure record: the digest of a crashed run holds the tails of its

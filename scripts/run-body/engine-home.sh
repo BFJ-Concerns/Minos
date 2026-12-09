@@ -50,6 +50,7 @@ resolve_provisioned_engines() {
   provisioned_engines=""
   [ -z "${MINOS_CLAUDE_CONFIG_SEED:-}" ] || provisioned_engines="claude"
   [ -z "${MINOS_CODEX_CONFIG_SEED:-}" ] || provisioned_engines="${provisioned_engines:+$provisioned_engines }codex"
+  [ -z "${MINOS_AGY_CONFIG_SEED:-}" ] || provisioned_engines="${provisioned_engines:+$provisioned_engines }agy"
 }
 
 # Gives the process a private home under $MINOS_RUN_DIR, seeded from each
@@ -61,6 +62,9 @@ provision_engine_home() {
   HOME="${MINOS_RUN_DIR%/}/home"
   CLAUDE_CONFIG_DIR="$HOME/.claude"
   CODEX_HOME="$HOME/.codex"
+  # The Antigravity CLI keeps its state under $HOME/.gemini and offers no
+  # variable that moves it.
+  agy_home="$HOME/.gemini"
   XDG_STATE_HOME="${MINOS_RUN_DIR%/}/state"
   # Pin the data home to the run-private HOME's default: an ambient
   # XDG_DATA_HOME in the service environment would silently relocate the
@@ -84,9 +88,9 @@ provision_engine_home() {
     TMPDIR
   failure_stage="runtime-home"
   failure_cause="could not create isolated runtime home and state directories"
-  mkdir -p "$CLAUDE_CONFIG_DIR" "$CLAUDE_CONFIG_DIR/projects" "$CODEX_HOME" "$XDG_STATE_HOME"
+  mkdir -p "$CLAUDE_CONFIG_DIR" "$CLAUDE_CONFIG_DIR/projects" "$CODEX_HOME" "$agy_home" "$XDG_STATE_HOME"
   failure_cause="could not secure isolated runtime home and state directories"
-  chmod 700 "$HOME" "$CLAUDE_CONFIG_DIR" "$CLAUDE_CONFIG_DIR/projects" "$CODEX_HOME" "$XDG_STATE_HOME" "$TMPDIR"
+  chmod 700 "$HOME" "$CLAUDE_CONFIG_DIR" "$CLAUDE_CONFIG_DIR/projects" "$CODEX_HOME" "$agy_home" "$XDG_STATE_HOME" "$TMPDIR"
   if [ -n "${MINOS_CLAUDE_CONFIG_SEED:-}" ]; then
     failure_stage="claude-seed"
     failure_cause="could not copy Claude configuration seed from $MINOS_CLAUDE_CONFIG_SEED"
@@ -97,9 +101,14 @@ provision_engine_home() {
     failure_cause="could not copy Codex configuration seed from $MINOS_CODEX_CONFIG_SEED"
     cp -R "${MINOS_CODEX_CONFIG_SEED%/}/." "$CODEX_HOME/"
   fi
+  if [ -n "${MINOS_AGY_CONFIG_SEED:-}" ]; then
+    failure_stage="agy-seed"
+    failure_cause="could not copy Antigravity configuration seed from $MINOS_AGY_CONFIG_SEED"
+    cp -R "${MINOS_AGY_CONFIG_SEED%/}/." "$agy_home/"
+  fi
   failure_stage="runtime-home"
-  failure_cause="could not secure copied Claude and Codex configuration"
-  chmod -R go-rwx "$CLAUDE_CONFIG_DIR" "$CODEX_HOME"
+  failure_cause="could not secure copied engine configuration"
+  chmod -R go-rwx "$CLAUDE_CONFIG_DIR" "$CODEX_HOME" "$agy_home"
 }
 
 # Claude's background workers require consent and trust for the directory

@@ -229,44 +229,70 @@ func TestSettingsCatalogueRoutingDefaultsMatchWorkflow(t *testing.T) {
 	if _, err := exec.LookPath("node"); err != nil {
 		t.Skip("Node.js is required to read the workflow routing defaults")
 	}
+	// Every non-empty set of provisioned engines, keyed by its engines
+	// joined in routingEngines order.
+	var subsets [][]string
+	for mask := 1; mask < 1<<len(routingEngines); mask++ {
+		var subset []string
+		for index, engine := range routingEngines {
+			if mask&(1<<index) != 0 {
+				subset = append(subset, engine)
+			}
+		}
+		subsets = append(subsets, subset)
+	}
+	encoded, err := json.Marshal(subsets)
+	if err != nil {
+		t.Fatal(err)
+	}
 	out, err := exec.CommandContext(t.Context(), "node", "--input-type=module", "-e", `
 import { ENGINES, resolveRouting } from "../../workflows/role-routing.mjs";
+const subsets = JSON.parse(process.argv[1]);
 console.log(JSON.stringify({
-  paired: resolveRouting({ provisioned: ENGINES }),
-  claude: resolveRouting({ provisioned: ["claude"] }),
-  codex: resolveRouting({ provisioned: ["codex"] }),
-}));`).CombinedOutput()
+  engines: ENGINES,
+  routes: Object.fromEntries(subsets.map((subset) => [subset.join(" "), resolveRouting({ provisioned: subset })])),
+}));`, string(encoded)).CombinedOutput()
 	if err != nil {
 		t.Fatalf("read workflow routing defaults: %v\n%s", err, out)
 	}
-	var defaults map[string]map[string]RoleRouting
+	var defaults struct {
+		Engines []string
+		Routes  map[string]map[string]RoleRouting
+	}
 	if err := json.Unmarshal(out, &defaults); err != nil {
 		t.Fatal(err)
+	}
+	if !slices.Equal(defaults.Engines, routingEngines) {
+		t.Fatalf("workflow engines = %v, service engines = %v", defaults.Engines, routingEngines)
 	}
 	route := func(routing RoleRouting) string {
 		return fmt.Sprintf("%s · %s · %s", EngineTitle(routing.Engine), routing.Model, routing.Effort)
 	}
 	for _, role := range routingRoles {
-		paired := defaults["paired"][role]
-		if sole := defaults[paired.Engine][role]; paired != sole {
-			t.Errorf("%s needs distinct defaults for paired and %s-only deployments", role, paired.Engine)
-		}
-		other := defaults["claude"][role]
-		if paired.Engine == "claude" {
-			other = defaults["codex"][role]
-		}
-		for _, test := range []struct {
-			provisioning engineProvisioning
-			want         string
-		}{
-			{engineProvisioning{}, fmt.Sprintf("%s with both engines provisioned, or %s with only %s", route(paired), route(other), EngineTitle(other.Engine))},
-			{engineProvisioning{Known: true, Engines: []string{"claude", "codex"}}, route(paired)},
-			{engineProvisioning{Known: true, Engines: []string{"claude"}}, route(defaults["claude"][role]) + ", the one engine run-body.env provisions"},
-			{engineProvisioning{Known: true, Engines: []string{"codex"}}, route(defaults["codex"][role]) + ", the one engine run-body.env provisions"},
-		} {
-			if got := routingRoleDefault(role, test.provisioning); got != test.want {
-				t.Errorf("%s default with %+v is %q, want %q from the workflow", role, test.provisioning, got, test.want)
+		for _, subset := range subsets {
+			want := route(defaults.Routes[strings.Join(subset, " ")][role])
+			if len(subset) == 1 {
+				want += ", the one engine run-body.env provisions"
 			}
+			if got := routingRoleDefault(role, engineProvisioning{Known: true, Engines: subset}); got != want {
+				t.Errorf("%s default with %v provisioned is %q, want %q from the workflow", role, subset, got, want)
+			}
+		}
+		// Unknown provisioning names the routes the role takes with Claude
+		// and Codex, with the one of them it does not pair with, and first
+		// with agy where agy takes the role ahead of the pairing.
+		paired := defaults.Routes["claude codex"][role]
+		other := defaults.Routes["claude"][role]
+		if paired.Engine == "claude" {
+			other = defaults.Routes["codex"][role]
+		}
+		want := fmt.Sprintf("%s with Claude and Codex provisioned, or %s with %s and not %s",
+			route(paired), route(other), EngineTitle(other.Engine), EngineTitle(paired.Engine))
+		if withAgy := defaults.Routes["claude codex agy"][role]; withAgy.Engine == "agy" {
+			want = fmt.Sprintf("%s with Antigravity provisioned; otherwise %s", route(withAgy), want)
+		}
+		if got := routingRoleDefault(role, engineProvisioning{}); got != want {
+			t.Errorf("%s default with unknown provisioning is %q, want %q from the workflow", role, got, want)
 		}
 	}
 }
@@ -291,7 +317,7 @@ func TestRoutingDefaultsFollowTheEnginesRunBodyEnvProvisions(t *testing.T) {
 		state, _ := FindSetting(states, "routing.verifier")
 		return state.Default
 	}
-	if got := verifierDefault(); !strings.Contains(got, "with both engines provisioned, or") {
+	if got := verifierDefault(); !strings.Contains(got, "with Claude and Codex provisioned, or") {
 		t.Errorf("without run-body.env the verifier default = %q, want both routes it can take", got)
 	}
 	for _, test := range []struct {
@@ -301,13 +327,15 @@ func TestRoutingDefaultsFollowTheEnginesRunBodyEnvProvisions(t *testing.T) {
 		{"MINOS_CLAUDE_CONFIG_SEED=\"/etc/minos/claude-config-seed\"\nexport MINOS_CODEX_CONFIG_SEED='/etc/minos/codex-config-seed'\n", "Claude · claude-opus-5-5 · medium"},
 		{"MINOS_CLAUDE_CONFIG_SEED=\"\"\nMINOS_CODEX_CONFIG_SEED=\"/etc/minos/codex-config-seed\"\n# MINOS_CLAUDE_CONFIG_SEED=\"/etc/minos/claude-config-seed\"\n", "Codex · gpt-6.1-sol · medium, the one engine run-body.env provisions"},
 		{"MINOS_CLAUDE_CONFIG_SEED=\"/etc/minos/claude-config-seed\"\nMINOS_CODEX_CONFIG_SEED=\"/etc/minos/codex-config-seed\"\nMINOS_CODEX_CONFIG_SEED=\n", "Claude · claude-opus-5-5 · medium, the one engine run-body.env provisions"},
-		{"MINOS_CLAUDE_CONFIG_SEED=\nMINOS_CODEX_CONFIG_SEED=\n", "Claude · claude-opus-5-5 · medium with both engines provisioned, or Codex · gpt-6.1-sol · medium with only Codex"},
+		{"MINOS_CLAUDE_CONFIG_SEED=\nMINOS_CODEX_CONFIG_SEED=\n", "Claude · claude-opus-5-5 · medium with Claude and Codex provisioned, or Codex · gpt-6.1-sol · medium with Codex and not Claude"},
 		{"MINOS_CLAUDE_CONFIG_SEED=\"/seed\"\nMINOS_CODEX_CONFIG_SEED=\"\" # disabled\n", "Claude · claude-opus-5-5 · medium, the one engine run-body.env provisions"},
 		{"MINOS_CLAUDE_CONFIG_SEED='' # disabled\nMINOS_CODEX_CONFIG_SEED=/seed # set\n", "Codex · gpt-6.1-sol · medium, the one engine run-body.env provisions"},
 		{"MINOS_CLAUDE_CONFIG_SEED=; MINOS_CODEX_CONFIG_SEED=/seed\nMINOS_CODEX_CONFIG_SEED=/seed\n", "Codex · gpt-6.1-sol · medium, the one engine run-body.env provisions"},
 		{"MINOS_CLAUDE_CONFIG_SEED=\"/etc/minos/\"'claude seed'\nMINOS_CODEX_CONFIG_SEED=\"\"\n", "Claude · claude-opus-5-5 · medium, the one engine run-body.env provisions"},
-		{"MINOS_CLAUDE_CONFIG_SEED=\"$SEEDS/claude\"\nMINOS_CODEX_CONFIG_SEED=\"\"\n", "Claude · claude-opus-5-5 · medium with both engines provisioned, or Codex · gpt-6.1-sol · medium with only Codex"},
-		{"MINOS_CLAUDE_CONFIG_SEED=\"/seed\nMINOS_CODEX_CONFIG_SEED=\"\"\n", "Claude · claude-opus-5-5 · medium with both engines provisioned, or Codex · gpt-6.1-sol · medium with only Codex"},
+		{"MINOS_CLAUDE_CONFIG_SEED=/seed\nMINOS_CODEX_CONFIG_SEED=/seed\nMINOS_AGY_CONFIG_SEED=/seed/.gemini\n", "Claude · claude-opus-5-5 · medium"},
+		{"MINOS_CLAUDE_CONFIG_SEED=\nMINOS_CODEX_CONFIG_SEED=\nMINOS_AGY_CONFIG_SEED=/seed/.gemini\n", "Antigravity · gemini-4-neon · medium, the one engine run-body.env provisions"},
+		{"MINOS_CLAUDE_CONFIG_SEED=\"$SEEDS/claude\"\nMINOS_CODEX_CONFIG_SEED=\"\"\n", "Claude · claude-opus-5-5 · medium with Claude and Codex provisioned, or Codex · gpt-6.1-sol · medium with Codex and not Claude"},
+		{"MINOS_CLAUDE_CONFIG_SEED=\"/seed\nMINOS_CODEX_CONFIG_SEED=\"\"\n", "Claude · claude-opus-5-5 · medium with Claude and Codex provisioned, or Codex · gpt-6.1-sol · medium with Codex and not Claude"},
 	} {
 		if err := os.WriteFile(filepath.Join(root, "run-body.env"), []byte(test.env), 0o600); err != nil {
 			t.Fatal(err)
