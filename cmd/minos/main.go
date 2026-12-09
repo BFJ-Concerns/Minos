@@ -11,7 +11,7 @@ import (
 	"github.com/BFJ-Concerns/Minos/internal/webpage"
 )
 
-const version = "0.3.1"
+const version = "0.3.2"
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
