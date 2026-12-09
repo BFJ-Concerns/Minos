@@ -203,7 +203,8 @@ sweep record that is unreadable or malformed reads the same way.
 ### Repositories and a repository's screens
 
 **Repositories** lists every enrolled repository with its review mode,
-depth, threshold and filing destination, whether walkthroughs and commit
+depth, threshold and filing destination, with how many filing path rules
+come before it, whether walkthroughs and commit
 statuses are on, and the state of its description: off, awaiting the
 sweep, written at a commit, failed or unreadable. A repository file the
 loader rejects is listed above them with the loader's error, and the

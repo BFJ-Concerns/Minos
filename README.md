@@ -374,7 +374,8 @@ Per-repository settings take their defaults from `[repositories]` in
 | `review.request-changes-rounds` | `3` | The distinct head with a request for changes from which a review also suggests reconsidering the approach |
 | `review.file-safeguard-requests` | `false` | Whether a confirmed request for a safeguard against a failure nobody has observed goes to the filing destination, marked as a safeguard request; it never gates either way |
 | `push-inspection.outcomes` | `["no-review", "increment", "full"]` | Which reviews push inspection may choose for a new head: none, only what changed since the head it last finished on, or the whole pull request; `full` is always among them |
-| `filing-destination.kind` | `pull-request-comment` | Where findings that do not block go: committed to a `file` in a repository, filed as an `issue`, posted as a `pull-request-comment`, or `none` |
+| `filing-rules` | none | Ordered path rules sending findings that do not block on matching paths to a destination of their own; the first rule whose `match` glob matches a finding's path takes it |
+| `filing-destination.kind` | `pull-request-comment` | Where findings that do not block and no filing rule takes go: committed to a `file` in a repository, written as one file per finding in a `directory`, filed as an `issue`, posted as a `pull-request-comment`, or `none` |
 | `markers` | `eyes` in flight, `+1` clean | The reactions or labels Minos puts on a pull request |
 | `work-in-progress-branch-prefixes` | none | Branch prefixes Minos leaves unreviewed |
 | `guidance-sources` | first non-empty of `AGENTS.md`, `CLAUDE.md`, `README.md` | The documents a review is grounded on |
