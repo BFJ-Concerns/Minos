@@ -739,12 +739,12 @@ func TestStructuredSettingFormsSaveAndReloadCleanly(t *testing.T) {
 		t.Fatalf("guidance-sources answered %d: %s", resp.Code, resp.Body)
 	}
 
-	// 8. Filing path rules: rows in order, globs split on commas and
-	// spaces, a blank row left out.
+	// 8. Filing path rules: rows in order, one glob to a line with its
+	// spaces and commas kept, a blank row left out.
 	resp = submit(site, page, url.Values{
 		"setting":                {"filing-rules"},
 		"format":                 {"structured"},
-		"filing_rule_match":      {"docs/**, *.md", "internal/**", ""},
+		"filing_rule_match":      {"docs/User Guide/**\r\n  data/a,b/** \n\n*.md", "internal/**", ""},
 		"filing_rule_kind":       {"directory", "issue", "pull-request-comment"},
 		"filing_rule_repository": {"", "bfj/estate-annexe", ""},
 		"filing_rule_path":       {"notes/findings", "ignored", ""},
@@ -783,7 +783,7 @@ func TestStructuredSettingFormsSaveAndReloadCleanly(t *testing.T) {
 		t.Errorf("guidance-sources = %+v", repo.GuidanceSources)
 	}
 	if want := []shell.FilingRule{
-		{Match: []string{"docs/**", "*.md"}, FilingDestination: shell.FilingDestination{Kind: "directory", Path: "notes/findings"}},
+		{Match: []string{"docs/User Guide/**", "data/a,b/**", "*.md"}, FilingDestination: shell.FilingDestination{Kind: "directory", Path: "notes/findings"}},
 		{Match: []string{"internal/**"}, FilingDestination: shell.FilingDestination{Kind: "issue", Repository: "bfj/estate-annexe"}},
 	}; !reflect.DeepEqual(repo.FilingRules, want) {
 		t.Errorf("filing-rules = %+v, want %+v", repo.FilingRules, want)
@@ -799,12 +799,19 @@ func TestStructuredSettingFormsSaveAndReloadCleanly(t *testing.T) {
 		"admission":                        "Ready and draft PRs · Forks allowed · Labels: ready, review",
 		"markers":                          `While reviewing: label "reviewing" · When clean: rocket reaction`,
 		"guidance-sources":                 "AGENTS.md, bfj/handbook:docs/standards.md",
-		"filing-rules":                     "docs/**, *.md → Directory: notes/findings · internal/** → Issue on bfj/estate-annexe",
+		"filing-rules":                     "docs/User Guide/**, data/a,b/**, *.md → Directory: notes/findings · internal/** → Issue on bfj/estate-annexe",
 	} {
 		summary := settingSummary(t, settingRowHTML(t, rendered, name))
 		if !strings.Contains(summary, want) {
 			t.Errorf("%s summary = %q, want %q", name, summary, want)
 		}
+	}
+
+	// The saved rules come back into the editor one glob to a line, so
+	// saving them again unchanged writes the same globs.
+	editor := settingRowHTML(t, rendered, "filing-rules")
+	if !strings.Contains(editor, ">docs/User Guide/**\ndata/a,b/**\n*.md</textarea>") {
+		t.Errorf("the saved rule's globs are not one to a line in the editor:\n%s", editor)
 	}
 
 	// Switching filing-destination back to pull-request-comment ignores leftover repo/path inputs.
@@ -840,7 +847,7 @@ func TestStructuredSettingFormsSaveAndReloadCleanly(t *testing.T) {
 		t.Fatal("a path rule sending issues to no repository was accepted")
 	}
 	refused := settingRowHTML(t, resp.Body.String(), "filing-rules")
-	if !strings.Contains(refused, `value="src/**"`) || !strings.Contains(refused, `value="issue" selected`) {
+	if !strings.Contains(refused, ">src/**</textarea>") || !strings.Contains(refused, `value="issue" selected`) {
 		t.Errorf("the refused rule is not shown as typed:\n%s", refused)
 	}
 	repo, err = shell.FindRepoConfig(cfg, shell.Facts{Forge: "forgejo", Owner: "bfj", Repo: "estate"})

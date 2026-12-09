@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"slices"
 	"strings"
-	"unicode"
 
 	"github.com/BFJ-Concerns/Minos/internal/shell"
 )
@@ -42,8 +41,9 @@ type filingForm struct {
 	Path       string
 }
 
-// filingRuleRow is one path rule as the editor shows it: its globs as one
-// comma-separated line beside the destination it names.
+// filingRuleRow is one path rule as the editor shows it: its globs one to
+// a line, beside the destination it names. A glob may hold spaces and
+// commas, so only a line break separates two.
 type filingRuleRow struct {
 	Match      string
 	Kind       string
@@ -428,7 +428,7 @@ func formatStructuredSummary(name string, value any) (string, bool) {
 		}
 		parts := make([]string, 0, len(form.Rows))
 		for _, rule := range form.Rows {
-			parts = append(parts, rule.Match+" → "+filingDestinationSummary(rule.Kind, rule.Repository, rule.Path))
+			parts = append(parts, strings.Join(splitLines(rule.Match), ", ")+" → "+filingDestinationSummary(rule.Kind, rule.Repository, rule.Path))
 		}
 		return strings.Join(parts, " · "), false
 
@@ -819,7 +819,7 @@ func parseStructuredSettingForm(setting shell.Setting, r *http.Request) (any, er
 		for _, rule := range form.Rows {
 			entry := filingDestinationValue(rule.Kind, rule.Repository, rule.Path)
 			globs := []any{}
-			for _, glob := range splitGlobs(rule.Match) {
+			for _, glob := range splitLines(rule.Match) {
 				globs = append(globs, glob)
 			}
 			entry["match"] = globs
@@ -1063,7 +1063,7 @@ func decodeFilingRules(value any) (filingRulesForm, bool) {
 			return filingRulesForm{}, false
 		}
 		form.Rows = append(form.Rows, filingRuleRow{
-			Match: strings.Join(globs, ", "), Kind: filing.Kind, Repository: filing.Repository, Path: filing.Path,
+			Match: strings.Join(globs, "\n"), Kind: filing.Kind, Repository: filing.Repository, Path: filing.Path,
 		})
 	}
 	return form, true
@@ -1084,18 +1084,17 @@ func readFilingRulesPostForm(r *http.Request) filingRulesForm {
 	}
 	var form filingRulesForm
 	for i := range max(len(matches), len(kinds), len(repos), len(paths)) {
-		rule := filingRuleRow{Match: field(matches, i), Kind: field(kinds, i), Repository: field(repos, i), Path: field(paths, i)}
+		match := ""
+		if i < len(matches) {
+			match = strings.Join(splitLines(matches[i]), "\n")
+		}
+		rule := filingRuleRow{Match: match, Kind: field(kinds, i), Repository: field(repos, i), Path: field(paths, i)}
 		if rule.Match == "" && rule.Repository == "" && rule.Path == "" {
 			continue
 		}
 		form.Rows = append(form.Rows, rule)
 	}
 	return form
-}
-
-// splitGlobs reads a comma- or space-separated list of path globs.
-func splitGlobs(raw string) []string {
-	return strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || unicode.IsSpace(r) })
 }
 
 func decodeAdmission(value any) (admissionForm, bool) {

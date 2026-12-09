@@ -337,7 +337,7 @@
 <div class="filing-rule-row" data-list-row>
 <div class="field">
 <label for="filing-rule-match-{{$settingName}}-{{$idx}}">Paths</label>
-<input class="input" id="filing-rule-match-{{$settingName}}-{{$idx}}" name="filing_rule_match" type="text" value="{{$rule.Match}}" placeholder="e.g. docs/**, *.md" spellcheck="false"{{if $refusal}} aria-describedby="refusal-{{$settingName}}"{{end}}>
+<textarea class="input" id="filing-rule-match-{{$settingName}}-{{$idx}}" name="filing_rule_match" rows="2" placeholder="docs/**&#10;*.md" spellcheck="false"{{if $refusal}} aria-describedby="refusal-{{$settingName}}"{{end}}>{{$rule.Match}}</textarea>
 </div>
 <div class="field">
 <label for="filing-rule-kind-{{$settingName}}-{{$idx}}">Send to</label>
@@ -362,7 +362,7 @@
 <div>
 <button type="button" class="btn btn--sm js-only" data-list-add>+ Add rule</button>
 </div>
-<p class="field-hint">Checked in order: the first rule with a pattern matching the file a finding is about takes it, and findings no rule takes go to the advisory findings destination. In a pattern, <code>*</code> matches within one folder and <code>**</code> across folders, so <code>docs/**</code> takes everything under <code>docs/</code>. Separate several patterns with commas. Issues need a repository; a file or directory needs its path.</p>
+<p class="field-hint">Checked in order: the first rule with a pattern matching the file a finding is about takes it, and findings no rule takes go to the advisory findings destination. In a pattern, <code>*</code> matches within one folder and <code>**</code> across folders, so <code>docs/**</code> takes everything under <code>docs/</code>. Put each pattern on a line of its own; spaces and commas in a pattern are part of it. Issues need a repository; a file or directory needs its path.</p>
 </div>
 
 {{- else if eq .EditorKind "admission"}}

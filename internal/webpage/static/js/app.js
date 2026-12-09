@@ -468,7 +468,7 @@
   // A row of a list editor (guidance documents, filing path rules) cleared
   // to its blank state: text emptied and each select on its first option.
   function clearListRow(row) {
-    row.querySelectorAll("input").forEach(function (input) { input.value = ""; });
+    row.querySelectorAll("input, textarea").forEach(function (input) { input.value = ""; });
     row.querySelectorAll("select").forEach(function (select) { select.selectedIndex = 0; });
   }
 
@@ -482,7 +482,7 @@
       var clone = templateRow.cloneNode(true);
       var suffix = String(Date.now());
       clearListRow(clone);
-      clone.querySelectorAll("input, select").forEach(function (input, idx) {
+      clone.querySelectorAll("input, textarea, select").forEach(function (input, idx) {
         var nextId = "list-added-" + suffix + "-" + idx;
         var prevId = input.id;
         input.id = nextId;
@@ -492,7 +492,7 @@
         }
       });
       rowsHost.appendChild(clone);
-      var firstInput = clone.querySelector("input");
+      var firstInput = clone.querySelector("input, textarea");
       if (firstInput) firstInput.focus();
       return;
     }
