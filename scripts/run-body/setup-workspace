@@ -213,8 +213,8 @@ guidance_clone_path() {
 # A guidance misconfiguration is recorded in the orientation,
 # never passed over silently; the driver carries the record into the run report.
 record_guidance_misconfiguration() {
-  misconfigurations="$(printf '%s\n%s\n' "$misconfigurations" "$1" | jq -cs --arg reason "$2" \
-    '.[0] + [{kind: "guidance-source", source: .[1], reason: $reason}]')"
+  misconfigurations="$(printf '%s\n%s\n' "$misconfigurations" "$1" | jq -cs --arg reason "$2" --arg origin "$3" \
+    '.[0] + [{kind: "guidance-source", source: .[1], reason: $reason, origin: $origin}]')"
   echo "setup-workspace: guidance source $(printf '%s' "$1" | jq -r '(.repository // "the reviewed repository") + ":" + .path') $2" >&2
 }
 
@@ -255,7 +255,7 @@ while [ "$source_index" -lt "$source_count" ]; do
   if [ -n "$source_repository" ]; then
     clone_failure="$(printf '%s' "$clone_failures" | jq -r --arg name "$source_repository" '.[$name] // empty')"
     if [ -n "$clone_failure" ]; then
-      record_guidance_misconfiguration "$guidance_source" "$clone_failure"
+      record_guidance_misconfiguration "$guidance_source" "$clone_failure" configured
       continue
     fi
     guidance_checkout="$(guidance_clone_path "$source_repository")"
@@ -265,7 +265,7 @@ while [ "$source_index" -lt "$source_count" ]; do
   guidance_location="$guidance_checkout/$source_path"
   problem="$(guidance_problem "$guidance_checkout" "$guidance_location")"
   if [ -n "$problem" ]; then
-    record_guidance_misconfiguration "$guidance_source" "$problem"
+    record_guidance_misconfiguration "$guidance_source" "$problem" configured
     continue
   fi
   guidance_entries="$(printf '%s\n%s\n' "$guidance_entries" "$guidance_source" | jq -cs --arg location "$guidance_location" \
@@ -281,7 +281,7 @@ if [ "$source_count" -eq 0 ]; then
     fi
     guidance_source="$(jq -nc --arg path "$candidate" '{path: $path}')"
     if [ -n "$problem" ]; then
-      record_guidance_misconfiguration "$guidance_source" "$problem"
+      record_guidance_misconfiguration "$guidance_source" "$problem" checked-in
       continue
     fi
     guidance_entries="$(printf '%s' "$guidance_source" | jq -c --arg location "$guidance_location" \

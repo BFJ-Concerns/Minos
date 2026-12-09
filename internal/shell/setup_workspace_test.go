@@ -390,7 +390,7 @@ func TestSetupWorkspaceRecordsAnUnreadableConfiguredSourceAsMisconfiguration(t *
 				t.Fatalf("orientation guidance = %+v, want the readable source alone", state.Guidance)
 			}
 			want := []orientationMisconfiguration{{
-				Kind: "guidance-source", Source: guidanceSourceRecord{Repository: "owner/repository-plans", Path: "README.md"}, Reason: test.reason,
+				Kind: "guidance-source", Source: guidanceSourceRecord{Repository: "owner/repository-plans", Path: "README.md"}, Reason: test.reason, Origin: "configured",
 			}}
 			if !reflect.DeepEqual(state.Misconfigurations, want) {
 				t.Fatalf("orientation misconfigurations = %+v, want %+v", state.Misconfigurations, want)
@@ -438,7 +438,7 @@ func TestSetupWorkspaceRejectsGuidanceOutsideItsCheckout(t *testing.T) {
 			}
 			want := make([]orientationMisconfiguration, 0, len(scenario.rejected))
 			for _, source := range scenario.rejected {
-				want = append(want, orientationMisconfiguration{Kind: "guidance-source", Source: source, Reason: "resolves outside its checkout"})
+				want = append(want, orientationMisconfiguration{Kind: "guidance-source", Source: source, Reason: "resolves outside its checkout", Origin: scenario.name})
 			}
 			if !reflect.DeepEqual(state.Misconfigurations, want) {
 				t.Fatalf("misconfigurations = %+v, want %+v", state.Misconfigurations, want)
@@ -699,6 +699,7 @@ type orientationMisconfiguration struct {
 	Kind   string               `json:"kind"`
 	Source guidanceSourceRecord `json:"source"`
 	Reason string               `json:"reason"`
+	Origin string               `json:"origin"`
 }
 
 type orientationState struct {
