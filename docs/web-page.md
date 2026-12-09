@@ -109,17 +109,30 @@ screen in its place, with the error as the service reported it:
 - **Queue** when `service.toml` cannot be loaded;
 - **Walkthroughs** and **Owner access** when `service.toml` cannot be
   loaded or the `repos/` directory cannot be read;
+- **Settings** when `service.toml` cannot be read as TOML or the `repos/`
+  directory cannot be read, and a repository's **Settings** tab when
+  `repos/`, `service.toml` or the repository's own file cannot be read as
+  TOML;
 - a repository's **Findings** when the configuration cannot be read at
   all, when that repository's own file is rejected, or when the forge
   cannot list the repository's pull requests;
-- a repository's **Walkthroughs** tab when its walkthrough records cannot
-  be read;
-- **Live runs** when the live runs cannot be read;
-- **Recent runs** and **Timings** when the archive listing fails;
+- a repository's **Description** tab when the `repos/` directory cannot
+  be read. Where `service.toml` cannot be loaded or the kept record cannot
+  be read, the tab shows the error in place of the description;
+- a repository's **Walkthroughs** tab when the `repos/` directory cannot
+  be read, `service.toml` cannot be loaded, or the directory of kept
+  walkthroughs cannot be read. A single kept walkthrough that cannot be
+  read is listed as unreadable, with the reason, among the others;
+- **Live runs** when `service.toml` cannot be loaded or the live runs
+  cannot be read;
+- **Recent runs** and **Timings** when `service.toml` cannot be loaded or
+  the archive listing fails;
 - **Run detail** when both the live runs and the archive listing fail.
 
 Where the error is the configuration's, the failure screen links to
-**Settings**. A screen built on several readings keeps the ones it has and
+**Settings**, which itself fails while `service.toml` cannot be read as
+TOML or `repos/` cannot be read; the error the failure screen shows says
+which. A screen built on several readings keeps the ones it has and
 says which one failed. A rejected repository file leaves **Overview**,
 **Repositories**, **Walkthroughs**, **Owner access** and the other
 repositories' **Findings** working. The service-wide screens list the
@@ -240,7 +253,7 @@ has four tabs:
 - **Findings**: the inline review threads Minos opened on each pull
   request, open, closed and merged alike, ten pull requests to a page, each
   counted as open, resolved, or rejected by the author. A reply counts as
-  a rejection by the rule in the [README](../README.md#how-a-review-runs).
+  a rejection by the rule in the [README](../README.md#rejecting-a-finding).
   Totals cover the inline threads the forge returned for that page.
   The screen asks the forge on each visit, through the repository's
   adaptation, and marks a pull request whose threads it could not read.
@@ -437,8 +450,8 @@ neither, the card gives the route with both engines and the route with one.
   - a key the loader does not know, outside a table the page edits whole,
     which no page lists, so the page cannot remove it and every change to
     that file is refused while it stands;
-  - a `service.toml` that is not valid TOML: until it is mended, no
-    settings page shows anything;
+  - a `service.toml` that is missing, unreadable or not valid TOML: until
+    it is mended, no settings page shows anything;
   - a repository file that is not valid TOML, or that lacks `forge`,
     `owner` or `repo`, which has no settings page and is listed on the
     settings page as unavailable.
