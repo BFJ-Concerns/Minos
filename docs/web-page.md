@@ -55,7 +55,7 @@ Without the key the receiver serves no page, and its root answers 404.
 
 ## The screens
 
-The sidebar groups the screens under **Monitor**, **History & Insights**,
+The sidebar groups the screens under **Monitor**, **History**,
 **Reliability** and **Configuration**. A screen holds no state of its own:
 it reads what it shows each time it is opened, from the configuration, the
 runs directory, the archive host or the forge, so it shows what those say
@@ -331,25 +331,19 @@ not yet pushed. The reading can be out of date as soon as a sweep starts.
 
 ## Changing settings
 
-**Settings** lists every setting of `service.toml`, with the value that
-applies and where it comes from: the file, or the documented default. Each
-enrolled repository has a settings page of its own, reached from
-**Repositories** or from the list of repository overrides on **Settings**,
-where each per-repository setting shows whether the repository's file, the
-service-wide value in `service.toml` or the default sets it. Open a setting
-to change it, or to remove it from that file so the next level out applies
-again; a list or table is typed as the file would hold it after the key's
-equals sign. For `push-inspection.outcomes`, a list:
-
-```toml
-["increment", "full"]
-```
-
-For `admission`, a table, written inline:
-
-```toml
-{ labels = ["minos"], exclude-labels = ["do-not-review"] }
-```
+**Settings** organises `service.toml` into plain-English sections — first
+the service configuration (identity, capacity, web server, forges, and
+storage), then the defaults inherited by every enrolled repository (review
+behaviour, pull request filtering, feedback, walkthroughs, output, and
+model routing). Each enrolled repository has a settings page of its own,
+reached from **Repositories** or from the repository-specific settings
+links on **Settings**, showing whether each setting is overridden in the
+repository's file, inherited from `service.toml`, or at its built-in
+default. Open a setting to change it with structured controls — toggles,
+described options, checklists, and labelled fields — or to reset it so the
+next level out applies again. Each expanded setting also shows its
+underlying TOML key and file for reference, and the search box matches
+plain-English names, descriptions, and TOML keys alike.
 
 - A change is written to the same file you would edit by hand, `service.toml`
   or the repository's file under `repos/`. The surrounding comments and
@@ -360,7 +354,7 @@ For `admission`, a table, written inline:
   setting stays open with the reason if the loader refuses the change.
   A fault the loader finds in another file does not block the change, so
   a file the loader refuses for a value its page shows can be repaired on
-  that page. The settings index shows where the loader stopped if the
+  that page. The settings page shows where the loader stopped if the
   current configuration fails to load. Some faults have to be mended by
   editing the file:
   - a key the loader does not know, outside a table the page edits whole,
@@ -370,13 +364,13 @@ For `admission`, a table, written inline:
     settings page shows anything;
   - a repository file that is not valid TOML, or that lacks `forge`,
     `owner` or `repo`, which has no settings page and is listed on the
-    index as unavailable.
+    settings page as unavailable.
 
-  An unknown key inside a table the page edits whole, such as `admission`,
-  can be removed on the page: the table's form opens holding the whole
-  table as the file has it, the unknown key included, so delete that key
-  from the value and save, and the table is written without it.
-- A change takes effect from the next run, since the sweep, each webhook
-  and each run read the files afresh. The page says where a setting is read
-  only when the receiver starts, or sizes the runs slice and needs
-  `minos install-units` again.
+  An unknown key inside a structured table, such as `admission`, can still
+  be repaired on the page: when a structured setting holds unrecognised
+  keys or unexpected types, it opens automatically in raw TOML mode showing
+  the whole table as the file has it so you can delete the bad key and save.
+- A change applies to the next review run, since the sweep, each webhook
+  and each run read the files afresh. The page says where a setting requires
+  restarting the receiver service, or sizes the runs slice and needs
+  `minos install-units` and a systemd reload.

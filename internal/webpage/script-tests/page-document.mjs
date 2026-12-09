@@ -187,6 +187,14 @@ class Element extends Node {
   get id() { return this.getAttribute("id") || ""; }
   get hidden() { return this.hasAttribute("hidden"); }
   set hidden(on) { if (on) this.setAttribute("hidden", ""); else this.removeAttribute("hidden"); }
+  get checked() { return this.hasAttribute("checked"); }
+  set checked(on) { if (on) this.setAttribute("checked", ""); else this.removeAttribute("checked"); }
+  get disabled() { return this.hasAttribute("disabled"); }
+  set disabled(on) { if (on) this.setAttribute("disabled", ""); else this.removeAttribute("disabled"); }
+  get open() { return this.hasAttribute("open"); }
+  set open(on) { if (on) this.setAttribute("open", ""); else this.removeAttribute("open"); }
+  get placeholder() { return this.getAttribute("placeholder") || ""; }
+  set placeholder(text) { this.setAttribute("placeholder", String(text)); }
   get title() { return this.getAttribute("title") || ""; }
   set title(text) { this.setAttribute("title", String(text)); }
   get type() { return this.getAttribute("type") || (this.localName === "input" ? "text" : ""); }

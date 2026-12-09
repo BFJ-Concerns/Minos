@@ -41,7 +41,7 @@
 <div class="all-clear-bar" role="status">
 <span class="status-dot status-dot--clean" aria-hidden="true"></span>
 <span class="all-clear-title">Nothing needs attention</span>
-<span>No stopped heads, no unavailable pull requests, and no failed or incomplete runs {{.RecentRunsCovered}}.</span>
+<span>No stalled reviews, unreachable pull requests, or failed runs {{.RecentRunsCovered}}.</span>
 </div>
 {{- end}}
 {{- if .Unchecked}}
@@ -54,7 +54,7 @@
 </div>
 {{- end}}
 
-<section class="summary-strip" aria-label="Service posture">
+<section class="summary-strip" aria-label="Service status">
 <div class="summary-item">
 <span class="summary-label">Run slots</span>
 {{- if .HasStatus}}
@@ -81,14 +81,14 @@
 <span class="summary-note">Swept {{ago .SweepCompletedAt}}{{if gt .DeferredCount 0}} · <a href="/queue">{{.DeferredCount}} deferred</a>{{end}}</span>
 {{- else}}
 <div class="summary-value">—</div>
-<span class="summary-note">No completed sweep record available</span>
+<span class="summary-note">No sweep has completed yet</span>
 {{- end}}
 </div>
 
 <div class="summary-item">
 <span class="summary-label">{{if .RejectedRepositories}}Valid configuration{{else}}Enrolled{{end}}</span>
 <div class="summary-value">{{len .Repositories}} {{if eq (len .Repositories) 1}}repository{{else}}repositories{{end}}</div>
-<span class="summary-note"><a href="/repositories">Browse directory</a></span>
+<span class="summary-note"><a href="/repositories">View all</a></span>
 </div>
 
 {{- if .ReceiverRecordedAt}}
@@ -111,9 +111,9 @@
 </span>
 <span class="card-count">({{len .ActiveRuns}})</span>
 </h2>
-<span class="card-subtitle">{{len .ActiveRuns}} of {{.MaxConcurrent}} run slots occupied right now.</span>
+<span class="card-subtitle">{{len .ActiveRuns}} of {{.MaxConcurrent}} slots in use.</span>
 </div>
-<a class="btn btn--sm" href="/live">Inspect all live runs</a>
+<a class="btn btn--sm" href="/live">View live runs</a>
 </div>
 <div class="card-body card-body--flush">
 <div class="table-wrap">
@@ -125,7 +125,7 @@
 <th scope="col">Stage</th>
 <th scope="col">Head</th>
 <th scope="col">Started</th>
-<th scope="col" class="numeric">Inspect</th>
+<th scope="col" class="numeric"><span class="sr-only">Details</span></th>
 </tr>
 </thead>
 <tbody>
@@ -136,7 +136,7 @@
 <td data-label="Stage"><span class="badge badge--active" data-live-key="active-stage-{{.Unit}}" data-live-state="{{.Stage}}">{{.Stage}}</span></td>
 <td data-label="Head" class="col-nowrap">{{if .Head}}<span class="mono">{{shortSHA .Head}}</span>{{else}}—{{end}}</td>
 <td data-label="Started" class="col-nowrap">{{ago .StartedAt}}</td>
-<td class="numeric col-actions"><a href="{{runDetailURL .Unit}}">Run detail</a></td>
+<td class="numeric col-actions"><a href="{{runDetailURL .Unit}}">Details</a></td>
 </tr>
 {{- end}}
 </tbody>
@@ -151,7 +151,7 @@
 <div class="card-title-group">
 <h2 class="card-title">{{if .RejectedRepositories}}Repositories with valid configuration{{else}}Enrolled repositories{{end}} <span class="card-count">({{len .Repositories}})</span></h2>
 {{- if not .RejectedRepositories}}
-<span class="card-subtitle">Each enrolled repository is configured by a file under <code>repos/</code>.</span>
+<span class="card-subtitle">Configured via files under <code>repos/</code> in the configuration directory.</span>
 {{- end}}
 </div>
 <a class="btn btn--sm" href="/repositories">All repositories</a>
@@ -164,9 +164,9 @@
 <tr>
 <th scope="col">Repository</th>
 <th scope="col">Forge</th>
-<th scope="col">Severity threshold</th>
+<th scope="col">Blocking severity</th>
 <th scope="col">Reviewer</th>
-<th scope="col" class="numeric">Workspace</th>
+<th scope="col" class="numeric"><span class="sr-only">Links</span></th>
 </tr>
 </thead>
 <tbody>
@@ -174,10 +174,10 @@
 <tr>
 <td class="col-primary">
 <a class="cell-primary" href="{{repoBasePath .Forge .Owner .Repo}}/findings">{{.Owner}}/{{.Repo}}</a>
-<span class="cell-sub">{{if .Review.Mode}}{{.Review.Mode}} mode{{else}}Mode unknown{{end}} · {{if .Review.Depth}}{{.Review.Depth}} depth{{else}}Depth unknown{{end}}</span>
+<span class="cell-sub">{{if .ReviewMode}}{{.ReviewMode}}{{else}}Unknown mode{{end}} · {{if .ReviewDepth}}{{.ReviewDepth}} depth{{else}}Unknown depth{{end}}</span>
 </td>
 <td data-label="Forge" class="col-nowrap">{{.Forge}}</td>
-<td data-label="Severity threshold" class="col-nowrap">{{if .Review.Threshold}}{{.Review.Threshold}}{{else}}<span class="muted">Unknown</span>{{end}}</td>
+<td data-label="Blocking severity" class="col-nowrap">{{if .Review.Threshold}}{{.Review.Threshold}}{{else}}<span class="muted">Unknown</span>{{end}}</td>
 <td data-label="Reviewer" class="col-nowrap"><span class="mono">{{.BotLogin}}</span></td>
 <td class="numeric col-actions">
 <div class="inline-actions">
@@ -198,9 +198,9 @@
 <span class="empty-state-icon" aria-hidden="true">{{template "icon-repositories"}}</span>
 <div class="empty-state-title">{{if .RejectedRepositories}}No repository configurations accepted{{else}}No repositories enrolled yet{{end}}</div>
 {{- if not .RejectedRepositories}}
-<p class="empty-state-copy">Each enrolled repository is one TOML file under <code>repos/</code> in the configuration directory.</p>
+<p class="empty-state-copy">Add a repository configuration file under <code>repos/</code> in the configuration directory.</p>
 {{- end}}
-<a class="btn btn--sm" href="/settings">Review service settings</a>
+<a class="btn btn--sm" href="/settings">Open service settings</a>
 </div>
 </div>
 {{- end}}

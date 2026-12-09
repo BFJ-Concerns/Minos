@@ -97,7 +97,7 @@ func showTimings(r *http.Request, read Readings) (any, error) {
 			totals = append(totals, total)
 			row.Total = shownDuration(total)
 		} else if described.RecordedSpan != "" {
-			row.Total = described.RecordedSpan + " of recorded activity"
+			row.Total = described.RecordedSpan + " (recorded steps)"
 		}
 		var slowest time.Duration
 		for _, worker := range record.Workers {

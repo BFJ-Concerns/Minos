@@ -216,12 +216,12 @@ func TestAnUnknownAddressShowsTheFailureScreenInTheFrame(t *testing.T) {
 		t.Fatalf("an unknown address answered %d", response.Code)
 	}
 	shown := visibleText(response.Body.String())
-	for _, want := range []string{"No screen at this address", "The operator page has no screen at /overview", "Back to overview", "Live runs", "Sign out"} {
+	for _, want := range []string{"Page not found", "There is no page at /overview", "Back to overview", "Live runs", "Sign out"} {
 		if !strings.Contains(shown, want) {
 			t.Errorf("the unknown address does not show %q: %s", want, shown)
 		}
 	}
-	if strings.Contains(shown, "404 page not found") || strings.Contains(shown, "Diagnostic detail") {
+	if strings.Contains(shown, "404 page not found") || strings.Contains(shown, "Error details") {
 		t.Errorf("the unknown address shows a bare or diagnostic error: %s", shown)
 	}
 }

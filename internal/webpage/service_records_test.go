@@ -43,8 +43,8 @@ func TestOperatorServiceRecords(t *testing.T) {
 		path string
 		want []string
 	}{
-		{"/archives", []string{"terminal.tar.zst", "legacy.tar.zst", "acme/widget #7", "Clean", "2.5 KiB", "Missing", "Waiting for archive retry"}},
-		{"/failures", []string{"acme/widget#7", "stop-status", "forge returned <error>", "Ledger source paths", "/records/failure.log"}},
+		{"/archives", []string{"terminal.tar.zst", "legacy.tar.zst", "acme/widget #7", "Clean", "2.5 KiB", "Missing", "Pending archive retry"}},
+		{"/failures", []string{"acme/widget#7", "stop-status", "forge returned <error>", "Log file paths", "/records/failure.log"}},
 		{"/salvage", []string{"minos-run-widget-dead", "Archive retry", "gone-repo #9 (from the unit name)", "minos-run-widget-crashed", "<script>plain text</script>"}},
 	} {
 		t.Run(test.path, func(t *testing.T) {
@@ -70,9 +70,9 @@ func TestOperatorServiceRecordsDistinguishEmptyAndUnavailable(t *testing.T) {
 	}, Settings{})
 	session := signIn(t, site)
 	for path, wants := range map[string][]string{
-		"/archives": {"Archive listing is disabled", "Archive retries could not be counted"},
-		"/failures": {"No failure ledger is configured"},
-		"/salvage":  {"Pending run directories could not be read in full", "No crash digests have been recorded"},
+		"/archives": {"Archive listing is not configured", "Could not count pending archive retries"},
+		"/failures": {"Failure logging is not configured"},
+		"/salvage":  {"Could not read all pending run directories", "No crash reports recorded"},
 	} {
 		reply := visit(site, path, session)
 		assertMonitoringPage(t, reply.Code, reply.Body.String(), wants...)

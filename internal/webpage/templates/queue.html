@@ -12,9 +12,9 @@
 {{- end}}
 </div>
 {{- if .}}
-<p class="page-subtitle">Last completed sweep {{ago .CompletedAt}} (the shipped sweep timer runs every 10–12 minutes).</p>
+<p class="page-subtitle">Last sweep finished {{ago .CompletedAt}} (runs every 10–12 minutes).</p>
 {{- else}}
-<p class="page-subtitle">Sweep deferrals, concurrency waits, and unreadable repositories.</p>
+<p class="page-subtitle">Queued pull requests, skipped items, and unreachable repositories.</p>
 {{- end}}
 </div>
 <div class="page-actions">
@@ -27,7 +27,7 @@
 <div class="summary-item">
 <span class="summary-label">Last sweep</span>
 <div class="summary-value{{if .SweepStale}} summary-value--warning{{end}}">{{ago .CompletedAt}}</div>
-<span class="summary-note">{{if .Partial}}Partial pass (some repositories skipped){{else if .SweepStale}}Older than the 10–12 min timer{{else}}Complete pass · every 10–12 min{{end}}</span>
+<span class="summary-note">{{if .Partial}}Partial sweep (some repositories skipped){{else if .SweepStale}}Overdue (runs every 10–12 min){{else}}Completed normally{{end}}</span>
 </div>
 
 {{- $issues := add (len .Skipped) (len .Attention)}}
@@ -42,13 +42,13 @@
 <div class="summary-item">
 <span class="summary-label">Waiting for slot</span>
 <div class="summary-value">{{len .Waiting}}</div>
-<span class="summary-note">Held back by concurrency cap</span>
+<span class="summary-note">Queued until a slot opens</span>
 </div>
 
 <div class="summary-item">
-<span class="summary-label">Other deferrals</span>
+<span class="summary-label">Skipped / deferred</span>
 <div class="summary-value">{{len .Deferred}}</div>
-<span class="summary-note">Unclaimed pull requests this pass</span>
+<span class="summary-note">Not started on the last sweep</span>
 </div>
 </section>
 
@@ -64,8 +64,8 @@
 <section class="card" id="unreadable" data-filter-group>
 <div class="card-header">
 <div class="card-title-group">
-<h2 class="card-title">Repositories the sweep could not read <span class="card-count">({{len .}})</span></h2>
-<span class="card-subtitle">Forge or snapshot errors prevented these repositories from being swept.</span>
+<h2 class="card-title">Unreachable repositories <span class="card-count">({{len .}})</span></h2>
+<span class="card-subtitle">Errors prevented the last sweep from checking these repositories.</span>
 </div>
 </div>
 <div class="card-body card-body--flush">
@@ -96,7 +96,7 @@
 <div class="card-header">
 <div class="card-title-group">
 <h2 class="card-title">Pull requests needing attention <span class="card-count">({{len .}})</span></h2>
-<span class="card-subtitle">Stopped heads and pull requests whose forge state could not be read.</span>
+<span class="card-subtitle">Stalled reviews and pull requests whose forge state could not be read.</span>
 </div>
 </div>
 <div class="card-body card-body--flush">
@@ -130,7 +130,7 @@
 <div class="card-header">
 <div class="card-title-group">
 <h2 class="card-title">Waiting for a slot <span class="card-count">({{len .Waiting}})</span></h2>
-<span class="card-subtitle">Eligible pull requests queued behind the concurrency cap.</span>
+<span class="card-subtitle">Ready for review once an active run finishes.</span>
 </div>
 </div>
 {{- if .Waiting}}
@@ -166,8 +166,8 @@
 <section class="card" id="deferrals" data-filter-group>
 <div class="card-header">
 <div class="card-title-group">
-<h2 class="card-title">Other deferrals <span class="card-count">({{len .Deferred}})</span></h2>
-<span class="card-subtitle">Pull requests inspected on the last pass and left unclaimed.</span>
+<h2 class="card-title">Skipped pull requests <span class="card-count">({{len .Deferred}})</span></h2>
+<span class="card-subtitle">Open pull requests left untouched on the last sweep.</span>
 </div>
 </div>
 {{- if .Deferred}}
@@ -197,21 +197,21 @@
 </div>
 {{- else}}
 <div class="card-body">
-<p class="muted">No other deferrals were recorded.</p>
+<p class="muted">No pull requests were skipped on the last sweep.</p>
 </div>
 {{- end}}
 </section>
 
 <div class="empty-state" data-filter-empty hidden>
 <span class="empty-state-icon" aria-hidden="true">{{template "icon-search"}}</span>
-<div class="empty-state-title">No queue items match your filter</div>
-<p class="empty-state-copy">Clear the search box to show all waiting pull requests and deferrals.</p>
+<div class="empty-state-title">No matching queue items</div>
+<p class="empty-state-copy">Clear the search box to show all waiting and skipped pull requests.</p>
 </div>
 {{- else}}
 <div class="empty-state">
 <span class="empty-state-icon" aria-hidden="true">{{template "icon-queue"}}</span>
-<div class="empty-state-title">No completed sweep record is available</div>
-<p class="empty-state-copy">Once the sweep completes its first pass, waiting pull requests and deferral reasons will appear here.</p>
+<div class="empty-state-title">No sweep has completed yet</div>
+<p class="empty-state-copy">Once the first sweep finishes, waiting pull requests and skip reasons will appear here.</p>
 </div>
 {{- end}}
 </div>

@@ -15,11 +15,11 @@ import (
 // The settings pages show every setting with the value that applies and
 // where it comes from, and change one at a time. The service's page holds
 // service.toml: the service's own settings, each forge's, and the
-// service-wide value of every per-repository setting. A repository's page
+// service-wide defaults for every per-repository setting. A repository's page
 // holds that repository's file, each per-repository setting shown over the
-// service-wide value it overrides or falls back to. A change is written to
-// the file the deployer edits by hand, and the sweep, a webhook and each run
-// read that file afresh.
+// service-wide value it overrides or inherits. Every change is written to the
+// same TOML file edited by hand, and the sweep, webhooks and runs read it
+// afresh.
 var serviceSettingsPage = Page{
 	Path:     "/settings",
 	Title:    "Settings",
@@ -56,38 +56,71 @@ type settingsView struct {
 	OwnCount           int
 	InheritedCount     int
 	DefaultCount       int
-	Groups             []settingsGroup
+	Sections           []settingsSection
+}
+
+type settingsSection struct {
+	ID            string
+	Title         string
+	Description   string
+	ShowRepoLinks bool
+	Groups        []settingsGroup
 }
 
 type settingsGroup struct {
-	Title    string
-	ID       string
-	Settings []settingRow
+	Key         string
+	ID          string
+	Title       string
+	Description string
+	Settings    []settingRow
 }
 
 type settingRow struct {
 	shell.SettingState
-	// Source says where the value shown comes from.
-	Source string
-	// ProvenanceKey is "own", "service", or "default" for client-side filters & pills.
-	ProvenanceKey string
-	// Own is whether this page's file sets the value, so that removing it
-	// lets the next level out apply.
-	Own bool
-	// Fallback names what applies once this page's file no longer sets it.
-	Fallback string
-	// Field is what the form's field holds: the value that applies, or what
-	// was just submitted and refused.
+	Title         string
+	Source        string
+	ProvenanceKey string // "own", "service", or "default"
+	Own           bool
+	Fallback      string
+	ResetLabel    string
+	FileBase      string
+
+	// Display values shown on the collapsed summary and detail header.
+	DisplayValue       string
+	DisplayIsCode      bool
+	DefaultDisplay     string
+	DefaultIsCode      bool
+	ServiceWideDisplay string
+	ServiceWideIsCode  bool
+
+	// Editor state.
+	EditorKind    string // "bool", "choice", "number", "text", "push-outcomes", "string-list", "routing", "filing", "admission", "markers", "guidance", "toml"
 	Field         string
+	Unit          string
+	Placeholder   string
+	ChoiceOptions []choiceOption
 	InvalidChoice string
-	Refused       bool
-	Saved         bool
-	SavedMessage  string
-	ProseDefault  bool
+	RawTOMLReason string
+	PushOutcomes  *pushOutcomesForm
+	Routing       *routingForm
+	Filing        *filingForm
+	Admission     *admissionForm
+	Markers       *markersForm
+	Guidance      *guidanceForm
+
+	Refused      bool
+	Saved        bool
+	SavedMessage string
 }
 
-// Anchor is the row's fragment, which a saved change returns to.
+// Anchor is the row's fragment, which a saved change or deep link jumps to.
 func (row settingRow) Anchor() string { return "setting-" + row.Name() }
+
+type groupSpec struct {
+	key         string
+	title       string
+	description string
+}
 
 func showServiceSettings(r *http.Request, read Readings) (any, error) {
 	repos, unavailable, err := read.SettingsRepositories()
@@ -98,7 +131,23 @@ func showServiceSettings(r *http.Request, read Readings) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	view := settingsView{Repositories: repos, Unavailable: unavailable}
+	view := settingsView{
+		Repositories: repos,
+		Unavailable:  unavailable,
+		Sections: []settingsSection{
+			{
+				ID:          "scope-service",
+				Title:       "Service configuration",
+				Description: "Settings in service.toml controlling how the Minos server connects, runs, and stores data.",
+			},
+			{
+				ID:            "scope-repositories",
+				Title:         "Default settings for all repositories",
+				Description:   "Inherited by every enrolled repository unless overridden in its own settings.",
+				ShowRepoLinks: true,
+			},
+		},
+	}
 	// Report what blocks the service's loader while keeping the editors usable.
 	if _, _, err := read.Configuration(); err != nil {
 		view.ConfigurationError = err.Error()
@@ -110,23 +159,30 @@ func showServiceSettings(r *http.Request, read Readings) (any, error) {
 		}
 	}
 	for _, state := range states {
-		row := settingRow{SettingState: state, Own: state.Level == shell.SetServiceWide, Fallback: "the default"}
+		row := settingRow{
+			SettingState: state,
+			Own:          state.Level == shell.SetServiceWide,
+			Fallback:     "the built-in default",
+			ResetLabel:   "Reset to default",
+			FileBase:     filepath.Base(state.File),
+		}
 		switch {
 		case state.Level == shell.SetNowhere:
-			row.Source = "default"
+			row.Source = "Default"
 			row.ProvenanceKey = "default"
 			view.DefaultCount++
 		case state.Scope == shell.RepositoryScope:
-			row.Source = "service.toml, for every repository that sets none"
+			row.Source = "Service default"
 			row.ProvenanceKey = "own"
 			view.OwnCount++
 		default:
-			row.Source = "service.toml"
+			row.Source = "Configured"
 			row.ProvenanceKey = "own"
 			view.OwnCount++
 		}
 		view.TotalCount++
-		view.add(serviceGroup(state), row)
+		sectionIdx, spec := serviceGroupSpec(state)
+		view.addToSection(sectionIdx, spec, row)
 	}
 	return view.finish(r), nil
 }
@@ -140,71 +196,172 @@ func showRepositorySettings(r *http.Request, read Readings) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	file := filepath.Base(repo.Path)
 	ws := repoWorkspace{
 		Repository: repo,
 		ActiveTab:  "settings",
-		Subtitle:   "Written to " + repo.Path + ". Any setting omitted here inherits the service-wide value from service.toml, or the documented default.",
+		Subtitle:   "Overrides service-wide defaults for this repository. Saved to " + file + ".",
 	}
-	view := settingsView{Workspace: &ws, Repository: &repo}
-	file := filepath.Base(repo.Path)
+	view := settingsView{
+		Workspace:  &ws,
+		Repository: &repo,
+		Sections:   []settingsSection{{ID: "scope-repository"}},
+	}
 	for _, state := range states {
-		row := settingRow{SettingState: state, Own: state.Level == shell.SetForRepository, Fallback: "the service-wide value"}
+		row := settingRow{
+			SettingState: state,
+			Own:          state.Level == shell.SetForRepository,
+			Fallback:     "the service default",
+			ResetLabel:   "Reset to service default",
+			FileBase:     file,
+		}
 		if state.ServiceWide == "" {
-			row.Fallback = "the default"
+			row.Fallback = "the built-in default"
+			row.ResetLabel = "Reset to default"
 		}
 		switch state.Level {
 		case shell.SetForRepository:
-			row.Source = "this repository's " + file
+			row.Source = "Overridden"
 			row.ProvenanceKey = "own"
 			view.OwnCount++
 		case shell.SetServiceWide:
-			row.Source = "service-wide, in service.toml"
+			row.Source = "From service"
 			row.ProvenanceKey = "service"
 			view.InheritedCount++
 		default:
-			row.Source = "default"
+			row.Source = "Default"
 			row.ProvenanceKey = "default"
 			view.DefaultCount++
 		}
 		view.TotalCount++
-		title := "Review"
-		switch {
-		case state.Scope == shell.RepositoryFileScope:
-			title = "Run"
-		case state.Key[0] == "routing":
-			title = "Routing"
-		}
-		view.add(title, row)
+		view.addToSection(0, repositoryGroupSpec(state), row)
 	}
 	return view.finish(r), nil
 }
 
-// serviceGroup is the heading a setting of service.toml is listed under.
-func serviceGroup(state shell.SettingState) string {
+func serviceGroupSpec(state shell.SettingState) (int, groupSpec) {
+	if state.Scope == shell.RepositoryScope {
+		return 1, repositoryGroupSpec(state)
+	}
+	name := state.Name()
 	switch {
-	case state.Scope == shell.RepositoryScope && state.Key[0] == "routing":
-		return "Routing for every repository"
-	case state.Scope == shell.RepositoryScope:
-		return "Review for every repository"
+	case state.Key[0] == "service":
+		return 0, groupSpec{
+			key:         "identity",
+			title:       "Identity & bot account",
+			description: "Account username and git commit identity used when Minos posts or commits.",
+		}
+	case state.Key[0] == "listener":
+		return 0, groupSpec{
+			key:         "server",
+			title:       "Web server & authentication",
+			description: "HTTP listen address, web sign-in credential, and status API token.",
+		}
+	case state.Key[0] == "forges":
+		forgeName := state.Key[1]
+		return 0, groupSpec{
+			key:         "forge-" + forgeName,
+			title:       "Forge: " + forgeName,
+			description: "API URLs, credentials, and webhook settings for " + forgeName + ".",
+		}
+	case state.Key[0] == "ensemble",
+		name == "runs.max-concurrent",
+		name == "runs.memory-envelope-gib",
+		name == "runs.pressure-threshold-percent",
+		name == "runs.duration-ceiling":
+		return 0, groupSpec{
+			key:         "capacity",
+			title:       "Capacity & concurrency",
+			description: "Run concurrency, memory limits, timeouts, and per-engine agent caps.",
+		}
+	default:
+		return 0, groupSpec{
+			key:         "storage",
+			title:       "Storage, logs & archiving",
+			description: "Run working directory, failure logging, run archiving, and timing commands.",
+		}
 	}
-	switch state.Key[0] {
-	case "service", "listener":
-		return "Service"
-	case "forges":
-		return "Forge " + state.Key[1]
-	case "runs":
-		return "Runs"
-	}
-	return "Agents"
 }
 
-func (view *settingsView) add(title string, row settingRow) {
-	if count := len(view.Groups); count == 0 || view.Groups[count-1].Title != title {
-		id := fmt.Sprintf("group-%d", len(view.Groups)+1)
-		view.Groups = append(view.Groups, settingsGroup{Title: title, ID: id})
+func repositoryGroupSpec(state shell.SettingState) groupSpec {
+	name := state.Name()
+	switch {
+	case state.Scope == shell.RepositoryFileScope:
+		return groupSpec{
+			key:         "execution",
+			title:       "Execution",
+			description: "Supervisor script launched for each review run of this repository.",
+		}
+	case name == "review.mode",
+		name == "review.depth",
+		name == "review.threshold",
+		name == "review.request-changes-rounds",
+		name == "push-inspection.outcomes":
+		return groupSpec{
+			key:         "review",
+			title:       "Review behaviour",
+			description: "How thoroughly and strictly Minos reviews pull requests.",
+		}
+	case name == "admission", name == "work-in-progress-branch-prefixes":
+		return groupSpec{
+			key:         "filtering",
+			title:       "Pull request filtering",
+			description: "Rules deciding which open pull requests are reviewed.",
+		}
+	case name == "filing-destination",
+		name == "review.file-safeguard-requests",
+		name == "markers",
+		name == "review.commit-status":
+		return groupSpec{
+			key:         "feedback",
+			title:       "Feedback & filing",
+			description: "Where non-blocking findings go and how Minos marks pull requests.",
+		}
+	case name == "description.enabled",
+		name == "walkthrough.enabled",
+		name == "walkthrough.diagrams",
+		name == "guidance-sources":
+		return groupSpec{
+			key:         "context",
+			title:       "Walkthroughs & context",
+			description: "Repository descriptions, pull request walkthroughs, and project guidance files.",
+		}
+	case state.Key[0] == "output":
+		return groupSpec{
+			key:         "output",
+			title:       "Output & formatting",
+			description: "Summary layout options and custom Markdown templates.",
+		}
+	case strings.HasPrefix(name, "routing.concerns."):
+		return groupSpec{
+			key:         "concerns",
+			title:       "Specialist overrides",
+			description: "Override the reviewer model for individual specialist concerns.",
+		}
+	default:
+		return groupSpec{
+			key:         "routing",
+			title:       "Model routing",
+			description: "Choose the AI engine, model, and reasoning effort for each workflow role.",
+		}
 	}
-	group := &view.Groups[len(view.Groups)-1]
-	group.Settings = append(group.Settings, row)
+}
+
+func (view *settingsView) addToSection(sectionIdx int, spec groupSpec, row settingRow) {
+	sec := &view.Sections[sectionIdx]
+	for i := range sec.Groups {
+		if sec.Groups[i].Key == spec.key {
+			sec.Groups[i].Settings = append(sec.Groups[i].Settings, row)
+			return
+		}
+	}
+	sec.Groups = append(sec.Groups, settingsGroup{
+		Key:         spec.key,
+		ID:          "group-" + spec.key,
+		Title:       spec.title,
+		Description: spec.description,
+		Settings:    []settingRow{row},
+	})
 }
 
 // finish fills each form's field, with what was just submitted where a
@@ -212,35 +369,34 @@ func (view *settingsView) add(title string, row settingRow) {
 func (view settingsView) finish(r *http.Request) settingsView {
 	view.Path = r.URL.EscapedPath()
 	submitted := r.PostFormValue("setting")
-	for g := range view.Groups {
-		for s := range view.Groups[g].Settings {
-			row := &view.Groups[g].Settings[s]
-			row.Field = row.Typed
-			row.ProseDefault = isProseDefault(row.SettingState)
-			if row.UsesDefault() && len(row.Choices) > 0 {
-				row.Field = row.Default
-			}
-			if submitted != "" && row.Name() == submitted {
-				row.Field, row.Refused = r.PostFormValue("value"), true
-				view.HasRefusedRow = true
-			}
-			if len(row.Choices) > 0 && !slices.Contains(row.Choices, row.Field) {
-				row.InvalidChoice = fmt.Sprintf("Invalid value %q. Choose a replacement.", row.Field)
-			}
-			if r.Method != http.MethodGet {
-				continue
-			}
-			if name := r.URL.Query().Get("saved"); name == row.Name() {
-				msg := fmt.Sprintf("Saved %s in %s. %s", name, row.File, takesEffect(row.Setting))
-				view.Saved = msg
-				row.Saved = true
-				row.SavedMessage = msg
-			}
-			if name := r.URL.Query().Get("removed"); name == row.Name() {
-				msg := fmt.Sprintf("Removed %s from %s, so %s applies. %s", name, row.File, row.Fallback, takesEffect(row.Setting))
-				view.Saved = msg
-				row.Saved = true
-				row.SavedMessage = msg
+	for secIdx := range view.Sections {
+		for g := range view.Sections[secIdx].Groups {
+			for s := range view.Sections[secIdx].Groups[g].Settings {
+				row := &view.Sections[secIdx].Groups[g].Settings[s]
+				row.Field = row.Typed
+				if submitted != "" && row.Name() == submitted {
+					row.Field, row.Refused = r.PostFormValue("value"), true
+					view.HasRefusedRow = true
+				}
+				populateSettingPresentation(row, r)
+				if row.Form == shell.ChoiceForm && len(row.Choices) > 0 && !slices.Contains(row.Choices, row.Field) {
+					row.InvalidChoice = fmt.Sprintf("Current file value %q is invalid. Choose a valid option below.", row.Field)
+				}
+				if r.Method != http.MethodGet {
+					continue
+				}
+				if name := r.URL.Query().Get("saved"); name == row.Name() {
+					msg := fmt.Sprintf("Saved %s to %s. %s", row.Title, row.FileBase, takesEffect(row.Setting))
+					view.Saved = msg
+					row.Saved = true
+					row.SavedMessage = msg
+				}
+				if name := r.URL.Query().Get("removed"); name == row.Name() {
+					msg := fmt.Sprintf("Reset %s in %s — now using %s. %s", row.Title, row.FileBase, row.Fallback, takesEffect(row.Setting))
+					view.Saved = msg
+					row.Saved = true
+					row.SavedMessage = msg
+				}
 			}
 		}
 	}
@@ -251,27 +407,7 @@ func takesEffect(setting shell.Setting) string {
 	if setting.TakesEffect != "" {
 		return setting.TakesEffect
 	}
-	return "It takes effect from the next run."
-}
-
-// isProseDefault reports whether a setting's documented default is descriptive
-// prose rather than a literal value (for example "The proposer's routing." vs
-// "High", "true", "120" or `{kind = "pull-request-comment"}`).
-func isProseDefault(state shell.SettingState) bool {
-	d := strings.TrimSpace(state.Default)
-	if d == "" {
-		return true
-	}
-	if slices.Contains(state.Choices, d) {
-		return false
-	}
-	if strings.HasPrefix(d, "{") || strings.HasPrefix(d, "[") || strings.HasPrefix(d, "/") {
-		return false
-	}
-	if strings.ContainsAny(d, " \t") || strings.HasSuffix(d, ".") {
-		return true
-	}
-	return false
+	return "Applies to the next review run."
 }
 
 func changeServiceSetting(r *http.Request, read Readings, write Settings) (string, error) {
@@ -303,23 +439,31 @@ func changeRepositorySetting(r *http.Request, read Readings, write Settings) (st
 }
 
 // changeSetting carries out a submitted form: the setting it names set to
-// the value typed, or removed. Anything the writer refuses, the loader's
+// the submitted value, or removed. Anything the writer refuses, the loader's
 // refusal among it, is shown in the setting's row.
 func changeSetting(r *http.Request, states []shell.SettingState, page string, write func(shell.SettingState, any) error) (string, error) {
 	name := r.PostFormValue("setting")
 	state, found := shell.FindSetting(states, name)
 	if !found {
-		return "", Refused(fmt.Sprintf("There is no setting %q on this page.", name))
+		return "", Refused(fmt.Sprintf("Unknown setting %q.", name))
 	}
 	var value any
 	outcome := "saved"
 	if r.PostFormValue("action") == "remove" {
 		if state.Required() {
-			return "", Refused(fmt.Sprintf("%s is required, so it cannot be removed.", name))
+			return "", Refused(fmt.Sprintf("%s is required and cannot be reset.", state.Title))
 		}
 		outcome = "removed"
 	} else {
-		parsed, err := shell.ParseSettingValue(state.Setting, r.PostFormValue("value"))
+		var (
+			parsed any
+			err    error
+		)
+		if r.PostFormValue("format") == "structured" {
+			parsed, err = parseStructuredSettingForm(state.Setting, r)
+		} else {
+			parsed, err = shell.ParseSettingValue(state.Setting, r.PostFormValue("value"))
+		}
 		if err != nil {
 			return "", Refused(err.Error())
 		}

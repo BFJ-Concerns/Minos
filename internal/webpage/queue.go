@@ -184,11 +184,35 @@ func classifyDeferral(reason string) (category, tone string, highlight, needsAtt
 func deferralLabel(reason string) string {
 	switch reason {
 	case shell.CompletedMarkerReason:
-		return "Current head already reviewed"
+		return "Latest commit already reviewed"
 	case shell.StoppedHeadReason:
-		return "A review continuation made no progress beyond the previous run and stopped without a new verdict. A review command can clear the stop. Other admission rules still apply."
+		return "Review stalled without making progress and was stopped. Post a review command on the pull request to clear the stop (other admission rules still apply)."
 	case "draft":
 		return "Draft pull request"
+	case "admission requires a draft":
+		return "Only draft pull requests are reviewed"
+	case "admission excludes forks":
+		return "Pull request is from a fork"
+	case "admission excludes a pull request label":
+		return "Has an excluded label"
+	case "admission label did not match":
+		return "Missing a required label"
+	case "admission author did not match":
+		return "Author not in allowed list"
+	case "admission base branch did not match":
+		return "Target branch not in allowed list"
+	case "admission title did not match":
+		return "Title does not match required pattern"
+	case "pull request snapshot unavailable":
+		return "Could not read pull request details from the forge"
+	case "comment commands unavailable":
+		return "Could not read pull request comments from the forge"
+	case "admission source repository unavailable":
+		return "Could not determine source repository"
+	case "admission changed paths unavailable":
+		return "Could not list changed files"
+	case "pull request reconciliation failed":
+		return "Failed to check pull request state"
 	default:
 		return reason
 	}

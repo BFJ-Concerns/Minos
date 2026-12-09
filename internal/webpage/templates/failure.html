@@ -2,8 +2,8 @@
 <div class="stack">
 <div class="page-header">
 <div class="page-header-text">
-<h1>{{if .PageTitle}}{{if .IsNotFound}}{{.PageTitle}} — not found{{else}}{{.PageTitle}} could not be shown{{end}}{{else if .UnknownAddress}}No screen at this address{{else}}This page could not be shown{{end}}</h1>
-<p class="page-subtitle">{{if .UnknownAddress}}The operator page has no screen at <code>{{.RequestPath}}</code>. Choose one from the navigation.{{else if .IsNotFound}}The requested record or repository was not found.{{else}}The service could not load the requested state.{{end}}</p>
+<h1>{{if .PageTitle}}{{if .IsNotFound}}{{.PageTitle}} — not found{{else}}{{.PageTitle}} could not be loaded{{end}}{{else if .UnknownAddress}}Page not found{{else}}Could not load page{{end}}</h1>
+<p class="page-subtitle">{{if .UnknownAddress}}There is no page at <code>{{.RequestPath}}</code>. Choose a screen from the sidebar.{{else if .IsNotFound}}The requested record or repository was not found.{{else}}The service could not load the requested data.{{end}}</p>
 </div>
 <div class="page-actions">
 {{- if not .IsNotFound}}
@@ -24,14 +24,14 @@
 <div class="banner banner--danger failure-detail" role="alert">
 <span class="banner-icon">{{template "icon-alert"}}</span>
 <div class="banner-body">
-<span class="banner-title">Diagnostic detail</span>
+<span class="banner-title">Error details</span>
 <pre>{{.Detail}}</pre>
 </div>
 </div>
 {{- end}}
 
 {{- if .LiveRetry}}
-<p class="muted">This screen retries automatically every {{.RetrySec}} seconds and will recover as soon as the reading succeeds.</p>
+<p class="muted">Retries automatically every {{.RetrySec}} seconds.</p>
 {{- end}}
 </div>
 {{end}}

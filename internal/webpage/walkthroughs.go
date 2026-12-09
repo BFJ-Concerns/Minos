@@ -105,7 +105,7 @@ func showRepositoryWalkthroughs(r *http.Request, read Readings) (any, error) {
 	ws := repoWorkspace{
 		Repository: repo,
 		ActiveTab:  "walkthroughs",
-		Subtitle:   "The walkthrough kept for each pull request, while walkthrough.enabled is on.",
+		Subtitle:   "Change summaries and flow diagrams for open pull requests in this repository.",
 	}
 	view := walkthroughsView{Workspace: &ws}
 	kept, err := read.Walkthroughs(repo)

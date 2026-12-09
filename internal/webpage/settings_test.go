@@ -107,11 +107,11 @@ func TestSettingsPagesShowWhereEachValueComesFrom(t *testing.T) {
 		t.Errorf("the navigation marks %q as the page shown, want the settings", shown)
 	}
 	for name, shows := range map[string][]string{
-		"service.bot-login":                {"service.toml", `value="minos"`},
-		"service.status-context":           {">default<", "Minos"},
-		"forges.forgejo.api-base":          {"https://forge.example"},
-		"work-in-progress-branch-prefixes": {"service.toml, for every repository that sets none", "[&#34;structural/&#34;]"},
-		"listener.bind":                    {"restarted"},
+		"service.bot-login":                {"Configured", `value="minos"`, "Bot username"},
+		"service.status-context":           {">Default<", "Minos", "Commit status name"},
+		"forges.forgejo.api-base":          {"https://forge.example", "API base URL"},
+		"work-in-progress-branch-prefixes": {"Service default", "structural/", "Ignored branch prefixes"},
+		"listener.bind":                    {"Restart the receiver service"},
 	} {
 		row := settingRowHTML(t, body, name)
 		for _, want := range shows {
@@ -130,9 +130,9 @@ func TestSettingsPagesShowWhereEachValueComesFrom(t *testing.T) {
 	}
 	body = repository.Body.String()
 	for name, shows := range map[string][]string{
-		"review.threshold":                 {"this repository&#39;s estate.toml", "<option selected>Low</option>", "Remove, so the default applies"},
-		"work-in-progress-branch-prefixes": {"service-wide, in service.toml", "[&#34;structural/&#34;]", "Set it here"},
-		"filing-destination":               {">default<", "pull-request-comment"},
+		"review.threshold":                 {"Overridden", `value="Low" checked`, "Reset to default"},
+		"work-in-progress-branch-prefixes": {"From service", "structural/", "Ignored branch prefixes"},
+		"filing-destination":               {">Default<", "Pull request comment"},
 	} {
 		row := settingRowHTML(t, body, name)
 		for _, want := range shows {
@@ -181,8 +181,12 @@ func TestSettingsPagesShowEachRoutingRolesOwnDefault(t *testing.T) {
 			"walkthrough-diagrams": "Codex · gpt-6.1-sol · xhigh. With only Claude provisioned, this role uses claude-opus-5-5 · xhigh.",
 		} {
 			row := settingRowHTML(t, response.Body.String(), "routing."+role)
-			if got := visibleText(enclosing(t, row, `class="setting-value--prose"`, "span")); got != want {
-				t.Errorf("%s routing.%s shows %q, want %q", path, role, got, want)
+			if got := visibleText(row); !strings.Contains(got, want) {
+				t.Errorf("%s routing.%s does not show %q:\n%s", path, role, want, got)
+			}
+			primary, _, _ := strings.Cut(want, ". ")
+			if summary := settingSummary(t, row); !strings.HasSuffix(summary, " "+primary) {
+				t.Errorf("%s routing.%s summary = %q, want suffix %q", path, role, summary, primary)
 			}
 		}
 	}
@@ -205,7 +209,7 @@ func TestRepositorySettingChangedOnThePageIsWrittenToItsFile(t *testing.T) {
 	shown := visit(site, followed(saved), session).Body.String()
 	row := settingRowHTML(t, shown, "review.threshold")
 	tag, _, _ := strings.Cut(row, ">")
-	if !strings.HasSuffix(tag, " open") || !strings.Contains(row, "Saved review.threshold in "+path+". It takes effect from the next run.") {
+	if !strings.HasSuffix(tag, " open") || !strings.Contains(row, "Saved Blocking severity to estate.toml. Applies to the next review run.") {
 		t.Errorf("the saved confirmation is not visible in the setting's open panel:\n%s", row)
 	}
 
@@ -214,7 +218,7 @@ func TestRepositorySettingChangedOnThePageIsWrittenToItsFile(t *testing.T) {
 		t.Fatalf("an override answered %d:\n%s", override.Code, override.Body)
 	}
 	row = settingRowHTML(t, visit(site, page, session).Body.String(), "work-in-progress-branch-prefixes")
-	if !strings.Contains(row, "this repository&#39;s estate.toml") || !strings.Contains(row, "which this repository's value overrides") {
+	if !strings.Contains(row, "Overridden") || !strings.Contains(row, "Service default:") || !strings.Contains(row, "structural/") {
 		t.Errorf("the override is not shown over the service-wide value:\n%s", row)
 	}
 
@@ -225,7 +229,7 @@ func TestRepositorySettingChangedOnThePageIsWrittenToItsFile(t *testing.T) {
 	if got := fileText(t, path); strings.Contains(got, "wip/") {
 		t.Errorf("the removed override is still in the file:\n%s", got)
 	}
-	if shown := visit(site, followed(removed), session).Body.String(); !strings.Contains(shown, "so the service-wide value applies") {
+	if shown := visit(site, followed(removed), session).Body.String(); !strings.Contains(shown, "now using the service default") {
 		t.Errorf("the page does not say what applies after the removal:\n%s", shown)
 	}
 }
@@ -243,9 +247,9 @@ func TestSettingTheLoaderRefusesIsShownBackAndNothingWritten(t *testing.T) {
 	}{
 		{url.Values{"setting": {"runs.max-concurrent"}, "value": {"64"}, "action": {"set"}}, "max-concurrent must be between 1 and 8"},
 		{url.Values{"setting": {"runs.max-concurrent"}, "value": {"several"}, "action": {"set"}}, "runs.max-concurrent takes a whole number"},
-		{url.Values{"setting": {"service.bot-login"}, "action": {"remove"}}, "service.bot-login is required"},
+		{url.Values{"setting": {"service.bot-login"}, "action": {"remove"}}, "Bot username is required"},
 		{url.Values{"setting": {"filing-destination"}, "value": {`{kind = "file"`}, "action": {"set"}}, "is not a TOML value"},
-		{url.Values{"setting": {"runs.unknown"}, "value": {"1"}, "action": {"set"}}, "There is no setting"},
+		{url.Values{"setting": {"runs.unknown"}, "value": {"1"}, "action": {"set"}}, "Unknown setting"},
 	} {
 		response := submit(site, "/settings", refused.form, session)
 		body := response.Body.String()
@@ -298,8 +302,8 @@ func TestServiceWideRoutingChangedOnThePageReachesEveryRepository(t *testing.T) 
 		t.Errorf("the repository's verifier routing = %+v, want the service-wide route", got)
 	}
 	row := settingRowHTML(t, visit(site, "/repositories/forgejo/bfj/estate/settings", session).Body.String(), "routing.verifier")
-	if !strings.Contains(row, "service-wide, in service.toml") {
-		t.Errorf("the repository does not show the route as service-wide:\n%s", row)
+	if !strings.Contains(row, "From service") || !strings.Contains(row, "Claude · high effort") {
+		t.Errorf("the repository does not show the route as inherited from service:\n%s", row)
 	}
 }
 
@@ -308,7 +312,7 @@ func TestChoiceAtItsDefaultOpensOnTheDefault(t *testing.T) {
 	site, _ := testSite(t, read, write)
 	session := signIn(t, site)
 	row := settingRowHTML(t, visit(site, "/settings", session).Body.String(), "review.threshold")
-	if !strings.Contains(row, "<option selected>High</option>") || strings.Contains(row, "<option selected>Critical</option>") {
+	if !strings.Contains(row, `value="High" checked`) || strings.Contains(row, `value="Critical" checked`) {
 		t.Errorf("the threshold at its default does not open on High:\n%s", row)
 	}
 }
@@ -322,7 +326,7 @@ func TestChoiceSetEmptyOpensOnTheDefaultItResolvesTo(t *testing.T) {
 	site, _ := testSite(t, read, write)
 	session := signIn(t, site)
 	row := settingRowHTML(t, visit(site, "/repositories/forgejo/bfj/estate/settings", session).Body.String(), "review.threshold")
-	if !strings.Contains(row, "<option selected>High</option>") || !strings.HasSuffix(settingSummary(t, row), " High") {
+	if !strings.Contains(row, `value="High" checked`) || !strings.HasSuffix(settingSummary(t, row), " High") {
 		t.Errorf("an empty threshold, which the loader resolves to High, does not open on High:\n%s", row)
 	}
 }
@@ -332,8 +336,8 @@ func TestSwitchSetOnThePageIsWrittenAsABoolean(t *testing.T) {
 	site, _ := testSite(t, read, write)
 	session := signIn(t, site)
 	page := "/repositories/forgejo/bfj/estate/settings"
-	if row := settingRowHTML(t, visit(site, page, session).Body.String(), "review.file-safeguard-requests"); !strings.Contains(row, "<option selected>false</option>") {
-		t.Errorf("the switch at its default does not open on false:\n%s", row)
+	if row := settingRowHTML(t, visit(site, page, session).Body.String(), "review.file-safeguard-requests"); !strings.Contains(row, `value="false" checked`) {
+		t.Errorf("the switch at its default does not open on Off (false):\n%s", row)
 	}
 	response := submit(site, page, url.Values{"setting": {"review.file-safeguard-requests"}, "value": {"true"}, "action": {"set"}}, session)
 	if response.Code != http.StatusSeeOther {
@@ -354,8 +358,8 @@ func TestWalkthroughSwitchesAreListedAndSaved(t *testing.T) {
 	page := "/repositories/forgejo/bfj/estate/settings"
 	body := visit(site, page, session).Body.String()
 	for _, name := range []string{"walkthrough.enabled", "walkthrough.diagrams"} {
-		if row := settingRowHTML(t, body, name); !strings.Contains(row, "<option selected>false</option>") {
-			t.Errorf("%s at its default does not open on false:\n%s", name, row)
+		if row := settingRowHTML(t, body, name); !strings.Contains(row, `value="false" checked`) {
+			t.Errorf("%s at its default does not open on Off (false):\n%s", name, row)
 		}
 		response := submit(site, page, url.Values{"setting": {name}, "value": {"true"}, "action": {"set"}}, session)
 		if response.Code != http.StatusSeeOther {
@@ -408,7 +412,7 @@ func TestSettingsPagesCanRepairInvalidConfiguration(t *testing.T) {
 	assertMonitoringPage(t, service.Code, service.Body.String(), "broken.toml")
 	assertMarkup(t, service.Body.String(), `href="`+page+`"`)
 	repository := visit(site, page, session)
-	assertMonitoringPage(t, repository.Code, repository.Body.String(), "Invalid value", "Hgh")
+	assertMonitoringPage(t, repository.Code, repository.Body.String(), "is invalid", "Hgh")
 	saved := submit(site, page, url.Values{"setting": {"review.threshold"}, "value": {"High"}}, session)
 	if saved.Code != http.StatusSeeOther || !strings.Contains(fileText(t, repoPath), `threshold = "High"`) {
 		t.Fatalf("correcting the repository answered %d:\n%s", saved.Code, saved.Body)
@@ -440,12 +444,12 @@ func TestSettingsRefusalHidesAPreviousSaveNotice(t *testing.T) {
 	session := signIn(t, site)
 	saved := submit(site, "/settings", url.Values{"setting": {"runs.max-concurrent"}, "value": {"2"}}, session)
 	get := visit(site, followed(saved), session)
-	assertMonitoringPage(t, get.Code, get.Body.String(), "Saved runs.max-concurrent")
+	assertMonitoringPage(t, get.Code, get.Body.String(), "Saved Concurrent review runs")
 	assertMarkup(t, get.Body.String(), `action="/settings#setting-runs.max-concurrent"`)
 	refused := submit(site, followed(saved), url.Values{"setting": {"runs.max-concurrent"}, "value": {"-1"}}, session)
 	if refused.Code != http.StatusUnprocessableEntity ||
 		!strings.Contains(refused.Body.String(), "runs max-concurrent must be between") ||
-		strings.Contains(refused.Body.String(), "Saved runs.max-concurrent") {
+		strings.Contains(refused.Body.String(), "Saved Concurrent review runs") {
 		t.Fatalf("refusal answered %d:\n%s", refused.Code, refused.Body)
 	}
 }
@@ -531,7 +535,7 @@ func TestSettingsIndexNamesLoaderRefusalAfterSavingAnotherFile(t *testing.T) {
 	}
 	index := visit(site, followed(saved), session)
 	const repoPage = "/repositories/forgejo/bfj/estate/settings"
-	assertMonitoringPage(t, index.Code, index.Body.String(), "Saved runs.max-concurrent", path+": review.threshold must be")
+	assertMonitoringPage(t, index.Code, index.Body.String(), "Saved Concurrent review runs", path+": review.threshold must be")
 	assertMarkup(t, index.Body.String(), `href="`+repoPage+`"`)
 
 	repaired := submit(site, repoPage, url.Values{"setting": {"review.threshold"}, "value": {"High"}}, session)
@@ -539,7 +543,7 @@ func TestSettingsIndexNamesLoaderRefusalAfterSavingAnotherFile(t *testing.T) {
 		t.Fatalf("repository repair answered %d: %s", repaired.Code, repaired.Body)
 	}
 	index = visit(site, "/settings", session)
-	if index.Code != http.StatusOK || strings.Contains(index.Body.String(), "Minos cannot load its configuration") {
+	if index.Code != http.StatusOK || strings.Contains(index.Body.String(), "Configuration problem") {
 		t.Fatalf("index still reports a loader error after repair: %s", index.Body)
 	}
 }
@@ -617,7 +621,7 @@ func TestReviewModeIsChosenOnTheRepositoryPage(t *testing.T) {
 	session := signIn(t, site)
 	page := "/repositories/forgejo/bfj/estate/settings"
 	row := settingRowHTML(t, visit(site, page, session).Body.String(), "review.mode")
-	if !strings.Contains(row, "<option selected>specialist</option>") || !strings.Contains(row, "<option>quick</option>") || !strings.Contains(row, "<option>automatic</option>") {
+	if !strings.Contains(row, `value="specialist" checked`) || !strings.Contains(row, `value="quick"`) || !strings.Contains(row, `value="automatic"`) {
 		t.Errorf("the review mode does not open on the specialist review with quick and automatic offered:\n%s", row)
 	}
 	response := submit(site, page, url.Values{"setting": {"review.mode"}, "value": {"quick"}, "action": {"set"}}, session)
@@ -636,7 +640,227 @@ func TestSettingsShowAProseDefaultOnceInTheSummary(t *testing.T) {
 	assertMonitoringPage(t, response.Code, response.Body.String())
 	row := settingRowHTML(t, response.Body.String(), "listener.status-token-file")
 	summary := settingSummary(t, row)
-	if !strings.HasSuffix(summary, "Unset: the status routes are not served.") || strings.Contains(summary, "Default: Unset:") {
+	if !strings.HasSuffix(summary, "Not set (status endpoints are disabled).") || strings.Contains(summary, "Default: Not set") {
 		t.Errorf("prose default is shown as %q", summary)
+	}
+}
+
+func TestStructuredSettingFormsSaveAndReloadCleanly(t *testing.T) {
+	root, read, write := configurationRoot(t)
+	site, _ := testSite(t, read, write)
+	session := signIn(t, site)
+	const page = "/repositories/forgejo/bfj/estate/settings"
+
+	// 1. Push inspection outcomes checkboxes (full is always included).
+	resp := submit(site, page, url.Values{
+		"setting": {"push-inspection.outcomes"},
+		"format":  {"structured"},
+		"outcome": {"increment"},
+	}, session)
+	if resp.Code != http.StatusSeeOther {
+		t.Fatalf("push-inspection.outcomes answered %d: %s", resp.Code, resp.Body)
+	}
+
+	// 2. Ignored branch prefixes (one per line).
+	resp = submit(site, page, url.Values{
+		"setting": {"work-in-progress-branch-prefixes"},
+		"format":  {"structured"},
+		"lines":   {"wip/\n\n  draft/  \n"},
+	}, session)
+	if resp.Code != http.StatusSeeOther {
+		t.Fatalf("work-in-progress-branch-prefixes answered %d: %s", resp.Code, resp.Body)
+	}
+
+	// 3. Model routing structured fields.
+	resp = submit(site, page, url.Values{
+		"setting":        {"routing.verifier"},
+		"format":         {"structured"},
+		"routing_engine": {"claude"},
+		"routing_model":  {"claude-opus-5-5"},
+		"routing_effort": {"high"},
+	}, session)
+	if resp.Code != http.StatusSeeOther {
+		t.Fatalf("routing.verifier answered %d: %s", resp.Code, resp.Body)
+	}
+
+	// 4. Filing destination (file with repo and path, then switching to pull-request-comment ignores leftover repo/path).
+	resp = submit(site, page, url.Values{
+		"setting":           {"filing-destination"},
+		"format":            {"structured"},
+		"filing_kind":       {"file"},
+		"filing_repository": {"bfj/estate-annexe"},
+		"filing_path":       {"ISSUES.md"},
+	}, session)
+	if resp.Code != http.StatusSeeOther {
+		t.Fatalf("filing-destination file answered %d: %s", resp.Code, resp.Body)
+	}
+
+	// 5. Admission rules structured form.
+	resp = submit(site, page, url.Values{
+		"setting":                  {"admission"},
+		"format":                   {"structured"},
+		"admission_drafts":         {"any"},
+		"admission_allow_forks":    {"true"},
+		"admission_labels":         {"ready\nreview"},
+		"admission_exclude_labels": {"skip"},
+		"admission_authors":        {"alice"},
+		"admission_base_branches":  {"main"},
+		"admission_title_pattern":  {"^(feat|fix)"},
+		"admission_paths":          {"internal/\n*.go"},
+	}, session)
+	if resp.Code != http.StatusSeeOther {
+		t.Fatalf("admission answered %d: %s", resp.Code, resp.Body)
+	}
+
+	// 6. Markers structured form.
+	resp = submit(site, page, url.Values{
+		"setting":                {"markers"},
+		"format":                 {"structured"},
+		"marker_kind_in-flight":  {"label"},
+		"marker_value_in-flight": {"reviewing"},
+		"marker_kind_clean":      {"reaction"},
+		"marker_value_clean":     {"rocket"},
+		"marker_kind_attention":  {"label"},
+		"marker_value_attention": {"needs-attention"},
+	}, session)
+	if resp.Code != http.StatusSeeOther {
+		t.Fatalf("markers answered %d: %s", resp.Code, resp.Body)
+	}
+
+	// 7. Guidance sources structured form.
+	resp = submit(site, page, url.Values{
+		"setting":       {"guidance-sources"},
+		"format":        {"structured"},
+		"guidance_path": {"AGENTS.md", "docs/standards.md", ""},
+		"guidance_repo": {"", "bfj/handbook", ""},
+	}, session)
+	if resp.Code != http.StatusSeeOther {
+		t.Fatalf("guidance-sources answered %d: %s", resp.Code, resp.Body)
+	}
+
+	cfg, err := shell.LoadServiceConfig(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo, err := shell.FindRepoConfig(cfg, shell.Facts{Forge: "forgejo", Owner: "bfj", Repo: "estate"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(repo.PushInspection.Outcomes, ",") != "increment,full" {
+		t.Errorf("push-inspection.outcomes = %v, want [increment full]", repo.PushInspection.Outcomes)
+	}
+	if strings.Join(repo.WorkInProgressBranchPrefixes, ",") != "wip/,draft/" {
+		t.Errorf("work-in-progress-branch-prefixes = %v, want [wip/ draft/]", repo.WorkInProgressBranchPrefixes)
+	}
+	if repo.Routing.Verifier != (shell.RoleRouting{Engine: "claude", Model: "claude-opus-5-5", Effort: "high"}) {
+		t.Errorf("routing.verifier = %+v", repo.Routing.Verifier)
+	}
+	if repo.FilingDestination != (shell.FilingDestination{Kind: "file", Repository: "bfj/estate-annexe", Path: "ISSUES.md"}) {
+		t.Errorf("filing-destination = %+v", repo.FilingDestination)
+	}
+	if repo.Admission.Drafts != "any" || !repo.Admission.AllowForks || len(repo.Admission.Labels) != 2 || repo.Admission.TitlePattern != "^(feat|fix)" || len(repo.Admission.Paths) != 2 {
+		t.Errorf("admission = %+v", repo.Admission)
+	}
+	if repo.Markers.InFlight == nil || repo.Markers.InFlight.Label != "reviewing" || repo.Markers.Clean == nil || repo.Markers.Clean.Reaction != "rocket" || repo.Markers.Attention == nil || repo.Markers.Attention.Label != "needs-attention" {
+		t.Errorf("markers = %+v", repo.Markers)
+	}
+	if len(repo.GuidanceSources) != 2 || repo.GuidanceSources[1] != (shell.GuidanceSource{Repository: "bfj/handbook", Path: "docs/standards.md"}) {
+		t.Errorf("guidance-sources = %+v", repo.GuidanceSources)
+	}
+
+	// Verify human-readable summaries render on reload.
+	rendered := visit(site, page, session).Body.String()
+	for name, want := range map[string]string{
+		"push-inspection.outcomes":         "Incremental · Full review",
+		"work-in-progress-branch-prefixes": "wip/, draft/",
+		"routing.verifier":                 "Claude · claude-opus-5-5 · high effort",
+		"filing-destination":               "File: ISSUES.md (bfj/estate-annexe)",
+		"admission":                        "Ready and draft PRs · Forks allowed · Labels: ready, review",
+		"markers":                          `While reviewing: label "reviewing" · When clean: rocket reaction`,
+		"guidance-sources":                 "AGENTS.md, bfj/handbook:docs/standards.md",
+	} {
+		summary := settingSummary(t, settingRowHTML(t, rendered, name))
+		if !strings.Contains(summary, want) {
+			t.Errorf("%s summary = %q, want %q", name, summary, want)
+		}
+	}
+
+	// Switching filing-destination back to pull-request-comment ignores leftover repo/path inputs.
+	resp = submit(site, page, url.Values{
+		"setting":           {"filing-destination"},
+		"format":            {"structured"},
+		"filing_kind":       {"pull-request-comment"},
+		"filing_repository": {"bfj/estate-annexe"},
+		"filing_path":       {"ISSUES.md"},
+	}, session)
+	if resp.Code != http.StatusSeeOther {
+		t.Fatalf("switching filing-destination to pull-request-comment answered %d: %s", resp.Code, resp.Body)
+	}
+	repo, err = shell.FindRepoConfig(cfg, shell.Facts{Forge: "forgejo", Owner: "bfj", Repo: "estate"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if repo.FilingDestination != (shell.FilingDestination{Kind: "pull-request-comment"}) {
+		t.Errorf("filing-destination after switch = %+v", repo.FilingDestination)
+	}
+}
+
+func TestStructuredSettingFallsBackToRawTOMLForUnknownKeysAndPreservesRefusedEdits(t *testing.T) {
+	root, read, write := configurationRoot(t)
+	repoPath := filepath.Join(root, "repos", "estate.toml")
+	if err := os.WriteFile(repoPath, []byte(fileText(t, repoPath)+"\n[admission]\nunknown-knob = true\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	site, _ := testSite(t, read, write)
+	session := signIn(t, site)
+	const page = "/repositories/forgejo/bfj/estate/settings"
+
+	// Unknown key inside admission falls back to raw TOML repair mode and opens automatically.
+	body := visit(site, page, session).Body.String()
+	row := settingRowHTML(t, body, "admission")
+	if !hasAttribute(row, "open") || !strings.Contains(row, "Raw TOML value") || !strings.Contains(row, "unknown-knob") {
+		t.Errorf("broken admission table did not open in raw TOML repair mode:\n%s", row)
+	}
+
+	// Repair by saving clean TOML.
+	repaired := submit(site, page, url.Values{"setting": {"admission"}, "value": {"{}"}, "action": {"set"}}, session)
+	if repaired.Code != http.StatusSeeOther {
+		t.Fatalf("repairing admission answered %d: %s", repaired.Code, repaired.Body)
+	}
+
+	// A refused structured submission preserves typed fields alongside the refusal alert.
+	refused := submit(site, page, url.Values{
+		"setting":        {"routing.verifier"},
+		"format":         {"structured"},
+		"routing_engine": {""},
+		"routing_model":  {"claude-opus-5-5"},
+		"routing_effort": {"high"},
+	}, session)
+	if refused.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("model without engine answered %d", refused.Code)
+	}
+	row = settingRowHTML(t, refused.Body.String(), "routing.verifier")
+	if !hasAttribute(row, "open") || !strings.Contains(row, `value="claude-opus-5-5"`) || !strings.Contains(row, "needs routing.verifier.engine") {
+		t.Errorf("refused structured routing edit did not preserve input and refusal:\n%s", row)
+	}
+}
+
+func TestEverySettingUsesAPlainEnglishTitle(t *testing.T) {
+	_, read, write := configurationRoot(t)
+	site, _ := testSite(t, read, write)
+	session := signIn(t, site)
+
+	for _, path := range []string{"/settings", "/repositories/forgejo/bfj/estate/settings"} {
+		resp := visit(site, path, session)
+		if resp.Code != http.StatusOK {
+			t.Fatalf("%s answered %d", path, resp.Code)
+		}
+		body := resp.Body.String()
+		if strings.Contains(body, `class="setting-key"`) {
+			t.Errorf("%s still renders raw setting keys as primary headlines", path)
+		}
+		if !strings.Contains(body, "Review behaviour") || !strings.Contains(body, "Pull request filtering") {
+			t.Errorf("%s missing expected logical setting groups", path)
+		}
 	}
 }

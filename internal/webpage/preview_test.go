@@ -59,7 +59,7 @@ func TestOperatorPreviewChangesReadingsWithinTheSameSession(t *testing.T) {
 		{"Sample", http.StatusOK, "Review forwarding rules"},
 		{"Progressed", http.StatusOK, "Classify the verdict"},
 		{"Unavailable", http.StatusInternalServerError, "preview: live status could not be read"},
-		{"Empty", http.StatusOK, "No runs are active"},
+		{"Empty", http.StatusOK, "No active runs"},
 		{"Sample", http.StatusOK, "Review forwarding rules"},
 	} {
 		set := submit(handler, previewPath, url.Values{"scenario": {example.scenario}}, nil)
@@ -83,9 +83,9 @@ func TestPreviewOverviewNamesTheUnavailableReadings(t *testing.T) {
 	}
 	response := visit(handler, "/", session)
 	assertMonitoringPage(t, response.Code, response.Body.String(),
-		"Needs attention (3)", "Live status could not be read", "preview: live status could not be read",
-		"Sweep record could not be read", "preview: sweep record is unreadable",
-		"Recent run records could not be read", "preview: archive host did not respond")
+		"Needs attention (3)", "Could not read live run status", "preview: live status could not be read",
+		"Could not read sweep status", "preview: sweep record is unreadable",
+		"Could not load recent runs", "preview: archive host did not respond")
 }
 
 // Every screen renders in every scenario of the preview, so a template with

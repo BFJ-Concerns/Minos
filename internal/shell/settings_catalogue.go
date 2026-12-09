@@ -55,8 +55,8 @@ const (
 // apply from the next run; these do not.
 const (
 	fromNextRun        = ""
-	whenReceiverStarts = "The receiver reads this when it starts: the change takes effect once it is restarted."
-	whenUnitsInstalled = "This sizes the runs slice: the change takes effect once `minos install-units` has been run again and the user manager reloaded."
+	whenReceiverStarts = "Restart the receiver service for this change to take effect."
+	whenUnitsInstalled = "Run minos install-units and reload systemd for this change to take effect."
 )
 
 // Setting describes one key.
@@ -65,7 +65,9 @@ type Setting struct {
 	// RepositoryScope setting, in a repository's own file.
 	Key   []string
 	Scope SettingScope
-	// About says what the setting does, in a sentence for the operator.
+	// Title is a plain-English name for the setting, shown instead of the raw TOML key.
+	Title string
+	// About says what the setting does, in plain English for the operator.
 	About string
 	// Default is what applies when no file sets the key; empty for a key the
 	// loader requires.
@@ -84,12 +86,18 @@ func (setting Setting) Name() string { return dottedTOMLKey(setting.Key) }
 // Required reports whether the loader refuses a file without the key.
 func (setting Setting) Required() bool { return setting.Default == "" }
 
-func serviceSetting(key, about, fallback string, form SettingForm) Setting {
-	return Setting{Key: strings.Split(key, "."), Scope: ServiceScope, About: about, Default: fallback, Form: form}
+// RoutingEngines returns the supported routing engine names.
+func RoutingEngines() []string { return slices.Clone(routingEngines) }
+
+// RoutingEfforts returns the supported routing effort levels.
+func RoutingEfforts() []string { return slices.Clone(routingEfforts) }
+
+func serviceSetting(key, title, about, fallback string, form SettingForm) Setting {
+	return Setting{Key: strings.Split(key, "."), Scope: ServiceScope, Title: title, About: about, Default: fallback, Form: form}
 }
 
-func repositorySetting(key, about, fallback string, form SettingForm) Setting {
-	return Setting{Key: strings.Split(key, "."), Scope: RepositoryScope, About: about, Default: fallback, Form: form}
+func repositorySetting(key, title, about, fallback string, form SettingForm) Setting {
+	return Setting{Key: strings.Split(key, "."), Scope: RepositoryScope, Title: title, About: about, Default: fallback, Form: form}
 }
 
 func (setting Setting) restartsWith(when string) Setting {
@@ -109,13 +117,13 @@ func (setting Setting) choosing(choices ...string) Setting {
 // forges.<name>. The catalogue lists them once for each forge service.toml
 // configures.
 var forgeSettings = []Setting{
-	serviceSetting("adaptation", "The directory of this forge's adaptation scripts.", "", TextForm),
-	serviceSetting("api-base", "The base URL of this forge's API.", "", TextForm),
-	serviceSetting("web-base", "The base URL of this forge's web pages, which a status links from.", "The adaptation's own reading of the API base.", TextForm),
-	serviceSetting("webhook-secret-file", "The file holding the secret this forge signs its webhooks with.", "", TextForm),
-	serviceSetting("credential-file", "The file holding the credential Minos writes to this forge with.", "", TextForm),
-	serviceSetting("signature-header", "The request header carrying this forge's webhook signature.", "X-Forgejo-Signature", TextForm),
-	serviceSetting("bot-login", "The login this forge shows on every Minos write, where it differs from the service's.", "The service's bot login.", TextForm),
+	serviceSetting("api-base", "API base URL", "Base URL for this forge's API.", "", TextForm),
+	serviceSetting("web-base", "Web base URL", "Base URL for web pages on this forge, used when linking from commit statuses.", "Derived from the API base URL", TextForm),
+	serviceSetting("bot-login", "Bot username override", "Account username Minos posts under on this forge, when different from the service-wide bot username.", "Uses the service-wide bot username", TextForm),
+	serviceSetting("credential-file", "Forge credential file", "Path to the file containing the token or credential Minos uses to authenticate with this forge.", "", TextForm),
+	serviceSetting("webhook-secret-file", "Webhook secret file", "Path to the file containing the shared secret used to verify incoming webhooks from this forge.", "", TextForm),
+	serviceSetting("signature-header", "Webhook signature header", "HTTP header that carries this forge's webhook signature.", "X-Forgejo-Signature", TextForm),
+	serviceSetting("adaptation", "Forge adapter scripts directory", "Directory containing the integration scripts for this forge.", "", TextForm),
 }
 
 // These descriptions cover the provisioning choices made by role-routing.mjs.
@@ -142,58 +150,110 @@ func routingRoleDefault(role string) string {
 	return fmt.Sprintf("%s · %s · %s. With only %s provisioned, this role uses %s · %s.", engine, model, effort, otherEngine, otherModel, effort)
 }
 
+func routingRoleCopy(role string) (title, about string) {
+	switch role {
+	case "exploration":
+		return "Exploration", "Maps the pull request and plans what specialist reviewers should examine."
+	case "proposer":
+		return "Reviewers (default)", "Default engine and model used by reviewers proposing findings."
+	case "verifier":
+		return "Verification", "Checks each proposed finding against the code to confirm or refute it."
+	case "brief-planner":
+		return "Brief planner", "Selects which repository .review/ briefs apply to a change and splits up the work."
+	case "judgement":
+		return "Judgement", "Handles push inspection, review mode selection, verdict classification, and deduplication."
+	case "description":
+		return "Repository description writer", "Generates and refreshes the repository's structural overview."
+	case "walkthrough":
+		return "Walkthrough writer", "Writes the pull request summary walkthrough."
+	case "walkthrough-diagrams":
+		return "Walkthrough diagrammer", "Traces affected code flows to build sequence diagrams for walkthroughs."
+	default:
+		return role, "Engine, model, and reasoning effort for the " + role + " workflow role."
+	}
+}
+
+func specialistConcernCopy(concern string) (title, about string) {
+	switch concern {
+	case "failure":
+		return "Failure & resilience", "Overrides the reviewer model for error handling, retries, timeouts, and failure-path checks."
+	case "fit":
+		return "Architecture & fit", "Overrides the reviewer model for codebase conventions, structure, and project guidance checks."
+	case "logic":
+		return "Correctness & logic", "Overrides the reviewer model for bugs, edge cases, state handling, and logic errors."
+	case "security":
+		return "Security", "Overrides the reviewer model for vulnerabilities, auth boundaries, and data exposure checks."
+	case "tests":
+		return "Tests", "Overrides the reviewer model for test coverage, brittle assertions, and missing edge-case tests."
+	default:
+		return concern, "Overrides the reviewer model for the " + concern + " specialist."
+	}
+}
+
 func settingsCatalogue() []Setting {
 	settings := []Setting{
-		serviceSetting("service.bot-login", "The forge login Minos reviews as.", "", TextForm),
-		serviceSetting("service.commit-author-name", "The author name of every commit Minos makes.", "The bot login.", TextForm),
-		serviceSetting("service.commit-author-email", "The author email of every commit Minos makes.", "The bot login at minos.invalid.", TextForm),
-		serviceSetting("service.status-context", "The context of every commit status Minos writes, and the only one it reads back as its completion marker.", defaultStatusContext, TextForm),
-		serviceSetting("listener.bind", "The address the receiver listens on for webhooks, the status routes and this page.", "", TextForm).restartsWith(whenReceiverStarts),
-		serviceSetting("listener.status-token-file", "The file holding the bearer token the status routes ask for.", "Unset: the status routes are not served.", TextForm).restartsWith(whenReceiverStarts),
-		serviceSetting("listener.page-credential-file", "The file holding the operator credential this page's sign-in asks for. Its content is read at each use; the path is read when the receiver starts.", "Unset: this page is not served.", TextForm).restartsWith(whenReceiverStarts),
-		serviceSetting("runs.dir", "The directory each run works in.", "", TextForm),
-		serviceSetting("runs.failure-log", "The local file a failure is recorded in when no failures repository is configured, outside the runs directory.", "Unset: without a failures repository, crash salvage has nowhere to record.", TextForm),
-		serviceSetting("runs.failures-repo", "The local checkout of the failure-ledger repository, whose FAILURES.md each failure is appended to.", "Unset: failures go to the local failure log.", TextForm),
-		serviceSetting("runs.failures-forge", "The forge the failures repository is on.", "The one configured forge, where only one is.", TextForm),
-		serviceSetting("runs.failures-credential-file", "The credential the failure ledger is published to its forge with.", "Unset: the ledger is kept in the local checkout and not published.", TextForm),
-		serviceSetting("runs.archive-command", "The command that archives terminal runs before deletion.", "The shipped run body uses archive-run when archive.env is readable. Without an archive destination it deletes runs unarchived.", TextForm),
-		serviceSetting("runs.timings-command", "The command that reads worker timings for live runs.", "Unset disables live worker timings. The shipped archiver still records timings.", TextForm),
-		serviceSetting("runs.recent-timings-command", "The command that lists archived timing records since a cutoff. The Archives screen calls it in inventory mode to list stored run bundles.", "Unset: archived timings and the bundle inventory are unavailable.", TextForm),
-		serviceSetting("runs.recent-timings-cache-seconds", "How long a listing of recent runs is served before the archive host is asked again.", strconv.Itoa(defaultRecentTimingsCacheSeconds), NumberForm),
-		serviceSetting("runs.max-concurrent", "How many runs may be live at once.", "1", NumberForm),
-		serviceSetting("runs.memory-envelope-gib", "The memory, in GiB, all runs share through the runs slice.", strconv.Itoa(defaultRunMemoryEnvelopeGiB), NumberForm).restartsWith(whenUnitsInstalled),
-		serviceSetting("runs.duration-ceiling", "How long a run may last before it is stopped, as a Go duration (12h, 90m).", defaultRunDurationCeiling, TextForm),
-		serviceSetting("runs.pressure-threshold-percent", "The share of the memory envelope at which a run is asked to wind down.", strconv.Itoa(defaultRunPressureThresholdPercent), NumberForm),
-		serviceSetting("ensemble.concurrency-claude", "How many Claude agents a workflow runs at once.", strconv.Itoa(defaultEngineConcurrency), NumberForm),
-		serviceSetting("ensemble.concurrency-codex", "How many Codex agents a workflow runs at once.", strconv.Itoa(defaultEngineConcurrency), NumberForm),
-		serviceSetting("ensemble.agent-ceiling", "How many agents a workflow runs at once across both engines.", "The runtime's own ceiling.", NumberForm),
+		serviceSetting("service.bot-login", "Bot username", "Default forge account username that Minos reviews under.", "", TextForm),
+		serviceSetting("service.commit-author-name", "Git commit author name", "Author name used when Minos commits files (such as filed findings or failure logs).", "Same as the bot username", TextForm),
+		serviceSetting("service.commit-author-email", "Git commit author email", "Author email address used when Minos commits files.", "<bot-login>@minos.invalid", TextForm),
+		serviceSetting("service.status-context", "Commit status name", "Name of the commit status Minos posts and checks to tell whether a commit was already reviewed.", defaultStatusContext, TextForm),
+		serviceSetting("listener.bind", "Listen address", "Host and port the Minos HTTP server binds to for webhooks, status endpoints, and this web interface.", "", TextForm).restartsWith(whenReceiverStarts),
+		serviceSetting("listener.page-credential-file", "Web sign-in credential file", "Path to the file containing the operator credential for this web interface. Replacing its contents updates the credential immediately and signs out existing sessions.", "Not set (web interface is disabled).", TextForm).restartsWith(whenReceiverStarts),
+		serviceSetting("listener.status-token-file", "Status API token file", "Path to the file containing the bearer token required to access the JSON status endpoints.", "Not set (status endpoints are disabled).", TextForm).restartsWith(whenReceiverStarts),
+		serviceSetting("runs.max-concurrent", "Concurrent review runs", "Maximum number of review runs allowed to execute at the same time.", "1", NumberForm),
+		serviceSetting("runs.memory-envelope-gib", "Shared run memory limit (GiB)", "Total memory, in GiB, shared across all active review runs through systemd.", strconv.Itoa(defaultRunMemoryEnvelopeGiB), NumberForm).restartsWith(whenUnitsInstalled),
+		serviceSetting("runs.pressure-threshold-percent", "Memory wind-down threshold (%)", "Percentage of the shared memory limit at which running reviews are asked to wrap up early.", strconv.Itoa(defaultRunPressureThresholdPercent), NumberForm),
+		serviceSetting("runs.duration-ceiling", "Maximum run duration", "Time limit before an active run is stopped, written as a Go duration (for example 12h or 90m).", defaultRunDurationCeiling, TextForm),
+		serviceSetting("ensemble.concurrency-claude", "Concurrent Claude agents", "Maximum number of Claude agents a single review workflow may run at the same time.", strconv.Itoa(defaultEngineConcurrency), NumberForm),
+		serviceSetting("ensemble.concurrency-codex", "Concurrent Codex agents", "Maximum number of Codex agents a single review workflow may run at the same time.", strconv.Itoa(defaultEngineConcurrency), NumberForm),
+		serviceSetting("ensemble.agent-ceiling", "Total concurrent agents per workflow", "Maximum number of agents a review workflow may run at once across all engines combined.", "Uses the runtime's default limit", NumberForm),
+		serviceSetting("runs.dir", "Run working directory", "Directory where each active review run stores its working files.", "", TextForm),
+		serviceSetting("runs.failure-log", "Local failure log", "Local file outside the run directory where failed runs and crashes are logged when no failures repository is set.", "Not set (required for crash logging if no failures repository is configured).", TextForm),
+		serviceSetting("runs.failures-repo", "Failures repository checkout", "Local checkout of a repository whose FAILURES.md file receives recorded run failures.", "Not set (failures go to the local failure log instead).", TextForm),
+		serviceSetting("runs.failures-forge", "Failures repository forge", "Configured forge that hosts the failures repository.", "The configured forge, when only one forge is set up.", TextForm),
+		serviceSetting("runs.failures-credential-file", "Failures repository credential file", "Path to the credential file used to push updates to the failures repository.", "Not set (failures stay in the local checkout without pushing).", TextForm),
+		serviceSetting("runs.archive-command", "Run archive command", "Command executed to archive completed runs before their working directories are deleted.", "Uses archive-run when archive.env is readable; otherwise completed runs are deleted without archiving.", TextForm),
+		serviceSetting("runs.timings-command", "Live worker timings command", "Command used to inspect active workers and timings for runs in progress.", "Not set (live worker timings are off; archived runs still record timings).", TextForm),
+		serviceSetting("runs.recent-timings-command", "Recent runs & archive listing command", "Command used to fetch archived timing records since a cutoff, and called in inventory mode to list stored run bundles on the Archives screen.", "Not set (Recent runs, Timings, and Archives screens are unavailable).", TextForm),
+		serviceSetting("runs.recent-timings-cache-seconds", "Archive listing cache duration (seconds)", "Seconds to cache the recent runs listing in memory before querying the archive host again.", strconv.Itoa(defaultRecentTimingsCacheSeconds), NumberForm),
 
-		Setting{Key: []string{"adaptation", "run-body"}, Scope: RepositoryFileScope, About: "The program each run of this repository starts.", Form: TextForm},
-		repositorySetting("admission", "Which pull requests are reviewed: by label (labels, exclude-labels), author (authors), base branch (base-branches), draft state (drafts: ready, any or only), title (title-pattern), touched paths (paths) and whether forks are admitted (allow-forks).", "Every pull request that is not a draft and not from a fork.", TOMLForm),
-		repositorySetting("work-in-progress-branch-prefixes", "Branch name prefixes whose pull requests are not reviewed.", "None.", TOMLForm),
-		repositorySetting("review.threshold", "Confirmed findings at or above this severity block by default. A finding with a never-gating class is set aside. A confirmed finding below the threshold is advisory by default and blocks only when classification records an undergrade reason.", "High", ChoiceForm).choosing("Critical", "High", "Medium", "Low"),
-		repositorySetting("review.commit-status", "Publish an informational commit status. The summary comment records the verdict when this setting is off.", "false", BoolForm).choosing("false", "true"),
-		repositorySetting("review.request-changes-rounds", "From this many reviewed heads with changes requested, the review suggests reconsidering the approach.", strconv.Itoa(defaultRequestChangesRounds), NumberForm),
-		repositorySetting("review.depth", "How far a review reads around the change: how widely exploration plans and how deeply specialists read in the specialist review, and how deeply the general reviewers read in the quick review.", defaultReviewDepth, ChoiceForm).choosing(slices.Clone(reviewDepths)...),
-		repositorySetting("review.mode", "Which review a head gets: specialist, where exploration plans the review and a specialist reads for each concern; quick, where general reviewers read for every kind of problem at once; or automatic, where an agent reads each head's change first and gives it the specialist review where its risk justifies one and the quick review otherwise. Both reviews verify every finding alike.", defaultReviewMode, ChoiceForm).choosing(slices.Clone(reviewModes)...),
-		repositorySetting("review.file-safeguard-requests", "Whether confirmed requests for a safeguard against a failure nobody has observed go to the filing destination, each marked as a safeguard request; they never block.", "false", BoolForm).choosing("false", "true"),
-		repositorySetting("push-inspection.outcomes", "What a run may decide to review after a push: no-review, increment or full; full is always among them.", `["no-review", "increment", "full"]`, TOMLForm),
-		repositorySetting("description.enabled", "Whether Minos keeps a description of the repository's structure, written again when its default branch moves and handed to its reviewers beside the guidance sources.", "false", BoolForm).choosing("false", "true"),
-		repositorySetting("walkthrough.enabled", "Whether each reviewed head's summary comment carries a walkthrough: an overview of the pull request's change, grouped by what changed with the files each group touched, written once the head is finished.", "false", BoolForm).choosing("false", "true"),
-		repositorySetting("walkthrough.diagrams", "Whether the walkthrough carries sequence diagrams of the flows the change touches; it applies only where the walkthrough is on.", "false", BoolForm).choosing("false", "true"),
-		repositorySetting("output.templates", "The directory of this repository's own templates for what Minos posts: a summary-comment.md, review-body.md or finding-comment.md there replaces the shipped template of that name, each placing the parts the shipped one does by {{name}} slots. A relative path is read from the configuration directory. A template that cannot be used is reported and the shipped one used.", "Unset: the shipped templates.", TextForm),
-		repositorySetting("output.summary-sections", "Whether the summary comment shows the table of the review's sections and the findings each returned.", "true", BoolForm).choosing("true", "false"),
-		repositorySetting("output.review-briefs", "Whether a review requesting changes names the repository briefs it applied.", "true", BoolForm).choosing("true", "false"),
-		repositorySetting("guidance-sources", "The ordered documents that carry the project's declared intent, each a path and, for another repository on the same forge, its owner/name.", "The repository's own guidance: the first present of AGENTS.md, CLAUDE.md and README.md.", TOMLForm),
-		repositorySetting("filing-destination", "Where confirmed findings that do not block go: kind file (with path, and repository for another), issue (with repository), pull-request-comment or none.", `{kind = "pull-request-comment"}`, TOMLForm),
-		repositorySetting("markers", "The marks Minos sets on a pull request (in-flight, clean, attention), each a reaction or a label.", `👀 in flight, 👍 clean and no attention marker.`, TOMLForm),
+		repositorySetting("review.mode", "Review mode", "How Minos reviews each commit: dedicated concern specialists, faster general reviewers, or automatic per-push selection. Findings are verified the same way in all modes.", defaultReviewMode, ChoiceForm).choosing(slices.Clone(reviewModes)...),
+		repositorySetting("review.depth", "Review depth", "How widely reviewers read surrounding code beyond the changed lines.", defaultReviewDepth, ChoiceForm).choosing(slices.Clone(reviewDepths)...),
+		repositorySetting("review.threshold", "Blocking severity", "Minimum severity for confirmed findings to block a pull request. Lower-severity findings are posted as advisory notes unless escalated during classification; out-of-scope, duplicate, and speculative findings never block.", "High", ChoiceForm).choosing("Critical", "High", "Medium", "Low"),
+		repositorySetting("review.request-changes-rounds", "Reconsider-approach reminder", "Number of rounds requesting changes on a pull request before Minos suggests stepping back to reconsider the overall approach.", strconv.Itoa(defaultRequestChangesRounds), NumberForm),
+		repositorySetting("push-inspection.outcomes", "Push inspection options", "Strategies Minos may choose after a new push: skip review, review only new commits, or run a full review (always enabled).", `["no-review", "increment", "full"]`, TOMLForm),
+
+		repositorySetting("admission", "Pull request filters", "Rules deciding which open pull requests Minos reviews, based on drafts, forks, labels, authors, base branches, title, and changed files.", "Ready pull requests from the same repository (skips drafts and forks).", TOMLForm),
+		repositorySetting("work-in-progress-branch-prefixes", "Ignored branch prefixes", "Pull requests from branches starting with any of these prefixes are skipped.", "None", TOMLForm),
+
+		repositorySetting("filing-destination", "Advisory findings destination", "Where confirmed non-blocking findings are sent: a separate comment on the pull request, a file in a repository, a repository issue, or discarded.", `{kind = "pull-request-comment"}`, TOMLForm),
+		repositorySetting("review.file-safeguard-requests", "File speculative hardening suggestions", "Send suggestions for extra safeguards against unobserved failures to the advisory filing destination instead of discarding them. They never block a pull request.", "false", BoolForm).choosing("false", "true"),
+		repositorySetting("markers", "Pull request status markers", "Reactions or labels Minos sets on a pull request while reviewing, when clean, and when attention is needed.", `Eyes reaction while reviewing, thumbs-up when clean, none for attention.`, TOMLForm),
+		repositorySetting("review.commit-status", "Publish commit status", "Post an informational commit status on each reviewed commit. When off, the summary comment alone records the verdict.", "false", BoolForm).choosing("false", "true"),
+
+		repositorySetting("description.enabled", "Repository description", "Maintain a generated overview of the repository's structure, updated when the default branch moves and provided to reviewers as background context.", "false", BoolForm).choosing("false", "true"),
+		repositorySetting("walkthrough.enabled", "Pull request walkthroughs", "Add a summary walkthrough of what changed (grouped by topic and touched files) to the pull request summary comment once a review finishes.", "false", BoolForm).choosing("false", "true"),
+		repositorySetting("walkthrough.diagrams", "Walkthrough sequence diagrams", "Include sequence diagrams tracing affected code flows inside the walkthrough. Only applies when pull request walkthroughs are enabled.", "false", BoolForm).choosing("false", "true"),
+		repositorySetting("guidance-sources", "Project guidance documents", "Ordered list of files describing project conventions and intent, given to reviewers. Entries may point to files in this repository or another repository on the same forge.", "First found of AGENTS.md, CLAUDE.md, or README.md in the repository.", TOMLForm),
+
+		repositorySetting("output.summary-sections", "Show review sections table", "Include the breakdown table of review sections and finding counts inside the summary comment.", "true", BoolForm).choosing("true", "false"),
+		repositorySetting("output.review-briefs", "List applied review briefs", "Name which repository review briefs were applied when requesting changes.", "true", BoolForm).choosing("true", "false"),
+		repositorySetting("output.templates", "Custom comment templates directory", "Directory containing custom Markdown templates (summary-comment.md, review-body.md, or finding-comment.md) to override the built-in layouts. Relative paths resolve from the configuration directory.", "Built-in templates", TextForm),
 	}
 	for _, role := range routingRoles {
-		settings = append(settings, repositorySetting("routing."+role, "The engine, model and effort the "+role+" role runs on, as {engine, model, effort}; the whole role is one setting.", routingRoleDefault(role), TOMLForm))
+		title, about := routingRoleCopy(role)
+		settings = append(settings, repositorySetting("routing."+role, title, about, routingRoleDefault(role), TOMLForm))
 	}
 	for _, concern := range specialistConcerns {
-		settings = append(settings, repositorySetting("routing.concerns."+concern, "The engine, model and effort the "+concern+" specialist proposes on, as {engine, model, effort}.", "The proposer's routing.", TOMLForm))
+		title, about := specialistConcernCopy(concern)
+		settings = append(settings, repositorySetting("routing.concerns."+concern, title, about, "Uses the default reviewers routing", TOMLForm))
 	}
+	settings = append(settings, Setting{
+		Key:   []string{"adaptation", "run-body"},
+		Scope: RepositoryFileScope,
+		Title: "Run supervisor script",
+		About: "Path to the executable launched for each review run of this repository.",
+		Form:  TextForm,
+	})
 	return settings
 }
 
@@ -292,7 +352,7 @@ func ServiceSettings(root string) ([]SettingState, error) {
 		switch setting.Scope {
 		case ServiceScope:
 			states = append(states, readSetting(setting, path, setting.Key, service))
-			if slices.Equal(setting.Key, []string{"listener", "page-credential-file"}) {
+			if slices.Equal(setting.Key, []string{"listener", "status-token-file"}) {
 				states = append(states, forgeStates(path, service)...)
 			}
 		case RepositoryScope:

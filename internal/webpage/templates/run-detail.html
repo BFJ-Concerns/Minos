@@ -24,7 +24,7 @@
 {{- if .ArchivedAt}}<span class="meta-item">Archived {{ago .ArchivedAt}}</span>{{end}}
 </div>
 {{- else}}
-<p class="page-subtitle">{{if .ReadProblems}}The available readings did not show <code>{{.RunID}}</code>.{{else}}No run named <code>{{.RunID}}</code> is live or in the recent archive listing (last {{.Hours}} hours, up to {{.Limit}} runs).{{end}}</p>
+<p class="page-subtitle">{{if .ReadProblems}}Could not check all run sources for <code>{{.RunID}}</code>.{{else}}No active or recent run matches <code>{{.RunID}}</code> (last {{.Hours}} hours, up to {{.Limit}} runs).{{end}}</p>
 {{- end}}
 </div>
 <div class="page-actions">
@@ -44,8 +44,8 @@
 {{- if not .Found}}
 <div class="empty-state">
 <span class="empty-state-icon" aria-hidden="true">{{template "icon-recent"}}</span>
-<div class="empty-state-title">{{if .ReadProblems}}Run location unknown{{else}}This run is not in view{{end}}</div>
-<p class="empty-state-copy">A run shows here while it is live and, once archived, for as long as the recent-runs listing holds it.</p>
+<div class="empty-state-title">{{if .ReadProblems}}Could not locate run{{else}}Run not found{{end}}</div>
+<p class="empty-state-copy">Runs appear here while active, and for {{.Hours}} hours after archiving (up to the {{.Limit}} most recent runs).</p>
 <div class="row">
 <a class="btn btn--sm" href="/live">Live runs</a>
 <a class="btn btn--sm" href="/recent">Recent runs</a>
@@ -73,7 +73,7 @@
 <div class="banner banner--info">
 <span class="banner-icon">{{template "icon-eye"}}</span>
 <div class="banner-body">
-<span class="banner-title">Push inspection skipped the review</span>
+<span class="banner-title">Review skipped by push inspection</span>
 <p>{{if .SkipReason}}{{.SkipReason}}{{else}}No reason was recorded.{{end}}</p>
 </div>
 </div>
@@ -83,26 +83,26 @@
 <div class="summary-item">
 <span class="summary-label">{{if .Live}}Current stage{{else}}Outcome{{end}}</span>
 <div class="summary-value">{{if .Live}}{{if .Stage}}{{.Stage}}{{else}}—{{end}}{{else}}{{.Outcome}}{{end}}</div>
-<span class="summary-note">{{if not .StagesKnown}}Stage count unknown{{else}}{{if .Live}}{{len .Stages}}{{else}}{{len .Commands}}{{end}} stages recorded{{end}}</span>
+<span class="summary-note">{{if not .StagesKnown}}Stages unknown{{else}}{{if .Live}}{{len .Stages}}{{else}}{{len .Commands}}{{end}} stages recorded{{end}}</span>
 </div>
 
 <div class="summary-item">
 <span class="summary-label">Duration</span>
 <div class="summary-value">{{if .Duration}}{{.Duration}}{{else}}—{{end}}</div>
-<span class="summary-note">{{if .WindowSpan}}{{.WindowSpan}} of recorded activity{{else}}No recorded activity span{{end}}</span>
+<span class="summary-note">{{if .WindowSpan}}{{.WindowSpan}} span{{else}}No recorded span{{end}}</span>
 </div>
 
 <div class="summary-item">
-<span class="summary-label">Dispatched workers</span>
+<span class="summary-label">Workers</span>
 <div class="summary-value">{{if .WorkersKnown}}{{len .Workers}}{{else}}Unknown{{end}}</div>
 {{- if .WorkersKnown}}
-<span class="summary-note">{{if .Engines}}{{.Engines}}{{else}}No engine recorded{{end}}</span>
+<span class="summary-note">{{if .Engines}}{{.Engines}}{{else}}No engines recorded{{end}}</span>
 {{- end}}
 </div>
 
 {{- if .Head}}
 <div class="summary-item summary-item--wide">
-<span class="summary-label">Reviewed head</span>
+<span class="summary-label">Reviewed commit</span>
 <div class="summary-value">
 <span class="commit-id">
 <code class="commit-sha">{{.Head}}</code>
@@ -120,7 +120,7 @@
 {{- if .NoTimings}}
 <div class="banner banner--warning">
 <span class="banner-icon">{{template "icon-alert"}}</span>
-<div class="banner-body">{{if .Live}}No worker timing record is available for this live run.{{else}}No timing record is available for this archived run.{{end}}</div>
+<div class="banner-body">{{if .Live}}No worker timings are available for this active run.{{else}}No timing record is available for this archived run.{{end}}</div>
 </div>
 {{- end}}
 
@@ -129,7 +129,7 @@
 <div class="card-header">
 <div class="card-title-group">
 <h2 class="card-title">Stages</h2>
-<span class="card-subtitle">Where the run stands, as its run directory records it.</span>
+<span class="card-subtitle">Progress recorded for this run.</span>
 </div>
 </div>
 <div class="card-body">
@@ -153,7 +153,7 @@
 <div class="card-header">
 <div class="card-title-group">
 <h2 class="card-title">Timing waterfall</h2>
-<span class="card-subtitle">Each stage and dispatched worker across the run's {{.WindowSpan}} of recorded activity, in the order they started.</span>
+<span class="card-subtitle">Stages and workers ordered by start time ({{.WindowSpan}} span).</span>
 </div>
 </div>
 <div class="card-body gantt-grid">
@@ -174,8 +174,8 @@
 <section class="card">
 <div class="card-header">
 <div class="card-title-group">
-<h2 class="card-title">Dispatched workers <span class="card-count">({{len .Workers}})</span></h2>
-<span class="card-subtitle">Every worker the run's review workflows dispatched, with the engine and model it ran on.</span>
+<h2 class="card-title">Workers <span class="card-count">({{len .Workers}})</span></h2>
+<span class="card-subtitle">Agents run during this review, with engine and model.</span>
 </div>
 </div>
 <div class="card-body card-body--flush">
@@ -214,7 +214,7 @@
 <div class="card-header">
 <div class="card-title-group">
 <h2 class="card-title">Phases</h2>
-<span class="card-subtitle">Workers grouped by phase: the phase's wall time, its median worker and its longest. A straggler is a worker that held its phase open at least twice the median and a minute past it.</span>
+<span class="card-subtitle">Wall time and worker spread per phase. A straggler took at least twice the median and over a minute longer.</span>
 </div>
 </div>
 <div class="card-body card-body--flush">
@@ -251,7 +251,7 @@
 <div class="card-header">
 <div class="card-title-group">
 <h2 class="card-title">Recorded stages</h2>
-<span class="card-subtitle">Each step the run timed, how it exited and how long it took.</span>
+<span class="card-subtitle">Timed run stages, exit codes, and durations.</span>
 </div>
 </div>
 <div class="card-body card-body--flush">
@@ -286,7 +286,7 @@
 <div class="card-header">
 <div class="card-title-group">
 <h2 class="card-title">Run report</h2>
-<span class="card-subtitle">The excerpt the archive keeps of the run's report.</span>
+<span class="card-subtitle">Archived report summary.</span>
 </div>
 </div>
 <div class="card-body">

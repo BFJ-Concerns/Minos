@@ -32,7 +32,7 @@ func TestRepositoryDescriptionPageReadsKeptRecord(t *testing.T) {
 	assertMarkup(t, overview.Body.String(), `href="`+page+`"`)
 	empty := visit(site, page, session)
 	assertMonitoringPage(t, empty.Code, empty.Body.String(), "Repository description is off",
-		"Minos has no description for bfj/estate because description.enabled is off.")
+		"Enable repository descriptions in settings so Minos maintains a structural overview of bfj/estate for reviewers.")
 
 	failure := filepath.Join(records, "forgejo%2Fbfj%2Festate.failed")
 	if err := os.WriteFile(failure, []byte(`{"commit":"ddeeff","failed_at":"2026-11-27T09:00:00Z"}`), 0o600); err != nil {
@@ -40,7 +40,7 @@ func TestRepositoryDescriptionPageReadsKeptRecord(t *testing.T) {
 	}
 	failed := visit(site, page, session)
 	assertMonitoringPage(t, failed.Code, failed.Body.String(), "Repository description is off",
-		"The last attempt to write the description failed", "ddeeff")
+		"Failed to regenerate the description", "ddeeff")
 	assertMarkup(t, failed.Body.String(), `datetime="2026-11-27T09:00:00Z"`)
 
 	path := filepath.Join(records, "forgejo%2Fbfj%2Festate.json")
@@ -75,7 +75,7 @@ func TestRepositoryDescriptionPageReadsKeptRecord(t *testing.T) {
 	}
 	recovered := visit(site, page, session)
 	assertMonitoringPage(t, recovered.Code, recovered.Body.String(), "aabbcc")
-	if strings.Contains(recovered.Body.String(), "last attempt to write the description failed") {
+	if strings.Contains(recovered.Body.String(), "Failed to regenerate the description") {
 		t.Fatal("the cleared failure is still shown")
 	}
 

@@ -322,6 +322,21 @@
       group.hidden = filtering && !group.querySelector("[data-filter-item]:not([hidden])");
     });
 
+    // Hide empty scopes and section jump links whose targets are hidden.
+    root.querySelectorAll("[data-filter-scope]").forEach(function (scope) {
+      scope.hidden = filtering && !scope.querySelector("[data-filter-group]:not([hidden])");
+    });
+
+    root.querySelectorAll("[data-filter-jump]").forEach(function (link) {
+      var targetId = link.getAttribute("data-filter-jump");
+      var target = targetId ? document.getElementById(targetId) : null;
+      link.hidden = !!(target && target.hidden);
+    });
+
+    root.querySelectorAll("[data-filter-jump-row]").forEach(function (row) {
+      row.hidden = !row.querySelector("[data-filter-jump]:not([hidden])");
+    });
+
     var empty = root.querySelector("[data-filter-empty]");
     if (empty) {
       empty.hidden = visible > 0 || items.length === 0;
@@ -359,6 +374,133 @@
   });
 
   initFilters(document);
+
+  // ---- Settings progressive enhancements -----------------------------------
+  function openTargetedSetting() {
+    var hash = window.location && window.location.hash;
+    if (!hash || hash.length < 2) return;
+    var id;
+    try {
+      id = decodeURIComponent(hash.slice(1));
+    } catch (_) {
+      id = hash.slice(1);
+    }
+    var target = document.getElementById(id);
+    if (target && target.tagName === "DETAILS" && target.classList.contains("setting-card")) {
+      target.open = true;
+      target.setAttribute("open", "");
+    }
+  }
+
+  function syncFilingForm(form) {
+    var kind = "pull-request-comment";
+    form.querySelectorAll("[data-filing-kind]").forEach(function (radio) {
+      if (radio.checked || (typeof radio.checked === "undefined" && radio.hasAttribute("checked"))) {
+        kind = radio.value;
+      }
+    });
+    var repoField = form.querySelector('[data-filing-field="repository"]');
+    var pathField = form.querySelector('[data-filing-field="path"]');
+    var repoNote = form.querySelector("[data-filing-repo-note]");
+    if (repoField) repoField.hidden = kind !== "file" && kind !== "issue";
+    if (pathField) pathField.hidden = kind !== "file";
+    if (repoNote) {
+      repoNote.textContent = kind === "issue" ? "(required)" : "(optional)";
+    }
+  }
+
+  function syncMarkerRow(row) {
+    var kindSelect = row.querySelector("[data-marker-kind]");
+    var valInput = row.querySelector("[data-marker-value]");
+    if (!kindSelect || !valInput) return;
+    var kind = kindSelect.value;
+    valInput.disabled = kind === "";
+    if (kind === "reaction") {
+      valInput.placeholder = "e.g. eyes or +1";
+    } else if (kind === "label") {
+      valInput.placeholder = "e.g. needs-review";
+    } else {
+      valInput.placeholder = "Default";
+    }
+  }
+
+  function syncRoutingForm(form) {
+    var engine = form.querySelector("[data-routing-engine]");
+    var model = form.querySelector("[data-routing-model]");
+    if (!engine || !model) return;
+    var hasEngine = engine.value !== "";
+    model.disabled = !hasEngine && model.value.trim() === "";
+    model.placeholder = hasEngine ? "Default for chosen engine" : "Select an engine first";
+  }
+
+  function initSettingsForms(scope) {
+    var root = scope || document;
+    root.querySelectorAll("[data-filing-form]").forEach(syncFilingForm);
+    root.querySelectorAll("[data-marker-row]").forEach(syncMarkerRow);
+    root.querySelectorAll("[data-routing-form]").forEach(syncRoutingForm);
+  }
+
+  openTargetedSetting();
+  initSettingsForms(document);
+  if (typeof window.addEventListener === "function") {
+    window.addEventListener("hashchange", openTargetedSetting);
+  }
+
+  document.addEventListener("change", function (event) {
+    var filing = event.target.closest("[data-filing-form]");
+    if (filing && event.target.matches("[data-filing-kind]")) {
+      syncFilingForm(filing);
+      return;
+    }
+    var markerRow = event.target.closest("[data-marker-row]");
+    if (markerRow && event.target.matches("[data-marker-kind]")) {
+      syncMarkerRow(markerRow);
+      var valInput = markerRow.querySelector("[data-marker-value]");
+      if (valInput && !valInput.disabled) valInput.focus();
+      return;
+    }
+    var routing = event.target.closest("[data-routing-form]");
+    if (routing && event.target.matches("[data-routing-engine]")) {
+      syncRoutingForm(routing);
+    }
+  });
+
+  document.addEventListener("click", function (event) {
+    var addBtn = event.target.closest("[data-guidance-add]");
+    if (addBtn) {
+      var form = addBtn.closest("[data-guidance-form]");
+      var rowsHost = form ? form.querySelector("[data-guidance-rows]") : null;
+      var templateRow = rowsHost ? rowsHost.querySelector("[data-guidance-row]") : null;
+      if (!rowsHost || !templateRow) return;
+      var clone = templateRow.cloneNode(true);
+      var suffix = String(Date.now());
+      clone.querySelectorAll("input").forEach(function (input, idx) {
+        input.value = "";
+        var nextId = "guidance-added-" + suffix + "-" + idx;
+        var prevId = input.id;
+        input.id = nextId;
+        if (prevId) {
+          var lbl = clone.querySelector('label[for="' + prevId + '"]');
+          if (lbl) lbl.setAttribute("for", nextId);
+        }
+      });
+      rowsHost.appendChild(clone);
+      var firstInput = clone.querySelector("input");
+      if (firstInput) firstInput.focus();
+      return;
+    }
+    var removeBtn = event.target.closest("[data-guidance-remove]");
+    if (removeBtn) {
+      var row = removeBtn.closest("[data-guidance-row]");
+      var host = removeBtn.closest("[data-guidance-rows]");
+      if (!row || !host) return;
+      if (host.querySelectorAll("[data-guidance-row]").length <= 1) {
+        row.querySelectorAll("input").forEach(function (input) { input.value = ""; });
+      } else {
+        row.parentNode.removeChild(row);
+      }
+    }
+  });
 
   // ---- Relative <time datetime="..."> and elapsed duration ticker ----------
   function formatRelative(date) {
@@ -459,28 +601,28 @@
     function renderControl() {
       if (!control || !labelEl) return;
       control.setAttribute("data-state", failed ? "error" : paused ? "paused" : "active");
-      var status = paused ? "Live updates paused." : "Page refreshes every " + liveIntervalSec + "s.";
+      var status = paused ? "Auto-refresh paused." : "Refreshes every " + liveIntervalSec + "s.";
       var lastReading;
       var age = failed ? formatStaleAge(lastSuccessAt) : "";
       if (failed) {
-        lastReading = age ? "Last refresh failed. Shown data is " + age + "." : "Last refresh failed.";
+        lastReading = age ? "Last update failed. Shown data is " + age + "." : "Last update failed.";
         if (!paused && !inFlight) {
-          if (document.hidden) status = "Automatic retry waits for this tab to be visible.";
-          else if (editingLiveField()) status = "Automatic retry waits while you edit a field.";
-          else status = "Retries automatically.";
+          if (document.hidden) status = "Will retry when this tab is visible.";
+          else if (editingLiveField()) status = "Will retry once you finish editing.";
+          else status = "Will retry automatically.";
         }
       } else {
-        lastReading = "Page refreshed " + formatRelative(new Date(lastSuccessAt));
+        lastReading = "Last updated " + formatRelative(new Date(lastSuccessAt));
       }
 
       if (inFlight) {
         var activity = failed ? "Retrying…" : "Updating…";
-        if (slow) activity = failed ? "Slow retry…" : "Slow reading…";
+        if (slow) activity = failed ? "Still retrying…" : "Still updating…";
         labelEl.textContent = failed && age ? activity + " · " + age : activity;
-        control.title = (slow ? "This reading is taking longer than the " + liveIntervalSec + "s interval. " : "") +
+        control.title = (slow ? "Taking longer than the " + liveIntervalSec + "s interval. " : "") +
           lastReading + " · " + status;
       } else if (failed) {
-        var failure = paused ? "Paused · failed" : "Update failed";
+        var failure = paused ? "Paused · update failed" : "Update failed";
         labelEl.textContent = age ? failure + " · " + age : failure;
         control.title = lastReading + " " + status;
       } else {

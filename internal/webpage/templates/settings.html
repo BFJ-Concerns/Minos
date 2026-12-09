@@ -15,14 +15,14 @@
 <div class="page-header">
 <div class="page-header-text">
 <h1>Settings</h1>
-<p class="page-subtitle">Written to <code>service.toml</code> in the configuration directory, the file the deployer edits by hand. Each repository's own file overrides any setting listed under <em>for every repository</em>.</p>
+<p class="page-subtitle">Changes are written directly to <code>service.toml</code>. Repository defaults below apply to every enrolled repository unless overridden in its own settings.</p>
 </div>
 </div>
 {{- if and .ConfigurationError (ne .ConfigurationError $.Refusal)}}
 <div class="banner banner--danger" role="alert">
 <span class="banner-icon">{{template "icon-alert"}}</span>
 <div class="banner-body">
-<span class="banner-title">Minos cannot load its configuration</span>
+<span class="banner-title">Configuration problem</span>
 <p>{{.ConfigurationError}}</p>
 </div>
 </div>
@@ -40,33 +40,49 @@
 <div class="toolbar js-only">
 <div class="search-box">
 {{template "icon-search"}}
-<input class="input" type="search" data-filter-input placeholder="Search settings by key, value, or description…" aria-label="Search settings">
+<input class="input" type="search" data-filter-input placeholder="Search settings by name, description, or key…" aria-label="Search settings">
 </div>
 <div class="filter-pills" role="group" aria-label="Filter by source">
 <button type="button" class="filter-pill" data-filter-pill="all" aria-pressed="true">All <span class="filter-count">{{.TotalCount}}</span></button>
-<button type="button" class="filter-pill" data-filter-pill="own" aria-pressed="false">{{if .Repository}}Overridden here{{else}}Set in service.toml{{end}} <span class="filter-count">{{.OwnCount}}</span></button>
+<button type="button" class="filter-pill" data-filter-pill="own" aria-pressed="false">{{if .Repository}}Overridden{{else}}Configured{{end}} <span class="filter-count">{{.OwnCount}}</span></button>
 {{- if .Repository}}
-<button type="button" class="filter-pill" data-filter-pill="service" aria-pressed="false">Service-wide <span class="filter-count">{{.InheritedCount}}</span></button>
+<button type="button" class="filter-pill" data-filter-pill="service" aria-pressed="false">From service <span class="filter-count">{{.InheritedCount}}</span></button>
 {{- end}}
 <button type="button" class="filter-pill" data-filter-pill="default" aria-pressed="false">Default <span class="filter-count">{{.DefaultCount}}</span></button>
 </div>
 </div>
 
+<nav class="settings-jump-stack" aria-label="Jump to setting section">
+{{- range .Sections}}
 {{- if gt (len .Groups) 1}}
-<nav class="group-jump" aria-label="Jump to setting group">
-<span class="group-jump-label">Groups:</span>
+<div class="group-jump" data-filter-jump-row>
+<span class="group-jump-label">{{if .Title}}{{.Title}}:{{else}}Jump to:{{end}}</span>
 {{- range .Groups}}
-<a class="group-jump-link" href="#{{.ID}}">{{.Title}} <span class="muted tabular">({{len .Settings}})</span></a>
+<a class="group-jump-link" href="#{{.ID}}" data-filter-jump="{{.ID}}">{{.Title}} <span class="muted tabular">({{len .Settings}})</span></a>
+{{- end}}
+</div>
+{{- end}}
 {{- end}}
 </nav>
+
+{{- range .Sections}}
+{{- $section := .}}
+<div class="settings-scope stack" id="{{.ID}}" data-filter-scope>
+{{- if .Title}}
+<div class="settings-scope-head">
+<div class="settings-scope-head-text">
+<h2>{{.Title}}</h2>
+{{- if .Description}}<p class="page-subtitle">{{.Description}}</p>{{end}}
+</div>
+</div>
 {{- end}}
 
-{{- if and (not .Workspace) .Repositories}}
+{{- if and .ShowRepoLinks (not $view.Workspace) $view.Repositories}}
 <details class="disclosure">
-<summary>Repository overrides ({{len .Repositories}} {{if eq (len .Repositories) 1}}repository{{else}}repositories{{end}})</summary>
+<summary>Repository-specific settings ({{len $view.Repositories}} {{if eq (len $view.Repositories) 1}}repository{{else}}repositories{{end}})</summary>
 <div class="disclosure-body">
 <div class="repo-chip-list">
-{{- range .Repositories}}
+{{- range $view.Repositories}}
 <a class="repo-chip" href="{{repoBasePath .Forge .Owner .Repo}}/settings">
 <span>{{.Owner}}/{{.Repo}}</span>
 <span class="repo-chip-forge">{{.Forge}}</span>
@@ -80,38 +96,34 @@
 {{- range .Groups}}
 <section class="setting-group" id="{{.ID}}" data-filter-group>
 <div class="setting-group-head">
-<h2>{{.Title}}</h2>
-<span class="muted tabular">{{len .Settings}} {{if eq (len .Settings) 1}}setting{{else}}settings{{end}}</span>
+<div class="setting-group-title-block">
+{{- if $section.Title}}<h3>{{.Title}}</h3>{{else}}<h2>{{.Title}}</h2>{{end}}
+{{- if .Description}}<p class="setting-group-desc">{{.Description}}</p>{{end}}
 </div>
+<span class="muted tabular setting-group-count">{{len .Settings}} {{if eq (len .Settings) 1}}setting{{else}}settings{{end}}</span>
+</div>
+
 <div class="setting-list">
 {{- range .Settings}}
 {{- $refusal := ""}}
 {{- if .Refused}}{{$refusal = $.Refusal}}{{end}}
-<details class="setting-card{{if .Saved}} setting-card--saved{{end}}" id="{{.Anchor}}" data-filter-item data-filter-tags="{{.ProvenanceKey}}" data-filter-text="{{.Name}} {{.About}} {{.Source}} {{.Spelled}} {{.Default}}"{{if or .Refused .Saved}} open{{end}}>
+{{- $open := or .Refused .Saved (ne .InvalidChoice "") (ne .RawTOMLReason "")}}
+<details class="setting-card{{if .Saved}} setting-card--saved{{end}}" id="{{.Anchor}}" data-filter-item data-filter-tags="{{.ProvenanceKey}}" data-filter-text="{{.Title}} {{.Name}} {{.About}} {{.Source}} {{.DisplayValue}} {{.Spelled}} {{.DefaultDisplay}}"{{if $open}} open{{end}}>
 <summary class="setting-summary">
 <div class="setting-summary-main">
 <div class="setting-summary-head">
-<code class="setting-key">{{.Name}}</code>
+<span class="setting-title">{{.Title}}</span>
 <span class="setting-source{{if .Own}} setting-source--own{{else if eq .ProvenanceKey "service"}} setting-source--service{{end}}">{{.Source}}</span>
-{{- if .Refused}}<span class="badge badge--danger">Refused</span>{{end}}
+{{- if .Refused}}<span class="badge badge--danger">Not saved</span>{{end}}
 {{- if .Saved}}<span class="badge badge--clean">Saved</span>{{end}}
+{{- if or .InvalidChoice .RawTOMLReason}}<span class="badge badge--warning">Needs repair</span>{{end}}
 </div>
 <span class="setting-about-inline">{{.About}}</span>
-<div class="setting-value-line">
-{{- if .UsesDefault}}
-{{- if not .Default}}
-<span class="setting-value--prose">Not set (required)</span>
-{{- else if .ProseDefault}}
-<span class="setting-value--prose">{{.Default}}</span>
-{{- else}}
-<code class="setting-value--code">{{.Default}}</code>
-{{- end}}
-{{- else}}
-<code class="setting-value--code">{{.Spelled}}</code>
-{{- end}}
 </div>
-</div>
+<div class="setting-summary-aside">
+<span class="setting-current{{if and .UsesDefault (not .Default)}} setting-current--required{{else if .DisplayIsCode}} setting-current--code{{else if .UsesDefault}} setting-current--default{{end}}">{{.DisplayValue}}</span>
 <span class="setting-chevron" aria-hidden="true">{{template "icon-chevron"}}</span>
+</div>
 </summary>
 
 <div class="setting-body">
@@ -127,64 +139,328 @@
 <div class="banner-body">{{$refusal}}</div>
 </div>
 {{- end}}
-
-<dl class="kv-grid">
-<div class="kv-pair">
-<dt>Default</dt>
-<dd>{{if not .Default}}None: the service does not start without it.{{else if .ProseDefault}}{{.Default}}{{else}}<code>{{.Default}}</code>{{end}}</dd>
+{{- if .InvalidChoice}}
+<div class="banner banner--warning" role="status">
+<span class="banner-icon">{{template "icon-alert"}}</span>
+<div class="banner-body">{{.InvalidChoice}}</div>
 </div>
-{{- if and .Own .ServiceWide}}
-<div class="kv-pair">
-<dt>Service-wide</dt>
-<dd><code>{{.ServiceWide}}</code>, which this repository's value overrides.</dd>
+{{- end}}
+{{- if .RawTOMLReason}}
+<div class="banner banner--warning" role="status">
+<span class="banner-icon">{{template "icon-alert"}}</span>
+<div class="banner-body">{{.RawTOMLReason}}</div>
 </div>
 {{- end}}
 {{- if .TakesEffect}}
-<div class="kv-pair">
-<dt>Takes effect</dt>
-<dd>{{.TakesEffect}}</dd>
+<div class="setting-effect-note">
+<span class="setting-effect-label">Applies after action:</span> {{.TakesEffect}}
 </div>
 {{- end}}
-</dl>
 
 <form method="post" action="{{$view.Path}}#{{.Anchor}}" class="stack-sm">
 <input type="hidden" name="setting" value="{{.Name}}">
-<div class="field">
-<label for="value-{{.Name}}">{{if .Own}}Change it{{else}}Set it here{{end}}</label>
-{{- if .Choices}}
-<select class="input" id="value-{{.Name}}" name="value"{{if or .Refused .InvalidChoice}} aria-invalid="true"{{end}}{{if $refusal}} aria-describedby="refusal-{{.Name}}"{{end}}>
-{{- if .InvalidChoice}}
-<option value="" disabled selected>{{.InvalidChoice}}</option>
-{{- end}}
+
+{{- if eq .EditorKind "bool"}}
+<fieldset class="setting-fieldset">
+<legend class="sr-only">{{.Title}}</legend>
+<div class="segmented-toggle" role="radiogroup" aria-label="{{.Title}}">
+<label class="segmented-option">
+<input type="radio" name="value" value="true"{{if eq .Field "true"}} checked{{end}}{{if .Refused}} aria-invalid="true"{{end}}{{if $refusal}} aria-describedby="refusal-{{.Name}}"{{end}}>
+<span>On</span>
+</label>
+<label class="segmented-option">
+<input type="radio" name="value" value="false"{{if ne .Field "true"}} checked{{end}}{{if .Refused}} aria-invalid="true"{{end}}{{if $refusal}} aria-describedby="refusal-{{.Name}}"{{end}}>
+<span>Off</span>
+</label>
+</div>
+</fieldset>
+
+{{- else if eq .EditorKind "choice"}}
 {{- $field := .Field}}
-{{- range .Choices}}
-<option{{if eq . $field}} selected{{end}}>{{.}}</option>
-{{- end}}
-</select>
-{{- else if eq .Form "toml"}}
-<textarea class="input" id="value-{{.Name}}" name="value" spellcheck="false"{{if .Refused}} aria-invalid="true"{{end}}{{if $refusal}} aria-describedby="refusal-{{.Name}}"{{end}}>{{.Field}}</textarea>
-<p class="field-hint">As the file would hold it after <code>{{.Name}} =</code>: a "quoted string", a [list] or an {inline = "table"}. Replacing or removing a multiline value can discard comments inside it.</p>
-{{- else}}
-<input class="input" id="value-{{.Name}}" name="value" type="{{if eq .Form "number"}}number{{else}}text{{end}}" value="{{.Field}}" spellcheck="false"{{if .Refused}} aria-invalid="true"{{end}}{{if $refusal}} aria-describedby="refusal-{{.Name}}"{{end}}>
+{{- $name := .Name}}
+<fieldset class="setting-fieldset">
+<legend class="sr-only">{{.Title}}</legend>
+<div class="choice-list">
+{{- range .ChoiceOptions}}
+<label class="choice-card">
+<input type="radio" name="value" value="{{.Value}}"{{if eq .Value $field}} checked{{end}}{{if $refusal}} aria-describedby="refusal-{{$name}}"{{end}}>
+<span class="choice-card-text">
+<span class="choice-card-title">{{.Label}}</span>
+{{- if .Description}}<span class="choice-card-desc">{{.Description}}</span>{{end}}
+</span>
+</label>
 {{- end}}
 </div>
+</fieldset>
+
+{{- else if eq .EditorKind "number"}}
+<div class="field">
+<label for="value-{{.Name}}">{{.Title}}</label>
+<div class="input-unit-row">
+<input class="input input--compact" id="value-{{.Name}}" name="value" type="number" value="{{.Field}}" spellcheck="false"{{if .Refused}} aria-invalid="true"{{end}}{{if $refusal}} aria-describedby="refusal-{{.Name}}"{{end}}>
+{{- if .Unit}}<span class="input-unit">{{.Unit}}</span>{{end}}
+</div>
+</div>
+
+{{- else if eq .EditorKind "push-outcomes"}}
+<input type="hidden" name="format" value="structured">
+<fieldset class="setting-fieldset">
+<legend class="field-legend">Allowed review strategies after a push</legend>
+<div class="check-list">
+<label class="check-card">
+<input type="checkbox" name="outcome" value="no-review"{{if .PushOutcomes.AllowNoReview}} checked{{end}}{{if $refusal}} aria-describedby="refusal-{{.Name}}"{{end}}>
+<span class="choice-card-text">
+<span class="choice-card-title">Allow skipping review</span>
+<span class="choice-card-desc">Skip running a review when push inspection sees nothing a reviewer would flag.</span>
+</span>
+</label>
+<label class="check-card">
+<input type="checkbox" name="outcome" value="increment"{{if .PushOutcomes.AllowIncrement}} checked{{end}}{{if $refusal}} aria-describedby="refusal-{{.Name}}"{{end}}>
+<span class="choice-card-text">
+<span class="choice-card-title">Allow incremental review</span>
+<span class="choice-card-desc">Review only what changed since the last reviewed commit.</span>
+</span>
+</label>
+<label class="check-card check-card--locked">
+<input type="checkbox" checked disabled>
+<span class="choice-card-text">
+<span class="choice-card-title">Full pull request review <span class="muted">(always enabled)</span></span>
+<span class="choice-card-desc">Fallback strategy used on the first review or whenever a full pass is needed.</span>
+</span>
+</label>
+</div>
+</fieldset>
+
+{{- else if eq .EditorKind "string-list"}}
+<input type="hidden" name="format" value="structured">
+<div class="field">
+<label for="value-{{.Name}}">Ignored branch prefixes (one per line)</label>
+<textarea class="input input--lines" id="value-{{.Name}}" name="lines" rows="3" placeholder="wip/&#10;draft/&#10;spike/" spellcheck="false"{{if .Refused}} aria-invalid="true"{{end}}{{if $refusal}} aria-describedby="refusal-{{.Name}}"{{end}}>{{.Field}}</textarea>
+<p class="field-hint">Pull requests from branches starting with any prefix listed here are skipped. Leave empty to review all branches.</p>
+</div>
+
+{{- else if eq .EditorKind "routing"}}
+<input type="hidden" name="format" value="structured">
+<div class="structured-grid structured-grid--three" data-routing-form>
+<div class="field">
+<label for="routing-engine-{{.Name}}">Engine</label>
+<select class="input" id="routing-engine-{{.Name}}" name="routing_engine" data-routing-engine{{if .Refused}} aria-invalid="true"{{end}}{{if $refusal}} aria-describedby="refusal-{{.Name}}"{{end}}>
+<option value=""{{if eq .Routing.Engine ""}} selected{{end}}>Default</option>
+{{- $curEngine := .Routing.Engine}}
+{{- range .Routing.EngineOptions}}
+<option value="{{.}}"{{if eq . $curEngine}} selected{{end}}>{{if eq . "claude"}}Claude{{else if eq . "codex"}}Codex{{else}}{{.}}{{end}}</option>
+{{- end}}
+</select>
+</div>
+<div class="field">
+<label for="routing-model-{{.Name}}">Model <span class="muted">(optional)</span></label>
+<input class="input" id="routing-model-{{.Name}}" name="routing_model" type="text" value="{{.Routing.Model}}" placeholder="Default for chosen engine" spellcheck="false" data-routing-model{{if .Refused}} aria-invalid="true"{{end}}{{if $refusal}} aria-describedby="refusal-{{.Name}}"{{end}}>
+</div>
+<div class="field">
+<label for="routing-effort-{{.Name}}">Reasoning effort</label>
+<select class="input" id="routing-effort-{{.Name}}" name="routing_effort"{{if .Refused}} aria-invalid="true"{{end}}{{if $refusal}} aria-describedby="refusal-{{.Name}}"{{end}}>
+<option value=""{{if eq .Routing.Effort ""}} selected{{end}}>Default</option>
+{{- $curEffort := .Routing.Effort}}
+{{- range .Routing.EffortOptions}}
+<option value="{{.}}"{{if eq . $curEffort}} selected{{end}}>{{.}}</option>
+{{- end}}
+</select>
+</div>
+</div>
+<p class="field-hint">Choose an engine first if you want to pin a specific model. Leave any field on Default to use Minos's standard routing.</p>
+
+{{- else if eq .EditorKind "filing"}}
+<input type="hidden" name="format" value="structured">
+<div class="stack-sm" data-filing-form>
+<fieldset class="setting-fieldset">
+<legend class="field-legend">Where advisory findings are sent</legend>
+<div class="choice-list">
+<label class="choice-card">
+<input type="radio" name="filing_kind" value="pull-request-comment" data-filing-kind{{if eq .Filing.Kind "pull-request-comment"}} checked{{end}}{{if $refusal}} aria-describedby="refusal-{{.Name}}"{{end}}>
+<span class="choice-card-text">
+<span class="choice-card-title">Pull request comment</span>
+<span class="choice-card-desc">Post advisory findings as a separate non-blocking comment on the pull request.</span>
+</span>
+</label>
+<label class="choice-card">
+<input type="radio" name="filing_kind" value="file" data-filing-kind{{if eq .Filing.Kind "file"}} checked{{end}}{{if $refusal}} aria-describedby="refusal-{{.Name}}"{{end}}>
+<span class="choice-card-text">
+<span class="choice-card-title">File in a repository</span>
+<span class="choice-card-desc">Append advisory findings and open questions to a file on the default branch.</span>
+</span>
+</label>
+<label class="choice-card">
+<input type="radio" name="filing_kind" value="issue" data-filing-kind{{if eq .Filing.Kind "issue"}} checked{{end}}{{if $refusal}} aria-describedby="refusal-{{.Name}}"{{end}}>
+<span class="choice-card-text">
+<span class="choice-card-title">Issue on a repository</span>
+<span class="choice-card-desc">File advisory findings and open questions as issues on a repository.</span>
+</span>
+</label>
+<label class="choice-card">
+<input type="radio" name="filing_kind" value="none" data-filing-kind{{if eq .Filing.Kind "none"}} checked{{end}}{{if $refusal}} aria-describedby="refusal-{{.Name}}"{{end}}>
+<span class="choice-card-text">
+<span class="choice-card-title">Nowhere (discard)</span>
+<span class="choice-card-desc">Keep only blocking findings on the pull request and discard advisory notes.</span>
+</span>
+</label>
+</div>
+</fieldset>
+
+<div class="structured-grid structured-grid--two">
+<div class="field" data-filing-field="repository">
+<label for="filing-repo-{{.Name}}">Target repository <span class="muted" data-filing-repo-note>(required for Issue, optional for File)</span></label>
+<input class="input" id="filing-repo-{{.Name}}" name="filing_repository" type="text" value="{{.Filing.Repository}}" placeholder="owner/repo" spellcheck="false"{{if .Refused}} aria-invalid="true"{{end}}{{if $refusal}} aria-describedby="refusal-{{.Name}}"{{end}}>
+<p class="field-hint">Another repository on the same forge. For File, leave blank to write into the reviewed repository.</p>
+</div>
+<div class="field" data-filing-field="path">
+<label for="filing-path-{{.Name}}">File path <span class="muted">(for File)</span></label>
+<input class="input" id="filing-path-{{.Name}}" name="filing_path" type="text" value="{{.Filing.Path}}" placeholder="ISSUES.md" spellcheck="false"{{if .Refused}} aria-invalid="true"{{end}}{{if $refusal}} aria-describedby="refusal-{{.Name}}"{{end}}>
+<p class="field-hint">Relative path inside the repository where findings are appended.</p>
+</div>
+</div>
+</div>
+
+{{- else if eq .EditorKind "admission"}}
+<input type="hidden" name="format" value="structured">
+<div class="stack-sm">
+<div class="structured-grid structured-grid--two">
+<div class="field">
+<label for="admission-drafts-{{.Name}}">Draft pull requests</label>
+<select class="input" id="admission-drafts-{{.Name}}" name="admission_drafts"{{if $refusal}} aria-describedby="refusal-{{.Name}}"{{end}}>
+<option value="ready"{{if or (eq .Admission.Drafts "") (eq .Admission.Drafts "ready")}} selected{{end}}>Skip drafts (review ready PRs only)</option>
+<option value="any"{{if eq .Admission.Drafts "any"}} selected{{end}}>Review both ready and draft PRs</option>
+<option value="only"{{if eq .Admission.Drafts "only"}} selected{{end}}>Review draft PRs only</option>
+</select>
+</div>
+<div class="field field--checkbox-align">
+<label class="inline-check">
+<input type="checkbox" name="admission_allow_forks" value="true"{{if .Admission.AllowForks}} checked{{end}}{{if $refusal}} aria-describedby="refusal-{{.Name}}"{{end}}>
+<span>Also review pull requests opened from forks</span>
+</label>
+<p class="field-hint">Off by default — only pull requests from branches in the same repository are reviewed.</p>
+</div>
+</div>
+
+<div class="structured-grid structured-grid--two">
+<div class="field">
+<label for="admission-labels-{{.Name}}">Required labels <span class="muted">(one per line)</span></label>
+<textarea class="input input--lines" id="admission-labels-{{.Name}}" name="admission_labels" rows="2" placeholder="ready-for-review" spellcheck="false">{{.Admission.Labels}}</textarea>
+<p class="field-hint">When set, only pull requests with at least one of these labels are reviewed.</p>
+</div>
+<div class="field">
+<label for="admission-exclude-labels-{{.Name}}">Excluded labels <span class="muted">(one per line)</span></label>
+<textarea class="input input--lines" id="admission-exclude-labels-{{.Name}}" name="admission_exclude_labels" rows="2" placeholder="do-not-review" spellcheck="false">{{.Admission.ExcludeLabels}}</textarea>
+<p class="field-hint">Pull requests carrying any of these labels are skipped.</p>
+</div>
+<div class="field">
+<label for="admission-authors-{{.Name}}">Allowed authors <span class="muted">(one per line)</span></label>
+<textarea class="input input--lines" id="admission-authors-{{.Name}}" name="admission_authors" rows="2" placeholder="alice&#10;bob" spellcheck="false">{{.Admission.Authors}}</textarea>
+<p class="field-hint">When set, only pull requests opened by these accounts are reviewed.</p>
+</div>
+<div class="field">
+<label for="admission-branches-{{.Name}}">Target base branches <span class="muted">(one per line)</span></label>
+<textarea class="input input--lines" id="admission-branches-{{.Name}}" name="admission_base_branches" rows="2" placeholder="main&#10;release" spellcheck="false">{{.Admission.BaseBranches}}</textarea>
+<p class="field-hint">When set, only pull requests targeting these branches are reviewed.</p>
+</div>
+<div class="field">
+<label for="admission-title-{{.Name}}">Title pattern <span class="muted">(regex, optional)</span></label>
+<input class="input" id="admission-title-{{.Name}}" name="admission_title_pattern" type="text" value="{{.Admission.TitlePattern}}" placeholder="e.g. ^(feat|fix)\b" spellcheck="false"{{if .Refused}} aria-invalid="true"{{end}}{{if $refusal}} aria-describedby="refusal-{{.Name}}"{{end}}>
+<p class="field-hint">Regular expression that the pull request title must match.</p>
+</div>
+<div class="field">
+<label for="admission-paths-{{.Name}}">Changed file paths <span class="muted">(one per line)</span></label>
+<textarea class="input input--lines" id="admission-paths-{{.Name}}" name="admission_paths" rows="2" placeholder="src/&#10;*.go" spellcheck="false">{{.Admission.Paths}}</textarea>
+<p class="field-hint">Only review pull requests touching at least one matching path prefix or glob.</p>
+</div>
+</div>
+</div>
+
+{{- else if eq .EditorKind "markers"}}
+<input type="hidden" name="format" value="structured">
+<div class="marker-rows" data-markers-form>
+{{- $settingName := .Name}}
+{{- range .Markers.Fields}}
+<div class="marker-row" data-marker-row>
+<div class="marker-row-label">{{.Title}}</div>
+<div class="marker-row-controls">
+<select class="input" name="marker_kind_{{.Key}}" aria-label="{{.Title}} marker type" data-marker-kind>
+<option value=""{{if eq .Kind ""}} selected{{end}}>{{.DefaultLabel}}</option>
+<option value="reaction"{{if eq .Kind "reaction"}} selected{{end}}>Reaction</option>
+<option value="label"{{if eq .Kind "label"}} selected{{end}}>Label</option>
+</select>
+<input class="input" name="marker_value_{{.Key}}" type="text" value="{{.Value}}" placeholder="e.g. eyes, +1, or label name" aria-label="{{.Title}} marker name" spellcheck="false" data-marker-value{{if $refusal}} aria-describedby="refusal-{{$settingName}}"{{end}}>
+</div>
+</div>
+{{- end}}
+</div>
+<p class="field-hint">Reactions use forge reaction names such as <code>eyes</code> or <code>+1</code>. Labels use the exact label name on the repository.</p>
+
+{{- else if eq .EditorKind "guidance"}}
+<input type="hidden" name="format" value="structured">
+<div class="stack-sm" data-guidance-form>
+<div class="guidance-rows" data-guidance-rows>
+{{- $settingName := .Name}}
+{{- range $idx, $g := .Guidance.Rows}}
+<div class="guidance-row" data-guidance-row>
+<div class="field">
+<label for="guidance-path-{{$settingName}}-{{$idx}}">Document path</label>
+<input class="input" id="guidance-path-{{$settingName}}-{{$idx}}" name="guidance_path" type="text" value="{{$g.Path}}" placeholder="e.g. AGENTS.md or docs/standards.md" spellcheck="false">
+</div>
+<div class="field">
+<label for="guidance-repo-{{$settingName}}-{{$idx}}">Repository <span class="muted">(optional)</span></label>
+<input class="input" id="guidance-repo-{{$settingName}}-{{$idx}}" name="guidance_repo" type="text" value="{{$g.Repository}}" placeholder="This repository, or owner/repo" spellcheck="false">
+</div>
+<button type="button" class="btn btn--ghost btn--sm guidance-remove js-only" data-guidance-remove aria-label="Remove document">Remove</button>
+</div>
+{{- end}}
+</div>
+<div>
+<button type="button" class="btn btn--sm js-only" data-guidance-add>+ Add document</button>
+</div>
+<p class="field-hint">Listed in priority order. Leave all rows blank to use the first of <code>AGENTS.md</code>, <code>CLAUDE.md</code>, or <code>README.md</code> found in the repository.</p>
+</div>
+
+{{- else if eq .EditorKind "toml"}}
+<div class="field">
+<label for="value-{{.Name}}">Raw TOML value</label>
+<textarea class="input" id="value-{{.Name}}" name="value" spellcheck="false"{{if .Refused}} aria-invalid="true"{{end}}{{if $refusal}} aria-describedby="refusal-{{.Name}}"{{end}}>{{.Field}}</textarea>
+<p class="field-hint">Written after <code>{{.Name}} =</code> in <code>{{.FileBase}}</code>: a "quoted string", a [list], or an {inline = "table"}.</p>
+</div>
+
+{{- else}}
+<div class="field">
+<label for="value-{{.Name}}">{{.Title}}</label>
+<input class="input" id="value-{{.Name}}" name="value" type="text" value="{{.Field}}"{{if .Placeholder}} placeholder="{{.Placeholder}}"{{end}} spellcheck="false"{{if .Refused}} aria-invalid="true"{{end}}{{if $refusal}} aria-describedby="refusal-{{.Name}}"{{end}}>
+</div>
+{{- end}}
+
 <div class="form-actions">
 <button type="submit" class="btn btn--primary btn--sm" name="action" value="set">Save</button>
 {{- if and .Own (not .Required)}}
-<button type="submit" class="btn btn--sm" name="action" value="remove">Remove, so {{.Fallback}} applies</button>
+<button type="submit" class="btn btn--sm" name="action" value="remove">{{.ResetLabel}}</button>
 {{- end}}
 </div>
 </form>
+
+<div class="setting-meta-footer">
+<span class="setting-meta-item"><strong>Default:</strong> {{if .DefaultIsCode}}<code>{{.DefaultDisplay}}</code>{{else}}{{.DefaultDisplay}}{{end}}</span>
+{{- if and .Own .ServiceWideDisplay}}
+<span class="setting-meta-item"><strong>Service default:</strong> {{if .ServiceWideIsCode}}<code>{{.ServiceWideDisplay}}</code>{{else}}{{.ServiceWideDisplay}}{{end}}</span>
+{{- end}}
+<span class="setting-meta-item setting-meta-key" title="{{.File}}">Config key: <code>{{.Name}}</code> in <code>{{.FileBase}}</code></span>
+</div>
 </div>
 </details>
 {{- end}}
 </div>
 </section>
 {{- end}}
+</div>
+{{- end}}
 
 <div class="empty-state" data-filter-empty hidden>
 <span class="empty-state-icon" aria-hidden="true">{{template "icon-search"}}</span>
-<div class="empty-state-title">No settings match your filter</div>
+<div class="empty-state-title">No matching settings</div>
 <p class="empty-state-copy">Try another search term or switch the source filter back to All.</p>
 </div>
 {{- end}}

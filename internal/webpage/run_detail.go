@@ -120,14 +120,14 @@ func showRunDetail(r *http.Request, read Readings) (any, error) {
 			}
 		}
 	} else {
-		view.ReadProblems = append(view.ReadProblems, "Live runs could not be read: "+statusErr.Error())
+		view.ReadProblems = append(view.ReadProblems, "Could not read live runs: "+statusErr.Error())
 	}
 	runs, takenAt, archiveErr := read.RecentRuns(r.Context(), recentHours, recentLimit)
 	switch {
 	case archiveErr != nil:
-		view.ReadProblems = append(view.ReadProblems, "Archived runs could not be read: "+archiveErr.Error())
+		view.ReadProblems = append(view.ReadProblems, "Could not read archived runs: "+archiveErr.Error())
 	case takenAt.IsZero():
-		view.ReadProblems = append(view.ReadProblems, "Archived run listings are disabled.")
+		view.ReadProblems = append(view.ReadProblems, "Archived run history is not configured.")
 	default:
 		for _, run := range runs {
 			if archivedDetailID(run) == view.RunID {
@@ -209,7 +209,7 @@ func describeArchivedRunDetail(view *runDetailView, run shell.RecentRun) {
 	view.Skipped, view.SkipReason, view.Failure, view.Report = summary.Skipped, summary.SkipReason, summary.Failure, summary.Report
 	view.Duration = summary.Duration
 	if view.Duration == "" && summary.RecordedSpan != "" {
-		view.Duration = summary.RecordedSpan + " of recorded activity"
+		view.Duration = summary.RecordedSpan + " (recorded steps)"
 	}
 	if len(run.Timings) == 0 || string(run.Timings) == "null" {
 		view.NoTimings = true

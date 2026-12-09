@@ -33,7 +33,7 @@ func showRepositoryDescription(r *http.Request, read Readings) (any, error) {
 		Workspace: repoWorkspace{
 			Repository: repo,
 			ActiveTab:  "description",
-			Subtitle:   "Maintained from the default branch whenever it moves and handed to reviewers as context.",
+			Subtitle:   "Automatically generated from the default branch and shared with reviewers as context.",
 		},
 		Repository:  repo,
 		Description: description,
