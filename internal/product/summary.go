@@ -30,9 +30,9 @@ const (
 	// SummaryChangesRequested: the head was judged and a gating finding
 	// stands, this run's or an earlier one's.
 	SummaryChangesRequested SummaryState = "changes-requested"
-	// SummaryIncomplete: a run on the head stopped short of judging it.
+	// SummaryIncomplete: a review attempt on the head ended before completion.
 	SummaryIncomplete SummaryState = "incomplete"
-	// SummaryStopped: admission stopped the head's runs unjudged, because a
+	// SummaryStopped: admission stopped the review attempt because a
 	// continuation made no progress beyond the run before it. Admission
 	// alone writes it, and no run starts on the head until it moves or a
 	// review command asks again.

@@ -337,9 +337,9 @@ func headCompletion(snapshot forge.Snapshot, botLogin, statusContext string) (pr
 	return product.State{}, false
 }
 
-// The deferral reasons of a head left unstarted because it needs no run:
-// one judged, by its completion marker, and one admission stopped unjudged
-// (headStopped), which a review command retries.
+// A completion marker defers another run on a judged head. A stop by
+// admission (headStopped) defers a run until the head moves or a review
+// command asks again, regardless of any earlier verdict.
 const (
 	CompletedMarkerReason = "completed-marker"
 	StoppedHeadReason     = "stopped-head"
