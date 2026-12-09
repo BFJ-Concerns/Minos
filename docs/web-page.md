@@ -148,9 +148,9 @@ The page opens here. **Needs attention** lists what the operator should
 act on, each item with a link to the screen that has the detail:
 
 - a repository file the loader rejected, with the loader's error. While
-  any file is rejected, Minos reviews no repository at all: the sweep and
-  each webhook delivery whose event Minos acts on refuse the whole
-  configuration (see
+  any file is rejected, no new review starts for any repository: the sweep
+  and each webhook delivery whose event Minos acts on refuse the whole
+  configuration, and only reviews already running carry on (see
   [Install and configure](deployment.md#install-and-configure)). The
   repositories whose files are valid are still listed below, and the
   **Queue** keeps the last pass the sweep completed, which soon shows as
@@ -182,8 +182,12 @@ Below that are the run slots in use against `runs.max-concurrent`, how
 many pull requests were waiting for a slot when the sweep reached them,
 when the sweep completed, the receiver's last recorded event, the
 reviews in progress, and the enrolled repositories. The admission
-deferral count covers pull requests whose main recorded reason is a
-routine deferral, such as a draft or open dependency.
+deferral count covers the pull requests admission deferred for reasons
+that need no action, such as a draft, a work-in-progress branch, an
+admission rule or an open dependency. It leaves out a pull request listed
+under **Needs attention**, which any one of its recorded reasons can put
+there, and one deferred because Minos already recorded an outcome for its
+head.
 
 ### Live runs
 
@@ -245,12 +249,17 @@ has four tabs:
   it was recorded. It says where `description.enabled` is off, where no
   description has been written yet, where the last attempt failed, and
   where the kept record cannot be read. With scripts on, a component map
-  beside the description draws up to seven of the components it names in
-  code spans (paths, and names it mentions at least twice), joined by the
-  connections its **How the components connect** and **Layout** sections
-  state. Pointing at or clicking a paragraph picks out the components it
-  names on the map, and the map's components and connections pick out
-  their paragraphs. A
+  beside the description draws the first seven components it names in
+  code spans (paths, and names it mentions at least twice). The map infers
+  the connections between them from the description's wording. Under
+  **How the components connect**, a paragraph or list item that opens
+  with one component and names a second after a word such as "calls",
+  "uses", "reads from" or "is called by" draws an arrow between them. Any
+  other paragraph there joins each component it names to the next it
+  names, without a direction. Under **Layout**, an entry that opens with
+  one component, a colon and another joins those two. Pointing at or
+  clicking a paragraph picks out the components it names on the map, and
+  the map's components and connections pick out their paragraphs. A
   description that names fewer than two such components has no map.
 - **Walkthroughs**: the repository's part of the **Walkthroughs** screen.
   Where the repository's records cannot be read, the tab shows the
@@ -301,10 +310,15 @@ the list to read it. A walkthrough shows its overview, the range the review
 read, the groups of what changed with the files each touched, and its
 sequence diagrams, with the models that wrote them. Without scripts a
 diagram is a numbered list of steps. With scripts on, a diagram of two or
-more participants is drawn as a sequence chart in the list's place:
-clicking an arrow or using the previous and next buttons picks out one
-step, and clicking a participant shows only its exchanges. A
-walkthrough is kept only while the pull request is open (see
+more participants is drawn in the list's place. Where the diagram's
+frame is wide enough, it is a sequence chart: clicking an arrow or using
+the previous and next buttons picks out one step, and clicking a
+participant picks out its exchanges, with the other exchanges dimmed but
+still shown. Where the frame is narrower than 520 pixels, or than 104
+pixels for each participant, it is a numbered list of the exchanges, each
+naming its two ends; clicking one or using the buttons picks out one
+step, and there are no participants to choose. A walkthrough is kept
+only while the pull request is open (see
 [Walkthroughs](deployment.md#walkthroughs)). With none kept, the screen
 says how many repositories with valid configuration have
 `walkthrough.enabled` on. It reports rejected configuration files and
@@ -339,8 +353,10 @@ and 95th-percentile run length (of runs that recorded one), each phase's
 median and longest wall time, each engine and model's worker count,
 median and longest time and failures, and each run's slowest worker with
 a link to its waterfall. The straggler count covers phase records where
-a worker took at least twice the median worker time for the phase and
-at least a minute longer. A run without a recorded duration may show the
+the slowest worker took at least twice the phase's middle worker time and
+at least a minute longer. With an even number of timed workers the
+middle time is the upper of the two middle values, so a phase of two
+workers is never counted. A run without a recorded duration may show the
 span of its recorded activity and is excluded from the run duration
 percentiles. The screen uses the same listing as **Recent runs**, and
 without `runs.recent-timings-command` it too says run history is not
