@@ -679,6 +679,9 @@ func populateStructuredEditor(row *settingRow, r *http.Request) {
 
 	case name == "filing-rules":
 		row.EditorKind = "filing-rules"
+		if row.Editing {
+			return
+		}
 		if row.Refused {
 			form := readFilingRulesPostForm(r)
 			row.FilingRules = &form
@@ -1078,6 +1081,25 @@ func decodeFilingRules(value any) (filingRulesForm, bool) {
 		})
 	}
 	return form, true
+}
+
+// editFilingRules applies an Add or Remove button to the submitted draft.
+func editFilingRules(r *http.Request) (*filingRulesForm, error) {
+	action := r.PostFormValue("filing_rule_edit")
+	if action == "" {
+		return nil, nil
+	}
+	form := readFilingRulesPostForm(r)
+	if action == "add" {
+		form.Rows = form.TemplateRows()
+	} else {
+		index, err := strconv.Atoi(action)
+		if err != nil || index < 0 || index >= len(form.Rows) {
+			return nil, fmt.Errorf("Choose a filing rule to remove.")
+		}
+		form.Rows = slices.Delete(form.Rows, index, index+1)
+	}
+	return &form, nil
 }
 
 // readFilingRulesPostForm reads all the editor's submitted rows in order,

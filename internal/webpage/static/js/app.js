@@ -482,6 +482,7 @@
       var template = rowsHost.querySelector("[data-list-template]");
       var templateRow = template ? template.content.querySelector("[data-list-row]") : rowsHost.querySelector("[data-list-row]");
       if (!templateRow) return;
+      event.preventDefault();
       var clone = templateRow.cloneNode(true);
       var suffix = String(++addedListRows);
       clearListRow(clone);
@@ -504,6 +505,7 @@
       var row = removeBtn.closest("[data-list-row]");
       var host = removeBtn.closest("[data-list-rows]");
       if (!row || !host) return;
+      event.preventDefault();
       if (!host.querySelector("[data-list-template]") && host.querySelectorAll("[data-list-row]").length <= 1) {
         clearListRow(row);
       } else {

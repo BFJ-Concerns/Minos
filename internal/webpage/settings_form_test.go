@@ -308,6 +308,76 @@ func TestEverySettingSavedAsShownLeavesTheConfigurationAsItWas(t *testing.T) {
 	}
 }
 
+func TestFilingRuleButtonsEditTheDraftBeforeSaving(t *testing.T) {
+	for _, test := range []struct{ page, file string }{
+		{"/settings", "service.toml"},
+		{repositoryPage, "repos/estate.toml"},
+	} {
+		t.Run(test.page, func(t *testing.T) {
+			root, read, write := configurationRoot(t)
+			site, _ := testSite(t, read, write)
+			session := signIn(t, site)
+			file := filepath.Join(root, test.file)
+			before := fileText(t, file)
+
+			readDraft := func(body string) url.Values {
+				editor := settingRowHTML(t, body, "filing-rules")
+				return renderedForm(t, editor)
+			}
+			draft := readDraft(visit(site, test.page, session).Body.String())
+			edit := func(action string) {
+				t.Helper()
+				draft.Del("action")
+				draft.Set("filing_rule_edit", action)
+				response := submit(site, test.page, draft, session)
+				if response.Code != http.StatusOK {
+					t.Fatalf("editing rule draft %q answered %d: %s", action, response.Code, response.Body)
+				}
+				row := settingRowHTML(t, response.Body.String(), "filing-rules")
+				if !hasAttribute(row, "open") || strings.Contains(row, "Not saved") {
+					t.Fatalf("editing must reopen the draft without a refusal: %s", row)
+				}
+				draft = readDraft(response.Body.String())
+			}
+			edit("add")
+			draft["filing_rule_match"][0] = "docs/**"
+			draft["filing_rule_kind"][0] = "none"
+			edit("add")
+			if got := draft["filing_rule_match"]; !slices.Equal(got, []string{"docs/**", ""}) {
+				t.Fatalf("adding kept patterns %q, want the existing edit and a blank", got)
+			}
+			edit("1")
+			if got := draft["filing_rule_kind"]; !slices.Equal(got, []string{"none"}) {
+				t.Fatalf("removing the second row changed the first destination to %q", got)
+			}
+			if fileText(t, file) != before {
+				t.Fatal("draft edits changed the configuration before Save")
+			}
+			if response := submit(site, test.page, draft, session); response.Code != http.StatusSeeOther {
+				t.Fatalf("saving the draft answered %d: %s", response.Code, response.Body)
+			}
+			persisted := readDraft(visit(site, test.page, session).Body.String())
+			if !slices.Equal(persisted["filing_rule_match"], []string{"docs/**"}) ||
+				!slices.Equal(persisted["filing_rule_kind"], []string{"none"}) {
+				t.Fatalf("the saved rule did not reload: %v", persisted)
+			}
+
+			saved := fileText(t, file)
+			draft = persisted
+			edit("0")
+			if len(draft["filing_rule_match"]) != 0 || fileText(t, file) != saved {
+				t.Fatal("removing the final rule must empty only the draft")
+			}
+			if response := submit(site, test.page, draft, session); response.Code != http.StatusSeeOther {
+				t.Fatalf("saving an empty list answered %d: %s", response.Code, response.Body)
+			}
+			if got := readDraft(visit(site, test.page, session).Body.String())["filing_rule_match"]; len(got) != 0 {
+				t.Fatalf("removed rule reappeared after Save: %q", got)
+			}
+		})
+	}
+}
+
 func TestValueAControlCannotShowIsShownAndNeverSavedUnasked(t *testing.T) {
 	for _, test := range []struct {
 		file, setting, held, replace, typed, written string

@@ -110,6 +110,7 @@ type settingRow struct {
 	Guidance      *guidanceForm
 
 	Refused      bool
+	Editing      bool
 	Saved        bool
 	SavedMessage string
 }
@@ -366,8 +367,7 @@ func (view *settingsView) addToSection(sectionIdx int, spec groupSpec, row setti
 	})
 }
 
-// finish fills each form's field, with what was just submitted where a
-// change was refused, and says what a change just saved did.
+// finish fills each form from the saved value or the submitted draft.
 func (view settingsView) finish(r *http.Request) settingsView {
 	view.Path = r.URL.EscapedPath()
 	submitted := r.PostFormValue("setting")
@@ -377,8 +377,14 @@ func (view settingsView) finish(r *http.Request) settingsView {
 				row := &view.Sections[secIdx].Groups[g].Settings[s]
 				row.Field = row.Typed
 				if submitted != "" && row.Name() == submitted {
-					row.Field, row.Refused = r.PostFormValue("value"), true
-					view.HasRefusedRow = true
+					if submitted == "filing-rules" {
+						row.FilingRules, _ = editFilingRules(r)
+						row.Editing = row.FilingRules != nil
+					}
+					if !row.Editing {
+						row.Field, row.Refused = r.PostFormValue("value"), true
+						view.HasRefusedRow = true
+					}
 				}
 				populateSettingPresentation(row, r)
 				if r.Method != http.MethodGet {
@@ -445,6 +451,15 @@ func changeSetting(r *http.Request, states []shell.SettingState, page string, wr
 	state, found := shell.FindSetting(states, name)
 	if !found {
 		return "", Refused(fmt.Sprintf("Unknown setting %q.", name))
+	}
+	if name == "filing-rules" {
+		form, err := editFilingRules(r)
+		if err != nil {
+			return "", Refused(err.Error())
+		}
+		if form != nil {
+			return "", nil
+		}
 	}
 	var value any
 	outcome := "saved"

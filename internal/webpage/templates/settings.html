@@ -107,7 +107,7 @@
 {{- range .Settings}}
 {{- $refusal := ""}}
 {{- if .Refused}}{{$refusal = $.Refusal}}{{end}}
-{{- $open := or .Refused .Saved (ne .ValueProblem "") (ne .RawTOMLReason "")}}
+{{- $open := or .Refused .Editing .Saved (ne .ValueProblem "") (ne .RawTOMLReason "")}}
 <details class="setting-card{{if .Saved}} setting-card--saved{{end}}" id="{{.Anchor}}" data-filter-item data-filter-tags="{{.ProvenanceKey}}" data-filter-text="{{.Title}} {{.Name}} {{.FileKey}} {{.About}} {{.Source}} {{.DisplayValue}} {{.Spelled}} {{.DefaultDisplay}}"{{if $open}} open{{end}}>
 <summary class="setting-summary">
 <div class="setting-summary-main">
@@ -329,6 +329,8 @@
 
 {{- else if eq .EditorKind "filing-rules"}}
 <input type="hidden" name="format" value="structured">
+{{- /* Keep Enter in a text input bound to Save, ahead of the row buttons. */}}
+<button type="submit" name="action" value="set" hidden>Save</button>
 <div class="stack-sm" data-list-form>
 <div class="list-rows" data-list-rows>
 {{- $settingName := .Name}}
@@ -357,13 +359,13 @@
 <label for="filing-rule-path-{{$settingName}}-{{$idx}}">File or directory</label>
 <input class="input" id="filing-rule-path-{{$settingName}}-{{$idx}}" name="filing_rule_path" type="text" value="{{$rule.Path}}" placeholder="e.g. docs/ISSUES.md" spellcheck="false"{{if $refusal}} aria-describedby="refusal-{{$settingName}}"{{end}}>
 </div>
-<button type="button" class="btn btn--ghost btn--sm list-remove js-only" data-list-remove aria-label="Remove rule">Remove</button>
+<button type="submit" name="filing_rule_edit" value="{{$idx}}" class="btn btn--ghost btn--sm list-remove" data-list-remove aria-label="Remove rule">Remove</button>
 </div>
 {{- if eq $idx $rowCount}}</template>{{end}}
 {{- end}}
 </div>
 <div>
-<button type="button" class="btn btn--sm js-only" data-list-add>+ Add rule</button>
+<button type="submit" name="filing_rule_edit" value="add" class="btn btn--sm" data-list-add>+ Add rule</button>
 </div>
 <p class="field-hint">Checked in order: the first rule with a pattern matching the file a finding is about takes it, and findings no rule takes go to the advisory findings destination. In a pattern, <code>*</code> matches within one path segment. A whole segment of <code>**</code> matches across folders, so <code>docs/**</code> takes everything under <code>docs/</code>. Put each pattern on a line of its own; spaces and commas in a pattern are part of it. Issues need a repository; a file or directory needs its path.</p>
 </div>
