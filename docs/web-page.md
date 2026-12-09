@@ -109,10 +109,11 @@ screen in its place, with the error as the service reported it:
 - **Queue** when `service.toml` cannot be loaded;
 - **Walkthroughs** and **Owner access** when `service.toml` cannot be
   loaded or the `repos/` directory cannot be read;
-- **Settings** when `service.toml` cannot be read as TOML or the `repos/`
-  directory cannot be read, and a repository's **Settings** tab when
-  `repos/`, `service.toml` or the repository's own file cannot be read as
-  TOML;
+- **Settings**, and a repository's **Settings** tab, when `service.toml`
+  cannot be read as TOML or the `repos/` directory cannot be read. A
+  repository whose own file is not valid TOML, or lacks `forge`, `owner`
+  or `repo`, has no tabs: its address shows the not-found screen, and
+  **Settings** lists the file as unavailable with its error;
 - a repository's **Findings** when the configuration cannot be read at
   all, when that repository's own file is rejected, or when the forge
   cannot list the repository's pull requests;
@@ -130,9 +131,10 @@ screen in its place, with the error as the service reported it:
 - **Run detail** when both the live runs and the archive listing fail.
 
 Where the error is the configuration's, the failure screen links to
-**Settings**. A repository's **Walkthroughs** tab is the exception: when
-`service.toml` cannot be loaded there, the failure screen shows the error
-with no link. **Settings** itself fails while `service.toml` cannot be read as
+**Settings**, except on **Settings** and a repository's **Settings** tab
+themselves, and on a repository's **Walkthroughs** tab when `service.toml`
+cannot be loaded there: those show the error with no link. **Settings**
+itself fails while `service.toml` cannot be read as
 TOML or `repos/` cannot be read; the error the failure screen shows says
 which. A screen built on several readings keeps the ones it has and
 says which one failed. A rejected repository file leaves **Overview**,
@@ -265,9 +267,10 @@ has four tabs:
   description has been written yet, where the last attempt failed, and
   where the kept record cannot be read. With scripts on, a component map
   beside the description draws the first seven components it names in
-  code spans: paths of up to 36 characters, and names of 3 to 27
-  letters, digits, `.`, `_` and `-` beginning with a letter that it
-  mentions at least twice. Its
+  code spans: paths, which hold a `/` and are up to 36 characters with no
+  space, and names of 3 to 27 letters, digits, `.`, `_` and `-` beginning
+  with a letter, a bare file name such as `server.go` among them, that it
+  mentions at least twice. Connections join only components on the map. Its
   connections are the map's reading of the description's prose, not
   connections the description declares. Under **How the components
   connect**, a paragraph or list item such as "`server` calls `store`" draws an

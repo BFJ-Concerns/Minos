@@ -440,12 +440,14 @@ systemctl --user start minos-sweep.service   # run a sweep pass now
   stream to it over SSH as a zstd tarball.
 - A run that ends other than clean or in a continuation, a request for
   changes included, writes a line to the failure log `MINOS_FAILURE_LOG`
-  names, and a driver that exits without recording how the run ended is
-  logged there at `run-driver`. Where a run's unit was stopped or killed
-  before the run removed its directory and its driver had written nothing
-  to that log, the sweep writes a digest of the evidence the directory
-  holds, to the ledger's `FAILURES.md` where a failure ledger is configured and to
-  `runs.failure-log` otherwise:
+  names, and a driver that exits having recorded neither how the run
+  ended nor its failure is logged there at `run-driver`. Where a run's
+  directory is left behind, as when its unit was stopped or killed before
+  the run removed it, the sweep writes a digest of the evidence it holds,
+  unless the driver had already logged the run's ending or the directory
+  awaits an archive retry. The digest goes to the ledger's `FAILURES.md`
+  where a failure ledger is configured and to `runs.failure-log`
+  otherwise:
   [how runs and the sweep behave](docs/deployment.md#how-runs-and-the-sweep-behave).
 
 ## Building from source

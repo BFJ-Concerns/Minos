@@ -81,6 +81,7 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    there:
 
    ```sh
+   tag=vX.Y.Z   # the release's exact tag
    git clone --depth 1 --branch "$tag" https://github.com/BFJ-Concerns/Minos.git minos-src
    cd minos-src
    ```
@@ -896,7 +897,7 @@ A run ends one of five ways:
 |--------|---------|----------|----------------------------|
 | `clean` | Judged, and nothing blocks it; the forge holds the result | Spent | Always |
 | `changes-requested` | Judged, and a blocking finding stands, this run's or an earlier one's; the forge holds the result | Spent | Always |
-| `incomplete` | A step failed or was stopped before the run settled its outcome. One that ends before publication publishes no review; one whose publication, final approval or final summary write fails can end incomplete with its review already on the pull request. The summary comment names the part that ended the attempt, or says the review stopped before recording a result where that part has no wording of its own | Eligible again | Only where recording the failure and withdrawing the marker both succeeded |
+| `incomplete` | A step failed or was stopped before the run settled its outcome. One that ends before publication publishes no review; one whose publication, final approval or final summary write fails can end incomplete with its review already on the pull request. The summary comment names the part that ended the attempt, or says the review stopped before recording a result where that part has no wording of its own | Eligible again, unless the forge already shows it finished, as below | Only where recording the failure and withdrawing the marker both succeeded |
 | `superseded` | The pull request's head moved during the run | The new head is eligible | Only where recording the failure and withdrawing the marker both succeeded |
 | `continuation` | Memory pressure handed the run to a successor at a stage boundary | Carried on by the successor | Always, since it records and withdraws nothing |
 
@@ -984,12 +985,14 @@ succeeds, the run directory carries a `.archive-pending` file and is kept for
 the sweep to archive again; a run that cannot write that file exits with
 status 74 and keeps its directory. Before each reconciliation pass,
 the sweep records a digest for each dead run directory that holds
-evidence and whose driver wrote no line to `MINOS_FAILURE_LOG`. A
-directory is dead when no live run unit and no valid pending continuation
-handoff holds it; a run leaves one behind when it exits 74 or when its unit
-is stopped or killed, as at `runs.duration-ceiling`, before the run removes
-its directory. A driver failure the supervisor logs at `run-driver`, as
-above, gets a digest only where the run also exits 74. The sweep removes the
+evidence and carries neither `.archive-pending` nor `.salvage-recorded`.
+The driver writes `.salvage-recorded` when it logs the run's ending to
+`MINOS_FAILURE_LOG`, and the sweep writes it after recording a digest. A
+directory is dead when no live run unit, no valid pending continuation
+handoff and no `.runwrap-owner` marker holds it. A run leaves one behind
+when its unit is stopped or killed, as at `runs.duration-ceiling`, before
+the run removes its directory, when it exits 74, or when removing the
+directory fails. The sweep removes the
 scratch directory once the configured archive destination accepts its evidence.
 A dead run already marked `.archive-pending` is archived again without a
 second digest. Without an archive command, the sweep removes the directory
