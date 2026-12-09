@@ -134,17 +134,19 @@ signature-header = "X-Forgejo-Signature"
 # beside the workspace).
 # [[repositories.guidance-sources]]
 # path = "AGENTS.md"
-# Filing destination for a clean run's confirmed advisory material and brief
-# diagnostics that no filing rule takes: kind "file" (path required;
-# repository optional, the reviewed repository's default branch when
-# omitted), "directory" (as file, the path a directory taking one file per
-# entry), "issue" (repository required), "pull-request-comment", or "none".
+# The fallback filing destination takes advisory material that no rule
+# matches, whatever the review verdict. All configuration diagnostics go
+# here too. Choose kind "file" (path required, repository optional),
+# "directory" (same fields as file, one file per entry), "issue"
+# (repository required), "pull-request-comment", or "none". For file and
+# directory destinations, an omitted repository means the reviewed
+# repository's default branch.
 # [repositories.filing-destination]
 # kind = "pull-request-comment"
 # Filing rules, checked in order before the destination: the first rule one
 # of whose match globs matches the path a finding is about takes it. In a
-# glob, * and ? match within one directory and ** across any number of them.
-# Unset, there are none.
+# glob, * and ? match within a path segment. A whole segment of ** matches
+# any number of segments. Unset, there are no rules.
 # [[repositories.filing-rules]]
 # match = ["docs/**"]
 # kind = "directory"
