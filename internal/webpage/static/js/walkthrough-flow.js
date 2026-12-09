@@ -1120,27 +1120,39 @@
   }
 
   // An arrow needs wording whose direction can be read from both endpoints.
-  function directedDescriptionConnection(block, components) {
-    var code = block.querySelectorAll("code");
-    if (code.length !== 2) return null;
-    var first = code[0].textContent.trim();
-    var second = code[1].textContent.trim();
-    if (first === second || !components[first] || !components[second]) return null;
+  function directedDescriptionConnection(block, componentFor) {
+    var code = Array.from(block.querySelectorAll("code"));
+    if (code.length < 2 || code.length > 3) return null;
+    if (code.some(function (el) { return el.parentNode !== block; })) return null;
 
-    if (code[0].parentNode !== block || code[1].parentNode !== block) return null;
     var siblings = Array.from(block.childNodes);
-    var start = siblings.indexOf(code[0]);
-    var end = siblings.indexOf(code[1]);
-    var text = function (node) { return node.textContent; };
-    if (siblings.slice(0, start).map(text).join("").trim()) return null;
-    var relation = siblings.slice(start + 1, end).map(text).join("").trim();
+    var positions = code.map(function (el) { return siblings.indexOf(el); });
+    function textBetween(start, end) {
+      return siblings.slice(start, end).map(function (node) { return node.textContent; }).join("").trim();
+    }
+
+    var first = componentFor(code[0].textContent);
+    var last = componentFor(code.at(-1).textContent, code.length === 3);
+    if (!first || !last || first === last) return null;
+
+    var lead = textBetween(0, positions[0]);
+    var relation = textBetween(positions[0] + 1, positions[1]);
+    if (code.length === 3) {
+      if ((!lead || /^(?:the )?(?:only )?import between modules is$/i.test(lead)) &&
+          /^(?:imports|importing)$/i.test(relation) &&
+          /^from$/i.test(textBetween(positions[1] + 1, positions[2]))) {
+        return { fromId: first, toId: last, directed: true };
+      }
+      return null;
+    }
+    if (lead) return null;
     if (/^(?:←|(?:is|are) (?:called|invoked|started|used|read|written) by)$/i.test(relation)) {
-      return { fromId: second, toId: first, directed: true };
+      return { fromId: last, toId: first, directed: true };
     }
     if (/^(?:→|(?:calls|invokes|starts|uses|reads from|writes to))$/i.test(relation) ||
         /^(?:writes? [^.!?;]+ (?:into|to)|(?:passes|hands|sends|supplies) [^.!?;]+ to|(?:requests|reads|loads|fetches) [^.!?;]+ (?:from|defined in))$/i.test(relation) ||
         /^(?:validates|checks|verifies|normalises) [^.!?;,]+ and (?:calls|invokes|starts)$/i.test(relation)) {
-      return { fromId: first, toId: second, directed: true };
+      return { fromId: first, toId: last, directed: true };
     }
     return null;
   }
@@ -1190,22 +1202,43 @@
     var compSet = Object.create(null);
     candidates.forEach(function (c) { compSet[c.token] = c; });
 
+    // A bare Python import name can identify a displayed module file. Check
+    // every recorded path for ambiguity, including files outside the map.
+    var pythonModules = new Map();
+    firstOrder.forEach(function (token) {
+      var module = /(?:^|\/)([a-zA-Z_][\w]*)\.py$/.exec(token);
+      if (!module) return;
+      var name = module[1];
+      pythonModules.set(name, pythonModules.has(name) ? null : token);
+    });
+
+    function componentFor(raw, importTarget = false) {
+      var token = raw.trim();
+      var importName = /^from ([a-zA-Z_][\w]*) import [a-zA-Z_]/.exec(token);
+      var moduleName = importName ? importName[1] : token;
+      if ((!importTarget && !importName) || !pythonModules.has(moduleName)) {
+        if (compSet[token]) return token;
+      }
+      var module = pythonModules.get(moduleName);
+      return module && compSet[module] ? module : null;
+    }
+
     var blocks = Array.prototype.slice.call(doc.querySelectorAll("p, li"));
     var blockLinks = [];
     var connections = new Map();
     var directedPairs = new Set();
-    var inConnectSection = false;
+    var section = "";
 
     var children = Array.prototype.slice.call(doc.children);
-    var connectElements = new Set();
+    var sections = new Map();
     children.forEach(function (child) {
       if (/^H[1-6]$/.test(child.tagName)) {
-        inConnectSection = /^how the components connect$/i.test(child.textContent.trim());
-      } else if (inConnectSection) {
+        section = child.textContent.trim().toLowerCase();
+      } else if (section === "how the components connect" || section === "layout") {
         if (child.tagName === "UL" || child.tagName === "OL") {
-          child.querySelectorAll("li").forEach(function (li) { connectElements.add(li); });
+          child.querySelectorAll("li").forEach(function (li) { sections.set(li, section); });
         } else {
-          connectElements.add(child);
+          sections.set(child, section);
         }
       }
     });
@@ -1224,19 +1257,32 @@
       connections.set(key, edge);
     }
 
+    var declarations = [];
     blocks.forEach(function (block) {
       var mentioned = [];
       block.querySelectorAll("code").forEach(function (cEl) {
         if (cEl.closest("pre") || cEl.closest("p, li") !== block) return;
-        var tok = normaliseComponentToken(cEl.textContent);
-        if (tok && compSet[tok] && mentioned.indexOf(tok) === -1) {
-          mentioned.push(tok);
-        }
+        var token = componentFor(cEl.textContent);
+        if (!token) return;
+        if (token !== cEl.textContent.trim()) compSet[token].els.push(cEl);
+        if (mentioned.indexOf(token) === -1) mentioned.push(token);
       });
       if (mentioned.length) blockLinks.push({ el: block, components: mentioned });
 
-      if (!connectElements.has(block) && !connectElements.has(block.closest("li"))) return;
-      var directed = directedDescriptionConnection(block, compSet);
+      var blockSection = sections.get(block) || sections.get(block.closest("li"));
+      if (blockSection === "layout") {
+        var code = block.querySelectorAll("code");
+        if (code.length < 2 || code[0].closest("p, li") !== block || code[1].closest("p, li") !== block) return;
+        var from = code[0].textContent.trim();
+        var to = code[1].textContent.trim();
+        if (from !== to && compSet[from] && compSet[to] &&
+            block.textContent.trim().startsWith(from + ": " + to)) {
+          declarations.push({ edge: { fromId: from, toId: to, directed: false }, block: block });
+        }
+        return;
+      }
+      if (blockSection !== "how the components connect") return;
+      var directed = directedDescriptionConnection(block, componentFor);
       if (directed) {
         addConnection(directed, block);
         return;
@@ -1246,6 +1292,9 @@
         addConnection({ fromId: mentioned[i - 1], toId: mentioned[i], directed: false }, block);
       }
     });
+
+    // Layout entries of the form `file`: `symbol` also identify ownership.
+    declarations.forEach(function (entry) { addConnection(entry.edge, entry.block); });
 
     // An explicit arrow already represents the pair, wherever it is stated.
     var edges = Array.from(connections.values()).filter(function (edge) {
