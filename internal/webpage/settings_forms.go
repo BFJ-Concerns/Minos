@@ -90,7 +90,11 @@ func populateSettingPresentation(row *settingRow, r *http.Request) {
 	}
 	row.DisplayValue, row.DisplayIsCode = formatCurrentDisplay(row.SettingState)
 	if !row.Refused {
-		row.ValueProblem = unshownValueProblem(row.SettingState)
+		// A control offers nothing for a value it cannot show, so the
+		// operator types or chooses the value that replaces it.
+		if row.ValueProblem = unshownValueProblem(row.SettingState); row.ValueProblem != "" {
+			row.Field = ""
+		}
 	}
 
 	switch row.Form {
@@ -125,8 +129,8 @@ func populateSettingPresentation(row *settingRow, r *http.Request) {
 // unshownValueProblem says why the value a file holds for a setting with a
 // switch, a set of options, a number field or a text field is one that
 // control cannot show, or is empty where it can. The control then offers no
-// value of its own, so saving it unchanged is refused rather than written as
-// a choice the operator did not make.
+// value of its own, and changeSetting refuses it saved empty, so nothing is
+// written that the operator did not choose or type.
 func unshownValueProblem(state shell.SettingState) string {
 	if state.Level == shell.SetNowhere || state.UsesDefault() {
 		return ""
@@ -328,7 +332,10 @@ func formatCurrentDisplay(state shell.SettingState) (string, bool) {
 		}
 		return state.Spelled(), true
 	case shell.NumberForm:
-		return formatNumberWithUnit(name, state.Typed), false
+		if _, ok := state.Value.(int64); ok {
+			return formatNumberWithUnit(name, state.Typed), false
+		}
+		return state.Spelled(), true
 	case shell.TextForm:
 		if s, ok := state.Value.(string); ok {
 			return s, true

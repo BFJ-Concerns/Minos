@@ -459,7 +459,11 @@ func changeSetting(r *http.Request, states []shell.SettingState, page string, wr
 		if r.PostFormValue("format") == "structured" {
 			parsed, err = parseStructuredSettingForm(state.Setting, r)
 		} else {
-			parsed, err = shell.ParseSettingValue(state.Setting, r.PostFormValue("value"))
+			typed := r.PostFormValue("value")
+			if problem := unshownValueProblem(state); problem != "" && typed == "" {
+				return "", Refused(problem)
+			}
+			parsed, err = shell.ParseSettingValue(state.Setting, typed)
 		}
 		if err != nil {
 			return "", Refused(err.Error())

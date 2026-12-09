@@ -306,40 +306,56 @@ func TestEverySettingSavedAsShownLeavesTheConfigurationAsItWas(t *testing.T) {
 	}
 }
 
-func TestSwitchHoldingNeitherOnNorOffIsShownAndNeverSavedUnasked(t *testing.T) {
-	root, read, write := configurationRoot(t)
-	path := filepath.Join(root, "repos", "estate.toml")
-	if err := os.WriteFile(path, []byte(strings.Replace(fileText(t, path), "[review]\n", "[review]\ncommit-status = \"yes\"\n", 1)), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	site, _ := testSite(t, read, write)
-	session := signIn(t, site)
-	const page = "/repositories/forgejo/bfj/estate/settings"
-	row := settingRowHTML(t, visit(site, page, session).Body.String(), "review.commit-status")
-	if strings.Contains(row, `value="false" checked`) || strings.Contains(row, `value="true" checked`) {
-		t.Errorf("a switch holding \"yes\" opens on a choice the file does not make:\n%s", row)
-	}
-	if text := visibleText(row); !strings.Contains(text, `The file holds "yes", which is neither on nor off.`) || !strings.HasSuffix(settingSummary(t, row), `"yes"`) {
-		t.Errorf("the switch does not show what the file holds:\n%s", text)
-	}
+func TestValueAControlCannotShowIsShownAndNeverSavedUnasked(t *testing.T) {
+	for _, test := range []struct {
+		file, setting, held, replace, typed, written string
+		page                                         string
+	}{
+		{"repos/estate.toml", "review.commit-status", `"yes"`, "[review]\n", "false", "commit-status = false\n", repositoryPage},
+		{"repos/estate.toml", "review.commit-status", `"false"`, "[review]\n", "true", "commit-status = true\n", repositoryPage},
+		{"repos/estate.toml", "review.commit-status", `"true"`, "[review]\n", "true", "commit-status = true\n", repositoryPage},
+		{"repos/estate.toml", "review.depth", `5`, "[review]\n", "light", "depth = \"light\"\n", repositoryPage},
+		{"service.toml", "runs.max-concurrent", `"4"`, "[runs]\n", "4", "max-concurrent = 4\n", "/settings"},
+		{"service.toml", "runs.failure-log", `123`, "[runs]\n", "123", "failure-log = \"123\"\n", "/settings"},
+	} {
+		t.Run(test.setting+"="+test.held, func(t *testing.T) {
+			root, read, write := configurationRoot(t)
+			path := filepath.Join(root, test.file)
+			key := test.setting[strings.LastIndex(test.setting, ".")+1:]
+			if err := os.WriteFile(path, []byte(strings.Replace(fileText(t, path), test.replace, test.replace+key+" = "+test.held+"\n", 1)), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			site, _ := testSite(t, read, write)
+			session := signIn(t, site)
+			row := settingRowHTML(t, visit(site, test.page, session).Body.String(), test.setting)
+			form := renderedForm(t, row)
+			if form.Get("value") != "" {
+				t.Errorf("the card holding %s opens offering %q, a value the file does not hold:\n%s", test.held, form.Get("value"), row)
+			}
+			if text := visibleText(row); !strings.Contains(text, "The file holds "+test.held+", which") || !strings.HasSuffix(settingSummary(t, row), test.held) {
+				t.Errorf("the card does not show what the file holds:\n%s", text)
+			}
 
-	written := fileText(t, path)
-	if response := submit(site, page, renderedForm(t, row), session); response.Code != http.StatusUnprocessableEntity {
-		t.Errorf("saving the switch as shown answered %d, want a refusal", response.Code)
-	}
-	if fileText(t, path) != written {
-		t.Errorf("saving the switch as shown changed the file:\n%s", fileText(t, path))
-	}
+			written := fileText(t, path)
+			if response := submit(site, test.page, form, session); response.Code != http.StatusUnprocessableEntity {
+				t.Errorf("saving the card as shown answered %d, want a refusal", response.Code)
+			}
+			if fileText(t, path) != written {
+				t.Errorf("saving the card as shown changed the file:\n%s", fileText(t, path))
+			}
 
-	form := renderedForm(t, row)
-	form.Set("value", "false")
-	if response := submit(site, page, form, session); response.Code != http.StatusSeeOther {
-		t.Fatalf("choosing Off answered %d:\n%s", response.Code, response.Body)
-	}
-	if got := fileText(t, path); !strings.Contains(got, "commit-status = false\n") {
-		t.Errorf("choosing Off did not write it:\n%s", got)
+			form.Set("value", test.typed)
+			if response := submit(site, test.page, form, session); response.Code != http.StatusSeeOther {
+				t.Fatalf("entering %q answered %d:\n%s", test.typed, response.Code, response.Body)
+			}
+			if got := fileText(t, path); !strings.Contains(got, test.written) {
+				t.Errorf("entering %q did not write %q:\n%s", test.typed, test.written, got)
+			}
+		})
 	}
 }
+
+const repositoryPage = "/repositories/forgejo/bfj/estate/settings"
 
 func TestReviewModeAndDepthSetEmptyShowTheDefaultInForce(t *testing.T) {
 	_, read, write := variedConfiguration(t)
