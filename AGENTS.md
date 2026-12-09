@@ -131,7 +131,11 @@ other case, archiving included.
   propose it, a verifier's own new finding and a finding from a concern
   routed to the verifier's engine included. `[routing]` can put the
   proposer and verifier on one engine, and then that pairing no longer
-  holds. A repository's own `[routing]` replaces each role or concern it
+  holds. A route may also name `agy`, Google's Antigravity CLI, the only
+  way Minos reaches Gemini. Where it is provisioned the walkthrough's
+  diagram tracing defaults to it (`gemini-4-neon`, xhigh). A leg on `agy`
+  withholds no skills or subagents, because the runtime cannot withhold
+  them there (`withheldCapabilities`). A repository's own `[routing]` replaces each role or concern it
   sets. A leg
   that does not complete or a finding without a complete verifier verdict
   makes the run incomplete: no review is published and no clean status is
