@@ -66,7 +66,7 @@ function fixtureRun(t) {
     ] }],
   ]);
   const run = {
-    env: { MINOS_PUSH_INSPECTION_OUTCOMES: JSON.stringify([FULL]), MINOS_REVIEW_THRESHOLD: "High", MINOS_FILING_DESTINATION: '{"kind":"none"}' },
+    env: { MINOS_PUSH_INSPECTION_OUTCOMES: JSON.stringify([FULL]), MINOS_REVIEW_THRESHOLD: "High", MINOS_FILING_RULES: '[{"kind":"none"}]' },
     head, target, workspace, orientation, runDir: root,
     forge: async (command) => ({
       snapshot: { head_sha: head, authenticated_user: "minos", author: "alice", reviews },

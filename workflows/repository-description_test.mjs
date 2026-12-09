@@ -132,7 +132,7 @@ test("an orientation's kept description reaches the main and brief reviewers and
   const runEnv = {
     ...process.env, ...env, MINOS_WORKSPACE: workspace, MINOS_ORIENTATION: orientation,
     MINOS_PUSH_INSPECTION_OUTCOMES: '["full"]',
-    MINOS_REVIEW_THRESHOLD: "High", MINOS_FILING_DESTINATION: '{"kind":"none"}',
+    MINOS_REVIEW_THRESHOLD: "High", MINOS_FILING_RULES: '[{"kind":"none"}]',
   };
   const block = `<repository-description commit="${commit}">\n${description}\n</repository-description>`;
 

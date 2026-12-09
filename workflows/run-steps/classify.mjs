@@ -13,7 +13,8 @@
 import { readFileSync } from "node:fs";
 
 import { earlierMinosFindings, placeFacts, resolveNumbering, reviewText } from "../earlier-minos-findings.mjs";
-import { filedReviewBodies, readDefaultBranchFile, readOpenIssues } from "../filing-destination.mjs";
+import { filedReviewBodies, readDefaultBranchDestination, readOpenIssues } from "../filing-destination.mjs";
+import { destinationText, filingDestinations, filingRules, takesText } from "../filing-rules.mjs";
 import { decisionFrom, stage as verdictClassification } from "../judgements/verdict-classification.mjs";
 import { guidanceFromOrientation } from "../orientation-guidance.mjs";
 import { pullRequestFromOrientation } from "../pull-request-description.mjs";
@@ -44,9 +45,24 @@ export function groupFindings(verdict, threshold) {
   });
 }
 
-// Supply the advice the filing destination already holds.
-export async function filedEntries(run, destination, snapshot) {
-  if (destination.kind === "none") return "This repository files nothing, so no entries are on file.";
+// Supply the advice the filing destinations already hold. With one
+// destination, what it holds; with several, what each holds under a
+// heading saying where it is and which findings it takes.
+export async function filedEntries(run, rules, snapshot) {
+  if (rules.length === 1) {
+    const { match, ...destination } = rules[0];
+    return destinationEntries(run, destination, snapshot);
+  }
+  const destinations = filingDestinations(rules, `${run.pullRequest.owner}/${run.pullRequest.repository}`);
+  const sections = [];
+  for (const group of destinations) {
+    sections.push(`### ${takesText(group)}: ${destinationText(group.destination)}\n\n${await destinationEntries(run, group.destination, snapshot)}`);
+  }
+  return sections.join("\n\n");
+}
+
+async function destinationEntries(run, destination, snapshot) {
+  if (destination.kind === "none") return "Nothing sent here is filed, so no entries are on file.";
   if (destination.kind === "pull-request-comment") {
     try {
       const text = filedReviewBodies(snapshot).map(reviewText).join("\n\n");
@@ -55,14 +71,14 @@ export async function filedEntries(run, destination, snapshot) {
       return "The pull-request filing comments could not be read in this run.";
     }
   }
-  if (destination.kind === "file") {
+  if (destination.kind === "file" || destination.kind === "directory") {
     const repository = destination.repository || `${run.pullRequest.owner}/${run.pullRequest.repository}`;
     try {
-      const text = await readDefaultBranchFile(run, repository, destination.path);
+      const text = await readDefaultBranchDestination(run, destination, repository);
       if (text === null) return `${destination.path} does not exist on the default branch of ${repository}.`;
       return text.trim() === "" ? `${destination.path} is empty.` : text;
     } catch {
-      return `The filing file ${destination.path} on the default branch of ${repository} could not be read in this run.`;
+      return `The filing ${destination.kind} ${destination.path} on the default branch of ${repository} could not be read in this run.`;
     }
   }
   if (destination.kind === "issue") {
@@ -75,14 +91,6 @@ export async function filedEntries(run, destination, snapshot) {
     }
   }
   return `The filing destination (${destination.kind} on ${destination.repository}) could not be read in this run.`;
-}
-
-export function filingDestination(env) {
-  try {
-    return JSON.parse(env.MINOS_FILING_DESTINATION);
-  } catch {
-    throw new Error("MINOS_FILING_DESTINATION is missing or not valid JSON");
-  }
 }
 
 // The decision a group with no confirmed findings takes. Nothing is left
@@ -118,7 +126,7 @@ export async function classify(run, settled) {
     findings,
     earlierFindings: resolveNumbering(earlierMinosFindings(snapshot, threads), run.workspace)
       .map((earlier) => ({ path: earlier.path, line: earlier.line, ...placeFacts(earlier), head: earlier.head, finding: earlier.finding })),
-    filedEntries: await filedEntries(run, filingDestination(run.env), snapshot),
+    filedEntries: await filedEntries(run, filingRules(run.env), snapshot),
   };
 
   const answer = await askOnceMore(() => run.judge(verdictClassification, input));

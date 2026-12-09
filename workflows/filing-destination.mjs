@@ -1,9 +1,11 @@
 // Delivers a run's non-gating material — verified advisory findings,
 // safeguard requests where the repository files them, unverified observations from outside the change, findings a verifier
 // could neither confirm nor refute, and configuration
-// diagnostics — to the repository's configured filing destination: a file
-// in a repository's default branch, an issue on a named repository, a
-// comment on the pull request, or nowhere. One entry files once,
+// diagnostics — to one of the repository's filing destinations: a file
+// appended to, or a directory taking one file per entry, in a repository's
+// default branch; an issue on a named repository; a comment on the pull
+// request; or nowhere. Which destination an entry goes to is the
+// repository's filing rules' to say (filing-rules.mjs). One entry files once,
 // deduplicated by a marker, and unverified material files nowhere the
 // destination already holds an entry for. Whether an unverified entry
 // repeats one on file at another place or in other words is judged before
@@ -12,7 +14,8 @@
 // never falls back to another surface.
 
 import { execFile, execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
@@ -24,7 +27,7 @@ import { normalisedTitle } from "./verdict-classification.mjs";
 const PUSH_ATTEMPTS = 2;
 const execFileAsync = promisify(execFile);
 
-export const FILING_KINDS = ["file", "issue", "pull-request-comment", "none"];
+export const FILING_KINDS = ["file", "directory", "issue", "pull-request-comment", "none"];
 
 // Every kind of entry a destination is given.
 const ENTRY_KINDS = ["advisory-finding", "safeguard-request", "out-of-scope-observation", "unsettled-finding",
@@ -213,7 +216,7 @@ export function validFilingDestination(destination) {
   const pathNamed = destination.path !== undefined;
   if (pathNamed && (destination.path.startsWith("/") || destination.path.split("/").includes(".."))) return false;
   switch (destination.kind) {
-    case "file": return pathNamed;
+    case "file": case "directory": return pathNamed;
     case "issue": return repositoryNamed && !pathNamed;
     default: return !repositoryNamed && !pathNamed;
   }
@@ -301,9 +304,10 @@ function gitAuthEnvironment(directory, env, credential) {
   };
 }
 
-// Read the same branch as the file delivery uses, including when the
+// Reads from a shallow clone of the repository's default branch, the same
+// branch the file and directory deliveries write, including when the
 // reviewed pull request targets a different branch or comes from a fork.
-export async function readDefaultBranchFile(run, repository, path) {
+async function readDefaultBranch(run, repository, read) {
   const target = await lookupRepository(repository, run.forge);
   const credential = await cloneCredential(repository, run.forge);
   const directory = mkdtempSync(join(run.runDir, "filing-read-"));
@@ -312,11 +316,42 @@ export async function readDefaultBranchFile(run, repository, path) {
     const clone = join(directory, "repository");
     await execFileAsync("git", ["clone", "--quiet", "--depth=1", "--single-branch", "--no-checkout",
       "--branch", target.branch, "--", target.cloneURL, clone], { env });
-    if (!git(clone, env, "--literal-pathspecs", "ls-tree", "-z", "HEAD", "--", path)) return null;
-    return git(clone, env, "cat-file", "blob", `HEAD:${path}`);
+    return read((...args) => git(clone, env, ...args));
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+}
+
+// A file's text on the default branch, or null where there is no file.
+export async function readDefaultBranchFile(run, repository, path) {
+  return readDefaultBranch(run, repository, (inClone) => {
+    if (!inClone("--literal-pathspecs", "ls-tree", "-z", "HEAD", "--", path)) return null;
+    return inClone("cat-file", "blob", `HEAD:${path}`);
+  });
+}
+
+// The entries a directory destination holds on the default branch, the
+// texts of the files directly in it joined in name order, or null where
+// there is no directory.
+export async function readDefaultBranchDirectory(run, repository, path) {
+  return readDefaultBranch(run, repository, (inClone) => {
+    const listing = inClone("--literal-pathspecs", "ls-tree", "-z", "HEAD", "--", path);
+    if (!listing || !listing.startsWith("040000 tree ")) return null;
+    const names = inClone("ls-tree", "-z", "--name-only", `HEAD:${path}`).split("\0").filter(Boolean).sort();
+    return names.map((name) => {
+      const type = inClone("cat-file", "-t", `HEAD:${path}/${name}`).trim();
+      return type === "blob" ? inClone("cat-file", "blob", `HEAD:${path}/${name}`) : "";
+    }).filter((text) => text !== "").join("\n");
+  });
+}
+
+// What a file or directory destination holds, as one text; null where
+// there is nothing at its path.
+export function readDefaultBranchDestination(run, destination, reviewedRepository) {
+  const repository = destination.repository || reviewedRepository;
+  return destination.kind === "directory"
+    ? readDefaultBranchDirectory(run, repository, destination.path)
+    : readDefaultBranchFile(run, repository, destination.path);
 }
 
 // Every open issue on a repository, whoever wrote it, each with its title,
@@ -349,16 +384,18 @@ function cloneForFiling(runDir, repository, target, env, protection) {
   return directory;
 }
 
-async function deliverToFile({ destination, entries, attribution, reviewedRepository, runDir, identity, protection }) {
-  const repository = destination.repository || reviewedRepository;
-  const location = `${repository}:${destination.path}`;
+// Commits what `write` changes in a fresh clone of the repository's default
+// branch and pushes it, trying once more where the push loses a race.
+// `write` is given the clone and returns `{ paths, written }`: the paths it
+// wrote, relative to the clone, and how many entries they carry.
+async function commitToDefaultBranch({ kind, location, repository, reviewedRepository, runDir, identity, protection, write }) {
   let lastFailure = "";
   let credential;
   try {
     credential = await cloneCredential(repository);
   } catch (error) {
-    if (error instanceof EmptyCredential) return { kind: "file", outcome: "unfiled", reason: error.message };
-    return { kind: "file", outcome: "unfiled", reason: `filing to ${location} failed: ${error.message}` };
+    if (error instanceof EmptyCredential) return { kind, outcome: "unfiled", reason: error.message };
+    return { kind, outcome: "unfiled", reason: `filing to ${location} failed: ${error.message}` };
   }
   let authDirectory;
   try {
@@ -370,29 +407,91 @@ async function deliverToFile({ destination, entries, attribution, reviewedReposi
         const target = await lookupRepository(repository);
         const reviewed = repository === reviewedRepository;
         if (reviewed && protection && target.branch === protection.headBranch)
-          return { kind: "file", outcome: "unfiled", reason: `filing to ${location} refused: the repository's default branch ${target.branch} is the pull-request branch, which Minos never writes` };
+          return { kind, outcome: "unfiled", reason: `filing to ${location} refused: the repository's default branch ${target.branch} is the pull-request branch, which Minos never writes` };
         const clone = cloneForFiling(runDir, repository, target, env, reviewed ? protection : null);
-        const filePath = join(clone, destination.path);
-        const contents = existsSync(filePath) ? readFileSync(filePath, "utf8") : "";
-        const { text, written } = appendFilingEntries(contents, entries, attribution, reviewedRepository);
-        if (written === 0) return { kind: "file", outcome: "filed", written: 0, location };
-        mkdirSync(join(filePath, ".."), { recursive: true });
-        writeFileSync(filePath, text);
-        git(clone, env, "add", "--", destination.path);
+        const { paths, written } = write(clone);
+        if (written === 0) return { kind, outcome: "filed", written: 0, location };
+        git(clone, env, "add", "--", ...paths);
         git(clone, env, "-c", `user.name=${identity.name}`, "-c", `user.email=${identity.email}`,
-          "commit", "--quiet", "--only", "-m", "issues: record review material for triage", "--", destination.path);
+          "commit", "--quiet", "--only", "-m", "issues: record review material for triage", "--", ...paths);
         git(clone, env, "push", "--quiet", "origin", `HEAD:${target.branch}`);
-        return { kind: "file", outcome: "filed", written, location };
+        return { kind, outcome: "filed", written, location };
       } catch (error) {
         lastFailure = describe(error);
       }
     }
-    return { kind: "file", outcome: "unfiled", reason: `filing to ${location} failed: ${lastFailure}` };
+    return { kind, outcome: "unfiled", reason: `filing to ${location} failed: ${lastFailure}` };
   } catch (error) {
-    return { kind: "file", outcome: "unfiled", reason: `filing to ${location} failed: ${describe(error)}` };
+    return { kind, outcome: "unfiled", reason: `filing to ${location} failed: ${describe(error)}` };
   } finally {
     if (authDirectory) rmSync(authDirectory, { recursive: true, force: true });
   }
+}
+
+function deliverToFile({ destination, entries, attribution, reviewedRepository, ...rest }) {
+  const repository = destination.repository || reviewedRepository;
+  return commitToDefaultBranch({
+    ...rest, kind: "file", location: `${repository}:${destination.path}`, repository, reviewedRepository,
+    write(clone) {
+      const filePath = join(clone, destination.path);
+      const contents = existsSync(filePath) ? readFileSync(filePath, "utf8") : "";
+      const { text, written } = appendFilingEntries(contents, entries, attribution, reviewedRepository);
+      if (written > 0) {
+        mkdirSync(join(filePath, ".."), { recursive: true });
+        writeFileSync(filePath, text);
+      }
+      return { paths: [destination.path], written };
+    },
+  });
+}
+
+// The name of an entry's file in a directory destination: its title as a
+// slug, then a digest of its marker, so one entry always takes one name and
+// two entries never share one.
+export function directoryEntryName(entry, reviewedRepository) {
+  const slug = String(entry.title ?? entry.kind).toLowerCase().replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "").slice(0, 60).replace(/-+$/, "") || "entry";
+  const digest = createHash("sha256").update(filingMarker(entry, reviewedRepository)).digest("hex").slice(0, 12);
+  return `${slug}-${digest}.md`;
+}
+
+// One entry as a directory destination's file holds it: its title as the
+// heading, then the entry as every destination writes it.
+export function directoryEntryText(entry, attribution, reviewedRepository) {
+  return `# ${issueTitle(entry)}\n\n${markedFilingEntry(entry, attribution, reviewedRepository)}\n`;
+}
+
+// The entries a directory does not already hold, each with its file name:
+// an entry whose marker one of its files carries is held, and unverified
+// material adds nothing at a place one of them stands at.
+export function freshDirectoryEntries(held, entries, reviewedRepository) {
+  const markers = new Set();
+  return withoutHeldUnverified(entries, held, reviewedRepository).filter((entry) => {
+    const marker = filingMarker(entry, reviewedRepository);
+    if (held.includes(marker) || markers.has(marker)) return false;
+    markers.add(marker);
+    return true;
+  }).map((entry) => ({ entry, name: directoryEntryName(entry, reviewedRepository) }));
+}
+
+function deliverToDirectory({ destination, entries, attribution, reviewedRepository, ...rest }) {
+  const repository = destination.repository || reviewedRepository;
+  return commitToDefaultBranch({
+    ...rest, kind: "directory", location: `${repository}:${destination.path}/`, repository, reviewedRepository,
+    write(clone) {
+      const directory = join(clone, destination.path);
+      const held = existsSync(directory)
+        ? readdirSync(directory, { withFileTypes: true }).filter((item) => item.isFile()).map((item) => item.name).sort()
+          .map((name) => readFileSync(join(directory, name), "utf8")).join("\n")
+        : "";
+      const fresh = freshDirectoryEntries(held, entries, reviewedRepository)
+        .filter(({ name }) => !existsSync(join(directory, name)));
+      if (fresh.length > 0) mkdirSync(directory, { recursive: true });
+      for (const { entry, name } of fresh)
+        writeFileSync(join(directory, name), directoryEntryText(entry, attribution, reviewedRepository));
+      return { paths: fresh.map(({ name }) => `${destination.path}/${name}`), written: fresh.length };
+    },
+  });
 }
 
 // A safeguard request's issue says what it is in its title, so a reader of
@@ -525,10 +624,11 @@ export async function deliverFilingEntries({
     return { kind, outcome: "unfiled", reason: "the orientation record carries no source attribution" };
   const dateSuffix = kind === "pull-request-comment" ? "" : `, ${source.date}`;
   const attribution = `Filed by ${identity.name} from ${source.owner}/${source.repo}#${source.pr}${dateSuffix}`;
-  if (kind === "file") {
+  if (kind === "file" || kind === "directory") {
     if ((!destination.repository || destination.repository === reviewedRepository) && !protection)
       return { kind, outcome: "unfiled", reason: "filing to the reviewed repository needs the pull-request branch and the push guard (protection)" };
-    return deliverToFile({ destination, entries, attribution, reviewedRepository, runDir, identity, protection });
+    const deliver = kind === "file" ? deliverToFile : deliverToDirectory;
+    return deliver({ destination, entries, attribution, reviewedRepository, runDir, identity, protection });
   }
   if (kind === "issue") return deliverToIssue({ destination, entries, attribution, reviewedRepository, runDir });
   if (kind === "pull-request-comment") return deliverToPullRequestComment({ entries, attribution, reviewedRepository, runDir });

@@ -784,6 +784,7 @@ func TestSpawnRunExportsRunContractAndHardTimeout(t *testing.T) {
 		{Repository: "owner/repo-plans", Path: "README.md"},
 		{Path: "docs/intent.md"},
 	}
+	repo.FilingRules = []FilingRule{{Match: []string{"docs/**"}, FilingDestination: FilingDestination{Kind: FilingKindDirectory, Path: "notes/findings"}}}
 	repo.FilingDestination = FilingDestination{Kind: FilingKindFile, Repository: "owner/repo-plans", Path: "ISSUES.md"}
 	repo.Markers = Markers{
 		InFlight:  &forge.Marker{Label: "minos/reviewing"},
@@ -837,7 +838,7 @@ func TestSpawnRunExportsRunContractAndHardTimeout(t *testing.T) {
 		"MINOS_COMMIT_AUTHOR_EMAIL=reviewer@example.invalid",
 		"MINOS_STATUS_CONTEXT=Review Bot",
 		`MINOS_GUIDANCE_SOURCES=[{"repository":"owner/repo-plans","path":"README.md"},{"path":"docs/intent.md"}]`,
-		`MINOS_FILING_DESTINATION={"kind":"file","repository":"owner/repo-plans","path":"ISSUES.md"}`,
+		`MINOS_FILING_RULES=[{"match":["docs/**"],"kind":"directory","path":"notes/findings"},{"kind":"file","repository":"owner/repo-plans","path":"ISSUES.md"}]`,
 		`MINOS_ROUTING={"verifier":{"engine":"codex","model":"gpt-6-astra","effort":"low"}}`,
 		`MINOS_PUSH_INSPECTION_OUTCOMES=["increment","full"]`,
 		`MINOS_CONCERN_ROUTING={"security":{"engine":"claude","effort":"high"}}`,
@@ -909,10 +910,10 @@ func TestSpawnRunExportsUnsetStructuredKnobsAsTheirEmptyForms(t *testing.T) {
 	}
 	environment := systemdEnvironment(t, systemdArgs)
 	for name, want := range map[string]string{
-		"MINOS_GUIDANCE_SOURCES":   "[]",
-		"MINOS_FILING_DESTINATION": `{"kind":"none"}`,
-		"MINOS_ROUTING":            "{}",
-		"MINOS_CONCERN_ROUTING":    "{}",
+		"MINOS_GUIDANCE_SOURCES": "[]",
+		"MINOS_FILING_RULES":     `[{"kind":"none"}]`,
+		"MINOS_ROUTING":          "{}",
+		"MINOS_CONCERN_ROUTING":  "{}",
 	} {
 		if got := environment[name]; got != want {
 			t.Errorf("%s = %q, want %q", name, got, want)

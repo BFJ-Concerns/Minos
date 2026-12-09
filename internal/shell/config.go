@@ -364,7 +364,13 @@ type RepositoryKnobs struct {
 	// reviewed project's declared intent. Empty means the reviewed
 	// repository's own checked-in guidance.
 	GuidanceSources []GuidanceSource `toml:"guidance-sources"`
-	// FilingDestination is where a clean run's confirmed non-gating material
+	// FilingRules route a run's non-gating material by the path a finding
+	// cites, in order: the first rule one of whose globs matches the path
+	// takes the finding. FilingDestination is the last rule, the fallback:
+	// it takes every finding no rule matches and every entry that cites no
+	// path, such as a configuration diagnostic.
+	FilingRules []FilingRule `toml:"filing-rules"`
+	// FilingDestination is where non-gating material no filing rule takes
 	// goes.
 	FilingDestination FilingDestination `toml:"filing-destination"`
 	// Markers is the form of each marker Minos writes on a pull request: a
@@ -416,24 +422,42 @@ type GuidanceSource struct {
 	Path       string `toml:"path" json:"path"`
 }
 
-// FilingDestination names where confirmed non-gating material is delivered:
-// a file in a repository's default branch (the reviewed repository unless
-// one is named), an issue on a named repository, a comment on the pull
-// request, or nowhere.
+// FilingDestination names where non-gating material is delivered: a file
+// appended to, or a directory taking one file per entry, on a repository's
+// default branch (the reviewed repository unless one is named); an issue on
+// a named repository; a comment on the pull request; or nowhere.
 type FilingDestination struct {
 	Kind       string `toml:"kind" json:"kind"`
 	Repository string `toml:"repository" json:"repository,omitempty"`
 	Path       string `toml:"path" json:"path,omitempty"`
 }
 
+// FilingRule sends the findings whose path matches one of its Match globs
+// to its destination. A glob is matched against the whole repository path:
+// `*` and `?` stay within one path segment and `**` spans any number of
+// them, so `docs/**` takes everything under docs/. A run receives the
+// fallback destination as a last rule with no globs.
+type FilingRule struct {
+	Match []string `toml:"match" json:"match,omitempty"`
+	FilingDestination
+}
+
 const (
 	FilingKindFile               = "file"
+	FilingKindDirectory          = "directory"
 	FilingKindIssue              = "issue"
 	FilingKindPullRequestComment = "pull-request-comment"
 	FilingKindNone               = "none"
 )
 
-var filingKinds = []string{FilingKindFile, FilingKindIssue, FilingKindPullRequestComment, FilingKindNone}
+var filingKinds = []string{FilingKindFile, FilingKindDirectory, FilingKindIssue, FilingKindPullRequestComment, FilingKindNone}
+
+// FilingRoutes are the ordered rules a run files by, ending with the
+// fallback destination as a rule with no globs, which takes whatever no
+// earlier rule matched.
+func (knobs RepositoryKnobs) FilingRoutes() []FilingRule {
+	return append(slices.Clone(knobs.FilingRules), FilingRule{FilingDestination: knobs.FilingDestination})
+}
 
 // repositoryName is the owner/name form a secondary repository takes: one
 // slash, no whitespace, nothing that could read as a path or URL.
@@ -714,6 +738,9 @@ func resolveRepositoryKnobs(defaults, own RepositoryKnobs, defined func(...strin
 	if defined("guidance-sources") {
 		knobs.GuidanceSources = own.GuidanceSources
 	}
+	if defined("filing-rules") {
+		knobs.FilingRules = own.FilingRules
+	}
 	if defined("filing-destination") {
 		knobs.FilingDestination = own.FilingDestination
 	}
@@ -788,32 +815,73 @@ func validateRepositoryKnobs(where string, knobs RepositoryKnobs) error {
 			}
 		}
 	}
-	destination := knobs.FilingDestination
-	switch destination.Kind {
-	case "":
-		if destination.Repository != "" || destination.Path != "" {
+	if knobs.FilingDestination.Kind == "" {
+		if knobs.FilingDestination.Repository != "" || knobs.FilingDestination.Path != "" {
 			return fmt.Errorf("%s: filing-destination.kind is required when its repository or path is set", where)
 		}
-	case FilingKindFile:
+	} else if err := knobs.FilingDestination.validate(); err != nil {
+		return fmt.Errorf("%s: filing-destination.%w", where, err)
+	}
+	for index, rule := range knobs.FilingRules {
+		field := fmt.Sprintf("filing-rules[%d]", index)
+		if len(rule.Match) == 0 {
+			return fmt.Errorf("%s: %s.match must name at least one path glob", where, field)
+		}
+		for _, glob := range rule.Match {
+			if err := validPathGlob(glob); err != nil {
+				return fmt.Errorf("%s: %s.match %q %w", where, field, glob, err)
+			}
+		}
+		if err := rule.validate(); err != nil {
+			return fmt.Errorf("%s: %s.%w", where, field, err)
+		}
+	}
+	return nil
+}
+
+// validate checks a destination's fields against its kind; each error
+// begins with the field it names.
+func (destination FilingDestination) validate() error {
+	switch destination.Kind {
+	case FilingKindFile, FilingKindDirectory:
 		if err := validRepositoryPath(destination.Path); err != nil {
-			return fmt.Errorf("%s: filing-destination.path %w", where, err)
+			return fmt.Errorf("path %w", err)
 		}
 		if destination.Repository != "" && !repositoryName.MatchString(destination.Repository) {
-			return fmt.Errorf("%s: filing-destination.repository must be owner/name on the same forge", where)
+			return errors.New("repository must be owner/name on the same forge")
 		}
 	case FilingKindIssue:
 		if !repositoryName.MatchString(destination.Repository) {
-			return fmt.Errorf("%s: filing-destination.repository must name the owner/name that takes the issues", where)
+			return errors.New("repository must name the owner/name that takes the issues")
 		}
 		if destination.Path != "" {
-			return fmt.Errorf("%s: filing-destination.path does not apply to the issue kind", where)
+			return errors.New("path does not apply to the issue kind")
 		}
 	case FilingKindPullRequestComment, FilingKindNone:
 		if destination.Repository != "" || destination.Path != "" {
-			return fmt.Errorf("%s: filing-destination.repository and .path do not apply to the %s kind", where, destination.Kind)
+			return fmt.Errorf("repository and path do not apply to the %s kind", destination.Kind)
 		}
+	case "":
+		return errors.New("kind is required")
 	default:
-		return fmt.Errorf("%s: filing-destination.kind must be one of %s", where, strings.Join(filingKinds, ", "))
+		return fmt.Errorf("kind must be one of %s", strings.Join(filingKinds, ", "))
+	}
+	return nil
+}
+
+// validPathGlob admits a glob over repository paths: relative, with no
+// empty or parent-directory segment.
+func validPathGlob(glob string) error {
+	if glob == "" {
+		return errors.New("is empty")
+	}
+	if strings.HasPrefix(glob, "/") {
+		return errors.New("must be relative to the repository root")
+	}
+	for _, segment := range strings.Split(glob, "/") {
+		if segment == "" || segment == "." || segment == ".." {
+			return errors.New("must not hold an empty, . or .. segment")
+		}
 	}
 	return nil
 }

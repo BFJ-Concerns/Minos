@@ -270,7 +270,7 @@ function fixtureRun(t, { answer, filing = { kind: "file", path: "ISSUES.md" }, o
   return {
     asked, snapshot,
     run: {
-      env: { ...process.env, MINOS_REVIEW_THRESHOLD: "High", MINOS_FILING_DESTINATION: JSON.stringify(filing) },
+      env: { ...process.env, MINOS_REVIEW_THRESHOLD: "High", MINOS_FILING_RULES: JSON.stringify([filing]) },
       head,
       target: targetCommit,
       runDir: root,
@@ -359,19 +359,30 @@ test("a run with no review classifies nothing, and one with no confirmed finding
 
 test("an unread filing destination is distinguished from an empty or missing filing file", async (t) => {
   const { run, snapshot } = fixtureRun(t);
-  assert.match(await filedEntries(run, { kind: "pull-request-comment" }, snapshot), /filed no entries/);
-  assert.match(await filedEntries(run, { kind: "none" }, snapshot), /files nothing/);
-  assert.match(await filedEntries(run, { kind: "file", path: "MISSING.md" }, snapshot), /does not exist on the default branch/);
-  assert.match(await filedEntries(run, { kind: "file", path: "EMPTY.md" }, snapshot), /EMPTY.md is empty/);
+  assert.match(await filedEntries(run, [{ kind: "pull-request-comment" }], snapshot), /filed no entries/);
+  assert.match(await filedEntries(run, [{ kind: "none" }], snapshot), /Nothing sent here is filed, so no entries are on file/);
+  assert.match(await filedEntries(run, [{ kind: "file", path: "MISSING.md" }], snapshot), /does not exist on the default branch/);
+  assert.match(await filedEntries(run, [{ kind: "file", path: "EMPTY.md" }], snapshot), /EMPTY.md is empty/);
   const offline = { ...run, forge: async () => { throw new Error("network unavailable"); } };
-  assert.match(await filedEntries(offline, { kind: "file", path: "ISSUES.md" }, snapshot), /could not be read/);
-  assert.match(await filedEntries(offline, { kind: "issue", repository: "owner/plans" }, snapshot), /could not be read/);
+  assert.match(await filedEntries(offline, [{ kind: "file", path: "ISSUES.md" }], snapshot), /could not be read/);
+  assert.match(await filedEntries(offline, [{ kind: "issue", repository: "owner/plans" }], snapshot), /could not be read/);
+});
+
+test("with several destinations, classification is shown what each holds under where it is and which findings it takes", async (t) => {
+  const filing = { kind: "file", path: "ISSUES.md" };
+  const { run, snapshot } = fixtureRun(t, { filing });
+  const rules = [{ match: ["docs/**", "*.md"], kind: "none" }, { match: ["src/**"], kind: "pull-request-comment" }, filing];
+  assert.equal(await filedEntries(run, rules, snapshot), [
+    "### findings on `docs/**`, `*.md`: nowhere\n\nNothing sent here is filed, so no entries are on file.",
+    "### findings on `src/**`: a comment on the pull request\n\nMinos has filed no entries on this pull request.",
+    "### every finding no other rule takes: the file ISSUES.md on owner/repo\n\n- Use the shared parser.\n",
+  ].join("\n\n"));
 });
 
 test("an external file destination is read on its repository's default branch", async (t) => {
   const filing = { kind: "file", repository: "owner/plans", path: "ISSUES.md" };
   const { run, snapshot } = fixtureRun(t, { filing });
-  assert.equal(await filedEntries(run, filing, snapshot), "- Use the public decoder.\n");
+  assert.equal(await filedEntries(run, [filing], snapshot), "- Use the public decoder.\n");
 });
 
 test("classification sees human and Minos issues from the configured tracker", async (t) => {
@@ -388,9 +399,9 @@ test("classification sees human and Minos issues from the configured tracker", a
   assert.equal(asked[0].given.filedEntries, issues.map(({ title, body }) => `${title}\n\n${body}`).join("\n\n"));
   assert.deepEqual(decisions.main.findings, [{ key: "logic-1", gating: false, class: "already-raised" }]);
   const empty = { ...run, forge: async () => [] };
-  assert.match(await filedEntries(empty, filing), /no open issues on owner\/plans/);
+  assert.match(await filedEntries(empty, [filing]), /no open issues on owner\/plans/);
   const malformed = { ...run, forge: async () => null };
-  assert.match(await filedEntries(malformed, filing), /could not be read/);
+  assert.match(await filedEntries(malformed, [filing]), /could not be read/);
 });
 
 test("classification receives marked filing comments from Minos, including on older heads", async (t) => {

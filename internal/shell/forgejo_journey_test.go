@@ -1732,7 +1732,9 @@ func TestForgeReviewPublishesBlockingFindingsAndFilesTheRest(t *testing.T) {
 			plan := postComposedReview(t, head, target, verdict)
 			outcome := fileComposedTriage(t, state, plan, destination)
 			if withDestination {
-				if outcome["outcome"] != "filed" || outcome["written"] != float64(3) || outcome["location"] != "minos-e2e-owner/subject-plans:ISSUES.md" {
+				deliveries, _ := outcome["deliveries"].([]any)
+				if outcome["outcome"] != "filed" || outcome["written"] != float64(3) || len(deliveries) != 1 ||
+					deliveries[0].(map[string]any)["location"] != "minos-e2e-owner/subject-plans:ISSUES.md" {
 					t.Fatalf("triage outcome = %#v", outcome)
 				}
 				issues := plans.issues(t)
@@ -2292,7 +2294,7 @@ func fileComposedTriage(t *testing.T, state *forgejoFixtureState, plan map[strin
 	if err := os.WriteFile(orientationPath, encoded, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	destinationJSON, err := json.Marshal(destination)
+	destinationJSON, err := json.Marshal([]FilingRule{{FilingDestination: destination}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2308,7 +2310,7 @@ func fileComposedTriage(t *testing.T, state *forgejoFixtureState, plan map[strin
 	entries := plan["triage"].(map[string]any)["entries"].(string)
 	filing := exec.CommandContext(t.Context(), "node", filepath.Join(root, "workflows", "file-triage.mjs"), entries, orientationPath)
 	filing.Env = append(os.Environ(),
-		"MINOS_FILING_DESTINATION="+string(destinationJSON),
+		"MINOS_FILING_RULES="+string(destinationJSON),
 		"MINOS_BIN="+binary,
 		"MINOS_CONFIG="+cfg.Root,
 		"MINOS_FORGE=forgejo",
