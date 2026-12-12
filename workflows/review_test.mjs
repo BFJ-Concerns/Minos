@@ -118,7 +118,7 @@ function finding(overrides = {}) {
 // A finding a fake verifier raises, naming the first finding of its batch
 // as the one it was checking, as the verifier schema requires.
 function raisedFinding(prompt, overrides = {}) {
-  return finding({ foundWhileChecking: findingsFromVerifierPrompt(prompt)[0].id, ...overrides });
+  return finding({ underBrief: false, foundWhileChecking: findingsFromVerifierPrompt(prompt)[0].id, ...overrides });
 }
 
 function observation(overrides = {}) {
@@ -1128,7 +1128,7 @@ test("a problem a specialist meets outside its concern is verified like any find
   assert.equal(result.briefs[0].skipKind, "inapplicable");
 });
 
-test("a finding a verifier raises is verified by a later leg, and one the last round raises leaves the run incomplete", async (t) => {
+test("the last discovery remains an observation and verified claims survive the round limit", async (t) => {
   let raisedCount = 0;
   const { result, calls } = await runScript(ARGS, responder({
     verify: (label, prompt) => ({
@@ -1152,14 +1152,12 @@ test("a finding a verifier raises is verified by a later leg, and one the last r
   assert.deepEqual(result.uncheckedFindings.map(({ id, source }) => ({ id, source })), [
     { id: "verify-round-3-1-claude:raised:1", source: "verification" },
   ]);
-  assert.ok(result.incomplete.includes("verification stopped after 3 rounds with 1 finding(s) raised and not verified"));
   const verdict = await adjudicateEnvelope(t, result);
-  assert.equal(verdict.status, "incomplete");
-  assert.ok(verdict.incomplete.includes(
-    `finding "raised by verify-round-3-1-claude" has no complete verdict (raised in the last round of verification and never verified)`,
-  ));
-  assert.deepEqual(verdict.confirmedFindings, []);
-  assert.deepEqual(verdict.unsettledFindings, []);
+  assert.equal(verdict.status, "complete", verdict.incomplete.join("\n"));
+  assert.equal(verdict.confirmedFindings.length, 3);
+  assert.deepEqual(verdict.verificationObservations.map(({ title, verified }) => ({ title, verified })), [
+    { title: `raised by ${verifierLabels.at(-1)}`, verified: false },
+  ]);
 });
 
 test("findings verifiers raise in one round are merged before the next round verifies them", async (t) => {
@@ -1172,9 +1170,12 @@ test("findings verifiers raise in one round are merged before the next round ver
     merge: (label, prompt) => {
       merges.push(label);
       const ids = findingsFromVerifierPrompt(prompt).map((entry) => entry.id);
-      return label === "merge"
-        ? separateGroups(prompt)
-        : { groups: [{ findingIds: ids, primary: ids[0], sharedCause: "One fix." }] };
+      if (label === "merge") return separateGroups(prompt);
+      const discoveries = ids.filter((id) => id.includes(":raised:"));
+      return { groups: [
+        { findingIds: discoveries, primary: discoveries[0], sharedCause: "One fix." },
+        ...separateGroups(prompt).groups.filter(({ primary }) => !discoveries.includes(primary)),
+      ] };
     },
     verify: (label, prompt) => ({
       ...verifierResult(prompt),
@@ -1183,7 +1184,7 @@ test("findings verifiers raise in one round are merged before the next round ver
   }));
   assert.deepEqual(merges, ["merge", "merge-round-2"]);
   const merged = calls.find((call) => call.opts.label === "merge-round-2");
-  assert.deepEqual(findingsFromVerifierPrompt(merged.prompt).map(({ id, reportedBy }) => ({ id, reportedBy })), [
+  assert.deepEqual(findingsFromVerifierPrompt(merged.prompt).filter(({ id }) => id.includes(":raised:")).map(({ id, reportedBy }) => ({ id, reportedBy })), [
     { id: "verify-1-claude:raised:1", reportedBy: "verification" },
     { id: "verify-2-claude:raised:1", reportedBy: "verification" },
   ]);
@@ -1251,4 +1252,37 @@ test("the exploration plan may name only a shipped concern", async () => {
   }));
   assert.equal(specialistCalls(calls).length, 0);
   assert.deepEqual(result.incomplete, ["exploration returned a malformed review plan"]);
+});
+
+test("a repeat of an earlier round stops even when the merge prefers the new wording", async (t) => {
+  const { result } = await runScript(ARGS, responder({
+    verify: (label, prompt) => ({
+      ...verifierResult(prompt),
+      newFindings: [raisedFinding(prompt, { title: "The original problem restated", line: 50 })],
+    }),
+    merge: (_label, prompt) => {
+      const ids = findingsFromVerifierPrompt(prompt).map(({ id }) => id);
+      return { groups: [{ findingIds: ids, primary: ids.find((id) => id.includes(":raised:")), sharedCause: "One fix." }] };
+    },
+  }));
+  assert.equal(result.proposedFindings.length, 1);
+  assert.deepEqual(result.uncheckedFindings, []);
+  assert.equal((await adjudicateEnvelope(t, result)).status, "complete");
+});
+
+test("a failed discovery comparison loses no claim and cannot turn verified work into a retry", async (t) => {
+  for (const output of [null, { groups: [] }]) {
+    const { result } = await runScript(ARGS, responder({
+      verify: (label, prompt) => ({
+        ...verifierResult(prompt),
+        newFindings: [raisedFinding(prompt, { title: label, line: 50 })],
+      }),
+      merge: () => output,
+    }));
+    const verdict = await adjudicateEnvelope(t, result);
+    assert.equal(verdict.status, "complete", verdict.incomplete.join("\n"));
+    assert.equal(verdict.confirmedFindings.length, 3);
+    assert.equal(verdict.verificationObservations.length, 1);
+    assert.ok(!result.requiredModelEvidence.some(({ role }) => role === "merge"));
+  }
 });

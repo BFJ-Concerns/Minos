@@ -132,10 +132,13 @@ other case, archiving included.
   routed to the verifier's engine included. `[routing]` can put the
   proposer and verifier on one engine, and then that pairing no longer
   holds. A repository's own `[routing]` replaces each role or concern it
-  sets. A leg
-  that does not complete or a finding without a complete verifier verdict
-  makes the run incomplete: no review is published and no clean status is
-  set.
+  sets. An unfinished required leg or a missing verdict on an assigned
+  finding makes the run incomplete. No review is published and no clean
+  status is set. Discoveries inherit a brief only under its rule and
+  within its directory. The merge compares discoveries with confirmed
+  and unsettled findings in earlier rounds and the main review. If this
+  comparison fails, each discovery proceeds separately. New claims in
+  the final round remain unverified observations (`verificationObservations`).
 - Push inspection reads the change to choose whether to skip review,
   review the increment since the head Minos last finished on, or review
   the whole pull request. The scripted driver calls the push-inspection
@@ -169,9 +172,8 @@ other case, archiving included.
   finding that neither blocks nor takes a class is advisory and goes to
   a filing destination — by default `pull-request-comment`,
   a separate comment review on the pull request
-  (`internal/shell/config.go`) — as do unverified observations from
-  outside the
-  change where that destination is a `file`, a `directory` or an `issue`.
+  (`internal/shell/config.go`) — as do unverified observations from the last round
+  or outside the change where that destination is a `file`, a `directory` or an `issue`.
   The repository's ordered `filing-rules` choose the destination: the
   first rule with a glob matching the finding's own `path` takes it, and
   `filing-destination` takes the rest and every configuration diagnostic

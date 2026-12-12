@@ -1196,3 +1196,23 @@ test("a label's removed line and the head's line of its number may differ on alr
   });
   assert.equal(sameSide.result.status, 1);
 });
+
+test("last-round discoveries keep their diff side and never enter the blocking review", (t) => {
+  const confirmed = [finding("block")];
+  const { result, plan, readJson } = compose(t, {
+    main: verdict(confirmed, { verificationObservations: [
+      { ...OBSERVATION, path: confirmed[0].path, line: 42 },
+      { ...OBSERVATION, path: confirmed[0].path, line: 42, removed: true },
+    ] }),
+    mainDecision: decision("request-changes", [{ key: "block", gating: true }]),
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(posts(plan), [{ review: "main", verdict: "request-changes" }]);
+  assert.equal(readJson(plan.posts[0].comments).length, 1);
+  assert.equal(plan.triage.observations, 1);
+  const [entry] = readJson(plan.triage.entries);
+  assert.equal(entry.kind, "verification-observation");
+  assert.equal(entry.removed, true);
+  assert.equal(entry.reviewTarget, "0981206c9876fed");
+  assert.match(issueLogEntry(entry, "Minos"), /Unverified observation.*removed.*last round.*Nobody independently checked it/);
+});

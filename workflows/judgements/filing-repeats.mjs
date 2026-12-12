@@ -1,5 +1,5 @@
 // Filing repeats: which of a round's unverified entries (unsettled findings
-// and observations from outside the change) describe a problem the filing
+// and observations) describe a problem the filing
 // destination already holds, or one an entry before them in the round
 // describes, and so are not filed. The stage is shown the entries the round
 // would file once the rules of place have been applied (one entry for a
@@ -8,7 +8,7 @@
 // a repeat, so its agent reads the code in the clone to learn what an entry
 // is about. It never checks an entry.
 
-import { UNSETTLED_FINDING, UNVERIFIED_KINDS } from "../unverified-entries.mjs";
+import { OUT_OF_SCOPE_OBSERVATION, UNSETTLED_FINDING, UNVERIFIED_KINDS } from "../unverified-entries.mjs";
 
 export const NOT_A_REPEAT = "not-a-repeat";
 export const REPEATS_FILED = "repeats-filed";
@@ -32,7 +32,7 @@ function entryProblem(entry) {
     if (typeof entry[field] !== "string") return `entry ${entry.key} gives its ${field} as something other than text`;
   }
   if (entry.removed !== undefined && entry.removed !== true) return `entry ${entry.key} marks its line removed as something other than true`;
-  if (entry.removed === true && entry.kind !== UNSETTLED_FINDING) return `entry ${entry.key} is no unsettled finding and is marked removed`;
+  if (entry.removed === true && entry.kind === OUT_OF_SCOPE_OBSERVATION) return `out-of-scope entry ${entry.key} is marked removed`;
   if ((entry.removed === true) !== (typeof entry.reviewTarget === "string" && entry.reviewTarget !== ""))
     return `entry ${entry.key} must carry a reviewTarget exactly when its line was removed`;
   return null;
@@ -50,9 +50,8 @@ export const stage = {
   //   entries        the unverified entries the round would file, in
   //                  filing order, unsettled findings before observations,
   //                  each { key, kind, path, line, title, explanation }
-  //                  with the kind unsettled-finding or
-  //                  out-of-scope-observation, and on an unsettled finding
-  //                  its severity, outsideFact and wouldSettle, and
+  //                  with a kind in UNVERIFIED_KINDS. An unsettled finding
+  //                  adds severity, outsideFact and wouldSettle. Entries carry
   //                  `removed: true` and `reviewTarget` where its line is
   //                  one the change removed, numbered at the merge base of
   //                  that target and the head

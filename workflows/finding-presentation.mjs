@@ -286,10 +286,13 @@ export function issueLogEntry(entry, attribution) {
       `${note}${attributionLine === "" ? "" : ` ${attributionLine}`} ${attribution}.`
     );
   }
-  if (entry.kind === "out-of-scope-observation") {
+  if (entry.kind === "out-of-scope-observation" || entry.kind === "verification-observation") {
+    const origin = entry.kind === "verification-observation"
+      ? "A verifier raised this in the last round. Nobody independently checked it."
+      : "A reviewer noticed this outside the change under review; nobody checked it.";
     return (
-      `- **Unverified observation: ${normaliseProse(entry.title, entry)}** (\`${entry.path}:${entry.line}\`) — ${sentence(normaliseProse(entry.explanation, entry))}` +
-      ` A reviewer noticed this outside the change under review; nobody checked it. ${attribution}.`
+      `- **Unverified observation: ${normaliseProse(entry.title, entry)}** (\`${entry.path}:${entry.line}\`${removedPlace(entry)}) — ${sentence(normaliseProse(entry.explanation, entry))}` +
+      ` ${origin} ${attribution}.`
     );
   }
   if (entry.kind === "unsettled-finding") {

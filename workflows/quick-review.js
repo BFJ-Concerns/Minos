@@ -117,7 +117,7 @@ const reviewedChangeValues = {
 const {
   incomplete, legs, outOfScopeObservations,
   proposeUnits, mergeProposed, verifySubjects,
-} = reviewStages({ agent, parallel, routing, contracts, prompts, reviewedChangeValues });
+} = reviewStages({ agent, parallel, log, routing, contracts, prompts, reviewedChangeValues });
 
 const reviewers = [];
 const proposed = [];

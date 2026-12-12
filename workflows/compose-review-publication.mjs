@@ -10,7 +10,7 @@
 // writes no review. Every other confirmed finding is advice, and goes to
 // the configured filing destination on either outcome, where the project
 // weighs it in its own time. So do the unverified observations reviewers
-// made outside the change, marked as unverified, and the findings a
+// made outside the change or in the last round, and the findings a
 // verifier left unsettled, marked as open questions and never as defects. One defect leaves the run
 // once: findings the decisions label as one defect, in one group or across
 // the two, merge on that judgement, whatever their sites and titles, and
@@ -62,7 +62,7 @@ import { findingComment, reviewBody } from "./finding-presentation.mjs";
 import { promptSettingsFromEnvironment } from "./prompt-settings.mjs";
 import { outputSettings } from "./publication-layout.mjs";
 import { parsePlace, placeKey, placeText, placesOf } from "./finding-places.mjs";
-import { unverifiedEntries } from "./unverified-entries.mjs";
+import { OBSERVATION_KINDS, unverifiedEntries } from "./unverified-entries.mjs";
 import { SEVERITY, alreadyRaised, declaredOutOfScope, findingKey, labelsAcrossDecisionsProblem, normalisedTitle, speculativeHardening, validateVerdictDecision, verdictDigest } from "./verdict-classification.mjs";
 
 // Each option is given at most once, ahead of the positional arguments.
@@ -391,7 +391,7 @@ const planDocument = {
     advisory: triageEntries.filter((entry) => entry.kind === "advisory-finding").length,
     safeguardRequests: triageEntries.filter((entry) => entry.kind === "safeguard-request").length,
     unsettled: triageEntries.filter((entry) => entry.kind === "unsettled-finding").length,
-    observations: triageEntries.filter((entry) => entry.kind === "out-of-scope-observation").length,
+    observations: triageEntries.filter((entry) => OBSERVATION_KINDS.includes(entry.kind)).length,
     misconfigurations: triageEntries.filter((entry) => entry.kind === "review-brief-misconfiguration").length,
     guidanceMisconfigurations: triageEntries.filter((entry) => entry.kind === "guidance-source-misconfiguration").length,
   },
