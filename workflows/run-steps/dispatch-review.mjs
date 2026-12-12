@@ -14,9 +14,10 @@ export function carriedReview(run, reviewBase) {
   return verdict.reviewed?.head === run.head && verdict.reviewed?.target === reviewBase ? verdict : null;
 }
 
-export async function dispatchReview(run, inspection, { name, builder, workflow, carry }) {
+export async function dispatchReview(run, inspection, { name, builder, workflow, carry, mainFindings }) {
   const command = fileURLToPath(new URL(`../${builder}`, import.meta.url));
-  const input = await runCommand(run, process.execPath, [command, inspection.reviewBase, run.head]);
+  const built = await runCommand(run, process.execPath, [command, inspection.reviewBase, run.head]);
+  const input = mainFindings ? JSON.stringify({ ...JSON.parse(built), mainFindings }) : built;
   let attempt = prepareStage(run, name, input);
   const resultFile = () => join(run.runDir, `${attempt}-result.json`);
   const carriedFile = join(run.runDir, "carried-review-result.json");

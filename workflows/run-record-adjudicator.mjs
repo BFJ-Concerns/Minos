@@ -182,7 +182,7 @@ function misconfigurationsFrom(entries, incomplete) {
   return misconfigurations;
 }
 
-function validProposedFinding(finding) {
+function validFinding(finding) {
   return Boolean(
     finding &&
     typeof finding.id === "string" && finding.id !== "" &&
@@ -195,21 +195,6 @@ function validProposedFinding(finding) {
     (finding.removed === undefined || typeof finding.removed === "boolean") &&
     (finding.endLine === undefined || finding.endLine === null ||
       (Number.isInteger(finding.endLine) && finding.endLine >= finding.line)) &&
-    typeof finding.explanation === "string" && finding.explanation !== "" &&
-    typeof finding.proposingLabel === "string" && finding.proposingLabel !== "" &&
-    typeof finding.verifyLabel === "string" && finding.verifyLabel !== ""
-  );
-}
-
-function validUncheckedFinding(finding) {
-  return Boolean(
-    finding &&
-    typeof finding.id === "string" && finding.id !== "" &&
-    typeof finding.source === "string" && finding.source !== "" &&
-    typeof finding.title === "string" && finding.title !== "" &&
-    SEVERITIES.includes(finding.severity) &&
-    typeof finding.path === "string" && finding.path !== "" &&
-    Number.isInteger(finding.line) && finding.line >= 1 &&
     typeof finding.explanation === "string" && finding.explanation !== "" &&
     typeof finding.proposingLabel === "string" && finding.proposingLabel !== ""
   );
@@ -343,7 +328,7 @@ export async function adjudicate({ envelope, recordDir }) {
   const evidenceByLabel = new Map(modelEvidence.map((entry) => [entry.label, entry]));
   const proposedFindings = Array.isArray(envelope.proposedFindings) ? envelope.proposedFindings : [];
   const adjudicated = proposedFindings.map((proposed, index) => {
-    if (!validProposedFinding(proposed)) {
+    if (!validFinding(proposed) || typeof proposed.verifyLabel !== "string" || proposed.verifyLabel === "") {
       incomplete.push(`proposed finding ${index + 1} is absent or malformed`);
       return null;
     }
@@ -390,14 +375,21 @@ export async function adjudicate({ envelope, recordDir }) {
     };
   }).filter(Boolean);
 
-  // A finding a verifier raised in the last round of verification was
-  // never verified: like any finding without a verdict, it leaves the run
-  // incomplete.
+  // Only fresh discoveries at the round limit can lack a verdict. A
+  // missing answer for an assigned finding still fails the check above.
+  const verificationObservations = [];
   if (envelope.uncheckedFindings !== undefined) {
     if (!Array.isArray(envelope.uncheckedFindings)) incomplete.push("envelope uncheckedFindings is unreadable");
     else envelope.uncheckedFindings.forEach((finding, index) => {
-      if (!validUncheckedFinding(finding)) incomplete.push(`unchecked finding ${index + 1} is malformed`);
-      else incomplete.push(`finding "${finding.title}" has no complete verdict (raised in the last round of verification and never verified)`);
+      const leg = evidenceByLabel.get(finding?.proposingLabel);
+      if (!validFinding(finding) || finding.source !== "verification" ||
+          leg?.role !== "verifier" || leg.status !== "complete" ||
+          !finding.id.startsWith(`${leg.label}:raised:`)) {
+        incomplete.push(`unchecked finding ${index + 1} is malformed`);
+        return;
+      }
+      const { id, title, path, line, removed, explanation, proposingLabel } = finding;
+      verificationObservations.push({ id, title, path, line, removed, explanation, observingLabel: proposingLabel, verified: false });
     });
   }
 
@@ -430,6 +422,7 @@ export async function adjudicate({ envelope, recordDir }) {
     infrastructureFailure: null,
     confirmedFindings,
     unsettledFindings,
+    ...(verificationObservations.length ? { verificationObservations } : {}),
     operatorAttention,
     ...(complete ? { summarySections: reviewSummarySections(envelope, confirmedFindings, { ran, skipped }) } : {}),
     ran,

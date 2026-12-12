@@ -1,5 +1,5 @@
 // The unverified material a round would file: the findings a verifier
-// left unsettled and the observations reviewers made outside the change.
+// left unsettled, final-round discoveries and out-of-scope observations.
 // Nobody confirmed any of it, so it gives way by place to everything that
 // was confirmed, and a round files one entry for a place. The publication
 // composer files what this selects, and the filing-repeats step puts the
@@ -9,8 +9,11 @@
 export const UNSETTLED_FINDING = "unsettled-finding";
 export const OUT_OF_SCOPE_OBSERVATION = "out-of-scope-observation";
 
+export const VERIFICATION_OBSERVATION = "verification-observation";
+export const OBSERVATION_KINDS = [OUT_OF_SCOPE_OBSERVATION, VERIFICATION_OBSERVATION];
+
 // Entry kinds nobody confirmed.
-export const UNVERIFIED_KINDS = [OUT_OF_SCOPE_OBSERVATION, UNSETTLED_FINDING];
+export const UNVERIFIED_KINDS = [...OBSERVATION_KINDS, UNSETTLED_FINDING];
 
 import { placeKey, placesOf } from "./finding-places.mjs";
 
@@ -34,14 +37,18 @@ export function unverifiedEntries(verdicts, outstanding = []) {
     occupied.add(key);
     return true;
   };
-  // An unsettled finding about removed code keeps its review's target, by
+  // An entry about removed code keeps its review's target, by
   // which its line is numbered.
-  const unsettled = verdicts.flatMap((verdict) => (verdict.unsettledFindings || []).map((finding) =>
+  const atTarget = (field) => verdicts.flatMap((verdict) => (verdict[field] || []).map((finding) =>
     finding.removed === true ? { ...finding, reviewTarget: verdict.reviewed?.target } : finding)).filter(firstAtItsPlace);
+  const unsettled = atTarget("unsettledFindings");
+  const discoveries = atTarget("verificationObservations");
   const observations = verdicts.flatMap((verdict) => verdict.outOfScopeObservations || []).filter(firstAtItsPlace);
   return [
     ...unsettled.map(({ title, severity, path, line, removed, reviewTarget, explanation, outsideFact, wouldSettle }) =>
       ({ kind: UNSETTLED_FINDING, title, severity, path, line, ...(removed === true ? { removed, reviewTarget } : {}), explanation, outsideFact, wouldSettle })),
+    ...discoveries.map(({ title, path, line, removed, reviewTarget, explanation }) =>
+      ({ kind: VERIFICATION_OBSERVATION, title, path, line, ...(removed === true ? { removed, reviewTarget } : {}), explanation })),
     ...observations.map(({ title, path, line, explanation }) => ({ kind: OUT_OF_SCOPE_OBSERVATION, title, path, line, explanation })),
   ];
 }

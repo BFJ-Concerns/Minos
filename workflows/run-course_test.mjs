@@ -356,6 +356,8 @@ test("the course posts only the validated blocking review and records changes re
     path: "lexer.go", line: 5, removed: false, head, resolved: false,
     finding: "**Blocking · High: The lexer drops an empty token**\n\nAn empty token is valid.",
   }], "push inspection was shown the blocking finding of the earlier head");
+  const { title, path, line, explanation } = blockingFinding;
+  assert.deepEqual(f.json("review-brief-args.json").mainFindings, [{ title, path, line, explanation }]);
   const reviewBase = f.json("review-result.json").reviewed.target;
   assert.match(readFileSync(body, "utf8"), new RegExp(
     `Reviewed what changed from earlier head \`${reviewBase.slice(0, 7)}\` to \`${f.run.head.slice(0, 7)}\`\\. ` +

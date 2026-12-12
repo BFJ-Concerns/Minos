@@ -158,7 +158,7 @@ const schemaSamples = {
       findingId: "a", verdict: "unsettled", confidence: 50, severity: "Medium",
       reason: "r", outsideFact: "f", wouldSettle: "w",
     }],
-    newFindings: [{ ...sampleFinding, foundWhileChecking: "a" }],
+    newFindings: [{ ...sampleFinding, foundWhileChecking: "a", underBrief: false }],
     outOfScopeObservations: [],
   }],
 };

@@ -10,7 +10,7 @@ export const VERIFIER_BATCH_SIZE = 6;
 // How many rounds of verification a workflow runs. The first checks the
 // proposed findings; each later one checks the findings verifiers raised in
 // the round before, merged first. A finding raised in the last round has no
-// verdict, so a run that reaches the limit with one is incomplete.
+// verdict and is kept as an unverified observation.
 export const VERIFICATION_ROUNDS = 3;
 
 export const SEVERITIES = ["Critical", "High", "Medium", "Low"];
@@ -255,17 +255,12 @@ export const verifierVerdictShape = {
 // One finding a verifier raises, as verifier.md's `newFindings` takes it: a
 // proposed finding and, in `foundWhileChecking`, the id of the finding in
 // its batch that the verifier was checking when it established the defect.
-// The name is how a raised finding comes by a whole scope, which a verifier
-// never states itself: the finding is whole-scope exactly when the one it
-// names carries `wholeScope` and its own `path` is under that directory,
-// and it then carries that directory into the next round. A name that
-// matches no finding of the batch gives no scope, and the finding is judged
-// as a claim about the change. The name is provenance and no part of the
-// write-up the author reads.
+// A discovery inherits the brief only when it falls under the same rule
+// and directory. The workflow derives the directory and extent itself.
 export const raisedFindingShape = {
   ...findingShape,
-  required: [...findingShape.required, "foundWhileChecking"],
-  properties: { ...findingShape.properties, foundWhileChecking: { type: "string" } },
+  required: [...findingShape.required, "foundWhileChecking", "underBrief"],
+  properties: { ...findingShape.properties, foundWhileChecking: { type: "string" }, underBrief: { type: "boolean" } },
 };
 
 // What a verifier leg returns, on verifier.md. A `newFindings` entry is a

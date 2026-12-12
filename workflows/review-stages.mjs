@@ -26,6 +26,7 @@
 // workflows, as the tests do, and each run's state is the value
 // reviewStages returns.
 
+import { CONFIRMED, UNSETTLED, findingDisposition } from "./finding-disposition.mjs";
 import { fillPrompt } from "./review-prompts.mjs";
 
 function pick(record, fields) {
@@ -50,7 +51,7 @@ export function proposalsOf(findings, idOf, fields) {
 // legs noticed outside the change. The workflow records its own legs
 // through addLeg, legOutput and recordObservations, so one run has one
 // record however many of its legs are dispatched from here.
-export function reviewStages({ agent, parallel, routing, contracts, prompts, reviewedChangeValues }) {
+export function reviewStages({ agent, parallel, log, routing, contracts, prompts, reviewedChangeValues }) {
   const { target, head } = reviewedChangeValues;
   const incomplete = [];
   const legs = [];
@@ -113,19 +114,27 @@ export function reviewStages({ agent, parallel, routing, contracts, prompts, rev
     });
   }
 
-  // The merge leg groups the proposed findings one fix would resolve, so
-  // that each fault is verified and published once. Fewer than two findings
-  // need no merge. A grouping that does not place every finding in exactly
-  // one group, under a primary of its own, is no usable answer: the leg
-  // counts as one that did not complete, and null stops the workflow.
-  async function mergeProposed(proposed, mergeLabel, phaseName) {
-    if (proposed.length < 2) return proposed.map((item) => ({ primary: item, members: [] }));
-    addLeg(mergeLabel, "merge", routing.verifier.model);
-    const shown = proposed.map((item) => pick({
+  // The initial merge is required. Discovery comparisons also include
+  // earlier claims as references. If comparison fails, keep every new
+  // claim separate so none can be lost to an unreliable grouping.
+  async function mergeProposed(proposed, mergeLabel, phaseName, previous) {
+    const separate = () => proposed.map((primary) => ({ primary, members: [] }));
+    const candidates = previous ? [...proposed, ...previous] : proposed;
+    if (candidates.length < 2) return separate();
+    if (!previous) addLeg(mergeLabel, "merge", routing.verifier.model);
+    const failed = (reason) => {
+      if (previous) {
+        log(`${reason}. Keeping the discoveries separate.`);
+        return separate();
+      }
+      incomplete.push(reason);
+      return null;
+    };
+    const shown = candidates.map((item) => pick({
+      ...item.finding,
       id: item.id,
       reportedBy: item.reportedBy,
       outsideConcern: item.outsideConcern,
-      ...item.finding,
     }, contracts.mergeFindingFields));
     const settlement = await agent(
       fillPrompt(prompts.merge, { target, head, findings: JSON.stringify(shown, null, 2) }),
@@ -140,9 +149,12 @@ export function reviewStages({ agent, parallel, routing, contracts, prompts, rev
         phase: phaseName,
       }
     );
-    const output = legOutput(settlement, mergeLabel);
-    if (!output) return null;
-    const byId = new Map(proposed.map((item) => [item.id, item]));
+    if (!settlement || settlement.failure !== null || !settlement.output)
+      return failed(`agent ${mergeLabel} failed: ${settlement?.failure?.message || "no usable output"}`);
+    const output = settlement.output;
+    const byId = new Map(candidates.map((item) => [item.id, item]));
+    const prior = new Set(previous);
+    const invalid = `agent ${mergeLabel} returned a grouping that does not place every finding exactly once under a primary of its group`;
     const placed = new Set();
     const groups = [];
     for (const group of Array.isArray(output.groups) ? output.groups : []) {
@@ -151,19 +163,19 @@ export function reviewStages({ agent, parallel, routing, contracts, prompts, rev
         ids.length === 0 || !ids.includes(group.primary) || new Set(ids).size !== ids.length ||
         ids.some((id) => !byId.has(id) || placed.has(id))
       ) {
-        incomplete.push(`agent ${mergeLabel} returned a grouping that does not place every finding exactly once under a primary of its group`);
-        return null;
+        return failed(invalid);
       }
       ids.forEach((id) => placed.add(id));
+      // A matching claim already has a verdict, whichever write-up the
+      // merge chose as primary. Never submit a reference for verification.
+      if (ids.some((id) => prior.has(byId.get(id)))) continue;
       groups.push({
         primary: byId.get(group.primary),
         members: ids.filter((id) => id !== group.primary).map((id) => byId.get(id)),
       });
     }
-    if (placed.size !== proposed.length) {
-      incomplete.push(`agent ${mergeLabel} returned a grouping that does not place every finding exactly once under a primary of its group`);
-      return null;
-    }
+    if (placed.size !== candidates.length) return failed(invalid);
+    if (previous) addLeg(mergeLabel, "merge", routing.verifier.model);
     return groups;
   }
 
@@ -179,19 +191,16 @@ export function reviewStages({ agent, parallel, routing, contracts, prompts, rev
     }, contracts.verifierFindingFields);
   }
 
-  // Verifies every subject, then each finding the verifiers raised, in
-  // rounds: what one round raises is merged like any proposed findings and
-  // verified by legs of the next, never by the leg that raised it. What the
-  // last round raises has no verdict, which leaves the run incomplete; it is
-  // returned unchecked for the record. Where a later round's merge fails,
-  // which has already left the run incomplete, the findings it was to group
-  // are returned unchecked in the same way.
-  //
+  // Compare each round's discoveries with one another and the claims
+  // still standing. A new claim in the last round remains an observation.
   // Each finding is verified on the route verifierRoute gives the engine
   // that proposed it: its `proposedOn`, or the proposer's engine where it
   // names none. A round whose findings came from more than one engine sends
   // each engine's share to verifier legs of its own, dispatched together.
-  async function verifySubjects(subjects, labelPrefix, mergeLabel, phaseName) {
+  async function verifySubjects(subjects, labelPrefix, mergeLabel, phaseName, mainFindings = []) {
+    const previous = proposalsOf(mainFindings, (index) => `main:${index + 1}`, {
+      reportedBy: "general", outsideConcern: false,
+    });
     const verified = [];
     let pending = subjects;
     for (let round = 1; round <= contracts.verificationRounds && pending.length > 0; round += 1) {
@@ -205,16 +214,14 @@ export function reviewStages({ agent, parallel, routing, contracts, prompts, rev
       const raised = (await Promise.all([...byRoute].map(([route, share]) =>
         verificationRound(share, roundPrefix, route, phaseName)))).flat();
       verified.push(...pending);
-      if (raised.length === 0 || round === contracts.verificationRounds) {
-        pending = raised;
-        break;
-      }
-      const groups = await mergeProposed(raised, `${mergeLabel}-round-${round + 1}`, phaseName);
-      if (!groups) return { verified, unchecked: raised };
+      if (raised.length === 0) return { verified, unchecked: [] };
+      previous.push(...pending.filter((item) =>
+        [CONFIRMED, UNSETTLED].includes(findingDisposition(item.rawVerifier))));
+      const last = round === contracts.verificationRounds;
+      const label = last ? `${mergeLabel}-round-${round}-observations` : `${mergeLabel}-round-${round + 1}`;
+      const groups = await mergeProposed(raised, label, phaseName, previous);
       pending = groups.map(subjectOf);
     }
-    if (pending.length > 0)
-      incomplete.push(`verification stopped after ${contracts.verificationRounds} rounds with ${pending.length} finding(s) raised and not verified`);
     return { verified, unchecked: pending };
   }
 
@@ -264,12 +271,12 @@ export function reviewStages({ agent, parallel, routing, contracts, prompts, rev
       // verdict set is discarded as malformed.
       recordObservations(response.outOfScopeObservations, "verification", batch.label);
       (Array.isArray(response.newFindings) ? response.newFindings : []).forEach((raisedFinding, findingIndex) => {
-        // A discovery inherits the checked brief within its directory.
+        // The path bounds the brief. The concern decides whether it applies.
         // Only a whole-scope brief extends the review to unchanged code.
-        const { foundWhileChecking, ...finding } = raisedFinding || {};
+        const { foundWhileChecking, underBrief, ...finding } = raisedFinding || {};
         const checked = batch.items.find((item) => item.id === foundWhileChecking);
         const scope = checked?.wholeScope ?? checked?.briefScope;
-        const inheritsBrief = pathWithinScope(finding.path, scope);
+        const inheritsBrief = underBrief === true && pathWithinScope(finding.path, scope);
         raised.push({
           id: `${batch.label}:raised:${findingIndex + 1}`,
           finding,

@@ -1,5 +1,5 @@
 // Delivers a run's non-gating material — verified advisory findings,
-// safeguard requests where the repository files them, unverified observations from outside the change, findings a verifier
+// safeguard requests where the repository files them, unverified observations, findings a verifier
 // could neither confirm nor refute, and configuration
 // diagnostics — to one of the repository's filing destinations: a file
 // appended to, or a directory taking one file per entry, in a repository's
@@ -30,7 +30,7 @@ const execFileAsync = promisify(execFile);
 export const FILING_KINDS = ["file", "directory", "issue", "pull-request-comment", "none"];
 
 // Every kind of entry a destination is given.
-const ENTRY_KINDS = ["advisory-finding", "safeguard-request", "out-of-scope-observation", "unsettled-finding",
+const ENTRY_KINDS = ["advisory-finding", "safeguard-request", ...UNVERIFIED_KINDS,
   "review-brief-misconfiguration", "guidance-source-misconfiguration"];
 
 // One entry is filed once: a repeat run over a later head that raises the

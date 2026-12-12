@@ -906,7 +906,8 @@ if (args.join(" ") === "forge snapshot") {
 
   await t.test("first delivery posts both marked renderings once and repeat delivery posts nothing", async (t) => {
     const f = await fixture(t);
-    const first = await f.deliver([advisory, misconfiguration, advisory, observation, unsettled], true);
+    const first = await f.deliver([advisory, misconfiguration, advisory, observation, unsettled,
+      { ...observation, kind: "verification-observation", title: "Last discovery" }], true);
     assert.equal(first.outcome, "filed");
     assert.equal(first.kind, "pull-request-comment");
     assert.equal(first.written, 2);
@@ -921,7 +922,7 @@ if (args.join(" ") === "forge snapshot") {
       assert.equal(calls[0].body.split(filingMarker(entry, reviewedRepository)).length - 1, 1);
     }
     assert.doesNotMatch(calls[0].body, /2026-09-12/);
-    assert.doesNotMatch(calls[0].body, /Unrelated nil deref|Stream lookup|all.clear/i, "unverified material stays off the pull request");
+    assert.doesNotMatch(calls[0].body, /Unrelated nil deref|Stream lookup|Last discovery|all.clear/i, "unverified material stays off the pull request");
     const again = await f.deliver();
     assert.equal(again.outcome, "nothing-to-file");
     assert.equal(again.written, 0);

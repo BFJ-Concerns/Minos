@@ -92,7 +92,7 @@ const {
   incomplete, legs, outOfScopeObservations,
   addLeg,
   proposeUnits, mergeProposed, verifySubjects,
-} = reviewStages({ agent, parallel, routing, contracts, prompts, reviewedChangeValues });
+} = reviewStages({ agent, parallel, log, routing, contracts, prompts, reviewedChangeValues });
 
 function envelope(fields) {
   return {

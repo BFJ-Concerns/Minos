@@ -272,7 +272,7 @@ test("a verdict outside confirmed, refuted and unsettled is no usable verdict an
   assert.deepEqual(adapterVerdict.unsettledFindings, []);
 });
 
-test("a finding raised in the last verification round has no verdict and withholds the run", async (t) => {
+test("only discoveries from a completed verifier can survive without a verdict", async (t) => {
   const withUnchecked = {
     ...envelope,
     uncheckedFindings: [{
@@ -289,8 +289,17 @@ test("a finding raised in the last verification round has no verdict and withhol
     }],
   };
   const adapterVerdict = await adjudicate({ envelope: withUnchecked, recordDir: fixtureArchive(t) });
-  assertWithheld(adapterVerdict, 'finding "Second defect the verifier traced" has no complete verdict (raised in the last round of verification and never verified)');
-  assert.deepEqual(adapterVerdict.unsettledFindings, []);
+  assert.equal(adapterVerdict.status, "complete");
+  assert.equal(adapterVerdict.confirmedFindings.length, 1);
+  assert.equal(adapterVerdict.verificationObservations[0].verified, false);
+  for (const proposingLabel of ["specialist-1", "absent"]) {
+    const uncheckedFindings = [{ ...withUnchecked.uncheckedFindings[0], proposingLabel, id: `${proposingLabel}:raised:1` }];
+    assertWithheld(await adjudicate({ envelope: { ...envelope, uncheckedFindings }, recordDir: fixtureArchive(t) }),
+      "unchecked finding 1 is malformed");
+  }
+  const missing = { ...withUnchecked, proposedFindings: [{ ...envelope.proposedFindings[0], rawVerifier: null }] };
+  assertWithheld(await adjudicate({ envelope: missing, recordDir: fixtureArchive(t) }),
+    'finding "Distinct failure" has no complete verdict (verifier returned no valid result)');
 
   const malformed = await adjudicate({
     envelope: { ...withUnchecked, uncheckedFindings: [{ id: "verify-1:raised:1" }] },

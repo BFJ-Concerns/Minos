@@ -43,7 +43,7 @@ function finding(overrides = {}) {
 // A finding a fake verifier raises, naming the first finding of its batch
 // as the one it was checking, as the verifier schema requires.
 function raisedFinding(prompt, overrides = {}) {
-  return finding({ foundWhileChecking: findingsFromVerifierPrompt(prompt)[0].id, ...overrides });
+  return finding({ underBrief: false, foundWhileChecking: findingsFromVerifierPrompt(prompt)[0].id, ...overrides });
 }
 
 function observation(overrides = {}) {
@@ -689,7 +689,7 @@ test("a whole-scope finding keeps its scope through the merge when a finding abo
   ]);
 });
 
-test("a verifier's discovery inherits either kind of brief only within its directory", async () => {
+test("only discoveries under the same rule and directory inherit either kind of brief", async () => {
   const diff = brief(".review/cmd/check-two.md", "---\nrelevance: Command changes.\n---\nJudge the command concern.");
   const whole = brief(".review/pkg/errors.md", "---\nextent: full\n---\n# Errors\nJudge error paths.");
   const { result, calls } = await run(args({
@@ -711,8 +711,8 @@ test("a verifier's discovery inherits either kind of brief only within its direc
       }
       const [changeEntry, wholeEntry] = entries;
       const inherited = entries.find((entry) => entry.title === "command change fault");
-      const raisedFromInherited = label.startsWith("verify-brief-round-2")
-        ? [finding({ title: "another command fault", path: "cmd/main.go", line: 8, foundWhileChecking: inherited.id })]
+      const raisedFromInherited = label.startsWith("verify-brief-round-2") && inherited
+        ? [finding({ title: "another command fault", path: "cmd/main.go", line: 8, underBrief: true, foundWhileChecking: inherited.id })]
         : [];
       const { foundWhileChecking: _omitted, ...unnamed } = finding({ title: "unnamed fault", path: "pkg/unnamed.go", line: 6 });
       return {
@@ -720,11 +720,13 @@ test("a verifier's discovery inherits either kind of brief only within its direc
           ? { verdict: "refuted", severity: "None", confidence: 92, reason: "the situation arises at pkg/legacy.go:11" }
           : { confidence: 92, reason: "confirmed" })),
         newFindings: firstRound ? [
-          finding({ title: "legacy retry fault", path: "pkg/legacy.go", line: 11, foundWhileChecking: wholeEntry.id }),
-          finding({ title: "command change fault", path: "cmd/main.go", line: 4, foundWhileChecking: changeEntry.id }),
-          finding({ title: "sibling change fault", path: "cmdtools/x.go", line: 4, foundWhileChecking: changeEntry.id }),
-          finding({ title: "command fault", path: "cmd/main.go", line: 3, foundWhileChecking: wholeEntry.id }),
-          finding({ title: "misnamed fault", path: "pkg/other.go", line: 5, foundWhileChecking: "nothing-in-the-batch" }),
+          finding({ title: "legacy retry fault", path: "pkg/legacy.go", line: 11, underBrief: true, foundWhileChecking: wholeEntry.id }),
+          finding({ title: "command change fault", path: "cmd/main.go", line: 4, underBrief: true, foundWhileChecking: changeEntry.id }),
+          finding({ title: "sibling change fault", path: "cmdtools/x.go", line: 4, underBrief: true, foundWhileChecking: changeEntry.id }),
+          finding({ title: "command fault", path: "cmd/main.go", line: 3, underBrief: true, foundWhileChecking: wholeEntry.id }),
+          finding({ title: "misnamed fault", path: "pkg/other.go", line: 5, underBrief: true, foundWhileChecking: "nothing-in-the-batch" }),
+          finding({ title: "unrelated runtime defect", path: "cmd/main.go", line: 6, underBrief: false, foundWhileChecking: changeEntry.id }),
+          finding({ title: "other concern", path: "pkg/x.go", line: 7, underBrief: false, foundWhileChecking: wholeEntry.id }),
           unnamed,
         ] : raisedFromInherited,
         outOfScopeObservations: [],
@@ -738,12 +740,14 @@ test("a verifier's discovery inherits either kind of brief only within its direc
     { title: "sibling change fault", wholeScope: undefined, brief: undefined },
     { title: "command fault", wholeScope: undefined, brief: undefined },
     { title: "misnamed fault", wholeScope: undefined, brief: undefined },
+    { title: "unrelated runtime defect", wholeScope: undefined, brief: undefined },
+    { title: "other concern", wholeScope: undefined, brief: undefined },
     { title: "unnamed fault", wholeScope: undefined, brief: undefined },
   ];
   const scopeOf = ({ title, wholeScope, brief }) => ({ title, wholeScope, brief });
   const secondRound = calls.filter((call) => call.opts.label?.startsWith("verify-brief-round-2"));
-  assert.equal(secondRound.length, 1);
-  const shown = findingsFromVerifierPrompt(secondRound[0].prompt);
+  assert.equal(secondRound.length, 2);
+  const shown = secondRound.flatMap(({ prompt }) => findingsFromVerifierPrompt(prompt));
   assert.deepEqual(shown.map(scopeOf), expected);
   assert.ok(shown.every((entry) => !("briefScope" in entry)));
   assert.ok(shown.every((entry) => !("foundWhileChecking" in entry)), "the next verifier is not shown the provenance name");
@@ -1128,13 +1132,12 @@ test("a finding a brief verifier raises is verified by a later leg, and one the 
   assert.deepEqual(result.uncheckedFindings.map(({ id, source }) => ({ id, source })), [
     { id: `${lastLabel}:raised:1`, source: "verification" },
   ]);
-  assert.ok(result.incomplete.includes("verification stopped after 3 rounds with 1 finding(s) raised and not verified"));
   const verdict = await adjudicateEnvelope(t, result);
-  assert.equal(verdict.status, "incomplete");
-  assert.ok(verdict.incomplete.includes(
-    `finding "raised by ${lastLabel}" has no complete verdict (raised in the last round of verification and never verified)`,
-  ), verdict.incomplete.join("\n"));
-  assert.deepEqual(verdict.confirmedFindings, []);
+  assert.equal(verdict.status, "complete", verdict.incomplete.join("\n"));
+  assert.equal(verdict.confirmedFindings.length, 3);
+  assert.deepEqual(verdict.verificationObservations.map(({ title, verified }) => ({ title, verified })), [
+    { title: `raised by ${verifierLabels.at(-1)}`, verified: false },
+  ]);
 });
 
 test("findings brief verifiers raise in one round are merged under the brief's merge label before the next round", async (t) => {
@@ -1218,4 +1221,29 @@ test("a brief input missing a shipped brief-planner or assignment prompt fails b
     }));
     assert.deepEqual(calls, []);
   }
+});
+
+test("a runtime discovery under a test brief can repeat a main finding at a different line", async (t) => {
+  const main = finding({ title: "The open view reports cancellation on shutdown", line: 1156 });
+  const { result, calls } = await run(args({ mainFindings: [main] }), responder({
+    verify: (_label, prompt) => ({
+      verdicts: findingsFromVerifierPrompt(prompt).map(({ id }) => verdictFor(id)),
+      newFindings: [raisedFinding(prompt, { title: "Shutdown sends the wrong reason", line: 1132 })],
+      outOfScopeObservations: [],
+    }),
+    merge: (_label, prompt) => {
+      const entries = findingsFromVerifierPrompt(prompt);
+      const repeat = entries.filter(({ line }) => line === 1156 || line === 1132);
+      assert.equal(repeat.length, 2);
+      return { groups: [
+        { findingIds: repeat.map(({ id }) => id), primary: repeat[0].id, sharedCause: "Use the stored shutdown reason." },
+        ...separateGroups(prompt).groups.filter(({ primary }) => !repeat.some(({ id }) => id === primary)),
+      ] };
+    },
+  }));
+  assert.equal(calls.filter(({ opts }) => opts.label.startsWith("verify-")).length, 1);
+  assert.deepEqual(result.uncheckedFindings, []);
+  const verdict = await adjudicateEnvelope(t, result);
+  assert.equal(verdict.status, "complete");
+  assert.equal(verdict.confirmedFindings.length, 1);
 });

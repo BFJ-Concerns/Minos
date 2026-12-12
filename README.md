@@ -91,8 +91,14 @@ author, and the forge's own CI remains the build evidence.
    having weighed what the guard is relied on for, judges that mending it
    asks no more than a new safeguard would.
 
-If any reviewer fails to finish, or any finding lacks a complete verifier
-verdict, the run is incomplete. Minos publishes no review, and the sweep
+Verifiers can discover further problems while checking a finding.
+Minos compares these with claims already confirmed or left unsettled,
+including those in the main review when repository briefs run. A new
+claim goes to another verifier. After three rounds, new discoveries
+remain unverified observations and have no bearing on the verdict.
+
+If any required reviewer fails to finish, or a finding sent for verification
+lacks a complete verdict, the run is incomplete. Minos publishes no review, and the sweep
 can pick the pull request up on a later pass.
 
 A script, the run driver, carries each run from claim to close. Where the
@@ -191,11 +197,11 @@ a blocking finding or the list of those still standing.
 
 On either outcome, confirmed findings that do not block go to the
 [filing destination](#configuration) instead of the review, by default a
-separate comment review. Defects reviewers noticed outside the change are
+separate comment review. Observations from the last round or outside the change are
 filed marked as unverified, but only to a file, directory or issue
 destination: with the default comment-review destination they are not
 posted anywhere. A round files at most one unverified entry, these
-defects and unsettled findings alike, for each place, and none at a
+observations and unsettled findings alike, for each place, and none at a
 place where a confirmed finding stands, where an earlier blocking finding still stands or where the
 destination already holds an entry. A place is a path, a line and
 whether that line is one the change removed, so a removed line and the

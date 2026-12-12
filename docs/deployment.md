@@ -229,7 +229,7 @@ digest=$(curl -fsSL "https://api.github.com/repos/BFJ-Concerns/Minos/releases/ta
    the workspace at setup.
 
    The filing destination controls where confirmed advisory findings,
-   unverified material — observations from outside the change and findings
+   unverified material — observations from the last verification round or outside the change and findings
    a verifier left unsettled, filed as open questions — and
    configuration diagnostics — brief misconfigurations and guidance
    sources a run could not use — are delivered: `kind` is one of `file`
@@ -1572,7 +1572,7 @@ pull request. Where the destination cannot be read, the stage classifies
 without it, and a repository whose destination is `none` has nothing on
 file.
 
-Unverified material — observations from outside the change and unsettled
+Unverified material — observations from the last verification round or outside the change and unsettled
 findings — is also held back by place, and then by what it says, because
 reviewers word one problem differently from round to round and a changed
 title would otherwise file it again. A place is a path, a line and

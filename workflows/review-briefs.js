@@ -194,7 +194,7 @@ const {
   incomplete, legs, outOfScopeObservations,
   addLeg, legOutput,
   proposeUnits, mergeProposed, verifySubjects,
-} = reviewStages({ agent, parallel, routing, contracts, prompts, reviewedChangeValues });
+} = reviewStages({ agent, parallel, log, routing, contracts, prompts, reviewedChangeValues });
 const reports = new Map();
 const misconfigurations = [];
 const candidates = [];
@@ -486,7 +486,7 @@ const groups = await mergeProposed(proposed, "brief-merge", "Merge");
 if (!groups) return envelope({});
 
 phase("Verify");
-const { verified, unchecked } = await verifySubjects(groups.map(subjectOf), "verify-brief", "brief-merge", "Verify");
+const { verified, unchecked } = await verifySubjects(groups.map(subjectOf), "verify-brief", "brief-merge", "Verify", input.mainFindings);
 
 return envelope({
   proposedFindings: verified.map(proposedFindingOf),

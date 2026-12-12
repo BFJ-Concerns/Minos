@@ -1,5 +1,5 @@
 // Finds which of the round's unverified entries (the findings a verifier
-// left unsettled and the observations made outside the change) repeat a
+// left unsettled and unverified observations) repeat a
 // problem the filing destination already holds, or one an entry before
 // them in the round describes. Place tells part of that and needs no
 // reading: the round's selection keeps one entry for a path and line, and

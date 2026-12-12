@@ -171,16 +171,17 @@ A review proposes, merges, then verifies.
    finding under the brief's rule. A finding from a whole-scope brief also
    carries `wholeScope`, the brief's directory, which tells the verifier
    that a defect it meets in untouched code there is within the review
-   where it falls under the brief. A finding a verifier raises itself, in
-   `newFindings`, is a proposed finding too: it is merged with whatever else
-   its round raised and verified in the next round, by a leg other than the
-   one that raised it. It names the finding its verifier was checking, and
-   where that finding is a whole-scope brief's and the raised one lies under
-   the brief's directory, the raised one is verified as whole-scope too,
-   under the same brief. A
-   workflow runs `VERIFICATION_ROUNDS` rounds (`review-contracts.mjs`), and
-   what the last of them raises has no verdict, which leaves the run
-   incomplete.
+   where it falls under the brief. Each discovery in `newFindings` names
+   the finding being checked in `foundWhileChecking`. It inherits that
+   finding's brief and extent only when `underBrief` is true and the new
+   path lies in the brief's directory.
+4. The merge compares discoveries with one another and with confirmed and
+   unsettled claims from previous rounds, including the main review when
+   briefs run. A group containing an earlier claim already has a verdict.
+   If the comparison fails, each discovery proceeds separately. A different
+   verifier checks each new claim in the next round. Discoveries made in
+   the last of `VERIFICATION_ROUNDS` rounds remain unverified observations.
+   Every assigned finding still needs a complete verdict.
 
 A finding's `path` and `line` cite a line of the head commit, or, where its
 `removed` is true, a line the change deleted, in the file as it stood at the
