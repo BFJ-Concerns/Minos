@@ -12,6 +12,7 @@ import { invokeWorkflow, loadWorkflow } from "./workflow-invocation-fixture.mjs"
 import { adjudicateEnvelope } from "./archive-fixture.mjs";
 import { operationRoot } from "./temporary-directory-fixture.mjs";
 import { findingsFromVerifierPrompt, verdictFor } from "./verifier-prompt-fixture.mjs";
+import { fillPrompt } from "./review-prompts.mjs";
 
 const inputScriptPath = fileURLToPath(new URL("./review-inputs.mjs", import.meta.url));
 const script = loadWorkflow("review.js");
@@ -118,7 +119,7 @@ function finding(overrides = {}) {
 // A finding a fake verifier raises, naming the first finding of its batch
 // as the one it was checking, as the verifier schema requires.
 function raisedFinding(prompt, overrides = {}) {
-  return finding({ underBrief: false, foundWhileChecking: findingsFromVerifierPrompt(prompt)[0].id, ...overrides });
+  return finding({ foundWhileChecking: findingsFromVerifierPrompt(prompt)[0].id, ...overrides });
 }
 
 function observation(overrides = {}) {
@@ -451,7 +452,12 @@ test("a merged group is verified by the family that did not propose its primary,
 
 test("the input builder hands the specialists and verifiers the safeguard-request passages the repository's setting chooses", async () => {
   const passage = (value) => readFileSync(new URL(`./review-briefs/safeguard-requests/${value}.md`, import.meta.url), "utf8").trim();
-  const verifierText = (on) => readFileSync(new URL(`./review-briefs/verifier-safeguard-requests/${on}.md`, import.meta.url), "utf8").trim();
+  // The passage as a verifier of the main review reads it, where no finding
+  // was made under a brief.
+  const verifierText = (on) => fillPrompt(
+    readFileSync(new URL(`./review-briefs/verifier-safeguard-requests/${on}.md`, import.meta.url), "utf8").trim(),
+    { "findings-under-briefs": "" },
+  );
   for (const [setting, chosen, other] of [["", "false", "true"], ["false", "false", "true"], ["true", "true", "false"]]) {
     const args = enumeratedArgs("aaa111", "bbb222", { fileSafeguardRequests: setting });
     for (const [concern, text] of Object.entries(args.prompts.specialist)) {
@@ -468,6 +474,23 @@ test("the input builder hands the specialists and verifiers the safeguard-reques
   }
   assert.throws(() => enumeratedArgs("aaa111", "bbb222", { fileSafeguardRequests: "yes" }),
     /MINOS_FILE_SAFEGUARD_REQUESTS must be one of false, true/);
+});
+
+test("a verifier of the main review is told nothing of briefs and answers for no underBrief", async () => {
+  for (const setting of ["false", "true"]) {
+    const args = enumeratedArgs("aaa111", "bbb222", { fileSafeguardRequests: setting });
+    const { calls } = await runScript(args, responder({ exploration: explorationFixture({ plan: [unit("correct", "logic")] }) }));
+    const verifiers = calls.filter((call) => call.opts.label?.startsWith("verify-"));
+    assert.ok(verifiers.length > 0);
+    for (const { prompt, opts } of verifiers) {
+      for (const word of ["wholeScope", "underBrief", "`brief`", "review briefs"])
+        assert.ok(!prompt.includes(word), `the verifier under ${setting} reads nothing of ${word}`);
+      assert.match(prompt, /A defect in lines the change left alone is outside it\.\n/);
+      assert.doesNotMatch(prompt, /\{\{[#/]?[a-z-]+\}\}/);
+      assert.deepEqual(opts.schema, args.contracts.verifierSchema);
+      assert.ok(!("underBrief" in opts.schema.properties.newFindings.items.properties));
+    }
+  }
 });
 
 test("the input builder hands the exploration leg and the specialists the depth passages the repository's setting chooses", async () => {

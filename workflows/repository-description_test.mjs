@@ -88,7 +88,7 @@ test("an orientation that names no record gives none, and one that names a missi
   );
 });
 
-test("a prompt that carries the reviewed change shows the attached description under its commit, and nothing where none is attached", () => {
+test("a prompt that carries the reviewed change shows the attached description under its commit, and no section for one where none is attached", () => {
   const input = {
     target: earlierCommit,
     head: "3333333333333333333333333333333333333333",
@@ -100,11 +100,19 @@ test("a prompt that carries the reviewed change shows the attached description u
   const block = `<repository-description commit="${commit}">\n${description}\n</repository-description>`;
   assert.equal(repositoryDescriptionSection(repositoryDescriptionFromInput({ repositoryDescription: { commit, description } })), block);
 
-  const shown = judgementArgs(pushInspection, { ...input, repositoryDescription: { commit, description } }, { env });
-  assert.ok(shown.prompt.includes(`\n\n${block}\n\n## The author's description`));
+  const pullRequest = { title: "Parse the header", body: "Reads the new header field." };
+  const shown = judgementArgs(pushInspection, { ...input, pullRequest, repositoryDescription: { commit, description } }, { env });
+  assert.match(shown.prompt, /\n## A description of the repository\n\nMinos keeps a description of this repository/);
+  assert.ok(shown.prompt.includes(`\n\n${block}\n\n## The author's description\n\n`));
+  assert.ok(shown.prompt.includes('<pull-request-description title="Parse the header">'));
 
+  // A run set up with neither is told of neither: no heading, no account
+  // of how far to trust something it is not shown.
   const without = judgementArgs(pushInspection, input, { env });
   assert.ok(!without.prompt.includes("<repository-description"));
+  assert.ok(!without.prompt.includes("## A description of the repository"));
+  assert.ok(!without.prompt.includes("## The author's description"));
+  assert.doesNotMatch(without.prompt, /\{\{[#/]?[a-z-]+\}\}/);
   assert.equal(repositoryDescriptionFromInput({ repositoryDescription: { commit, description: "" } }), null);
 });
 

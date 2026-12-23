@@ -158,7 +158,15 @@ const schemaSamples = {
       findingId: "a", verdict: "unsettled", confidence: 50, severity: "Medium",
       reason: "r", outsideFact: "f", wouldSettle: "w",
     }],
-    newFindings: [{ ...sampleFinding, foundWhileChecking: "a", underBrief: false }],
+    newFindings: [{ ...sampleFinding, foundWhileChecking: "a" }],
+    outOfScopeObservations: [],
+  }],
+  briefVerifierSchema: [{
+    verdicts: [{
+      findingId: "a", verdict: "confirmed", confidence: 90, severity: "Low",
+      reason: "r", outsideFact: "", wouldSettle: "",
+    }],
+    newFindings: [{ ...sampleFinding, foundWhileChecking: "a", underBrief: true }],
     outOfScopeObservations: [],
   }],
 };
@@ -353,6 +361,9 @@ test("the installed runtime compiles every shipped stage schema and accepts a we
     "a verdict outside the three is refused");
   assert.ok(!validate({ ...verifierSample, newFindings: [sampleFinding] }, contracts.verifierSchema),
     "a raised finding that does not name the finding it was found while checking is refused");
+  const [briefVerifierSample] = schemaSamples.briefVerifierSchema;
+  assert.ok(!validate(briefVerifierSample, contracts.verifierSchema), "a verifier shown no brief finding answers for no underBrief");
+  assert.ok(!validate(verifierSample, contracts.briefVerifierSchema), "a verifier shown a brief finding says whether each discovery falls under the brief");
 });
 
 test("the installed runtime refuses a stage schema shape it cannot compile", async (t) => {

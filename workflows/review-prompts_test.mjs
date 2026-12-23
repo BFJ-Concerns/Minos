@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 
 import { promptSettingsFromEnvironment } from "./prompt-settings.mjs";
-import { STAGE_RUN_SLOTS, parseConcern, reviewPrompts, slotNames } from "./review-prompts.mjs";
+import { STAGE_RUN_SLOTS, fillPrompt, parseConcern, promptFits, reviewPrompts, slotNames } from "./review-prompts.mjs";
 
 const repositoryRoot = fileURLToPath(new URL("..", import.meta.url));
 // Every prompt setting as it stands when a repository sets none.
@@ -51,6 +51,35 @@ test("every shipped prompt has its file slots filled and carries only its stage'
     assert.match(text, /## What makes a finding\n\nA finding is something this change gets wrong/, "the proposers of a change share one account of a finding");
   for (const text of [prompts.briefRelevance, prompts.briefPartition])
     assert.match(text, /## The repository and the change\n/, "the brief-planner prompts open on the reviewed change");
+});
+
+test("a block is shown where its run value is not empty and dropped where it is", () => {
+  const template = "Before.\n\n{{#extra}}\n## Extra\n\n{{extra}}\n\n{{/extra}}\nAfter{{#extra}}, with it{{/extra}}.\n";
+  assert.equal(fillPrompt(template, { extra: "shown" }), "Before.\n\n## Extra\n\nshown\n\nAfter, with it.\n");
+  assert.equal(fillPrompt(template, { extra: "" }), "Before.\n\nAfter.\n");
+  // A value is never read for markers: blocks are settled before it goes in.
+  assert.equal(fillPrompt("{{#a}}{{a}}{{/a}}", { a: "{{#b}}kept{{/b}} {{/a}}" }), "{{#b}}kept{{/b}} {{/a}}");
+  assert.throws(() => fillPrompt("{{#extra}}text{{/extra}}", {}), /prompt slot \{\{#extra\}\} has no value/);
+  assert.throws(() => fillPrompt("text {{/extra}}", { extra: "x" }), /block marker \{\{\/extra\}\} has no pair/);
+  assert.throws(() => fillPrompt("{{#extra}}text", { extra: "x" }), /block marker \{\{#extra\}\} has no pair/);
+  // A block asks for its value as a slot does, so a stage that never fills
+  // it is refused the prompt.
+  assert.deepEqual(slotNames("{{#extra}}text{{/extra}} {{other}}").sort(), ["extra", "other"]);
+  assert.ok(!promptFits("Group these. {{#project-documents}}x{{/project-documents}} {{findings}}", "merge"));
+});
+
+test("the shipped prompts show a section about what a run may lack only in a block of its name", () => {
+  const { prompts } = reviewPrompts(repositoryRoot, unset);
+  const base = { target: "t", head: "h", "project-documents": "docs", findings: "[]" };
+  const bare = fillPrompt(prompts.verifier, { ...base, "repository-description": "", "pull-request": "", "findings-under-briefs": "" });
+  for (const absent of ["A description of the repository", "The author's description", "wholeScope", "underBrief", "`brief`"])
+    assert.ok(!bare.includes(absent), `a verifier given none of them reads nothing of ${absent}`);
+  const full = fillPrompt(prompts.verifier, {
+    ...base, "repository-description": "<description>", "pull-request": "<pull-request>", "findings-under-briefs": "true",
+  });
+  assert.match(full, /## A description of the repository\n\nMinos keeps a description of this repository[^\n]+\n\n<description>\n\n## The author's description\n\n[^\n]+\n\n<pull-request>\n/);
+  for (const present of ["An entry that carries `brief`", "An entry that carries `wholeScope`", "with one exception. A finding that carries `wholeScope`", "Set `underBrief` to `true` only when"])
+    assert.ok(full.includes(present), `a verifier of a brief finding reads: ${present}`);
 });
 
 test("a prompt carrying a slot no stage fills is refused when the input is built", (t) => {

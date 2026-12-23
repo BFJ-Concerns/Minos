@@ -8,7 +8,9 @@
 // found broken when any input is built. A workflow
 // checks what it was handed with promptFits and fills the run slots with
 // fillPrompt, in one pass, once the values it alone knows exist, so that a
-// value is never itself read for slots. workflows/review-briefs/README.md
+// value is never itself read for slots. A passage that applies only where
+// a run value is not empty sits in a block named for the value, which
+// fillPrompt drops where it is empty. workflows/review-briefs/README.md
 // is the slot contract, and STAGE_RUN_SLOTS here is its one list.
 
 import { readdirSync, readFileSync } from "node:fs";
@@ -35,13 +37,20 @@ export const STAGE_RUN_SLOTS = {
   "brief-partition": [...REVIEWED_CHANGE_SLOTS, "brief-path", "brief", "file-inventory"],
   assignment: ["target", "head", "brief-directory", "unit-concern", "unit-files"],
   merge: ["target", "head", "findings"],
-  verifier: [...REVIEWED_CHANGE_SLOTS, "findings"],
+  verifier: [...REVIEWED_CHANGE_SLOTS, "findings", "findings-under-briefs"],
 };
 
 const SLOT = /\{\{([a-z-]+)\}\}/g;
+// A block: `{{#name}}` to `{{/name}}`, shown where the run value `name` is
+// not empty. A marker alone on its line takes the line with it; one inside
+// a line leaves the line as it is.
+const BLOCK = /\{\{#([a-z-]+)\}\}([\s\S]*?)\{\{\/\1\}\}/g;
+const BLOCK_MARKER = /\{\{[#/]([a-z-]+)\}\}/g;
+const MARKER_LINE = /^(\{\{[#/][a-z-]+\}\})\n/gm;
 
+// Every run value a text asks for: its slots and the names of its blocks.
 export function slotNames(text) {
-  return [...new Set([...text.matchAll(SLOT)].map((match) => match[1]))];
+  return [...new Set([...text.matchAll(SLOT), ...text.matchAll(BLOCK_MARKER)].map((match) => match[1]))];
 }
 
 // A concern file opens with front matter carrying only `summary`.
@@ -80,13 +89,21 @@ export function promptFits(text, stage) {
     slotNames(text).every((name) => STAGE_RUN_SLOTS[stage].includes(name));
 }
 
-// The prompt with every run slot filled from `values`. A slot with no
-// value throws, so a prompt is never sent with a slot still in it.
+// The prompt with every run slot filled from `values`, and each block kept
+// where its value is not empty and dropped where it is. Blocks are settled
+// on the template, before any value is in it. A slot or block with no
+// value throws, as does a block marker left without its pair, so a prompt
+// is never sent with either still in it.
 export function fillPrompt(template, values) {
-  return template.replace(SLOT, (whole, name) => {
+  const valueOf = (whole, name) => {
     if (!Object.hasOwn(values, name)) throw new Error(`prompt slot ${whole} has no value`);
     return values[name];
-  });
+  };
+  const settled = template.replace(MARKER_LINE, "$1")
+    .replace(BLOCK, (whole, name, body) => (valueOf(`{{#${name}}}`, name) === "" ? "" : body));
+  const unpaired = settled.match(BLOCK_MARKER);
+  if (unpaired) throw new Error(`prompt block marker ${unpaired[0]} has no pair`);
+  return settled.replace(SLOT, valueOf);
 }
 
 function checkedPrompt(stage, label, text) {

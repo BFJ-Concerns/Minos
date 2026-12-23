@@ -132,7 +132,17 @@ test("an undivided change is one general leg on the proposer's route, its findin
   // The project's documents reach the reviewer in the prompt it was sent.
   assert.match(general.prompt, /MINOS_TEST_COMMISSION_QUICK/);
   assert.match(general.prompt, new RegExp(`git diff ${ARGS.target}\\.\\.\\.${ARGS.head}`));
-  assert.doesNotMatch(general.prompt, /\{\{[a-z-]+\}\}/);
+  assert.doesNotMatch(general.prompt, /\{\{[#/]?[a-z-]+\}\}/);
+  // The run was set up with no repository description and no pull-request
+  // record, so no leg is given a section about either, and no finding of a
+  // quick review was made under a brief, so its verifier reads nothing of
+  // briefs and answers for no `underBrief`.
+  for (const { prompt } of [calls[0], calls[2]]) {
+    assert.ok(!prompt.includes("## A description of the repository"));
+    assert.ok(!prompt.includes("## The author's description"));
+  }
+  assert.doesNotMatch(calls[2].prompt, /wholeScope|underBrief|`brief`/);
+  assert.deepEqual(calls[2].opts.schema, ARGS.contracts.verifierSchema);
   const verifier = calls[2].opts;
   assert.deepEqual([verifier.engine, verifier.model, verifier.effort], ["claude", "claude-opus-5-5", "medium"]);
   assert.equal(result.mode, "quick");

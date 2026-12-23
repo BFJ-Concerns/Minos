@@ -13,7 +13,7 @@ slots and sends it.
 | `brief-partition.md` | one leg for each `.review/` brief that reads its whole part with a `per-file` sweep | its own schema in `review-briefs.js` |
 | `repository.md` | one proposing leg for each unit of a reviewed repository's `.review/` brief | `specialistSchema` |
 | `merge.md` | one leg, between proposing and verifying | `mergeSchema` |
-| `verifier.md` | the verifier legs, a batch of findings each | `verifierSchema` |
+| `verifier.md` | the verifier legs, a batch of findings each | `verifierSchema`, or `briefVerifierSchema` where a finding in the batch was made under a `.review/` brief |
 
 `reviewed-change.md`, `what-makes-a-finding.md`, `writing-a-finding.md` and
 `severity-scale.md` are sections several of those prompts share. They are
@@ -147,12 +147,30 @@ Run slots take a value from the run:
 | `{{relevance-conditions}}` | the briefs awaiting a relevance judgement, as a JSON array of `brief` (the path) and `relevance` (the condition) |
 | `{{file-inventory}}` | every tracked file in the part a brief covers, as a JSON array of paths |
 | `{{findings}}` | the findings as a JSON array, with the fields `review-contracts.mjs` lists for that stage |
+| `findings-under-briefs` | a block's value and never shown: not empty for a verifier leg whose batch holds a finding made under a `.review/` brief |
 | `{{changed-files}}` | every path the change touches, as a JSON array of `path`, `added` and `deleted`, the lines the change added to that file and removed from it: zero for both on a binary file, and a moved file listed under both its paths |
 
 File slots are filled first and run slots after, in one pass, so that a
 value is never itself read for slots: a pull-request description may contain
 anything. A slot left unfilled, or a slot name outside these lists, stops the
 workflow before it dispatches.
+
+A block holds a passage that applies only where a run value is not empty:
+`{{#name}}` opens it, `{{/name}}` closes it, and the whole of it is dropped
+where the value `name` is empty. A marker alone on its line takes the line
+with it, and one inside a line leaves the line as it is. Blocks are settled
+on the prompt before any value goes into it, they do not nest, and a
+block's name counts among the run slots its stage may carry.
+
+- `reviewed-change.md` holds its section on the repository description in
+  `{{#repository-description}}` and its section on the author's description
+  in `{{#pull-request}}`, so a leg of a run set up with neither is shown no
+  heading for one and no account of how to read it. The walkthrough
+  prompts in `workflows/judgements/` do the same.
+- `verifier.md` holds what it says of `.review/` briefs, `wholeScope` and
+  `underBrief` in `{{#findings-under-briefs}}`, and so does the passage
+  `verifier-safeguard-requests/true.md` gives it. The main review's
+  findings carry no brief, so its verifiers read none of it.
 
 ## Stages
 
@@ -172,9 +190,13 @@ A review proposes, merges, then verifies.
    carries `wholeScope`, the brief's directory, which tells the verifier
    that a defect it meets in untouched code there is within the review
    where it falls under the brief. Each discovery in `newFindings` names
-   the finding being checked in `foundWhileChecking`. It inherits that
-   finding's brief and extent only when `underBrief` is true and the new
-   path lies in the brief's directory.
+   the finding being checked in `foundWhileChecking`. A leg whose batch
+   holds a finding made under a brief is told how to judge under one and
+   answers on `briefVerifierSchema`, where a discovery also carries
+   `underBrief`: it inherits the checked finding's brief and extent only
+   when `underBrief` is true and the new path lies in the brief's
+   directory. Every other leg answers on `verifierSchema`, which has no
+   `underBrief`, and its discoveries are judged against the change.
 4. The merge compares discoveries with one another and with confirmed and
    unsettled claims from previous rounds, including the main review when
    briefs run. A group containing an earlier claim already has a verdict.
