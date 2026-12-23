@@ -24,10 +24,11 @@ export const ENGINES = ["claude", "codex"];
 // refused at dispatch, and a test holds both to the vendored runtime's.
 export const EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
 
-const DEFAULT_MODEL = { claude: "claude-opus-5-5", codex: "gpt-6.1-sol" };
-// GPT-6.2 Sol keeps proposal costs down. Claude Opus verifies the findings
-// and grades their severity. Both run at medium effort by default.
-const PAIRED_MODEL = { proposer: { codex: "gpt-6.2-sol" } };
+// The model a role runs on where its routing names none: GPT Sol on Codex,
+// which keeps proposal costs down, and Claude Opus on Claude, which verifies
+// the findings and grades their severity. Both propose and verify at medium
+// effort by default.
+const DEFAULT_MODEL = { claude: "claude-opus-5-6", codex: "gpt-6.2-sol" };
 const DEFAULT_EFFORT = {
   exploration: "high",
   proposer: "medium",
@@ -60,8 +61,8 @@ const PAIRED_ENGINE = {
   "walkthrough-diagrams": "codex",
 };
 
-export function defaultModel(role, engine) {
-  return (PAIRED_MODEL[role] && PAIRED_MODEL[role][engine]) || DEFAULT_MODEL[engine];
+export function defaultModel(engine) {
+  return DEFAULT_MODEL[engine];
 }
 
 function assertConfiguredRole(role, entry) {
@@ -99,7 +100,7 @@ export function resolveRouting({ configured = {}, provisioned }) {
       throw new Error(`routing.${role}.engine names ${engine}, which this deployment has not provisioned`);
     routing[role] = {
       engine,
-      model: entry && entry.model !== undefined ? entry.model : defaultModel(role, engine),
+      model: entry && entry.model !== undefined ? entry.model : defaultModel(engine),
       effort: entry && entry.effort !== undefined ? entry.effort : DEFAULT_EFFORT[role],
     };
   }

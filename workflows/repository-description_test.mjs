@@ -36,7 +36,7 @@ function keptRecord(t, record) {
 test("the stage is asked on the description role, about the commit it was given", () => {
   const args = judgementArgs(stage, { commit, earlier: null }, { env: { ...env, MINOS_ROUTING: JSON.stringify({ description: { effort: "high" } }) } });
 
-  assert.deepEqual(args.routing, { engine: "claude", model: "claude-opus-5-5", effort: "high" });
+  assert.deepEqual(args.routing, { engine: "claude", model: "claude-opus-5-6", effort: "high" });
   assert.match(args.prompt, new RegExp(`checked out at \`${commit}\``));
   assert.match(args.prompt, new RegExp(`more than ${MAXIMUM_REPOSITORY_DESCRIPTION_CHARACTERS} characters is refused`));
 });

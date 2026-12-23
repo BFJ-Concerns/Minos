@@ -108,11 +108,11 @@ verdict, whether each earlier blocking finding still stands, and which
 unverified entries repeat one already on file.
 
 With both engines available, specialists propose findings on Codex
-(`gpt-6.2-sol`) and the verifier checks them on Claude (`claude-opus-5-5`),
+(`gpt-6.2-sol`) and the verifier checks them on Claude (`claude-opus-5-6`),
 both at medium effort, so every finding is checked by the family that did
 not propose it. Minos pairs the families because a verifier from the
 proposer's own family measurably prefers that family's proposals. The
-planning roles run on Codex (`gpt-6.1-sol`).
+planning roles run on Codex too, on the same model.
 `[routing]` in `service.toml` moves any role, or any one specialist
 concern, to another engine, model or effort, and a repository's own
 `[routing]` replaces any role or concern it sets; a box with only one
@@ -179,7 +179,7 @@ branch protection checks.
 
 Each finding comment opens with **Blocking** and its severity, and closes
 with the models that proposed and verified it (for example, *Proposed by
-`gpt-6.2-sol`; verified by `claude-opus-5-5`.*). The review body names the
+`gpt-6.2-sol`; verified by `claude-opus-5-6`.*). The review body names the
 briefs it applied.
 
 A finding can be about code the change deleted. Its comment then sits on

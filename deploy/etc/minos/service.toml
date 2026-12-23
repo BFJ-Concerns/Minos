@@ -167,11 +167,11 @@ signature-header = "X-Forgejo-Signature"
 # Roles: exploration, proposer, verifier, brief-planner, judgement,
 # description, walkthrough and walkthrough-diagrams.
 # With both engines provisioned, proposing and planning roles default to
-# Codex. The proposer uses gpt-6.2-sol at medium effort. Planning roles
-# use gpt-6.1-sol at high effort.
+# Codex (gpt-6.2-sol): the proposer at medium effort and the planning
+# roles at high.
 # The verifier, the judgement stages and the description stage default to
-# Claude at medium effort (claude-opus-5-5). The walkthrough defaults to
-# Claude and its diagrams to Codex (gpt-6.1-sol), both at xhigh effort.
+# Claude at medium effort (claude-opus-5-6). The walkthrough defaults to
+# Claude and its diagrams to Codex, both at xhigh effort.
 # With one engine provisioned
 # every role runs on it. The verifier's routing also carries the finding
 # merge. A model needs its engine named.
@@ -179,7 +179,7 @@ signature-header = "X-Forgejo-Signature"
 # A specialist concern (failure, fit, logic, security, tests) proposes on the
 # proposer's routing unless [routing.concerns.<concern>] sets its own: the
 # fields it sets replace the proposer's, and a concern moved to another
-# engine without a model takes that engine's proposer default. Where the
+# engine without a model takes that engine's default. Where the
 # proposer's and verifier's engines differ, each finding is verified on the
 # family that did not propose it, so a concern moved to the verifier's
 # engine is verified on the proposer's routing. Where they are the same
@@ -191,7 +191,7 @@ signature-header = "X-Forgejo-Signature"
 [routing]
 # [routing.verifier]
 # engine = "claude"
-# model = "claude-opus-5-5"
+# model = "claude-opus-5-6"
 # effort = "medium"
 # [routing.concerns.security]
 # effort = "high"

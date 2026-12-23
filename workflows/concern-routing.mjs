@@ -4,8 +4,8 @@
 // the role routing's fields; a concern it does not name proposes on the
 // resolved proposer routing. A routed concern starts from that routing
 // too: the fields it sets replace the proposer's, and a concern that moves
-// to another engine without naming a model takes the proposer's default
-// model on that engine. The input builder attaches the resolved table, one
+// to another engine without naming a model takes that engine's default
+// model. The input builder attaches the resolved table, one
 // entry for every shipped concern, and review.js dispatches each
 // specialist on its concern's entry.
 
@@ -52,7 +52,7 @@ export function resolveConcernRouting({ configured = {}, concerns, proposer, pro
       engine,
       model: entry.model !== undefined
         ? entry.model
-        : (engine === proposer.engine ? proposer.model : defaultModel("proposer", engine)),
+        : (engine === proposer.engine ? proposer.model : defaultModel(engine)),
       effort: entry.effort !== undefined ? entry.effort : proposer.effort,
     };
   }

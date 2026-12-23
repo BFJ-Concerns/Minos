@@ -110,13 +110,13 @@ test("a judgement writes the stage's arguments, dispatches the one judgement wor
     dispatch: async (...args) => {
       dispatched.push(args);
       assert.equal(JSON.parse(readFileSync(join(runDir, "push-inspection-args.json"), "utf8")).stage, "push-inspection");
-      return { stage: "push-inspection", answer, answeredBy: "claude-opus-5-5-served" };
+      return { stage: "push-inspection", answer, answeredBy: "claude-opus-5-6-served" };
     },
     judgementModels: new Map(),
   };
 
   assert.deepEqual(await judge(run, pushInspection, inspectionInput), answer);
-  assert.equal(run.judgementModels.get("push-inspection"), "claude-opus-5-5-served");
+  assert.equal(run.judgementModels.get("push-inspection"), "claude-opus-5-6-served");
 
   assert.deepEqual(dispatched, [["push-inspection", "judgement.js", "run-judgement"]]);
   assert.deepEqual(JSON.parse(readFileSync(join(runDir, "judgements", "push-inspection.json"), "utf8")), {
@@ -124,8 +124,8 @@ test("a judgement writes the stage's arguments, dispatches the one judgement wor
     stage: "push-inspection",
     input: inspectionInput,
     answer,
-    routing: { engine: "claude", model: "claude-opus-5-5", effort: "medium" },
-    answeredBy: "claude-opus-5-5-served",
+    routing: { engine: "claude", model: "claude-opus-5-6", effort: "medium" },
+    answeredBy: "claude-opus-5-6-served",
   });
 });
 
@@ -139,7 +139,7 @@ test("a judgement whose result names no answering model credits the routed one",
   };
 
   await judge(run, pushInspection, inspectionInput);
-  assert.equal(run.judgementModels.get("push-inspection"), "claude-opus-5-5");
+  assert.equal(run.judgementModels.get("push-inspection"), "claude-opus-5-6");
 });
 
 test("a judgement whose answer the stage refuses throws and keeps no record", async (t) => {

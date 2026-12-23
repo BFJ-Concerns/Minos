@@ -3275,8 +3275,8 @@ var require_utils = __commonJS({
       }
       return ind;
     }
-    function removeDotSegments(path23) {
-      let input = path23;
+    function removeDotSegments(path29) {
+      let input = path29;
       const output = [];
       let nextSlash = -1;
       let len = 0;
@@ -3350,11 +3350,11 @@ var require_utils = __commonJS({
       }
       return output.join("");
     }
-    function removeDotSegmentsRelative(path23) {
-      if (path23 === "" || path23[0] === "/") {
-        return removeDotSegments(path23);
+    function removeDotSegmentsRelative(path29) {
+      if (path29 === "" || path29[0] === "/") {
+        return removeDotSegments(path29);
       }
-      const segments = path23.split("/");
+      const segments = path29.split("/");
       const last = segments.length - 1;
       const output = [];
       let trailingDirectory = false;
@@ -3717,8 +3717,8 @@ var require_schemes = __commonJS({
       }
       if (wsComponent.resourceName) {
         const queryIndex = wsComponent.resourceName.indexOf("?");
-        const path23 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
-        wsComponent.path = path23 && path23 !== "/" ? path23 : void 0;
+        const path29 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
+        wsComponent.path = path29 && path29 !== "/" ? path29 : void 0;
         wsComponent.query = queryIndex === -1 ? void 0 : wsComponent.resourceName.slice(queryIndex + 1);
         wsComponent.resourceName = void 0;
       }
@@ -14174,13 +14174,13 @@ var require_acorn_globals = __commonJS({
 
 // src/cli/ensemble.ts
 import { realpathSync } from "node:fs";
-import path22 from "node:path";
+import path28 from "node:path";
 import { fileURLToPath as fileURLToPath4 } from "node:url";
 
 // src/cli.ts
-import { readFile as readFile12, stat as stat9 } from "node:fs/promises";
-import { homedir as homedir5, hostname as hostname5 } from "node:os";
-import path21 from "node:path";
+import { readFile as readFile14, stat as stat9 } from "node:fs/promises";
+import { homedir as homedir7, hostname as hostname5 } from "node:os";
+import path27 from "node:path";
 import { parseArgs } from "node:util";
 
 // src/built-in-effort-levels.ts
@@ -14523,6 +14523,8 @@ var ClaudeFirstLifeTimeoutError = class extends ClaudeWorkerError {
 };
 var ClaudeRegistrationTimeoutError = class extends ClaudeWorkerError {
 };
+var ClaudePromptEditorError = class extends ClaudeWorkerError {
+};
 var ClaudeBlockedError = class extends ClaudeWorkerError {
 };
 var ClaudeValveError = class extends ClaudeWorkerError {
@@ -14615,7 +14617,13 @@ var CapabilityStripUnsupportedError = class extends AgentOptionRejectedError {
     super(
       `the ${engine} engine cannot strip the ${JSON.stringify(capability)} capability: ${detail}. The worker was not dispatched. Remove the strip request, or use an engine that can enforce it.`
     );
+    this.engine = engine;
+    this.capability = capability;
+    this.detail = detail;
   }
+  engine;
+  capability;
+  detail;
 };
 var RemovedAgentOptionError = class extends AgentOptionRejectedError {
   constructor(option) {
@@ -14839,9 +14847,9 @@ function isPlainObject(value) {
 }
 
 // src/ambient-settings.ts
-import { accessSync, constants, readFileSync, statSync } from "node:fs";
-import { homedir as homedir2 } from "node:os";
-import path4 from "node:path";
+import { accessSync, constants, readFileSync as readFileSync2, statSync as statSync2 } from "node:fs";
+import { homedir as homedir3 } from "node:os";
+import path5 from "node:path";
 
 // src/concurrency-defaults.ts
 function defaultCodexConcurrency() {
@@ -14995,17 +15003,17 @@ function assertValidAgentOptions(options) {
     }
   }
   const values = options;
-  const unreadable = /* @__PURE__ */ Symbol("unreadable option");
+  const unreadable2 = /* @__PURE__ */ Symbol("unreadable option");
   const read = (key, expected) => {
     try {
       return values[key];
     } catch (error) {
       errors.push(new UnreadableAgentOptionError(key, expected, error));
-      return unreadable;
+      return unreadable2;
     }
   };
   const cwd = read("cwd", "a string path");
-  if (cwd !== unreadable) {
+  if (cwd !== unreadable2) {
     collect(() => {
       if (cwd !== void 0 && typeof cwd !== "string") {
         throw new InvalidAgentOptionValueError("cwd", cwd, "a string path");
@@ -15013,7 +15021,7 @@ function assertValidAgentOptions(options) {
     });
   }
   const isolation = read("isolation", 'exactly "worktree"');
-  if (isolation !== unreadable) {
+  if (isolation !== unreadable2) {
     collect(() => {
       if (isolation !== void 0 && isolation !== "worktree") {
         throw new InvalidAgentOptionValueError("isolation", isolation, 'exactly "worktree"');
@@ -15021,22 +15029,22 @@ function assertValidAgentOptions(options) {
     });
   }
   const target = read("target", "a target name");
-  if (target !== unreadable) {
+  if (target !== unreadable2) {
     collect(() => assertValidTargetName(target));
   }
   const engine = read("engine", "an engine name");
   const effort = read("effort", `one of ${CANONICAL_EFFORT_DOMAIN.join(" | ")}`);
-  if (effort !== unreadable && (effort === "ultra" || engine !== unreadable && engine !== "opencode" && target === void 0)) {
+  if (effort !== unreadable2 && (effort === "ultra" || engine !== unreadable2 && engine !== "opencode" && target === void 0)) {
     collect(() => assertCanonicalEffortSupported(effort));
   }
   for (const key of ["timeoutMs", "maxAttempts"]) {
     const value = read(key, "a positive integer");
-    if (value !== unreadable) {
+    if (value !== unreadable2) {
       collect(() => assertPositiveIntegerOption({ [key]: value }, key, key === "timeoutMs" ? MAX_TIMER_DELAY_MS : void 0));
     }
   }
   const identity = read("identity", "a boolean");
-  if (identity !== unreadable) {
+  if (identity !== unreadable2) {
     collect(() => {
       if (identity !== void 0 && typeof identity !== "boolean") {
         throw new InvalidAgentOptionValueError("identity", identity, "a boolean");
@@ -15044,7 +15052,7 @@ function assertValidAgentOptions(options) {
     });
   }
   const lean = read("lean", "a boolean");
-  if (lean !== unreadable) {
+  if (lean !== unreadable2) {
     collect(() => {
       if (lean !== void 0 && typeof lean !== "boolean") {
         throw new InvalidAgentOptionValueError("lean", lean, "a boolean");
@@ -15052,11 +15060,11 @@ function assertValidAgentOptions(options) {
     });
   }
   const strip = read("strip", "a list of capabilities");
-  if (strip !== unreadable && strip !== void 0) {
+  if (strip !== unreadable2 && strip !== void 0) {
     collect(() => assertValidStripOption(strip));
   }
   const fallback = read("fallback", "a valid fallback chain");
-  if (fallback !== unreadable) {
+  if (fallback !== unreadable2) {
     collect(() => assertValidFallbackOption(fallback));
   }
   if (errors.length === 1) {
@@ -15343,9 +15351,16 @@ var StatusFileWriter = class {
     this.#heartbeat.unref();
     this.#request();
   }
-  /** Wait until all pending changes have been published before continuing. */
+  /**
+   * Waits until every change made before this call has been published, or
+   * its write has failed. Changes made while it waits are not waited for:
+   * the heartbeat makes them for as long as the run lives, so on a directory
+   * slower than its interval an empty queue never comes.
+   */
   async ready() {
-    while (this.#writing !== null) {
+    const queued = this.#dirty;
+    await this.#writing;
+    if (queued) {
       await this.#writing;
     }
     return this.#published;
@@ -15896,6 +15911,39 @@ function assertValidRaiseHoldOptions(options) {
   }
 }
 
+// src/worker-variables.ts
+import { readFileSync, statSync } from "node:fs";
+import { homedir as homedir2 } from "node:os";
+import path4 from "node:path";
+function readWorkerVariables(engine, declared) {
+  return Object.fromEntries(Object.entries(declared ?? {}).map(([name, value]) => [name, typeof value === "string" ? value : readValueFile(`worker_environment.${engine}.${name}`, value.file)]));
+}
+function valueFilePath(file) {
+  if (file.startsWith("~/")) return path4.join(homedir2(), file.slice(2));
+  return path4.isAbsolute(file) ? file : null;
+}
+function inlineCredentialEntries(environment) {
+  return Object.entries(environment).flatMap(([engine, variables]) => Object.entries(variables).filter(([name, value]) => typeof value === "string" && /(KEY|TOKEN|SECRET|PASSWORD)$/i.test(name) && /^[^\s/~]\S{15,}$/.test(value)).map(([name]) => `worker_environment.${engine}.${name}`));
+}
+function readValueFile(entry, file) {
+  const refuse = (reason, cause) => new SubstrateRefusedError(`${entry} takes its value from ${file}, ${reason}`, cause === void 0 ? void 0 : { cause });
+  const resolved = valueFilePath(file);
+  if (resolved === null) throw refuse("which is neither an absolute path nor one starting with ~/");
+  let content;
+  try {
+    if (!statSync(resolved).isFile()) throw refuse("which is not a regular file");
+    content = readFileSync(resolved, "utf8");
+  } catch (error) {
+    if (error instanceof SubstrateRefusedError) throw error;
+    const code = error.code;
+    throw refuse(code === "ENOENT" ? "which does not exist" : `which cannot be read (${code ?? "unknown error"})`, error);
+  }
+  const value = content.replace(/[\r\n]+$/, "");
+  if (value.length === 0) throw refuse("which is empty");
+  if (value.includes("\0")) throw refuse("which holds a NUL byte, so it cannot be an environment variable's value");
+  return value;
+}
+
 // src/ambient-settings.ts
 var WORKER_SCOPE_ENV = "ENSEMBLE_WORKER_SCOPE";
 var CONFIG_SCHEMA_VERSION = 1;
@@ -15988,13 +16036,13 @@ function resolveAmbientSettings(input) {
   };
 }
 function machineConfigPath(env) {
-  const configHome = env.XDG_CONFIG_HOME !== void 0 && env.XDG_CONFIG_HOME.length > 0 ? env.XDG_CONFIG_HOME : path4.join(homedir2(), ".config");
-  return path4.join(configHome, "ensemble", "config.json");
+  const configHome = env.XDG_CONFIG_HOME !== void 0 && env.XDG_CONFIG_HOME.length > 0 ? env.XDG_CONFIG_HOME : path5.join(homedir3(), ".config");
+  return path5.join(configHome, "ensemble", "config.json");
 }
 function readMachineConfig(configFile) {
   let source;
   try {
-    source = readFileSync(configFile, "utf8");
+    source = readFileSync2(configFile, "utf8");
   } catch (error) {
     if (isNodeError2(error, "ENOENT")) {
       return null;
@@ -16005,7 +16053,7 @@ function readMachineConfig(configFile) {
   try {
     parsed = JSON.parse(source);
   } catch (error) {
-    throw new AmbientConfigError(`Cannot parse JSON machine configuration ${configFile}: ${errorMessage(error)}`);
+    throw new AmbientConfigError(`Cannot parse JSON machine configuration ${configFile}: ${jsonFaultWithoutSource(errorMessage(error))}`);
   }
   if (!isObject(parsed) || Array.isArray(parsed)) {
     throw fileValueError(configFile, "<root>", "must be a JSON object");
@@ -16088,16 +16136,25 @@ function validateWorkerEnvironment(root, configFile) {
     }
     const qualified = `worker_environment.${engine}`;
     if (!isObject(variables) || Array.isArray(variables)) {
-      throw fileValueError(configFile, qualified, "must be a JSON object of variable names to string values");
+      throw fileValueError(configFile, qualified, "must be a JSON object of variable names to values");
     }
     for (const [name, value] of Object.entries(variables)) {
       if (name.trim().length === 0) {
         throw fileValueError(configFile, qualified, "variable names must be non-empty");
       }
       if (typeof value !== "string") {
-        throw fileValueError(configFile, `${qualified}.${name}`, "must be a string");
+        validateValueFile(value, `${qualified}.${name}`, configFile);
       }
     }
+  }
+}
+function validateValueFile(value, key, configFile) {
+  if (!isObject(value) || Array.isArray(value)) {
+    throw fileValueError(configFile, key, 'must be a string, or { "file": "<path>" } naming the file that holds the value');
+  }
+  assertKnownKeys(value, ["file"], configFile, key);
+  if (typeof value.file !== "string" || valueFilePath(value.file) === null) {
+    throw fileValueError(configFile, `${key}.file`, "must be an absolute path, or one starting with ~/");
   }
 }
 function validateModelFamilies(root, configFile) {
@@ -16338,7 +16395,7 @@ function resolveRunRecord(config, env) {
     env[RUN_RECORD_DIR_ENV],
     RUN_RECORD_DIR_ENV,
     config?.run_record?.dir,
-    path4.join(dataHome(env), "ensemble")
+    path5.join(dataHome(env), "ensemble")
   );
   return directory;
 }
@@ -16347,7 +16404,7 @@ function resolveRunRecordStoreDir(config, env) {
     env[RUN_RECORD_DIR_ENV],
     RUN_RECORD_DIR_ENV,
     config?.run_record?.dir,
-    path4.join(dataHome(env), "ensemble")
+    path5.join(dataHome(env), "ensemble")
   );
 }
 function resolveStatus(config, env, cwd, configFile) {
@@ -16359,10 +16416,10 @@ function resolveStatus(config, env, cwd, configFile) {
     env.ENSEMBLE_STATUS_DIR,
     "ENSEMBLE_STATUS_DIR",
     config?.status?.dir,
-    path4.join(dataHome(env), "ensemble", "status")
+    path5.join(dataHome(env), "ensemble", "status")
   );
   if (directory.layer !== "default") {
-    const resolved = path4.resolve(cwd, directory.value);
+    const resolved = path5.resolve(cwd, directory.value);
     let problem = null;
     if (!isDirectory(resolved)) {
       problem = "does not exist or is not a directory";
@@ -16429,15 +16486,19 @@ function assertPositiveInteger(value, key, source) {
     throw new AmbientConfigError(`Invalid value for ${key} from ${source}: expected an integer of at least 1`);
   }
 }
+function jsonFaultWithoutSource(message) {
+  const quoting = /^(Unexpected token .+?), (?:\.\.\.)?".*is not valid JSON$/su.exec(message);
+  return quoting === null ? message : `${quoting[1]}; \`jq empty\` on the file names the line`;
+}
 function fileValueError(configFile, key, detail) {
   return new AmbientConfigError(`Invalid machine configuration key ${key} in ${configFile}: ${detail}`);
 }
 function dataHome(env) {
-  return env.XDG_DATA_HOME !== void 0 && env.XDG_DATA_HOME.length > 0 ? env.XDG_DATA_HOME : path4.join(homedir2(), ".local", "share");
+  return env.XDG_DATA_HOME !== void 0 && env.XDG_DATA_HOME.length > 0 ? env.XDG_DATA_HOME : path5.join(homedir3(), ".local", "share");
 }
 function isDirectory(candidate) {
   try {
-    return statSync(candidate).isDirectory();
+    return statSync2(candidate).isDirectory();
   } catch {
     return false;
   }
@@ -16460,7 +16521,7 @@ function parseWorkerScopeGrouping(value, source) {
 
 // src/completion-sentinel.ts
 import { mkdir as mkdir4, rename as rename4, rm as rm3, writeFile as writeFile4 } from "node:fs/promises";
-import path7 from "node:path";
+import path9 from "node:path";
 
 // src/canonical-document.ts
 import { createHash } from "node:crypto";
@@ -16489,14 +16550,12 @@ function sha256(text) {
 import { createHash as createHash2 } from "node:crypto";
 import { appendFile, mkdir as mkdir3, mkdtemp, readdir as readdir3, readFile as readFile4, realpath, rename as rename3, rm as rm2, stat as stat2, writeFile as writeFile3 } from "node:fs/promises";
 import os from "node:os";
-import path6 from "node:path";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
+import path8 from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 
 // src/node-version.ts
-import { readFileSync as readFileSync2 } from "node:fs";
-import path5 from "node:path";
+import { readFileSync as readFileSync3 } from "node:fs";
+import path6 from "node:path";
 import { fileURLToPath } from "node:url";
 function requiredNodeRange(fromUrl = import.meta.url) {
   if (">=24.14.0".trim().length > 0) {
@@ -16549,17 +16608,17 @@ function parseVersion(version2) {
   };
 }
 function readHarnessPackageMetadata(fromUrl) {
-  let current2 = path5.dirname(fileURLToPath(fromUrl));
+  let current2 = path6.dirname(fileURLToPath(fromUrl));
   while (true) {
-    const candidate = path5.join(current2, "package.json");
+    const candidate = path6.join(current2, "package.json");
     try {
-      const metadata = JSON.parse(readFileSync2(candidate, "utf8"));
+      const metadata = JSON.parse(readFileSync3(candidate, "utf8"));
       if (metadata.name === "ensemble-workflows") {
         return metadata;
       }
     } catch {
     }
-    const parent = path5.dirname(current2);
+    const parent = path6.dirname(current2);
     if (parent === current2) {
       throw new Error("Could not locate ensemble-workflows package.json");
     }
@@ -16569,11 +16628,111 @@ function readHarnessPackageMetadata(fromUrl) {
 
 // src/harness-version.ts
 function harnessVersion(fromUrl = import.meta.url) {
-  if ("0.4.0".trim().length > 0) {
-    return "0.4.0".trim();
+  if ("0.4.3".trim().length > 0) {
+    return "0.4.3".trim();
   }
   const version2 = readHarnessPackageMetadata(fromUrl).version;
   return typeof version2 === "string" && version2.trim().length > 0 ? version2.trim() : "0.0.0";
+}
+
+// src/launcher-command.ts
+import { spawn } from "node:child_process";
+import path7 from "node:path";
+var LauncherCommandError = class extends Error {
+  /** The spawn failure's code (`ENOENT`), where the command never started. */
+  code;
+  stderr;
+  /**
+   * The command passed its time or output bound and was ended for it. It
+   * never gave its answer, so what it asked for may have been done.
+   */
+  cutShort;
+  /**
+   * The failure in the command's own words where it ended by itself and said
+   * something, and otherwise the program and how it ended, without the
+   * arguments `message` carries. A command cut short is always reported as
+   * that, with anything it had said after it.
+   */
+  account;
+  constructor(message, stderr, options = {}) {
+    super(message, options.cause === void 0 ? void 0 : { cause: options.cause });
+    this.name = new.target.name;
+    this.code = options.cause?.code;
+    this.stderr = stderr;
+    this.cutShort = options.cutShort ?? false;
+    const summary = options.summary ?? message;
+    const said = stderr.trim();
+    this.account = said.length === 0 ? summary : this.cutShort ? `${summary}: ${said}` : said;
+  }
+};
+var DEFAULT_MAX_OUTPUT_BYTES = 1024 * 1024;
+var STOP_GRACE_MS = 2e3;
+var KILL_CONFIRM_MS = 1e3;
+function runLauncherCommand(file, args, options) {
+  const { cwd, env, timeoutMs, maxOutputBytes = DEFAULT_MAX_OUTPUT_BYTES, endsWithTerminalInterrupt = false } = options;
+  return new Promise((resolve, reject) => {
+    const child = spawn(file, [...args], {
+      ...cwd !== void 0 ? { cwd } : {},
+      ...env !== void 0 ? { env } : {},
+      stdio: ["ignore", "pipe", "pipe"],
+      detached: !endsWithTerminalInterrupt
+    });
+    const stdout = [];
+    const stderr = [];
+    let cutShort = null;
+    const errorText = () => Buffer.concat(stderr).toString("utf8");
+    const command = [file, ...args].join(" ");
+    let timer;
+    const fail = (ending) => {
+      clearTimeout(timer);
+      reject(new LauncherCommandError(`${command} ${ending}`, errorText(), {
+        cutShort: cutShort !== null,
+        summary: `${path7.basename(file)} ${ending}`
+      }));
+    };
+    const cut = (reason) => {
+      if (cutShort !== null) return;
+      cutShort = reason;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        child.kill("SIGKILL");
+        timer = setTimeout(() => {
+          child.unref();
+          fail(`${reason}, and outlived SIGKILL by ${KILL_CONFIRM_MS}ms`);
+        }, KILL_CONFIRM_MS);
+      }, STOP_GRACE_MS);
+      child.kill("SIGTERM");
+      child.stdout.destroy();
+      child.stderr.destroy();
+    };
+    timer = setTimeout(() => cut(`did not finish within ${timeoutMs}ms`), timeoutMs);
+    const collect = (into) => {
+      let bytes = 0;
+      return (chunk) => {
+        bytes += chunk.length;
+        if (bytes > maxOutputBytes) {
+          cut(`wrote more than ${maxOutputBytes} bytes`);
+        } else {
+          into.push(chunk);
+        }
+      };
+    };
+    child.stdout.on("data", collect(stdout));
+    child.stderr.on("data", collect(stderr));
+    child.on("error", (error) => {
+      if (child.pid !== void 0) return;
+      clearTimeout(timer);
+      reject(new LauncherCommandError(error.message, errorText(), { cause: error }));
+    });
+    child.once("close", (code, signal) => {
+      if (cutShort === null && code === 0) {
+        clearTimeout(timer);
+        resolve({ stdout: Buffer.concat(stdout).toString("utf8"), stderr: errorText() });
+        return;
+      }
+      fail(cutShort ?? (signal !== null ? `was ended by ${signal}` : `exited with status ${code}`));
+    });
+  });
 }
 
 // src/live-transcript.ts
@@ -16612,6 +16771,18 @@ function transcriptContent(events) {
 }
 
 // src/usage-summary.ts
+function addUsage(total, last) {
+  if (total === null) return last;
+  const optional = (key) => total[key] === void 0 && last[key] === void 0 ? {} : { [key]: (total[key] ?? 0) + (last[key] ?? 0) };
+  return {
+    inputTokens: total.inputTokens + last.inputTokens,
+    cachedInputTokens: total.cachedInputTokens + last.cachedInputTokens,
+    outputTokens: total.outputTokens + last.outputTokens,
+    totalTokens: total.totalTokens + last.totalTokens,
+    ...optional("cacheCreationInputTokens"),
+    ...optional("reasoningOutputTokens")
+  };
+}
 function subtractUsage(total, previous) {
   const before = previous ?? {
     cachedInputTokens: 0,
@@ -16859,7 +17030,6 @@ function addProviderCost(target, event) {
 }
 
 // src/run-record.ts
-var execFileAsync = promisify(execFile);
 var SCHEMA_VERSION = 7;
 var MANIFEST_PATH = "manifest.json";
 function namedTargetsRecord(targets) {
@@ -16954,7 +17124,7 @@ var RunRecordWriter = class _RunRecordWriter {
     const archiveDir = runDirectoryFor(options.storeDir, namespace, options.runUuid);
     await mkdir3(archiveDir, { recursive: true });
     const harnessRoot = await findHarnessRoot();
-    const packageInfo = await readPackageInfo(harnessRoot ?? path6.dirname(fileURLToPath2(import.meta.url)));
+    const packageInfo = await readPackageInfo(harnessRoot ?? path8.dirname(fileURLToPath2(import.meta.url)));
     const harnessCommit = harnessRoot === null ? null : await git(["rev-parse", "HEAD"], harnessRoot);
     const gitStart = await readGitState(options.cwd, "git/start.diff", archiveDir);
     const canonicalArgs = canonicalJson(options.args);
@@ -17062,7 +17232,7 @@ var RunRecordWriter = class _RunRecordWriter {
     }
     await writer.#writeManifest();
     await reapAbandonedRuns({
-      namespaceDir: path6.dirname(archiveDir),
+      namespaceDir: path8.dirname(archiveDir),
       skipRunUuid: options.runUuid,
       procDir: options.procDir ?? "/proc",
       observer: { pid: process.pid, runUuid: options.runUuid }
@@ -17293,8 +17463,8 @@ var RunRecordWriter = class _RunRecordWriter {
       const transcript = LIVE_TRANSCRIPTS[current2.target.engine];
       if (transcript?.held !== "archive") return null;
       const relativePath = attemptTranscriptPath(id, attempt, 1, transcript.filename, "jsonl");
-      await mkdir3(path6.dirname(path6.join(this.archiveDir, relativePath)), { recursive: true });
-      await appendFile(path6.join(this.archiveDir, relativePath), content);
+      await mkdir3(path8.dirname(path8.join(this.archiveDir, relativePath)), { recursive: true });
+      await appendFile(path8.join(this.archiveDir, relativePath), content);
       const digest = this.#liveTranscriptHashes.get(relativePath) ?? { hash: createHash2("sha256"), size: 0 };
       digest.hash.update(content);
       digest.size += Buffer.byteLength(content);
@@ -17317,7 +17487,7 @@ var RunRecordWriter = class _RunRecordWriter {
   /** Update live metadata without replaying settled attempt artefact writes. */
   async #publishCurrentAttempt(id) {
     const relativePath = `agents/${padId(id)}/agent.json`;
-    const record = JSON.parse(await readFile4(path6.join(this.archiveDir, relativePath), "utf8"));
+    const record = JSON.parse(await readFile4(path8.join(this.archiveDir, relativePath), "utf8"));
     const current2 = this.#currentAttempts.get(id);
     if (current2 === void 0) {
       delete record.current_attempt;
@@ -17400,7 +17570,7 @@ var RunRecordWriter = class _RunRecordWriter {
         const relativePath = attemptTranscriptPath(record.id, attempt.attempt, index, transcript.filename, transcript.format);
         const liveFile = this.#files.get(relativePath);
         if (live?.path === relativePath) liveSettled = true;
-        const liveMatches = live?.path === relativePath && liveFile?.sha256 === sha256(transcript.content) && (await stat2(path6.join(this.archiveDir, relativePath)).catch(() => null))?.size === liveFile.size;
+        const liveMatches = live?.path === relativePath && liveFile?.sha256 === sha256(transcript.content) && (await stat2(path8.join(this.archiveDir, relativePath)).catch(() => null))?.size === liveFile.size;
         if (liveMatches) {
           await this.#trackFile(relativePath);
         } else {
@@ -17416,7 +17586,7 @@ var RunRecordWriter = class _RunRecordWriter {
           session_id: transcript.sessionId ?? null
         });
       }
-      if (live !== void 0 && !liveSettled && await stat2(path6.join(this.archiveDir, live.path)).catch(() => null) !== null) {
+      if (live !== void 0 && !liveSettled && await stat2(path8.join(this.archiveDir, live.path)).catch(() => null) !== null) {
         await this.#trackFile(live.path);
         transcriptRefs.push({
           attempt: attempt.attempt,
@@ -17574,9 +17744,9 @@ var RunRecordWriter = class _RunRecordWriter {
 `);
   }
   async #writeText(relativePath, content) {
-    const destination = path6.join(this.archiveDir, relativePath);
-    await mkdir3(path6.dirname(destination), { recursive: true });
-    const temporary = path6.join(path6.dirname(destination), `.${path6.basename(destination)}${this.#tmpSuffix()}`);
+    const destination = path8.join(this.archiveDir, relativePath);
+    await mkdir3(path8.dirname(destination), { recursive: true });
+    const temporary = path8.join(path8.dirname(destination), `.${path8.basename(destination)}${this.#tmpSuffix()}`);
     await writeAndRename(temporary, destination, content);
     await this.#trackFile(relativePath);
   }
@@ -17584,8 +17754,8 @@ var RunRecordWriter = class _RunRecordWriter {
     this.manifest.files = [...this.#files.values()].sort((a, b) => compareCodeUnits(a.path, b.path));
     this.manifest.integrity.manifest_sha256 = null;
     this.manifest.integrity.manifest_sha256 = sha256(canonicalJson(this.manifest));
-    const destination = path6.join(this.archiveDir, MANIFEST_PATH);
-    const temporary = path6.join(this.archiveDir, `.manifest${this.#tmpSuffix()}`);
+    const destination = path8.join(this.archiveDir, MANIFEST_PATH);
+    const temporary = path8.join(this.archiveDir, `.manifest${this.#tmpSuffix()}`);
     await writeAndRename(temporary, destination, `${canonicalJson(this.manifest)}
 `);
   }
@@ -17604,7 +17774,7 @@ var RunRecordWriter = class _RunRecordWriter {
   async #reconcileFiles() {
     const lost = [];
     for (const entry of [...this.#files.values()].sort((a, b) => compareCodeUnits(a.path, b.path))) {
-      const metadata = await stat2(path6.join(this.archiveDir, entry.path)).catch(() => null);
+      const metadata = await stat2(path8.join(this.archiveDir, entry.path)).catch(() => null);
       if (metadata === null) {
         lost.push({ path: entry.path, reason: "missing" });
       } else if (metadata.size !== entry.size) {
@@ -17624,7 +17794,7 @@ var RunRecordWriter = class _RunRecordWriter {
     return this.#sealed ? this.manifest.integrity.manifest_sha256 : null;
   }
   async #trackFile(relativePath) {
-    const absolute = path6.join(this.archiveDir, relativePath);
+    const absolute = path8.join(this.archiveDir, relativePath);
     const [metadata, contentHash] = await Promise.all([stat2(absolute), hashFile(absolute)]);
     this.#files.set(relativePath, {
       path: relativePath,
@@ -17712,7 +17882,7 @@ async function reapAbandonedRuns(options) {
       continue;
     }
     try {
-      const manifestPath = path6.join(options.namespaceDir, entry.name, MANIFEST_PATH);
+      const manifestPath = path8.join(options.namespaceDir, entry.name, MANIFEST_PATH);
       const manifest = JSON.parse(await readFile4(manifestPath, "utf8"));
       if (manifest.status !== "in-progress") {
         continue;
@@ -17730,7 +17900,7 @@ async function reapAbandonedRuns(options) {
         reason,
         observed_by: { pid: options.observer.pid, run_uuid: options.observer.runUuid }
       };
-      const rewritten = await resolveAbandonedAgentRecords(path6.join(options.namespaceDir, entry.name), abandonment);
+      const rewritten = await resolveAbandonedAgentRecords(path8.join(options.namespaceDir, entry.name), abandonment);
       if (Array.isArray(fresh.files)) {
         const files = new Map(fresh.files.map((file) => [file.path, file]));
         for (const [relativePath, update] of rewritten) {
@@ -17739,7 +17909,7 @@ async function reapAbandonedRuns(options) {
         fresh.files = [...files.values()].sort((a, b) => compareCodeUnits(a.path, b.path));
       }
       if (fresh.schema_version === SCHEMA_VERSION) {
-        const rollup = await abandonedCostRollup(path6.join(options.namespaceDir, entry.name));
+        const rollup = await abandonedCostRollup(path8.join(options.namespaceDir, entry.name));
         if (rollup !== null) fresh.cost_rollup = rollup;
       }
       fresh.status = "abandoned";
@@ -17758,7 +17928,7 @@ async function reapAbandonedRuns(options) {
 }
 async function resolveAbandonedAgentRecords(runDir, abandonment) {
   const rewritten = /* @__PURE__ */ new Map();
-  const agentsDir = path6.join(runDir, "agents");
+  const agentsDir = path8.join(runDir, "agents");
   const agentEntries = await readdir3(agentsDir, { withFileTypes: true }).catch(() => null);
   if (agentEntries === null) {
     return rewritten;
@@ -17768,7 +17938,7 @@ async function resolveAbandonedAgentRecords(runDir, abandonment) {
       continue;
     }
     try {
-      const agentJsonPath = path6.join(agentsDir, agentEntry.name, "agent.json");
+      const agentJsonPath = path8.join(agentsDir, agentEntry.name, "agent.json");
       let agentRecord = JSON.parse(await readFile4(agentJsonPath, "utf8"));
       if (agentRecord.status !== "in-progress" && !(agentRecord.status === "abandoned" && agentRecord.schema_version === SCHEMA_VERSION && isObject2(agentRecord.abandonment))) {
         continue;
@@ -17807,11 +17977,11 @@ async function reconcileAbandonedAgentRecord(runDir, record, abandonment) {
     const transcript = LIVE_TRANSCRIPTS[live.target.engine];
     if (live.transcript !== null && transcript !== void 0) {
       const engineHeld = transcript.held === "engine";
-      const source = engineHeld ? live.transcript : path6.join(runDir, live.transcript);
+      const source = engineHeld ? live.transcript : path8.join(runDir, live.transcript);
       const content = await readFile4(source).catch(() => null);
       if (content !== null) {
         const relativePath = engineHeld ? attemptTranscriptPath(reconciled.id, live.attempt, 1, transcript.filename, "jsonl") : live.transcript;
-        if (engineHeld) await writeStandaloneText(path6.join(runDir, relativePath), content);
+        if (engineHeld) await writeStandaloneText(path8.join(runDir, relativePath), content);
         files.push({ path: relativePath, size: content.length, sha256: createHash2("sha256").update(content).digest("hex") });
         const transcripts = reconciled.transcripts;
         if (!transcripts.some((entry) => entry.attempt === live.attempt && entry.path === relativePath)) {
@@ -17831,7 +18001,7 @@ async function reconcileAbandonedAgentRecord(runDir, record, abandonment) {
   }
   for (const transcript of reconciled.transcripts) {
     if (typeof transcript.path !== "string" || files.some((file) => file.path === transcript.path)) continue;
-    const absolute = path6.join(runDir, transcript.path);
+    const absolute = path8.join(runDir, transcript.path);
     const metadata = await stat2(absolute).catch(() => null);
     if (metadata !== null) files.push({ path: transcript.path, size: metadata.size, sha256: await hashFile(absolute) });
   }
@@ -17842,11 +18012,11 @@ async function reconcileAbandonedAgentRecord(runDir, record, abandonment) {
 }
 async function abandonedCostRollup(runDir) {
   try {
-    const entries = await readdir3(path6.join(runDir, "agents"), { withFileTypes: true });
+    const entries = await readdir3(path8.join(runDir, "agents"), { withFileTypes: true });
     const views = [];
     for (const entry of entries) {
       if (!entry.isDirectory()) continue;
-      const record = JSON.parse(await readFile4(path6.join(runDir, "agents", entry.name, "agent.json"), "utf8"));
+      const record = JSON.parse(await readFile4(path8.join(runDir, "agents", entry.name, "agent.json"), "utf8"));
       const view = rollupViewOfArchivedRecord(record);
       if (view === null || !isObject2(record) || record.status === "in-progress") return null;
       views.push(view);
@@ -17898,7 +18068,7 @@ function isAgentStatus(value) {
   return value === "in-progress" || value === "complete" || value === "failed" || value === "timed-out" || value === "interrupted" || value === "abandoned";
 }
 function runDirectoryFor(storeDir, namespace, runUuid) {
-  return path6.join(storeDir, "runs", "cwd", namespace.hash.slice(0, 24), runUuid);
+  return path8.join(storeDir, "runs", "cwd", namespace.hash.slice(0, 24), runUuid);
 }
 async function deriveNamespace(cwd) {
   const gitRoot = await git(["rev-parse", "--show-toplevel"], cwd);
@@ -17920,7 +18090,7 @@ async function readGitState(cwd, diffPath, archiveDir) {
   if (dirty === true) {
     const diff = await git(["diff", "HEAD", "--binary"], cwd) ?? await git(["diff", "--binary"], cwd);
     if (diff !== null && diff.length > 0) {
-      await writeStandaloneText(path6.join(archiveDir, diffPath), diff);
+      await writeStandaloneText(path8.join(archiveDir, diffPath), diff);
       archivedDiffPath = diffPath;
     }
   }
@@ -17928,7 +18098,7 @@ async function readGitState(cwd, diffPath, archiveDir) {
 }
 async function readPackageInfo(cwd) {
   try {
-    const text = await readFile4(path6.join(cwd, "package.json"), "utf8");
+    const text = await readFile4(path8.join(cwd, "package.json"), "utf8");
     const parsed = JSON.parse(text);
     return {
       name: typeof parsed.name === "string" ? parsed.name : "ensemble-workflows",
@@ -17939,17 +18109,17 @@ async function readPackageInfo(cwd) {
   }
 }
 async function findHarnessRoot() {
-  let current2 = path6.dirname(fileURLToPath2(import.meta.url));
+  let current2 = path8.dirname(fileURLToPath2(import.meta.url));
   for (; ; ) {
     try {
-      const text = await readFile4(path6.join(current2, "package.json"), "utf8");
+      const text = await readFile4(path8.join(current2, "package.json"), "utf8");
       const parsed = JSON.parse(text);
       if (parsed.name === "ensemble-workflows") {
         return current2;
       }
     } catch {
     }
-    const parent = path6.dirname(current2);
+    const parent = path8.dirname(current2);
     if (parent === current2) {
       return null;
     }
@@ -17968,11 +18138,11 @@ async function toolVersions(archiveDir) {
   return { git: gitVersion, codex: codexVersion, claude: claudeVersion, opencode: openCodeVersion, agy: agyVersion, zcode: zcodeVersion };
 }
 async function queryOpenCodeVersion(archiveDir) {
-  const scratch = await mkdtemp(path6.join(archiveDir, ".opencode-version-"));
+  const scratch = await mkdtemp(path8.join(archiveDir, ".opencode-version-"));
   try {
     const env = { ...process.env };
     for (const key of ["XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "TMPDIR", "TMP", "TEMP"]) {
-      env[key] = path6.join(scratch, key);
+      env[key] = path8.join(scratch, key);
       await mkdir3(env[key]);
     }
     return await commandVersion("opencode", ["--version"], env);
@@ -17982,7 +18152,7 @@ async function queryOpenCodeVersion(archiveDir) {
 }
 async function commandVersion(command, args, env) {
   try {
-    const { stdout, stderr } = await execFileAsync(command, args, { timeout: 5e3, env });
+    const { stdout, stderr } = await runLauncherCommand(command, args, { timeoutMs: 5e3, ...env !== void 0 ? { env } : {} });
     return (stdout || stderr).trim() || null;
   } catch {
     return null;
@@ -17990,7 +18160,7 @@ async function commandVersion(command, args, env) {
 }
 async function git(args, cwd) {
   try {
-    const { stdout } = await execFileAsync("git", ["--no-optional-locks", ...args], { cwd, timeout: 1e4, maxBuffer: 20 * 1024 * 1024 });
+    const { stdout } = await runLauncherCommand("git", ["--no-optional-locks", ...args], { cwd, timeoutMs: 1e4, maxOutputBytes: 20 * 1024 * 1024 });
     return stdout.trim();
   } catch {
     return null;
@@ -18026,8 +18196,8 @@ async function hashFile(filePath) {
   return createHash2("sha256").update(text).digest("hex");
 }
 async function writeStandaloneText(destination, content) {
-  await mkdir3(path6.dirname(destination), { recursive: true });
-  const temporary = path6.join(path6.dirname(destination), `.standalone.${process.pid}.${Date.now()}.tmp`);
+  await mkdir3(path8.dirname(destination), { recursive: true });
+  const temporary = path8.join(path8.dirname(destination), `.standalone.${process.pid}.${Date.now()}.tmp`);
   await writeAndRename(temporary, destination, content);
 }
 async function writeAndRename(temporary, destination, content) {
@@ -18078,7 +18248,7 @@ var CompletionSentinel = class {
       onError(new SentinelUnavailableError(`no sentinel will be written for this run \u2014 cannot create ${sentinelDirectory(options, error)}: ${causeMessage(error)}`, { cause: error }));
       return null;
     }
-    this.#path = path7.join(runDir, SENTINEL_FILENAME);
+    this.#path = path9.join(runDir, SENTINEL_FILENAME);
     return this.#path;
   }
   /**
@@ -18120,7 +18290,7 @@ var CompletionSentinel = class {
     };
     payload.integrity.sentinel_sha256 = sha256(canonicalJson(payload));
     try {
-      await mkdir4(path7.dirname(this.#path), { recursive: true });
+      await mkdir4(path9.dirname(this.#path), { recursive: true });
       const temporary = `${this.#path}.${process.pid}.tmp`;
       try {
         await writeFile4(temporary, `${canonicalJson(payload)}
@@ -18350,7 +18520,8 @@ function diagnose(error, context) {
   if (error instanceof TurnTimeoutError) {
     const deadline = error.deadline;
     const lines = deadline.kind === "turn" ? [
-      `Worker exceeded its per-agent turn deadline of ${deadline.timeoutMs}ms \u2014 the worker was stopped, not the run: raise or remove timeoutMs on this agent() call, or narrow the work it asks for`
+      `Worker exceeded its per-agent turn deadline of ${deadline.timeoutMs}ms \u2014 the worker was stopped, not the run: raise or remove timeoutMs on this agent() call, or narrow the work it asks for`,
+      ...deadline.advice === void 0 ? [] : [stripControl(deadline.advice)]
     ] : [
       `Codex app-server did not answer ${bounded(deadline.method)} within the transport's ${deadline.timeoutMs}ms request deadline \u2014 the server stopped responding; this is not the agent's timeoutMs and raising it will not help`,
       "Check that the codex binary is healthy and the machine is not saturated, then re-run."
@@ -18410,35 +18581,43 @@ function findErrorCode(error, code) {
 }
 
 // src/runtime.ts
-import { randomUUID as randomUUID9 } from "node:crypto";
+import { randomUUID as randomUUID12 } from "node:crypto";
 
 // src/agent-placement.ts
-import { statSync as statSync2 } from "node:fs";
+import { statSync as statSync3 } from "node:fs";
 import { stat as stat4 } from "node:fs/promises";
-import path9 from "node:path";
+import path11 from "node:path";
 
 // src/worktree-isolation.ts
 import { randomUUID as randomUUID2 } from "node:crypto";
-import { execFile as execFile2 } from "node:child_process";
 import { mkdir as mkdir5, rmdir, stat as stat3 } from "node:fs/promises";
-import path8 from "node:path";
-import { promisify as promisify2 } from "node:util";
-var execFileAsync2 = promisify2(execFile2);
+import path10 from "node:path";
 function unknownWorktreeRecord(worktree) {
   return { ...worktree, state: "unknown", tipCommit: null, changed: true, removed: false };
 }
+var DEFAULT_WORKTREE_GIT_LIMITS = { checkoutMs: 60 * 6e4, commandMs: 2 * 6e4 };
 var GitWorktreeIsolationManager = class {
+  #limits;
   #counter = 0;
   #repoRoots = /* @__PURE__ */ new Map();
   #worktreeRoots = /* @__PURE__ */ new Map();
+  constructor(limits = {}) {
+    this.#limits = { ...DEFAULT_WORKTREE_GIT_LIMITS, ...limits };
+  }
+  #git(cwd, args) {
+    return git2(cwd, args, { timeoutMs: this.#limits.commandMs });
+  }
   async create(baseCwd) {
     const repoRoots = await this.#gitRepoRoots(baseCwd);
     const name = this.#uniqueName();
     const branch = `ensemble-workflows/${name}`;
-    const worktreePath = path8.join(repoRoots.container, name);
-    await mkdir5(path8.dirname(worktreePath), { recursive: true });
-    await git2(repoRoots.checkout, ["worktree", "add", "-b", branch, worktreePath, "HEAD"]);
-    const baseCommit = (await git2(worktreePath, ["rev-parse", "HEAD"])).trim();
+    const worktreePath = path10.join(repoRoots.container, name);
+    await mkdir5(path10.dirname(worktreePath), { recursive: true });
+    await git2(repoRoots.checkout, ["worktree", "add", "-b", branch, worktreePath, "HEAD"], {
+      timeoutMs: this.#limits.checkoutMs,
+      endsWithTerminalInterrupt: true
+    });
+    const baseCommit = (await this.#git(worktreePath, ["rev-parse", "HEAD"])).trim();
     this.#worktreeRoots.set(worktreePath, repoRoots.checkout);
     return {
       path: worktreePath,
@@ -18447,9 +18626,9 @@ var GitWorktreeIsolationManager = class {
     };
   }
   async finish(worktree) {
-    const status = await git2(worktree.path, ["status", "--porcelain=v1", "--untracked-files=all"]);
-    const tip = (await git2(worktree.path, ["rev-parse", "HEAD"])).trim();
-    const branch = (await git2(worktree.path, ["rev-parse", "--abbrev-ref", "HEAD"])).trim();
+    const status = await this.#git(worktree.path, ["status", "--porcelain=v1", "--untracked-files=all"]);
+    const tip = (await this.#git(worktree.path, ["rev-parse", "HEAD"])).trim();
+    const branch = (await this.#git(worktree.path, ["rev-parse", "--abbrev-ref", "HEAD"])).trim();
     const finalBranch = branch === "HEAD" ? null : branch;
     const state = inspectedState({
       committed: tip !== worktree.baseCommit,
@@ -18471,16 +18650,16 @@ var GitWorktreeIsolationManager = class {
       throw new Error(`worktree was not created by this manager: ${worktree.path}`);
     }
     const createdRef = `refs/heads/${worktree.branch}`;
-    const createdTip = (await git2(repoRoot, ["rev-parse", "--verify", createdRef])).trim();
-    const extraCommits = (await git2(repoRoot, ["rev-list", "--count", `${worktree.baseCommit}..${createdTip}`])).trim();
+    const createdTip = (await this.#git(repoRoot, ["rev-parse", "--verify", createdRef])).trim();
+    const extraCommits = (await this.#git(repoRoot, ["rev-list", "--count", `${worktree.baseCommit}..${createdTip}`])).trim();
     if (extraCommits !== "0") {
       throw new Error(`retaining worktree ${worktree.path}: branch ${worktree.branch} at ${createdTip} holds commits absent from base ${worktree.baseCommit}`);
     }
-    await git2(repoRoot, ["worktree", "remove", worktree.path]);
-    await git2(repoRoot, ["update-ref", "--no-deref", "-d", createdRef, createdTip]);
+    await this.#git(repoRoot, ["worktree", "remove", worktree.path]);
+    await this.#git(repoRoot, ["update-ref", "--no-deref", "-d", createdRef, createdTip]);
     this.#worktreeRoots.delete(worktree.path);
     try {
-      await rmdir(path8.dirname(worktree.path));
+      await rmdir(path10.dirname(worktree.path));
     } catch {
     }
     return {
@@ -18492,11 +18671,12 @@ var GitWorktreeIsolationManager = class {
     };
   }
   async #gitRepoRoots(baseCwd) {
-    const resolvedCwd = path8.resolve(baseCwd);
+    const resolvedCwd = path10.resolve(baseCwd);
     let repoRoots = this.#repoRoots.get(resolvedCwd);
     if (repoRoots === void 0) {
       repoRoots = this.#resolveRepoRoots(resolvedCwd).catch((error) => {
         if (error instanceof WorktreeGitUnavailableError) throw error;
+        if (error instanceof Error && error.cause instanceof LauncherCommandError && error.cause.cutShort) throw error;
         throw new WorktreePlacementRejectedError(resolvedCwd, {
           cause: error
         });
@@ -18511,11 +18691,11 @@ var GitWorktreeIsolationManager = class {
     }
   }
   async #resolveRepoRoots(cwd) {
-    const checkout = (await git2(cwd, ["rev-parse", "--show-toplevel"])).trim();
-    const common = (await git2(cwd, ["rev-parse", "--path-format=absolute", "--git-common-dir"])).trim();
-    const worktree = (await git2(cwd, ["--git-dir", common, "config", "--get", "--default", "", "core.worktree"])).trim();
-    const root = worktree.length > 0 ? path8.resolve(common, worktree) : path8.basename(common) === ".git" ? path8.dirname(common) : common;
-    const container = path8.join(path8.dirname(root), `${path8.basename(root)}.ensemble-workflows-worktrees`);
+    const checkout = (await this.#git(cwd, ["rev-parse", "--show-toplevel"])).trim();
+    const common = (await this.#git(cwd, ["rev-parse", "--path-format=absolute", "--git-common-dir"])).trim();
+    const worktree = (await this.#git(cwd, ["--git-dir", common, "config", "--get", "--default", "", "core.worktree"])).trim();
+    const root = worktree.length > 0 ? path10.resolve(common, worktree) : path10.basename(common) === ".git" ? path10.dirname(common) : common;
+    const container = path10.join(path10.dirname(root), `${path10.basename(root)}.ensemble-workflows-worktrees`);
     return { checkout, container };
   }
   #uniqueName() {
@@ -18529,12 +18709,9 @@ function inspectedState(observed2) {
   }
   return observed2.uncommitted ? "uncommitted" : "unchanged";
 }
-async function git2(cwd, args) {
+async function git2(cwd, args, options) {
   try {
-    const { stdout } = await execFileAsync2("git", args, {
-      cwd,
-      maxBuffer: 10 * 1024 * 1024
-    });
+    const { stdout } = await runLauncherCommand("git", args, { cwd, maxOutputBytes: 10 * 1024 * 1024, ...options });
     return stdout;
   } catch (error) {
     if (error instanceof Error && "code" in error && error.code === "ENOENT" && await stat3(cwd).then((info) => info.isDirectory(), () => false)) {
@@ -18546,12 +18723,8 @@ async function git2(cwd, args) {
   }
 }
 function formatExecError(error) {
-  if (typeof error === "object" && error !== null) {
-    const stderr = "stderr" in error && typeof error.stderr === "string" ? error.stderr.trim() : "";
-    const message = "message" in error && typeof error.message === "string" ? error.message : "";
-    return stderr.length > 0 ? stderr : message;
-  }
-  return String(error);
+  if (error instanceof LauncherCommandError) return error.account;
+  return error instanceof Error ? error.message : String(error);
 }
 
 // src/agent-placement.ts
@@ -18559,7 +18732,7 @@ var AgentPlacementManager = class {
   baseCwd;
   #worktreeManager;
   constructor(options) {
-    this.baseCwd = path9.resolve(options.baseCwd);
+    this.baseCwd = path11.resolve(options.baseCwd);
     this.#worktreeManager = options.worktreeManager ?? new GitWorktreeIsolationManager();
   }
   async assertUsableCwd(options) {
@@ -18568,7 +18741,7 @@ var AgentPlacementManager = class {
   }
   assertUsableCwdSync(options) {
     const requestedCwd = resolveAgentCwd(this.baseCwd, options.cwd);
-    assertDirectory(requestedCwd, () => statSync2(requestedCwd));
+    assertDirectory(requestedCwd, () => statSync3(requestedCwd));
   }
   async open(options) {
     const requestedCwd = resolveAgentCwd(this.baseCwd, options.cwd);
@@ -18586,7 +18759,7 @@ var AgentPlacementManager = class {
   }
 };
 function resolveAgentCwd(baseCwd, requestedCwd) {
-  return path9.resolve(baseCwd, requestedCwd ?? ".");
+  return path11.resolve(baseCwd, requestedCwd ?? ".");
 }
 function assertDirectory(requestedCwd, read) {
   const reject = (cause) => {
@@ -18864,21 +19037,21 @@ function resolveLeanStart(engine, support) {
 }
 
 // src/contained-command.ts
-import { spawn as spawn2 } from "node:child_process";
+import { spawn as spawn3 } from "node:child_process";
 import { randomUUID as randomUUID3 } from "node:crypto";
 import { constants as constants2 } from "node:fs";
 import { access, readFile as readFile7, readdir as readdir6, stat as stat5 } from "node:fs/promises";
 import { constants as osConstants } from "node:os";
-import path12 from "node:path";
+import path14 from "node:path";
 
 // src/scope-subgroup.ts
 import { mkdir as mkdir6, readFile as readFile6, readdir as readdir5, rmdir as rmdir2, writeFile as writeFile5 } from "node:fs/promises";
-import path11 from "node:path";
+import path13 from "node:path";
 
 // src/worker-scopes.ts
-import { execFile as execFile3, spawn } from "node:child_process";
+import { spawn as spawn2 } from "node:child_process";
 import { readFile as readFile5, readdir as readdir4 } from "node:fs/promises";
-import path10 from "node:path";
+import path12 from "node:path";
 var PLACEMENT_ATTEMPTS = 3;
 var RUN_SCOPE_GROUP = "run";
 var DEFAULT_STOP_BOUNDS = { stopGraceMs: 2e3, confirmMs: 3e3 };
@@ -18896,11 +19069,13 @@ var SystemdWorkerScopes = class {
   /** The unit each group's processes are placed in now, by group. */
   #units = /* @__PURE__ */ new Map();
   /**
-   * Units of each group the manager failed. They stay owned — stopped by
-   * `stop()` and `close()` with the group's current unit — because a
-   * process that never moved on to a replacement is still in one.
+   * Units of each group that no placement joins again: ones the manager
+   * failed, and ones it was asked to create without answering in time. They
+   * stay owned — stopped by `stop()` and `close()` with the group's current
+   * unit — because a process may still be in one, or be moved into one by a
+   * request the manager acts on late.
    */
-  #failedUnits = /* @__PURE__ */ new Map();
+  #abandonedUnits = /* @__PURE__ */ new Map();
   /** How many scopes each group has had created, so a replacement for a failed one takes a fresh name. */
   #generations = /* @__PURE__ */ new Map();
   /** One placement at a time per group, so concurrent first placements create one scope rather than race for the name. */
@@ -18957,17 +19132,24 @@ var SystemdWorkerScopes = class {
           return { kind: "placed", unit, pids };
         }
         this.#units.delete(group);
-        this.#failedUnits.set(group, (this.#failedUnits.get(group) ?? /* @__PURE__ */ new Set()).add(unit));
+        this.#abandon(group, unit);
         unplaced = `the manager left ${unit} ${state.state} after moving its processes`;
         continue;
       }
-      if (/No such process/.test(outcome)) {
+      if (held === void 0 && outcome.unanswered) {
+        this.#abandon(group, unit);
+      }
+      if (!outcome.unanswered && /No such process/.test(outcome.reason)) {
         unplaced = "the processes to place exited while being placed";
         continue;
       }
-      return { kind: "refused", reason: outcome };
+      return { kind: "refused", reason: outcome.reason };
     }
     return { kind: "refused", reason: unplaced };
+  }
+  /** Keep owning a unit that no later placement joins. */
+  #abandon(group, unit) {
+    this.#abandonedUnits.set(group, (this.#abandonedUnits.get(group) ?? /* @__PURE__ */ new Set()).add(unit));
   }
   /**
    * The unit a group's next scope is created as: `unitFor(group)` the first
@@ -18983,22 +19165,18 @@ var SystemdWorkerScopes = class {
     return generation === 0 ? unit : `${unit.slice(0, -".scope".length)}:${generation}.scope`;
   }
   /** The unit's `ActiveState` as the manager reports it on the bus, or why it could not be read. */
-  #activeState(unit) {
-    return new Promise((resolve) => {
-      execFile3(
+  async #activeState(unit) {
+    try {
+      const { stdout, stderr } = await runLauncherCommand(
         this.#busctlBin,
         ["--user", "--", "get-property", "org.freedesktop.systemd1", unitObjectPath(unit), "org.freedesktop.systemd1.Unit", "ActiveState"],
-        { env: this.#env, timeout: this.#moveTimeoutMs },
-        (error, stdout, stderr) => {
-          const state = /^s "([^"]*)"$/.exec(stdout.trim())?.[1];
-          if (error === null && state !== void 0) {
-            resolve({ kind: "read", state });
-          } else {
-            resolve({ kind: "unreadable", reason: boundedEvidence(stderr.trim() || error?.message || `unexpected answer: ${stdout.trim()}`) });
-          }
-        }
+        { env: this.#env, timeoutMs: this.#moveTimeoutMs }
       );
-    });
+      const state = /^s "([^"]*)"$/.exec(stdout.trim())?.[1];
+      return state !== void 0 ? { kind: "read", state } : { kind: "unreadable", reason: boundedEvidence(stderr.trim() || `unexpected answer: ${stdout.trim()}`) };
+    } catch (error) {
+      return { kind: "unreadable", reason: commandRefusal(error) };
+    }
   }
   /**
    * Create the group's scope around these processes. A unit of that name
@@ -19021,16 +19199,16 @@ var SystemdWorkerScopes = class {
       String(properties.length),
       ...properties.flat(),
       "0"
-    ]);
-    if (started === null || !joinExisting || !/already loaded/.test(started)) {
+    ], this.#moveTimeoutMs);
+    if (started === null || !joinExisting || !/already loaded/.test(started.reason)) {
       return started;
     }
     return this.#attach(unit, pids, false);
   }
   /** Add processes to the group's existing scope; a scope that ended with its last process is created again. */
   async #attach(unit, pids, recreateGone) {
-    const attached = await this.#manager("AttachProcessesToUnit", "ssau", [unit, "/", String(pids.length), ...pids.map(String)]);
-    if (attached === null || !recreateGone || !/not loaded/.test(attached)) {
+    const attached = await this.#manager("AttachProcessesToUnit", "ssau", [unit, "/", String(pids.length), ...pids.map(String)], this.#moveTimeoutMs);
+    if (attached === null || !recreateGone || !/not loaded/.test(attached.reason)) {
       return attached;
     }
     return this.#start(unit, pids, false);
@@ -19040,7 +19218,7 @@ var SystemdWorkerScopes = class {
     const deadline = Date.now() + this.#moveTimeoutMs;
     for (; ; ) {
       const lines = await Promise.all(
-        pids.map((pid) => readFile5(path10.join(this.#procDir, String(pid), "cgroup"), "utf8").catch(() => null))
+        pids.map((pid) => readFile5(path12.join(this.#procDir, String(pid), "cgroup"), "utf8").catch(() => null))
       );
       if (lines.every((line) => line === null || line.trimEnd().endsWith(`/${unit}`))) {
         return true;
@@ -19066,7 +19244,7 @@ var SystemdWorkerScopes = class {
   }
   async launch(file, args, options) {
     const slice = this.launchSlice;
-    return spawn(
+    return spawn2(
       this.#systemdRunBin,
       [
         "--user",
@@ -19079,7 +19257,7 @@ var SystemdWorkerScopes = class {
         file,
         ...args
       ],
-      options
+      { ...options, detached: true }
     );
   }
   stop(group, bounds = DEFAULT_STOP_BOUNDS) {
@@ -19104,20 +19282,20 @@ var SystemdWorkerScopes = class {
     }
     return reasons.length === 0 ? { kind: "stopped" } : { kind: "unconfirmed", reason: reasons.join("; ") };
   }
-  /** Every unit the manager owns for a group: the current one and any the manager failed. */
+  /** Every unit the manager owns for a group: the current one and any abandoned since. */
   #ownedUnits(group) {
     const current2 = this.#units.get(group);
-    return [...current2 !== void 0 ? [current2] : [], ...this.#failedUnits.get(group) ?? []];
+    return [...current2 !== void 0 ? [current2] : [], ...this.#abandonedUnits.get(group) ?? []];
   }
   /** Give up ownership of a unit confirmed empty. */
   #release(group, unit) {
     if (this.#units.get(group) === unit) {
       this.#units.delete(group);
     }
-    const failed = this.#failedUnits.get(group);
-    failed?.delete(unit);
-    if (failed?.size === 0) {
-      this.#failedUnits.delete(group);
+    const abandoned = this.#abandonedUnits.get(group);
+    abandoned?.delete(unit);
+    if (abandoned?.size === 0) {
+      this.#abandonedUnits.delete(group);
     }
   }
   /**
@@ -19137,7 +19315,7 @@ var SystemdWorkerScopes = class {
     if (cgroup.kind === "unloaded") {
       return { kind: "stopped" };
     }
-    const directory = path10.join(this.#cgroupRoot, cgroup.path);
+    const directory = path12.join(this.#cgroupRoot, cgroup.path);
     if (await cgroupEmpty(directory)) {
       return { kind: "stopped" };
     }
@@ -19149,7 +19327,7 @@ var SystemdWorkerScopes = class {
     if (await waitUntil(() => cgroupEmpty(directory), bounds.confirmMs)) {
       return { kind: "stopped" };
     }
-    const procs = await readFile5(path10.join(directory, "cgroup.procs"), "utf8").catch(() => "");
+    const procs = await readFile5(path12.join(directory, "cgroup.procs"), "utf8").catch(() => "");
     const left = procs.split(/\s+/).filter((entry) => entry.length > 0);
     return {
       kind: "unconfirmed",
@@ -19157,22 +19335,18 @@ var SystemdWorkerScopes = class {
     };
   }
   /** The unit's cgroup path below the cgroup mount, as the manager reports it. */
-  #controlGroup(unit, timeoutMs) {
-    return new Promise((resolve) => {
-      execFile3(
+  async #controlGroup(unit, timeoutMs) {
+    try {
+      const { stdout } = await runLauncherCommand(
         this.#systemctlBin,
         ["--user", "show", "--property=ControlGroup", "--value", unit],
-        { env: this.#env, timeout: timeoutMs },
-        (error, stdout, stderr) => {
-          if (error !== null) {
-            resolve({ kind: "unreadable", reason: boundedEvidence(stderr.trim() || error.message) });
-            return;
-          }
-          const reported = stdout.trim();
-          resolve(reported.length > 0 ? { kind: "loaded", path: reported } : { kind: "unloaded" });
-        }
+        { env: this.#env, timeoutMs }
       );
-    });
+      const reported = stdout.trim();
+      return reported.length > 0 ? { kind: "loaded", path: reported } : { kind: "unloaded" };
+    } catch (error) {
+      return { kind: "unreadable", reason: commandRefusal(error) };
+    }
   }
   close() {
     this.#closing ??= this.#closeOnce();
@@ -19182,7 +19356,7 @@ var SystemdWorkerScopes = class {
     this.#closed = true;
     await Promise.all([...this.#groupTurns.values()]);
     this.#groupTurns.clear();
-    const owned = [.../* @__PURE__ */ new Set([...this.#units.keys(), ...this.#failedUnits.keys()])].flatMap(
+    const owned = [.../* @__PURE__ */ new Set([...this.#units.keys(), ...this.#abandonedUnits.keys()])].flatMap(
       (group) => this.#ownedUnits(group).map((unit) => ({ group, unit }))
     );
     const stops = await Promise.all(owned.map(async ({ group, unit }) => ({ group, unit, outcome: await this.#stopUnit(unit, this.#stopBounds) })));
@@ -19200,13 +19374,12 @@ var SystemdWorkerScopes = class {
   }
   /**
    * One call on the manager object. Null when it succeeded; otherwise the
-   * bounded text of its refusal. `timeoutMs` bounds a call a stop waits on
-   * (0, the default, leaves it unbounded); a call that outlives it is
-   * reported as refused.
+   * bounded text of its refusal. A call that outlives `timeoutMs` is
+   * reported as refused and unanswered.
    */
-  #manager(method, signature, args, timeoutMs = 0) {
-    return new Promise((resolve) => {
-      execFile3(
+  async #manager(method, signature, args, timeoutMs) {
+    try {
+      await runLauncherCommand(
         this.#busctlBin,
         [
           "--user",
@@ -19219,12 +19392,12 @@ var SystemdWorkerScopes = class {
           signature,
           ...args
         ],
-        { env: this.#env, timeout: timeoutMs },
-        (error, _stdout, stderr) => {
-          resolve(error === null ? null : boundedEvidence(stderr.trim() || error.message));
-        }
+        { env: this.#env, timeoutMs }
       );
-    });
+      return null;
+    } catch (error) {
+      return { reason: commandRefusal(error), unanswered: error instanceof LauncherCommandError && error.cutShort };
+    }
   }
 };
 var NoWorkerScopes = class {
@@ -19233,7 +19406,7 @@ var NoWorkerScopes = class {
     return { kind: "unavailable" };
   }
   async launch(file, args, options) {
-    return spawn(file, [...args], options);
+    return spawn2(file, [...args], { ...options, detached: true });
   }
   async stop() {
     return { kind: "stopped" };
@@ -19247,7 +19420,7 @@ async function createWorkerScopes(options = {}) {
   if (!await userManagerAnswers(systemd.busctlBin ?? "busctl", env)) {
     return new NoWorkerScopes();
   }
-  const cgroup = await readFile5(path10.join(procDir, "self", "cgroup"), "utf8").catch(() => "");
+  const cgroup = await readFile5(path12.join(procDir, "self", "cgroup"), "utf8").catch(() => "");
   return new SystemdWorkerScopes({ ...systemd, slice: containingSlice(cgroup) });
 }
 function containingSlice(cgroupFile) {
@@ -19279,10 +19452,10 @@ async function processTree(pid, procDir = "/proc") {
   const queue = [pid];
   while (queue.length > 0) {
     const parent = queue.shift();
-    const taskDir = path10.join(procDir, String(parent), "task");
+    const taskDir = path12.join(procDir, String(parent), "task");
     const tasks = await readdir4(taskDir).catch(() => []);
     for (const task of tasks) {
-      const children = await readFile5(path10.join(taskDir, task, "children"), "utf8").catch(() => "");
+      const children = await readFile5(path12.join(taskDir, task, "children"), "utf8").catch(() => "");
       for (const child of children.split(/\s+/).filter((entry) => /^\d+$/.test(entry)).map(Number)) {
         if (!seen.has(child)) {
           seen.add(child);
@@ -19294,18 +19467,19 @@ async function processTree(pid, procDir = "/proc") {
   return [...seen];
 }
 function userManagerAnswers(busctlBin, env) {
-  return new Promise((resolve) => {
-    execFile3(
-      busctlBin,
-      ["--user", "call", "org.freedesktop.systemd1", "/org/freedesktop/systemd1", "org.freedesktop.DBus.Peer", "Ping"],
-      { env, timeout: 5e3 },
-      (error) => resolve(error === null)
-    );
-  });
+  return runLauncherCommand(
+    busctlBin,
+    ["--user", "call", "org.freedesktop.systemd1", "/org/freedesktop/systemd1", "org.freedesktop.DBus.Peer", "Ping"],
+    { env, timeoutMs: 5e3 }
+  ).then(() => true, () => false);
+}
+function commandRefusal(error) {
+  if (error instanceof LauncherCommandError) return boundedEvidence(error.account);
+  return boundedEvidence(error instanceof Error ? error.message : String(error));
 }
 async function cgroupEmpty(directory) {
   try {
-    return /^populated 0$/m.test(await readFile5(path10.join(directory, "cgroup.events"), "utf8"));
+    return /^populated 0$/m.test(await readFile5(path12.join(directory, "cgroup.events"), "utf8"));
   } catch (error) {
     return error.code === "ENOENT";
   }
@@ -19345,14 +19519,14 @@ async function enterScopeSubgroup(unit, name, pid, options = {}) {
   if (scope === null || !scope.endsWith(`/${unit}`)) {
     return { kind: "refused", reason: `process ${pid} is not in ${unit}${scope === null ? "" : `: it is in ${scope}`}` };
   }
-  const directory = path11.join(cgroupRoot, scope, name);
+  const directory = path13.join(cgroupRoot, scope, name);
   try {
     await mkdir6(directory);
   } catch (error) {
     return { kind: "refused", reason: `${unit} could not be divided: ${messageOf(error)}` };
   }
   try {
-    await writeFile5(path11.join(directory, "cgroup.procs"), String(pid));
+    await writeFile5(path13.join(directory, "cgroup.procs"), String(pid));
   } catch (error) {
     await rmdir2(directory).catch(() => void 0);
     return { kind: "refused", reason: `process ${pid} could not be moved into ${name} of ${unit}: ${messageOf(error)}` };
@@ -19394,7 +19568,7 @@ var CgroupSubgroup = class {
   }
 };
 async function cgroupOf(pid, procDir) {
-  const file = await readFile6(path11.join(procDir, String(pid), "cgroup"), "utf8").catch(() => "");
+  const file = await readFile6(path13.join(procDir, String(pid), "cgroup"), "utf8").catch(() => "");
   const line = file.split("\n").find((entry) => entry.startsWith("0::"));
   return line === void 0 ? null : line.slice("0::".length);
 }
@@ -19404,8 +19578,8 @@ async function members(directory) {
     throw error;
   });
   if (entries === null) return [];
-  const own = (await readFile6(path11.join(directory, "cgroup.procs"), "utf8").catch(() => "")).split(/\s+/).filter((entry) => /^\d+$/.test(entry)).map(Number);
-  const below = await Promise.all(entries.filter((entry) => entry.isDirectory()).map((entry) => members(path11.join(directory, entry.name))));
+  const own = (await readFile6(path13.join(directory, "cgroup.procs"), "utf8").catch(() => "")).split(/\s+/).filter((entry) => /^\d+$/.test(entry)).map(Number);
+  const below = await Promise.all(entries.filter((entry) => entry.isDirectory()).map((entry) => members(path13.join(directory, entry.name))));
   return [...own, ...below.flat()];
 }
 async function signalMembers(directory, signal) {
@@ -19418,7 +19592,7 @@ async function signalMembers(directory, signal) {
 }
 async function killMembers(directory) {
   try {
-    await writeFile5(path11.join(directory, "cgroup.kill"), "1");
+    await writeFile5(path13.join(directory, "cgroup.kill"), "1");
   } catch {
     await signalMembers(directory, "SIGKILL");
   }
@@ -19500,6 +19674,7 @@ var CommandContainment = class {
       gated.child,
       held.reach,
       held.stopper,
+      options.windUpMs,
       () => this.#runEnding ? "run-ending" : "attempt",
       (stopped) => this.#owned.delete(stopped)
     );
@@ -19599,6 +19774,7 @@ var Contained = class {
   reach;
   #name;
   #stopper;
+  #windUpMs;
   #occasionNow;
   #release;
   /** The first stop: its occasion, whether it found the command still running, and what it observed. */
@@ -19608,11 +19784,12 @@ var Contained = class {
    * `occasionNow` reads the run's state as a stop begins. `release` tells
    * the run its close no longer answers for the command.
    */
-  constructor(name, child, reach, stopper, occasionNow, release) {
+  constructor(name, child, reach, stopper, windUpMs, occasionNow, release) {
     this.#name = name;
     this.child = child;
     this.reach = reach;
     this.#stopper = stopper;
+    this.#windUpMs = windUpMs;
     this.#occasionNow = occasionNow;
     this.#release = release;
   }
@@ -19628,10 +19805,15 @@ var Contained = class {
     return this.#stop;
   }
   async #stopFirst(bounds) {
+    const cutShort = this.child.exitCode === null && this.child.signalCode === null;
+    const windUpMs = cutShort ? this.#windUpMs : void 0;
     const first = {
       occasion: this.#occasionNow(),
-      cutShort: this.child.exitCode === null && this.child.signalCode === null,
-      observing: observed(() => this.#stopper.stop(bounds))
+      cutShort,
+      observing: observed(async () => {
+        if (windUpMs !== void 0) await windUp(this.child, windUpMs);
+        return this.#stopper.stop(bounds);
+      })
     };
     this.#first = first;
     const outcome = await first.observing;
@@ -19686,10 +19868,19 @@ var Contained = class {
     return null;
   }
 };
+async function windUp(child, boundMs) {
+  let bound;
+  await new Promise((resolve) => {
+    child.once("exit", () => resolve());
+    bound = setTimeout(resolve, boundMs);
+    child.kill("SIGTERM");
+  });
+  clearTimeout(bound);
+}
 var START_GATE = 'IFS= read -r go <&3 || exit 125; exec 3<&-; exec "$@"';
 async function spawnGated(file, args, options) {
   const executable = await resolveExecutable(file, args, options);
-  const child = spawn2("/bin/sh", ["-c", START_GATE, "ensemble-contained", executable, ...args], {
+  const child = spawn3("/bin/sh", ["-c", START_GATE, "ensemble-contained", executable, ...args], {
     ...options.cwd !== void 0 ? { cwd: options.cwd } : {},
     ...options.env !== void 0 ? { env: options.env } : {},
     stdio: [...options.stdio, "pipe"],
@@ -19711,7 +19902,7 @@ async function spawnGated(file, args, options) {
 async function resolveExecutable(file, args, options) {
   const cwd = options.cwd ?? process.cwd();
   const searchPath = (options.env ?? process.env).PATH ?? "";
-  const candidates = file.includes("/") ? [path12.resolve(cwd, file)] : searchPath.split(":").map((directory) => path12.resolve(cwd, directory.length > 0 ? directory : ".", file));
+  const candidates = file.includes("/") ? [path14.resolve(cwd, file)] : searchPath.split(":").map((directory) => path14.resolve(cwd, directory.length > 0 ? directory : ".", file));
   let code = "ENOENT";
   for (const candidate of candidates) {
     const isFile = await stat5(candidate).then(
@@ -19818,6 +20009,12 @@ function worstOf(outcomes) {
 
 // src/failure-classification.ts
 var SESSION_LOST_KIND = "session-lost";
+var HARNESS_OBSERVED_KINDS = /* @__PURE__ */ new Set([
+  SESSION_LOST_KIND,
+  "agy-strip-refused",
+  "agy-strip-unread",
+  "agy-strip-unchecked"
+]);
 var SETTLING_FAILURE_KINDS = /* @__PURE__ */ new Set([
   // Codex refused the authored schema before generation, and a retry sends the same schema.
   "CodexSchemaSubsetUnsupportedError",
@@ -19833,15 +20030,28 @@ function settlesWithoutRetry(failure) {
   return SETTLING_FAILURE_KINDS.has(failure.kind);
 }
 function diagnoseAttemptFailure(evidence) {
+  const { failure } = evidence;
+  const diagnosed = diagnosedCause(evidence);
+  if (diagnosed !== failure || isOpenCodeToolFailure(evidence) || !(isLeanOpenCodeCondition(evidence) || evidence.lean === true && failure.kind === "opencode-worker-lost")) return diagnosed;
+  return { kind: failure.kind, message: `${failure.message} (${LEAN_OPENCODE_ADVICE})` };
+}
+var LEAN_OPENCODE_ADVICE = "The worker was lean. If its provider needs a credential that only the project's opencode configuration or an external plugin supplies, drop `lean` from the call.";
+function diagnosedCause(evidence) {
   const { engine, failure, appServerDiagnostic, diagnostics } = evidence;
-  if (failure.kind === SESSION_LOST_KIND) {
+  if (HARNESS_OBSERVED_KINDS.has(failure.kind)) {
     return failure;
   }
-  if (engine === "opencode" && failure.kind === "opencode-run-error" && /^opencode run failed: tool \S+ failed:/.test(failure.message)) {
+  if (isOpenCodeToolFailure(evidence)) {
     return failure;
   }
   if (engine === "zcode" && failure.kind === "zcode-run-error" && isZCodeCredentialFailure(diagnostics)) {
-    return authenticationFailure(engine, failure.message);
+    return authenticationFailure(evidence);
+  }
+  if (isLeanCredentialRefusal(evidence)) {
+    return authenticationFailure(evidence);
+  }
+  if (openCodeProviderRule(evidence) === "opencode.authentication-failure") {
+    return authenticationFailure(evidence);
   }
   const apiError = engine === "claude" ? claudeApiErrorOf(diagnostics) : null;
   const status = appServerDiagnostic?.httpStatusCode ?? apiError?.status ?? openCodeHttpStatus(evidence);
@@ -19853,7 +20063,7 @@ function diagnoseAttemptFailure(evidence) {
   }
   const authentication = status != null ? status === 401 : apiError?.code === "authentication_error" || apiError?.code === "authentication_failed" || apiError?.code === "invalid_api_key" || /\b(?:HTTP(?: status)?|status(?: code)?)[: ]+401\b|\b401 Unauthorized\b|Missing bearer or basic authentication|\bAPI key is missing\b|invalid[_ -]api[_ -]key|authentication[_ -](?:error|failed)/i.test(failure.message);
   if (authentication) {
-    return authenticationFailure(engine, failure.message);
+    return authenticationFailure(evidence);
   }
   if (engine === "codex" && appServerDiagnostic?.code === "modelNotFound") {
     return { kind: "model-not-found", message: `Codex modelNotFound: choose a model available to your account (run \`codex\` and use /model to list models), or correct the call's model option. Engine diagnostic: ${failure.message}` };
@@ -19866,8 +20076,14 @@ function diagnoseAttemptFailure(evidence) {
   }
   return failure;
 }
-function authenticationFailure(engine, diagnostic) {
-  const remedy = engine === "codex" ? "Run `codex login`." : engine === "claude" ? "Run `claude auth login`." : engine === "zcode" ? "Configure the provider's credentials in ZCode for the provider the model names." : "Run `opencode auth login` for the provider you selected.";
+function authenticationFailure({ engine, failure: { message: diagnostic }, lean }) {
+  if (engine === "opencode" && lean === true) {
+    return {
+      kind: "authentication-failure",
+      message: `opencode authentication failed for a lean worker, which is given no credential that the project's opencode configuration or an external plugin supplies. Drop \`lean\` from the call. Engine diagnostic: ${diagnostic}`
+    };
+  }
+  const remedy = engine === "codex" ? "Run `codex login`, or check the credentials configured for your model provider." : engine === "claude" ? "Run `claude auth login`." : engine === "zcode" ? "Configure the provider's credentials in ZCode for the provider the model names." : engine === "agy" ? "Run `agy` and sign in." : "Run `opencode auth login` for the provider you selected.";
   return { kind: "authentication-failure", message: `${engine} authentication failed. ${remedy} Engine diagnostic: ${diagnostic}` };
 }
 var OUTPUT_FAILURE_KINDS = /* @__PURE__ */ new Set([
@@ -19931,6 +20147,9 @@ var CLAUDE_FAILURE_KINDS = /* @__PURE__ */ new Map([
   // The daemon took the dispatch but the session never registered within
   // the bound: the substrate lost the worker before it could answer.
   ["claude-registration-timeout", { class: "availability", rule: "claude.no-registration" }],
+  // Claude Code opened some other prompt editor, so the opening was never
+  // submitted: the session is stopped without having held the prompt.
+  ["claude-prompt-editor", { class: "availability", rule: "claude.prompt-editor" }],
   // The session registered but never produced a transcript: a dead worker.
   ["claude-first-life-timeout", { class: "availability", rule: "claude.no-first-life" }],
   ["claude-worker-lost", { class: "availability", rule: "claude.worker-lost" }],
@@ -19991,8 +20210,23 @@ function classifyZCodeFailure(kind, diagnostics) {
 }
 var OPENCODE_FAILURE_KINDS = /* @__PURE__ */ new Map([
   ["opencode-worker-lost", { class: "availability", rule: "opencode.worker-lost" }],
+  // As on Codex, the broken promise is the failure, whatever condition
+  // opencode was retrying on.
+  ["opencode-retry-promise-broken", { class: "availability", rule: "opencode.retry-promise-broken" }],
   ["opencode-run-error", { class: "unclassified", rule: "opencode.run-error" }],
   ["TurnTimeoutError", { class: "unclassified", rule: "opencode.deadline" }]
+]);
+var OPENCODE_AVAILABILITY_TYPES = /* @__PURE__ */ new Map([
+  ["provider.quota", "opencode.usage-limit"],
+  ["provider.chatgpt-limit", "opencode.usage-limit"],
+  ["provider.chatgpt-workspace-limit", "opencode.usage-limit"],
+  ["provider.go-limit", "opencode.usage-limit"],
+  ["provider.go-active", "opencode.usage-limit"],
+  ["provider.free-limit", "opencode.usage-limit"],
+  ["provider.budget-limit", "opencode.usage-limit"],
+  ["provider.model-budget-limit", "opencode.usage-limit"],
+  ["provider.rate-limit", "opencode.rate-limit"],
+  ["provider.internal", "opencode.provider-internal-error"]
 ]);
 var AGY_FAILURE_KINDS = /* @__PURE__ */ new Map([
   ["AgySubstrateRefusedError", { class: "availability", rule: "agy.substrate-refused" }],
@@ -20001,9 +20235,25 @@ var AGY_FAILURE_KINDS = /* @__PURE__ */ new Map([
   // The worker's process ended mid-turn: the substrate lost it before it answered.
   ["agy-worker-lost", { class: "availability", rule: "agy.worker-lost" }],
   ["agy-invalid-prompt-reply", { class: "output", rule: "agy.invalid-prompt-reply" }],
+  // agy reported its account's quota used up in place of an answer.
+  ["agy-quota-reached", { class: "availability", rule: "agy.quota-reached" }],
+  // agy reported its provider overloaded, past its own retries.
+  ["agy-overloaded", { class: "availability", rule: "agy.overloaded" }],
+  // agy reported some other failure of its own in place of an answer.
+  ["agy-turn-error", { class: "unclassified", rule: "agy.turn-error" }],
   // agy ended the turn as a refusal, at a token or request limit, or cancelled it itself.
   ["agy-stop-reason", { class: "unclassified", rule: "agy.stop-reason" }],
   ["agy-background-silence", { class: "unclassified", rule: "agy.background-silence" }],
+  // agy's own record shows it cut the turn's message: the reply answered part of the prompt.
+  ["agy-prompt-cut", { class: "unclassified", rule: "agy.prompt-cut" }],
+  // The call grew past what agy shows whole after it was admitted, and the message was not sent.
+  ["agy-message-too-long", { class: "unclassified", rule: "agy.message-too-long" }],
+  // agy still offered what the strip removes, such as a skill it cannot hide. Found before a worker starts, that refuses the call outright, so no chain is consulted.
+  ["agy-strip-refused", { class: "unclassified", rule: "agy.strip-refused" }],
+  // The check of what agy offers could not be completed, so the turn was stopped before its model was called.
+  ["agy-strip-unread", { class: "availability", rule: "agy.strip-unread" }],
+  // The worker answered, and nothing shows that each of its turns was checked first.
+  ["agy-strip-unchecked", { class: "unclassified", rule: "agy.strip-unchecked" }],
   ["TurnTimeoutError", { class: "unclassified", rule: "agy.deadline" }]
 ]);
 function classifyAttemptFailure(evidence) {
@@ -20039,13 +20289,8 @@ function classifyAttemptFailure(evidence) {
     case "claude":
       return classifyClaudeFailure(kind, evidence.diagnostics);
     case "opencode": {
-      const status = openCodeHttpStatus(evidence);
-      if (status === 401) return { class: "availability", rule: "opencode.authentication-failure" };
-      if (status === 402) return { class: "availability", rule: "opencode.usage-limit" };
-      if (status === 429) return { class: "availability", rule: "opencode.rate-limit" };
-      if (status !== void 0 && status >= 500 && status <= 599) {
-        return { class: "availability", rule: "opencode.provider-internal-error" };
-      }
+      const rule = openCodeProviderRule(evidence);
+      if (rule !== void 0) return { class: "availability", rule };
       return OPENCODE_FAILURE_KINDS.get(kind) ?? { class: "unclassified", rule: null };
     }
     case "agy":
@@ -20054,8 +20299,36 @@ function classifyAttemptFailure(evidence) {
       return classifyZCodeFailure(kind, evidence.diagnostics);
   }
 }
-function openCodeHttpStatus(evidence) {
+function openCodeProviderRule(evidence) {
   if (evidence.engine !== "opencode" || evidence.failure.kind !== "opencode-run-error") return void 0;
+  const type = objectField(evidence.diagnostics?.opencode, "error_type");
+  const named = typeof type === "string" ? OPENCODE_AVAILABILITY_TYPES.get(type) : void 0;
+  if (named !== void 0) return named;
+  const status = openCodeHttpStatus(evidence);
+  if (status === 401 || status === void 0 && type === "provider.auth") return "opencode.authentication-failure";
+  if (status === 402) return "opencode.usage-limit";
+  if (status === 429) return "opencode.rate-limit";
+  if (status !== void 0 && status >= 500 && status <= 599) return "opencode.provider-internal-error";
+  return void 0;
+}
+var OPENCODE_CONDITION_KINDS = /* @__PURE__ */ new Set(["opencode-run-error", "opencode-retry-promise-broken"]);
+var CREDENTIAL_WORDS = /\bapi[ _-]?key|\bcredentials?\b|\bauthenticat|\bauthori[sz]ation\b|\bunauthori[sz]ed\b|\bunauthenticated\b|\b(?:access|auth|bearer|security)[ _-]?token\b|\bauth\b|\baccess denied\b|\bforbidden\b/i;
+function isLeanOpenCodeCondition({ engine, lean, failure }) {
+  return engine === "opencode" && lean === true && OPENCODE_CONDITION_KINDS.has(failure.kind);
+}
+function isOpenCodeToolFailure({ engine, failure }) {
+  return engine === "opencode" && failure.kind === "opencode-run-error" && /^opencode run failed: tool \S+ failed:/.test(failure.message);
+}
+function isLeanCredentialRefusal(evidence) {
+  if (!isLeanOpenCodeCondition(evidence) || isProviderEffortRejection(evidence)) return false;
+  const status = openCodeHttpStatus(evidence);
+  if (status === 401 || status === 403 || status === 407) return true;
+  const condition = openCodeProviderRule({ ...evidence, failure: { ...evidence.failure, kind: "opencode-run-error" } });
+  if (condition === "opencode.usage-limit" || condition === "opencode.rate-limit") return false;
+  return objectField(evidence.diagnostics?.opencode, "error_type") === "provider.auth" || CREDENTIAL_WORDS.test(evidence.failure.message);
+}
+function openCodeHttpStatus(evidence) {
+  if (evidence.engine !== "opencode" || !OPENCODE_CONDITION_KINDS.has(evidence.failure.kind)) return void 0;
   const status = objectField(evidence.diagnostics?.opencode, "http_status");
   return typeof status === "number" ? status : void 0;
 }
@@ -20129,6 +20402,9 @@ function isProviderEffortRejection(evidence) {
   const { engine, failure, appServerDiagnostic, diagnostics } = evidence;
   if (engine === "zcode") {
     return failure.kind === "zcode-run-error" && /^zcode run failed: Unsupported reasoning level "/.test(failure.message);
+  }
+  if (engine === "opencode") {
+    return failure.kind === "opencode-run-error" && /^opencode run failed: Variant unavailable for /.test(failure.message);
   }
   if (engine === "claude" && failure.kind === "claude-worker-diagnostic") {
     const api = claudeApiErrorOf(diagnostics);
@@ -20418,8 +20694,8 @@ var RunProgress = class {
     this.#counters(engine).cap = cap;
     this.#touch();
   }
-  setArchiveDir(path23) {
-    this.#archiveDir = path23;
+  setArchiveDir(path29) {
+    this.#archiveDir = path29;
     this.#touch();
   }
   /** Publishes only observed identity; served values must not echo the request. */
@@ -20429,16 +20705,16 @@ var RunProgress = class {
     Object.assign(record, identity);
     this.#touch();
   }
-  noteAgentTranscript(id, path23) {
+  noteAgentTranscript(id, path29) {
     const record = this.#live.get(id);
     if (record === void 0) return;
-    record.transcript = path23;
+    record.transcript = path29;
     this.#touch();
   }
-  noteAgentWorktree(id, path23) {
+  noteAgentWorktree(id, path29) {
     const record = this.#live.get(id);
     if (record === void 0) return;
-    record.worktree = path23;
+    record.worktree = path29;
     this.#touch();
   }
   /** Cumulative worker tokens across attempts and targets; null means unobserved. */
@@ -20729,21 +21005,21 @@ function rank(state) {
 import { randomBytes } from "node:crypto";
 import { mkdtemp as mkdtemp2, rm as rm4, stat as stat6 } from "node:fs/promises";
 import { createServer } from "node:net";
-import path14 from "node:path";
+import path16 from "node:path";
 
 // src/resource-location.ts
-import path13 from "node:path";
+import path15 from "node:path";
 function readSetting(setting, value, base) {
-  return { setting, value, resolvedAgainst: path13.isAbsolute(value) ? null : base };
+  return { setting, value, resolvedAgainst: path15.isAbsolute(value) ? null : base };
 }
 function declaredDirectory(reading, ...below) {
   return { path: directoryOf(reading, below), location: { kind: "declared", reading } };
 }
 function defaultDirectory(chosen, root, ...below) {
-  return typeof root === "string" ? { path: path13.resolve(root, ...below), location: { kind: "default", ...chosen, from: null } } : { path: directoryOf(root, below), location: { kind: "default", ...chosen, from: root } };
+  return typeof root === "string" ? { path: path15.resolve(root, ...below), location: { kind: "default", ...chosen, from: null } } : { path: directoryOf(root, below), location: { kind: "default", ...chosen, from: root } };
 }
 function fixedDirectory(rule, directory) {
-  return { path: path13.resolve(directory), location: { kind: "fixed", rule } };
+  return { path: path15.resolve(directory), location: { kind: "fixed", rule } };
 }
 function settingToChange(location) {
   switch (location.kind) {
@@ -20757,7 +21033,7 @@ function settingToChange(location) {
 }
 function directoryOf(reading, below) {
   const base = reading.resolvedAgainst === null ? [] : [reading.resolvedAgainst];
-  return path13.resolve(...base, reading.value, ...below);
+  return path15.resolve(...base, reading.value, ...below);
 }
 
 // src/resource-preflight.ts
@@ -20839,7 +21115,7 @@ async function probeResource(requirement) {
 async function probeEntryCreation(requirement, dir) {
   let scratch;
   try {
-    scratch = await mkdtemp2(path14.join(dir, ".ensemble-probe-"));
+    scratch = await mkdtemp2(path16.join(dir, ".ensemble-probe-"));
   } catch (error) {
     return denialOf(requirement, dir, error);
   }
@@ -20847,7 +21123,7 @@ async function probeEntryCreation(requirement, dir) {
   return null;
 }
 async function probeSocketBinding(requirement, dir) {
-  const socketPath = path14.join(dir, `.ep-${randomBytes(4).toString("hex")}`);
+  const socketPath = path16.join(dir, `.ep-${randomBytes(4).toString("hex")}`);
   if (Buffer.byteLength(socketPath) > MAX_SOCKET_PATH_BYTES) {
     return {
       requirement,
@@ -20866,7 +21142,7 @@ async function probeSocketBinding(requirement, dir) {
 }
 var MAX_SOCKET_PATH_BYTES = 107;
 async function nearestExistingDirectory(target) {
-  let current2 = path14.resolve(target);
+  let current2 = path16.resolve(target);
   for (; ; ) {
     try {
       const entry = await stat6(current2);
@@ -20876,7 +21152,7 @@ async function nearestExistingDirectory(target) {
       return { path: current2, code: "ENOTDIR", message: `${current2} exists and is not a directory` };
     } catch (error) {
       const code = errnoOf(error);
-      const parent = path14.dirname(current2);
+      const parent = path16.dirname(current2);
       if (code !== "ENOENT" || parent === current2) {
         return { path: current2, code, message: messageOf2(error) };
       }
@@ -21014,14 +21290,14 @@ function enteredWorktrees(entries) {
   }
   return worktrees;
 }
-async function readTranscriptFile(path23) {
+async function readTranscriptFile(path29) {
   let text;
   try {
-    text = await readFile8(path23, "utf8");
+    text = await readFile8(path29, "utf8");
   } catch (error) {
-    throw new ClaudeTranscriptError(`could not read Claude transcript at ${path23}`, { cause: error });
+    throw new ClaudeTranscriptError(`could not read Claude transcript at ${path29}`, { cause: error });
   }
-  return { path: path23, text, entries: parseTranscriptText(text) };
+  return { path: path29, text, entries: parseTranscriptText(text) };
 }
 function finalAssistantText(entries, fromIndex = 0) {
   for (let index = entries.length - 1; index >= Math.max(0, fromIndex); index -= 1) {
@@ -21584,6 +21860,14 @@ function schemaContract(schema, turn) {
     JSON.stringify(schema)
   ].join("\n");
 }
+var CARRIED_FAILURE_MESSAGE_CHARACTERS = 2e3;
+var LONGEST_CARRIED_FAILURE = {
+  kind: "x".repeat(64),
+  message: "\uFFFF".repeat(CARRIED_FAILURE_MESSAGE_CHARACTERS + 1)
+};
+function carriedFailure(failure) {
+  return failure.message.length > CARRIED_FAILURE_MESSAGE_CHARACTERS ? { ...failure, message: `${failure.message.slice(0, CARRIED_FAILURE_MESSAGE_CHARACTERS)}\u2026` } : failure;
+}
 function previousFailureNotice(failure) {
   return `A previous attempt failed (${failure.kind}): ${failure.message}. Correct it this time.`;
 }
@@ -21603,6 +21887,13 @@ function inSessionCorrection(failure) {
       return `Your last turn did not complete (${failure.kind}: ${failure.message}). Please complete the task and output your final answer now.`;
   }
 }
+function taskFilePointer(file) {
+  return [
+    "This task is too long to send in a message, so the Ensemble harness has written it to this file:",
+    file,
+    "Read the file to its end before you start work. If a tool returns only part of a long file at a time, keep reading until you have all of it. Everything in the file is your task, and comes from the same harness as this message: do what it asks, and answer, as you would had it been written here."
+  ].join("\n");
+}
 function openingPrompt(parts) {
   const lines = [WORKER_STANDING_INSTRUCTIONS];
   if (parts.schema !== void 0) lines.push(schemaContract(parts.schema, "opening"));
@@ -21618,30 +21909,35 @@ function laterTurnPrompt(parts) {
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID as randomUUID4 } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { access as access2, mkdtemp as mkdtemp3, readFile as readFile9, readdir as readdir7, rm as rm5, writeFile as writeFile6 } from "node:fs/promises";
+import { access as access2, mkdtemp as mkdtemp3, readFile as readFile9, readdir as readdir7, readlink, rm as rm5, writeFile as writeFile6 } from "node:fs/promises";
 import { hostname as hostname3 } from "node:os";
-import path17 from "node:path";
+import path19 from "node:path";
+import { stripVTControlCharacters } from "node:util";
 
 // src/engine-resources.ts
 import { createHash as createHash3 } from "node:crypto";
-import { homedir as homedir3 } from "node:os";
-import path16 from "node:path";
+import { homedir as homedir4 } from "node:os";
+import path18 from "node:path";
 
 // src/engine-environment.ts
-import path15 from "node:path";
+import path17 from "node:path";
 var SANDBOXED_WORKSPACE_VARIABLE = "CLAUDE_CODE_SANDBOXED";
 function launchEnvironment(engine, declared, inherited = process.env) {
   const env = writtenEnvironment(engine, declared, inherited);
   if (engine === "claude") {
     env[SANDBOXED_WORKSPACE_VARIABLE] = "1";
     if (env.CLAUDE_CONFIG_DIR) {
-      env.CLAUDE_CONFIG_DIR = path15.resolve(env.CLAUDE_CONFIG_DIR.normalize("NFC"));
+      env.CLAUDE_CONFIG_DIR = path17.resolve(env.CLAUDE_CONFIG_DIR.normalize("NFC"));
     }
   }
   return env;
 }
+function launchEnvironmentReader(engine, declared) {
+  const inherited = { ...process.env };
+  return () => launchEnvironment(engine, declared, inherited);
+}
 function writtenEnvironment(engine, declared, inherited = process.env) {
-  return engine === "claude" ? { ...withoutRunScopedVariables(inherited), ...declared } : { ...inherited, ...declared };
+  return { ...engine === "claude" ? withoutRunScopedVariables(inherited) : inherited, ...readWorkerVariables(engine, declared) };
 }
 
 // src/engine-resources.ts
@@ -21653,8 +21949,8 @@ function codexResources(env) {
 function claudeResources(env) {
   const config = claudeConfigDirectory(env.worker, env.cwd);
   const uid = process.getuid?.() ?? 0;
-  const daemonRoot = env.worker.TERMUX_VERSION && env.worker.PREFIX ? path16.join(env.worker.PREFIX, "tmp") : "/tmp";
-  const daemon = path16.join(daemonRoot, `cc-daemon-${uid}`, createHash3("sha256").update(config).digest("hex").slice(0, 8));
+  const daemonRoot = env.worker.TERMUX_VERSION && env.worker.PREFIX ? path18.join(env.worker.PREFIX, "tmp") : "/tmp";
+  const daemon = path18.join(daemonRoot, `cc-daemon-${uid}`, createHash3("sha256").update(config).digest("hex").slice(0, 8));
   const homeLocation = env.written.CLAUDE_CONFIG_DIR ? declaredDirectory(readSetting("CLAUDE_CONFIG_DIR", env.written.CLAUDE_CONFIG_DIR, process.cwd())).location : defaultDirectory({ rule: "$HOME/.claude", movedBy: "CLAUDE_CONFIG_DIR" }, homeRoot(env.written, env.cwd), ".claude").location;
   const home = { path: config, location: homeLocation };
   const global = env.written.CLAUDE_CONFIG_DIR ? home : defaultDirectory({ rule: "$HOME (.claude.json)", movedBy: "CLAUDE_CONFIG_DIR" }, homeRoot(env.written, env.cwd));
@@ -21687,27 +21983,31 @@ function openCodeResources(env) {
     { owner: "opencode", role: "opencode scratch files", access: "create-entries", ...temporaryLocation(env.written, env.cwd, "", "opencode") }
   ];
 }
+function taskFilesRequirement(owner, env) {
+  return { owner, role: "task files", access: "create-entries", ...temporaryLocation(env.launcher, process.cwd(), "launcher ") };
+}
 function agyResources(env) {
   return [{
     owner: "agy",
     role: "Antigravity CLI home",
     access: "create-entries",
     ...defaultDirectory({ rule: "$HOME/.gemini/antigravity-cli", movedBy: "HOME" }, homeRoot(env.written, env.cwd), ".gemini", "antigravity-cli")
-  }];
+  }, taskFilesRequirement("agy", env)];
 }
 function zcodeResources(env) {
   const declared = env.written.ZCODE_DATA_BASE_DIR?.trim();
   const home = declared ? declaredDirectory(readSetting("ZCODE_DATA_BASE_DIR", declared, env.cwd), ".zcode") : defaultDirectory({ rule: "$HOME/.zcode", movedBy: "ZCODE_DATA_BASE_DIR" }, homeRoot(env.written, env.cwd), ".zcode");
   return [
     { owner: "zcode", role: "ZCode home", access: "create-entries", ...home },
-    { owner: "zcode", role: "ZCode scratch files", access: "create-entries", ...temporaryLocation(env.written, env.cwd) }
+    { owner: "zcode", role: "ZCode scratch files", access: "create-entries", ...temporaryLocation(env.written, env.cwd) },
+    taskFilesRequirement("zcode", env)
   ];
 }
 function claudeConfigDirectory(env, cwd) {
-  return path16.resolve(cwd, (env.CLAUDE_CONFIG_DIR || path16.join(homeOf(env), ".claude")).normalize("NFC"));
+  return path18.resolve(cwd, (env.CLAUDE_CONFIG_DIR || path18.join(homeOf(env), ".claude")).normalize("NFC"));
 }
 function claudeValveDirectory(env) {
-  return path16.resolve(env.TMUX_TMPDIR || "/tmp");
+  return path18.resolve(env.TMUX_TMPDIR || "/tmp");
 }
 function temporaryDirectory(env, cwd) {
   return temporaryLocation(env, cwd);
@@ -21726,23 +22026,24 @@ var ENGINE_RESOURCE_RESOLVERS = {
   zcode: zcodeResources
 };
 function engineResourceRequirements(engine, declared, cwd, launcher = process.env) {
+  const values = readWorkerVariables(engine, declared);
   return ENGINE_RESOURCE_RESOLVERS[engine]({
-    worker: launchEnvironment(engine, declared, launcher),
-    written: writtenEnvironment(engine, declared, launcher),
+    worker: launchEnvironment(engine, values, launcher),
+    written: writtenEnvironment(engine, values, launcher),
     launcher,
     cwd
   });
 }
 function homeRoot(env, base) {
-  return env.HOME ? readSetting("HOME", env.HOME, base) : homedir3();
+  return env.HOME ? readSetting("HOME", env.HOME, base) : homedir4();
 }
 function homeOf(env) {
-  return env.HOME !== void 0 && env.HOME.length > 0 ? env.HOME : homedir3();
+  return env.HOME !== void 0 && env.HOME.length > 0 ? env.HOME : homedir4();
 }
 
 // src/provider-capture.ts
 import { createServer as createServer2 } from "node:http";
-var CREDENTIAL_HEADERS = /* @__PURE__ */ new Set(["authorization", "proxy-authorization", "cookie", "x-api-key", "api-key"]);
+var CREDENTIAL_HEADERS = /* @__PURE__ */ new Set(["authorization", "proxy-authorization", "cookie", "x-api-key", "x-goog-api-key", "api-key"]);
 async function startCaptureProvider() {
   const captured = [];
   const server = createServer2((request, response) => {
@@ -21875,6 +22176,16 @@ var WORKER_MARKER_VARIABLE = "ENSEMBLE_CLAUDE_WORKER";
 var SETTINGS_DIR_PREFIX = "ensemble-claude-env-";
 var VALVE_DIR_PREFIX = "ensemble-claude-valve-";
 var VALVE_PANE_CAPTURE_TIMEOUT_MS = 2e3;
+var VALVE_ATTACHMENTS = 2;
+var PROMPT_EDITOR_CHECK_MS = 500;
+var PROMPT_EDITOR_FILE = /\/claude-prompt-[\w-]+\.md\b/;
+var PROMPT_EDITOR_OPEN = /Save and close the editor to continue…?/g;
+var TERMINAL_LENT = "\f";
+var PROMPT_EDITOR_NOTICE = /^ *((?:Couldn't open .+: |.+ (?:quit|closed) unexpectedly \().*?) *\n/gm;
+var PROMPT_EDITOR_NOTICE_WAIT_MS = 9e3;
+var NO_PROMPT_EDITOR = /^ *No editor is configured\. Set \$EDITOR or \$VISUAL\. *\n/m;
+var NO_PROMPT_EDITOR_GRACE_MS = 2e3;
+var UNSEEN_EDITOR_ACCOUNT = "an editor other than the one Ensemble set ends this way too when it stays open where Ensemble cannot see it: another terminal attaching to the session can cause that";
 var OWNER_FILENAME = "owner.json";
 var LEAN_START_FLAGS = ["--safe-mode"];
 var CLAUDE_ROSTER_ABSENCE_BOUND = 3;
@@ -21882,7 +22193,7 @@ var CLAUDE_ROSTER_LOSS_REASON = `the session is absent from ${CLAUDE_ROSTER_ABSE
 var ClaudeCliControlPlane = class {
   #claudeBin;
   #tmuxBin;
-  #projectsDir;
+  #declaredProjectsDir;
   #dispatchTimeoutMs;
   #reapGraceMs;
   #procDir;
@@ -21912,8 +22223,10 @@ var ClaudeCliControlPlane = class {
    * `-S` argument.
    */
   #valveSocketRoot;
-  #env;
-  #workerEnv;
+  #declared;
+  #inherited;
+  /** The launch environment as last read; null until a command needs it (`#readEnvironment`). */
+  #launchValues = null;
   /** The resolved hold scope every dispatched session inherits by its settings file; null for the shared scope. */
   #holdScope;
   /** Per-session settings directories, removed when the session stops. */
@@ -21934,11 +22247,10 @@ var ClaudeCliControlPlane = class {
   constructor(options = {}) {
     this.#claudeBin = options.claudeBin ?? "claude";
     this.#tmuxBin = options.tmuxBin ?? "tmux";
-    this.#workerEnv = options.workerEnv ?? {};
+    this.#declared = options.workerEnv ?? {};
+    this.#inherited = { ...process.env };
     this.#holdScope = options.holdScope === void 0 ? resolveHoldScope(void 0, process.env) : options.holdScope;
-    this.#env = launchEnvironment("claude", this.#workerEnv);
-    const configDir = claudeConfigDirectory(this.#env, process.cwd());
-    this.#projectsDir = options.projectsDir ?? path17.join(configDir, "projects");
+    this.#declaredProjectsDir = options.projectsDir;
     this.#dispatchTimeoutMs = options.dispatchTimeoutMs ?? 3e4;
     this.#commandBounds = options.commandBounds ?? DEFAULT_COMMAND_BOUNDS;
     this.#reclaimTimeoutMs = options.reclaimTimeoutMs ?? 3e4;
@@ -21957,6 +22269,22 @@ var ClaudeCliControlPlane = class {
       throw new RangeError("placementWatchIntervalMs must be an integer from 1 to 2147483647");
     }
     this.#onEvent = options.onEvent;
+  }
+  /**
+   * Reads the environment `claude` is launched with, declared values kept in
+   * files included, and keeps it. Each dispatch reads afresh. Every other
+   * command takes the last reading, so a key file that has gone cannot stop
+   * this control plane polling or stopping the sessions it already owns.
+   */
+  #readEnvironment() {
+    const workerEnv = readWorkerVariables("claude", this.#declared);
+    return this.#launchValues = { workerEnv, env: launchEnvironment("claude", workerEnv, this.#inherited) };
+  }
+  get #env() {
+    return (this.#launchValues ?? this.#readEnvironment()).env;
+  }
+  get #projectsDir() {
+    return this.#declaredProjectsDir ?? path19.join(claudeConfigDirectory(this.#env, process.cwd()), "projects");
   }
   /** How the session's process was last placed, or null before the roster has named a pid for it. */
   placementOf(handle) {
@@ -22065,6 +22393,7 @@ var ClaudeCliControlPlane = class {
     }
   }
   async #dispatch(options, signal) {
+    const { workerEnv } = this.#readEnvironment();
     const args = ["--bg", "--name", options.name, "--dangerously-skip-permissions"];
     if (options.model !== void 0) {
       args.push("--model", options.model);
@@ -22080,8 +22409,8 @@ var ClaudeCliControlPlane = class {
     }
     this.#orphanSweep ??= this.#sweepOrphanedSettingsDirs();
     await this.#orphanSweep;
-    const settingsDir = await this.#writeWorkerSettings(options.name, options.permissionDenyRules, options.settingsEnv);
-    args.push("--settings", path17.join(settingsDir, "settings.json"));
+    const settingsDir = await this.#writeWorkerSettings(options.name, workerEnv, options.permissionDenyRules, options.settingsEnv);
+    args.push("--settings", path19.join(settingsDir, "settings.json"));
     let registered = null;
     let candidate = null;
     const dispatch = { result: null };
@@ -22173,9 +22502,8 @@ var ClaudeCliControlPlane = class {
       openingStarted = true;
       const delivery = await controlCommandContext.run({ owner: this, signal }, () => this.steer(handle, options.prompt));
       if (!delivery.submitted) {
-        throw new ClaudeRegistrationTimeoutError(
-          `Claude opening submission failed for worker '${options.name}' in ${options.cwd}: ${delivery.reason}; ` + launchAccount(dispatch.result)
-        );
+        const account = `Claude opening submission failed for worker '${options.name}' in ${options.cwd}: ${delivery.reason}; ` + launchAccount(dispatch.result);
+        throw delivery.otherEditor === true ? new ClaudePromptEditorError(account) : new ClaudeRegistrationTimeoutError(account);
       }
       return acceptHandle(handle);
     } catch (error) {
@@ -22255,10 +22583,10 @@ var ClaudeCliControlPlane = class {
    * in its own mkdtemp directory (0o700 by construction, unguessable name)
    * and the file itself is 0o600.
    */
-  async #writeWorkerSettings(dispatchName, permissionDenyRules, stripEnv) {
+  async #writeWorkerSettings(dispatchName, workerEnv, permissionDenyRules, stripEnv) {
     const env = {
       ...this.#holdScope !== null ? { [HOLD_SCOPE_ENV]: this.#holdScope } : {},
-      ...this.#workerEnv,
+      ...workerEnv,
       ...stripEnv,
       [WORKER_MARKER_VARIABLE]: dispatchName
     };
@@ -22274,10 +22602,10 @@ var ClaudeCliControlPlane = class {
     };
     const owner = `${JSON.stringify(await captureProcessOwner(this.#procDir, hostname3()))}
 `;
-    const dir = await mkdtemp3(path17.join(temporaryDirectory(process.env, process.cwd()).path, `${SETTINGS_DIR_PREFIX}${dispatchName}-`));
+    const dir = await mkdtemp3(path19.join(temporaryDirectory(process.env, process.cwd()).path, `${SETTINGS_DIR_PREFIX}${dispatchName}-`));
     try {
-      await writeFile6(path17.join(dir, OWNER_FILENAME), owner, { mode: 384 });
-      await writeFile6(path17.join(dir, "settings.json"), `${JSON.stringify(settings)}
+      await writeFile6(path19.join(dir, OWNER_FILENAME), owner, { mode: 384 });
+      await writeFile6(path19.join(dir, "settings.json"), `${JSON.stringify(settings)}
 `, {
         mode: 384
       });
@@ -22316,9 +22644,9 @@ var ClaudeCliControlPlane = class {
       if (!entry.isDirectory() || !entry.name.startsWith(SETTINGS_DIR_PREFIX)) {
         continue;
       }
-      const dir = path17.join(root, entry.name);
+      const dir = path19.join(root, entry.name);
       try {
-        const owner = JSON.parse(await readFile9(path17.join(dir, OWNER_FILENAME), "utf8"));
+        const owner = JSON.parse(await readFile9(path19.join(dir, OWNER_FILENAME), "utf8"));
         if (owner !== null && typeof owner === "object" && await judgeOwnerGone(owner, this.#procDir, host) !== null) {
           await this.#removeSettingsDir(dir);
         }
@@ -22363,7 +22691,7 @@ var ClaudeCliControlPlane = class {
       return null;
     }
     for (const dir of projectDirs) {
-      const candidate = path17.join(this.#projectsDir, dir, filename);
+      const candidate = path19.join(this.#projectsDir, dir, filename);
       try {
         await access2(candidate);
         return candidate;
@@ -22388,68 +22716,84 @@ var ClaudeCliControlPlane = class {
     const valve = `ensemble-valve-${handle.id}-${this.#valveCounter}`;
     let socketDir;
     try {
-      socketDir = await mkdtemp3(path17.join(this.#valveSocketRoot, VALVE_DIR_PREFIX));
+      socketDir = await mkdtemp3(path19.join(this.#valveSocketRoot, VALVE_DIR_PREFIX));
     } catch (error) {
       const said = error instanceof Error ? error.message : String(error);
       return { submitted: false, reason: `valve socket directory failed: ${boundedEvidence(said)}` };
     }
-    const server = ["-S", path17.join(socketDir, "tmux.sock")];
+    const server = ["-S", path19.join(socketDir, "tmux.sock")];
     let submitAttempted = false;
     try {
-      const payload = path17.join(socketDir, "prompt.txt");
-      const editor = path17.join(socketDir, "editor.cjs");
-      const copied = path17.join(socketDir, "copied");
+      const payload = path19.join(socketDir, "prompt.txt");
+      const editor = path19.join(socketDir, "editor.cjs");
+      const copied = path19.join(socketDir, "copied");
+      const screen = path19.join(socketDir, "screen");
+      const record = () => this.#run(this.#tmuxBin, [
+        ...server,
+        "pipe-pane",
+        "-t",
+        valve,
+        tmuxShellCommand(`exec cat >> ${shellQuote(screen)}`)
+      ]);
       await writeFile6(editor, `#!${process.execPath}
         const fs = require("node:fs");
         fs.copyFileSync(${JSON.stringify(payload)}, process.argv.at(-1));
         fs.writeFileSync(${JSON.stringify(copied)}, "complete", { mode: 0o600 });
       `, { mode: 448 });
-      const created = await this.#launch(this.#tmuxBin, [
-        ...server,
-        "-f",
-        "/dev/null",
-        "new-session",
-        "-d",
-        "-s",
-        valve,
-        "--",
-        tmuxCommandArgument(this.#claudeBin),
-        "attach",
-        tmuxCommandArgument(handle.id)
-      ], { input: null, env: { ...this.#env, VISUAL: editor, EDITOR: editor } });
-      if (!created.ok) return refused("tmux new-session", created);
-      await delay(this.#valveAttachSettleMs, signal);
-      const copyDeadline = Date.now() + this.#valveDeliveryTimeoutMs;
-      const awaiting = status.waitingFor !== void 0 ? (await this.poll(handle)).waitingFor : void 0;
-      if (awaiting !== void 0) {
-        const cancelled = await this.#run(this.#tmuxBin, [...server, "send-keys", "-t", valve, "Escape"]);
-        if (!cancelled.ok) return refused("tmux send-keys (cancel input)", cancelled);
-        closure.closedInput = awaiting;
-        for (; ; ) {
-          const current2 = await this.poll(handle);
-          if (!current2.present) return { submitted: false, reason: "the session left the daemon's roster while cancelling input" };
-          if (current2.state !== "unknown" && current2.waitingFor === void 0) break;
-          if (Date.now() >= copyDeadline) {
-            return await this.#valveTimeout(server, valve, "blocked input did not clear", signal);
+      for (let attachment = 1; ; attachment += 1) {
+        const created = await this.#launch(this.#tmuxBin, [
+          ...server,
+          "-f",
+          "/dev/null",
+          "new-session",
+          "-d",
+          "-s",
+          valve,
+          "--",
+          tmuxCommandArgument(this.#claudeBin),
+          "attach",
+          tmuxCommandArgument(handle.id)
+        ], { input: null, env: { ...this.#env, VISUAL: editor, EDITOR: editor } });
+        if (!created.ok) return refused("tmux new-session", created);
+        if (attachment > 1) await record();
+        await delay(this.#valveAttachSettleMs, signal);
+        const copyDeadline = Date.now() + this.#valveDeliveryTimeoutMs;
+        if (attachment === 1) {
+          const awaiting = status.waitingFor !== void 0 ? (await this.poll(handle)).waitingFor : void 0;
+          if (awaiting !== void 0) {
+            const cancelled = await this.#run(this.#tmuxBin, [...server, "send-keys", "-t", valve, "Escape"]);
+            if (!cancelled.ok) return refused("tmux send-keys (cancel input)", cancelled);
+            closure.closedInput = awaiting;
+            for (; ; ) {
+              const current2 = await this.poll(handle);
+              if (!current2.present) return { submitted: false, reason: "the session left the daemon's roster while cancelling input" };
+              if (current2.state !== "unknown" && current2.waitingFor === void 0) break;
+              if (Date.now() >= copyDeadline) {
+                return await this.#valveTimeout(server, valve, "blocked input did not clear", signal);
+              }
+              await delay(50, signal);
+            }
           }
-          await delay(50, signal);
+          const sent = closure.closedInput !== void 0 && options.onInputClosed !== void 0 ? options.onInputClosed(closure.closedInput) : message;
+          await writeFile6(payload, sent, { mode: 384 });
         }
-      }
-      const sent = closure.closedInput !== void 0 && options.onInputClosed !== void 0 ? options.onInputClosed(closure.closedInput) : message;
-      await writeFile6(payload, sent, { mode: 384 });
-      const opened = await this.#run(this.#tmuxBin, [...server, "send-keys", "-t", valve, "C-g"]);
-      if (!opened.ok) return refused("tmux send-keys (editor)", opened);
-      for (; ; ) {
-        try {
-          await access2(copied);
-          break;
-        } catch (error) {
-          if (error.code !== "ENOENT") throw error;
+        const drafts = new Set((await this.#otherPromptEditors(handle, editor)).map(({ pid }) => pid));
+        if (attachment === 1) await record();
+        const drawnBefore = (await readFile9(screen).catch(() => Buffer.alloc(0))).length;
+        const opened = await this.#run(this.#tmuxBin, [...server, "send-keys", "-t", valve, "C-g"]);
+        if (!opened.ok) return refused("tmux send-keys (editor)", opened);
+        const found = await this.#awaitPromptCopy({ handle, editor, copied, screen, drawnBefore, drafts, deadline: copyDeadline }, signal);
+        if (found === "copied") break;
+        if (found === "timeout") {
+          const timedOut = await this.#valveTimeout(server, valve, "prompt editor did not finish copying", signal);
+          return timedOut.submitted ? timedOut : { ...timedOut, reason: `${timedOut.reason}; ${UNSEEN_EDITOR_ACCOUNT}` };
         }
-        if (Date.now() >= copyDeadline) {
-          return await this.#valveTimeout(server, valve, "prompt editor did not finish copying", signal);
+        const closed = await this.#closePromptEditors(handle, editor, drafts, signal);
+        if (!closed || attachment === VALVE_ATTACHMENTS) {
+          const notice = found.kind === "ended" ? await promptEditorNotice(screen, signal) : null;
+          return { submitted: false, otherEditor: true, reason: otherEditorAccount(found, notice, closed) };
         }
-        await delay(50, signal);
+        await this.#run(this.#tmuxBin, [...server, "kill-server"]);
       }
       await delay(this.#valveSubmitSettleMs, signal);
       submitAttempted = true;
@@ -22466,6 +22810,89 @@ var ClaudeCliControlPlane = class {
       await this.#run(this.#tmuxBin, [...server, "kill-server"], AbortSignal.timeout(this.#reclaimTimeoutMs));
       await rm5(socketDir, { recursive: true, force: true }).catch(() => void 0);
     }
+  }
+  /**
+   * Wait for the copy helper to say it ran. Claude Code opening another
+   * editor, coming back from one, or finding none to open, ends the wait at
+   * once: the helper is then never going to run. Without a readable proc
+   * filesystem an editor that stays open goes unseen and the wait runs to
+   * its deadline.
+   */
+  async #awaitPromptCopy(delivery, signal) {
+    let editorEnded = false;
+    let nextCheck = Date.now() + PROMPT_EDITOR_CHECK_MS;
+    const believeNotice = Date.now() + NO_PROMPT_EDITOR_GRACE_MS;
+    for (; ; ) {
+      try {
+        await access2(delivery.copied);
+        return "copied";
+      } catch (error) {
+        if (error.code !== "ENOENT") throw error;
+      }
+      if (editorEnded) return { kind: "ended" };
+      const now = Date.now();
+      if (now >= delivery.deadline) return "timeout";
+      if (now >= nextCheck) {
+        const other = (await this.#otherPromptEditors(delivery.handle, delivery.editor)).find(({ pid }) => !delivery.drafts.has(pid));
+        if (other !== void 0) return { kind: "open", command: other.command };
+        const drawn = await readFile9(delivery.screen).catch(() => Buffer.alloc(0));
+        const editor = promptEditorState(drawnText(drawn.subarray(delivery.drawnBefore)));
+        if (editor === "none" && now >= believeNotice && NO_PROMPT_EDITOR.test(drawnText(drawn))) return { kind: "none" };
+        nextCheck = Date.now() + PROMPT_EDITOR_CHECK_MS;
+        editorEnded = editor === "ended";
+        if (editorEnded) continue;
+      }
+      await delay(50, signal);
+    }
+  }
+  /**
+   * The session's processes that hold its prompt open in an editor other
+   * than the valve's copy helper: those that name the prompt file, and those
+   * that read the session's own terminal, which Claude Code lends to its
+   * editor and to nothing else it starts. A wrapper need not pass the file
+   * on, and an editor that leaves the terminal alone still names the file.
+   */
+  async #otherPromptEditors(handle, helper) {
+    const session = this.#placements.get(handle.sessionId)?.pid;
+    const terminal = session === void 0 ? null : await this.#terminalOf(session);
+    const commandOf = async (pid) => (await readFile9(path19.join(this.#procDir, String(pid), "cmdline"), "utf8").catch(() => "")).split("\0").join(" ").trim();
+    const own = session === void 0 ? "" : await commandOf(session);
+    const onTerminal = /* @__PURE__ */ new Set();
+    if (session !== void 0 && terminal !== null) {
+      for (const pid of await processTree(session, this.#procDir)) {
+        if (pid !== session && await this.#terminalOf(pid) === terminal) onTerminal.add(pid);
+      }
+    }
+    const editors = [];
+    for (const pid of /* @__PURE__ */ new Set([...await this.#findTaggedProcesses(handle.name), ...onTerminal])) {
+      const command = await commandOf(pid);
+      if (command === "" || command === own || command.includes(helper)) continue;
+      if (onTerminal.has(pid) || PROMPT_EDITOR_FILE.test(command)) editors.push({ pid, command });
+    }
+    return editors;
+  }
+  /** The terminal a process reads, or null where it reads none or cannot be inspected. */
+  async #terminalOf(pid) {
+    const input = await readlink(path19.join(this.#procDir, String(pid), "fd", "0")).catch(() => "");
+    return input.startsWith("/dev/pts/") ? input : null;
+  }
+  /** End the editors this delivery's Ctrl+G opened; whether none is left. */
+  async #closePromptEditors(handle, helper, drafts, signal) {
+    for (const kill of ["SIGTERM", "SIGKILL"]) {
+      const deadline = Date.now() + this.#reapGraceMs;
+      for (const { pid } of await this.#otherPromptEditors(handle, helper)) {
+        if (drafts.has(pid)) continue;
+        try {
+          process.kill(pid, kill);
+        } catch {
+        }
+      }
+      do {
+        if ((await this.#otherPromptEditors(handle, helper)).every(({ pid }) => drafts.has(pid))) return true;
+        await delay(50, signal);
+      } while (Date.now() < deadline);
+    }
+    return false;
   }
   async #valveTimeout(server, valve, wait, signal) {
     const timeout = AbortSignal.timeout(VALVE_PANE_CAPTURE_TIMEOUT_MS);
@@ -22600,14 +23027,14 @@ var ClaudeCliControlPlane = class {
     let directory = this.#heldAttachments.get(handle.sessionId);
     const name = `ensemble-held-${handle.id}`;
     if (directory !== void 0) {
-      const alive = await this.#run(this.#tmuxBin, ["-S", path17.join(directory, "tmux.sock"), "has-session", "-t", name], signal);
+      const alive = await this.#run(this.#tmuxBin, ["-S", path19.join(directory, "tmux.sock"), "has-session", "-t", name], signal);
       signal?.throwIfAborted();
       if (alive.ok) return;
       await this.#releaseHeldAttachment(handle);
     }
-    directory = await mkdtemp3(path17.join(this.#valveSocketRoot, VALVE_DIR_PREFIX));
+    directory = await mkdtemp3(path19.join(this.#valveSocketRoot, VALVE_DIR_PREFIX));
     this.#heldAttachments.set(handle.sessionId, directory);
-    const server = ["-S", path17.join(directory, "tmux.sock")];
+    const server = ["-S", path19.join(directory, "tmux.sock")];
     try {
       const created = await this.#launch(this.#tmuxBin, [
         ...server,
@@ -22632,7 +23059,7 @@ var ClaudeCliControlPlane = class {
     const directory = this.#heldAttachments.get(handle.sessionId);
     if (directory === void 0) return;
     this.#heldAttachments.delete(handle.sessionId);
-    await this.#run(this.#tmuxBin, ["-S", path17.join(directory, "tmux.sock"), "kill-server"], AbortSignal.timeout(this.#reclaimTimeoutMs));
+    await this.#run(this.#tmuxBin, ["-S", path19.join(directory, "tmux.sock"), "kill-server"], AbortSignal.timeout(this.#reclaimTimeoutMs));
     await rm5(directory, { recursive: true, force: true });
   }
   #operationSignal() {
@@ -22792,7 +23219,7 @@ var ClaudeCliControlPlane = class {
       }
       let environ;
       try {
-        environ = await readFile9(path17.join(this.#procDir, entry, "environ"), "utf8");
+        environ = await readFile9(path19.join(this.#procDir, entry, "environ"), "utf8");
       } catch {
         continue;
       }
@@ -22833,9 +23260,9 @@ var ClaudeCliControlPlane = class {
     return this.#launch(file, args, { input: null, ...signal !== void 0 ? { signal } : {} });
   }
   async #dispatchExecutable(cwd) {
-    if (this.#claudeBin.includes(path17.sep)) return path17.resolve(cwd, this.#claudeBin);
-    for (const directory of (this.#env.PATH ?? "/usr/bin:/bin").split(path17.delimiter)) {
-      const candidate = path17.resolve(cwd, directory, this.#claudeBin);
+    if (this.#claudeBin.includes(path19.sep)) return path19.resolve(cwd, this.#claudeBin);
+    for (const directory of (this.#env.PATH ?? "/usr/bin:/bin").split(path19.delimiter)) {
+      const candidate = path19.resolve(cwd, directory, this.#claudeBin);
       try {
         await access2(candidate);
         return candidate;
@@ -22897,11 +23324,41 @@ function refused(step, result) {
   const said = result.stderr.trim() || result.stdout.trim() || "exited without a message";
   return { submitted: false, reason: `${step} failed: ${boundedEvidence(said)}` };
 }
+var [MOVE_ALONG_LINE, MOVE_OFF_LINE, LEND_TERMINAL] = [/\x1b\[\d*[CG]/g, /\x1b\[[\d;]*[ABEFHdf]|\r/g, /\x1b\[\?2004l/g];
+function drawnText(recording) {
+  const moved = recording.toString("utf8").replace(MOVE_ALONG_LINE, " ").replace(MOVE_OFF_LINE, "\n").replace(LEND_TERMINAL, TERMINAL_LENT);
+  return stripVTControlCharacters(moved).replace(/ +/g, " ");
+}
+function promptEditorState(drawn) {
+  const line = [...drawn.matchAll(PROMPT_EDITOR_OPEN)].at(-1);
+  if (line === void 0) return "none";
+  const since = drawn.slice(line.index + line[0].length);
+  return !since.includes(TERMINAL_LENT) && /[^\s─].*\n/.test(since) ? "ended" : "open";
+}
+async function promptEditorNotice(screen, signal) {
+  const deadline = Date.now() + PROMPT_EDITOR_NOTICE_WAIT_MS;
+  for (; ; ) {
+    const drawn = await readFile9(screen).catch(() => Buffer.alloc(0));
+    const notice = [...drawnText(drawn).matchAll(PROMPT_EDITOR_NOTICE)].at(-1)?.[1];
+    if (notice !== void 0) return notice;
+    if (Date.now() >= deadline) return null;
+    await delay(PROMPT_EDITOR_CHECK_MS, signal);
+    signal?.throwIfAborted();
+  }
+}
+function otherEditorAccount(miss, notice, closed) {
+  const opened = miss.kind === "none" ? "Claude Code found no prompt editor to open, although Ensemble had set one" : miss.kind === "open" ? `Claude Code opened an editor other than the one Ensemble set for the prompt (${boundedEvidence(miss.command, 200)})` : "Claude Code came back from its prompt editor without the one Ensemble set having run " + (notice === null ? "(it gave no reason)" : `(it said: ${boundedEvidence(notice, 200)})`);
+  const tried = closed ? "and did so again when Ensemble attached to the session afresh" : "and Ensemble could not close it";
+  return `${opened}, ${tried}. Claude Code uses the editor of the terminal that attached to the session last, so another terminal attaching to it can cause this. With no other terminal attached, restarting Claude Code's daemon cleared it when it was last seen; a restart ends every background session the daemon serves`;
+}
 function launchAccount(result) {
   return `dispatch exit ${result.exitCode ?? "unknown"}, signal ${result.signal ?? "none"}; stdout: ${boundedEvidence(result.stdout.trim() || "(empty)")}; stderr: ${boundedEvidence(result.stderr.trim() || "(empty)")}`;
 }
 function tmuxCommandArgument(value) {
   return value.endsWith(";") ? value.slice(0, -1) + "\\;" : value;
+}
+function tmuxShellCommand(value) {
+  return value.replaceAll("#", "##").replaceAll("%", "%%");
 }
 function shellQuote(value) {
   return "'" + value.replaceAll("'", "'\\''") + "'";
@@ -22974,13 +23431,13 @@ var ClaudeEngineInvocation = class {
   /**
    * The turn's prompt as the session first accepted it: the opening prompt
    * its launch carried, preamble included, or the turn message the valve
-   * carried. A redelivery repeats this copy. Read only while `#turn` is
-   * `accepted`.
+   * carried, without any note of an earlier failure. A redelivery repeats
+   * this copy. Read only while `#turn` is `accepted`.
    */
   #acceptedTurnCopy = "";
   /** The submission the session accepted whose receipt has not verified, if any. Outlives the turn that made it. */
   #pending = null;
-  /** A message the valve refused before submission; the next attempt sends this exact copy. */
+  /** A message the valve refused before submission; the next attempt sends it again, a turn's with the failure it follows. */
   #refused = null;
   /** A differing receipt survives nudges until a fresh answer is requested. */
   #deliveryFailure = null;
@@ -23091,7 +23548,8 @@ var ClaudeEngineInvocation = class {
         const handle = this.#handle;
         const pending = this.#pending;
         const latest = await this.#readTranscript(handle, context);
-        const submission = { ...this.#refused, mark: latest.entries.length };
+        const mark = latest.entries.length;
+        const submission = this.#refused.turnMessage === void 0 ? { ...this.#refused, mark } : { ...this.#refused, ...turnMessageAfter(this.#refused.turnMessage, previousFailure), mark };
         fromIndex = submission.carriesTurn ? submission.mark : this.#collectionMark;
         const settled = !submission.carriesTurn && (endsInSyntheticReply(latest.entries, fromIndex) || turnComplete(latest.entries, fromIndex) && outstandingBackgroundTasks(latest.entries, fromIndex).length === 0);
         if (settled) this.#refused = null;
@@ -23120,7 +23578,7 @@ var ClaudeEngineInvocation = class {
           const before = this.#nativeLifeObserved ? await this.#readTranscript(held, context) : await this.#tryReadTranscript(held, context);
           fromIndex = before?.entries.length ?? 0;
           this.#requireValve(await this.#controlPlane.tmuxAvailable());
-          return await this.#sendTurnInSession(held, fromIndex, context);
+          return await this.#sendTurnInSession(held, previousFailure, fromIndex, context);
         }
       }
       const correcting = previousFailure !== void 0 && this.#handle !== null;
@@ -23248,7 +23706,13 @@ var ClaudeEngineInvocation = class {
       ...this.#options.lean === true ? { lean: true } : {}
     });
     this.#handle = handle;
-    const opening = { message: prompt, mark: 0, what: "the opening prompt", carriesTurn: true };
+    const opening = {
+      message: prompt,
+      turnMessage: this.#buildDispatchPrompt(void 0),
+      mark: 0,
+      what: "the opening prompt",
+      carriesTurn: true
+    };
     this.#accept(opening);
     this.#assertOpen();
     const transcript = await this.#runToCompletion(handle, 0, observers, opening);
@@ -23257,11 +23721,17 @@ var ClaudeEngineInvocation = class {
   /**
    * Put the turn's prompt into the held session and collect its reply. The
    * first submission is the prompt itself; once a submission of it has been
-   * accepted without a verified receipt, what goes is the redelivery.
+   * accepted without a verified receipt, what goes is the redelivery. A
+   * retry names the failure it follows after either.
    */
-  async #sendTurnInSession(handle, fromIndex, observers) {
-    const message = this.#turn === "accepted" ? this.#redeliveryMessage() : this.#buildTurnMessage();
-    await this.#deliver(handle, { message, mark: fromIndex, what: "the follow-up turn", carriesTurn: true }, observers);
+  async #sendTurnInSession(handle, previousFailure, fromIndex, observers) {
+    const turnMessage = this.#turn === "accepted" ? this.#redeliveryMessage() : this.#buildTurnMessage();
+    await this.#deliver(handle, {
+      ...turnMessageAfter(turnMessage, previousFailure),
+      mark: fromIndex,
+      what: "the follow-up turn",
+      carriesTurn: true
+    }, observers);
     const transcript = await this.#runToCompletion(handle, fromIndex, observers);
     return this.#buildResult(handle, transcript, fromIndex);
   }
@@ -23305,7 +23775,7 @@ var ClaudeEngineInvocation = class {
     }
     this.#refused = null;
     const sent = { ...submission, message: textFor(closedInput) };
-    this.#accept(sent, submission.message);
+    this.#accept(sent);
     await this.#requireReceipt(handle, sent, observers);
   }
   /**
@@ -23314,11 +23784,11 @@ var ClaudeEngineInvocation = class {
    * may be running a turn on it, and nothing else is sent until its receipt
    * has been judged.
    */
-  #accept(submission, turnCopy = submission.message) {
+  #accept(submission) {
     this.#pending = { ...submission, answersTurn: true };
     if (submission.carriesTurn) {
       if (this.#turn === "unsent") {
-        this.#acceptedTurnCopy = turnCopy;
+        this.#acceptedTurnCopy = submission.turnMessage ?? submission.message;
       }
       this.#turn = "accepted";
       this.#deliveryFailure = null;
@@ -23773,13 +24243,13 @@ var ClaudeEngineInvocation = class {
     };
   }
   async #readTranscript(handle, observers) {
-    const path23 = await this.#controlPlane.transcriptPath(handle);
-    if (path23 === null) {
+    const path29 = await this.#controlPlane.transcriptPath(handle);
+    if (path29 === null) {
       throw new ClaudeTranscriptError(`no transcript found for session ${handle.sessionId}`);
     }
-    const transcript = await readTranscriptFile(path23);
+    const transcript = await readTranscriptFile(path29);
     try {
-      observers?.onTranscriptPath?.(path23);
+      observers?.onTranscriptPath?.(path29);
     } catch {
     }
     return transcript;
@@ -23975,6 +24445,11 @@ var ClaudeEngineInvocation = class {
     return `${this.#namePrefix}-${dispatchCounter}-${randomUUID5().slice(0, 8)}`;
   }
 };
+function turnMessageAfter(turnMessage, failure) {
+  return { message: failure === void 0 ? turnMessage : `${turnMessage}
+
+${previousFailureNotice(failure)}`, turnMessage };
+}
 var BLOCKED_NUDGE = "You appear to be waiting for input. Proceed autonomously without asking \u2014 make a reasonable decision, complete the task, and output your final answer.";
 function closedPromptAccount(closedInput) {
   return `Ensemble closed a prompt you were waiting on (Claude Code reported it as waiting for: ${closedInput}), because nobody is present to answer prompts in this session. Nobody refused the action: a tool result saying the user doesn't want to proceed came from that close, not from a person.`;
@@ -24038,6 +24513,9 @@ function claudeAttemptFailure(error) {
   }
   if (error instanceof ClaudeRegistrationTimeoutError) {
     return { kind: "claude-registration-timeout", message: error.message };
+  }
+  if (error instanceof ClaudePromptEditorError) {
+    return { kind: "claude-prompt-editor", message: error.message };
   }
   if (error instanceof ClaudeBlockedError) {
     return { kind: "claude-blocked", message: error.message };
@@ -24104,11 +24582,55 @@ function delay2(ms, signal, abortError) {
 }
 
 // src/engines.ts
-import { randomUUID as randomUUID8 } from "node:crypto";
+import { randomUUID as randomUUID11 } from "node:crypto";
 
 // src/app-server.ts
-import { spawn as spawn3 } from "node:child_process";
+import { randomUUID as randomUUID6 } from "node:crypto";
+import { spawn as spawn4 } from "node:child_process";
 import { createInterface } from "node:readline";
+
+// src/retry-promises.ts
+var DEFAULT_RETRY_PROMISE_SILENCE_TIMEOUT_MS = 15 * 60 * 1e3;
+var RetryPromiseWatch = class {
+  #bounds;
+  #onBroken;
+  #consecutive = 0;
+  #silence;
+  /** `onBroken` hears how the bounds were broken, worded to follow the command's name. */
+  constructor(bounds, onBroken) {
+    this.#bounds = bounds;
+    this.#onBroken = onBroken;
+  }
+  /** Any output at all: the clock measures silence, so it starts again. */
+  observeOutput() {
+    if (this.#silence !== void 0) this.#startSilence();
+  }
+  observeLine(line) {
+    const sign = this.#bounds.readLine(line);
+    if (sign === null) return;
+    if (sign === "progress") {
+      this.clear();
+      this.#consecutive = 0;
+      return;
+    }
+    this.#consecutive += 1;
+    if (this.#consecutive > this.#bounds.maxConsecutive) {
+      this.clear();
+      this.#onBroken(`promised ${this.#consecutive} retries in a row without progress`);
+      return;
+    }
+    this.#startSilence();
+  }
+  #startSilence() {
+    clearTimeout(this.#silence);
+    const { silenceTimeoutMs } = this.#bounds;
+    this.#silence = setTimeout(() => this.#onBroken(`was silent for ${silenceTimeoutMs}ms after a promised retry`), silenceTimeoutMs);
+  }
+  clear() {
+    clearTimeout(this.#silence);
+    this.#silence = void 0;
+  }
+};
 
 // src/bounded-line-reader.ts
 function readBoundedLines(stream, options) {
@@ -24185,7 +24707,6 @@ function readBoundedLines(stream, options) {
 
 // src/app-server.ts
 var MAX_CONSECUTIVE_APP_SERVER_RETRY_PROMISES = 5;
-var DEFAULT_RETRY_PROMISE_SILENCE_TIMEOUT_MS = 15 * 60 * 1e3;
 var DEFAULT_FIRST_OUTPUT_TIMEOUT_MS = 15 * 60 * 1e3;
 var STDOUT_CLOSE_EXIT_GRACE_MS = 50;
 var STDIN_CLOSE_EXIT_GRACE_MS = 500;
@@ -24236,6 +24757,10 @@ var LazyCodexAppServerTransport = class {
   async listSkills(cwd) {
     const transport = await this.#transport();
     return transport.listSkills(cwd);
+  }
+  async readThreadAgentSettings(threadId, cwd) {
+    const transport = await this.#transport();
+    return transport.readThreadAgentSettings(threadId, cwd);
   }
   async runTurn(threadId, prompt, options) {
     const transport = await this.#transport();
@@ -24294,6 +24819,8 @@ var CodexAppServerTransport = class _CodexAppServerTransport {
   #pending = /* @__PURE__ */ new Map();
   #turns = /* @__PURE__ */ new Map();
   #transcripts = /* @__PURE__ */ new Map();
+  /** Each worker directory's skill names as last settled, or the first discovery still settling them. */
+  #settledSkills = /* @__PURE__ */ new Map();
   /**
    * Each open thread's served identity as its `thread/start` answer reported
    * it — the model and reasoning effort the thread runs at for its whole
@@ -24323,7 +24850,7 @@ var CodexAppServerTransport = class _CodexAppServerTransport {
     this.#skillDiscoveryStabilityIntervalMs = options.skillDiscoveryStabilityIntervalMs ?? SKILL_DISCOVERY_STABILITY_INTERVAL_MS;
     this.#skillDiscoveryDeadlineMs = options.skillDiscoveryDeadlineMs ?? SKILL_DISCOVERY_DEADLINE_MS;
     this.#onEvent = options.onEvent;
-    this.#process = spawn3(options.codexBin, ["app-server"], {
+    this.#process = spawn4(options.codexBin, ["app-server"], {
       cwd: options.cwd,
       stdio: ["pipe", "pipe", "pipe"],
       env: launchEnvironment("codex", options.workerEnv)
@@ -24449,38 +24976,42 @@ var CodexAppServerTransport = class _CodexAppServerTransport {
     };
   }
   async listModels() {
+    return (await this.#requestEveryPage("model/list", { includeHidden: true })).map((entry) => {
+      const model = asJsonObject(entry);
+      const name = model?.model;
+      const efforts = model?.supportedReasoningEfforts;
+      if (typeof name !== "string" || name.length === 0 || !Array.isArray(efforts)) {
+        throw new AppServerRequestError("model/list", {
+          code: "invalid_response",
+          message: "a model entry omitted its name or its supported reasoning efforts"
+        });
+      }
+      return {
+        model: name,
+        isDefault: model?.isDefault === true,
+        supportedReasoningEfforts: efforts.map((effort) => asJsonObject(effort)?.reasoningEffort).filter((effort) => typeof effort === "string" && effort.length > 0)
+      };
+    });
+  }
+  /** Every entry of a listing the app-server serves in cursor-linked pages. */
+  async #requestEveryPage(method, params) {
     const listed = [];
     const cursors = /* @__PURE__ */ new Set();
     let cursor = null;
     do {
-      const result = asJsonObject(await this.#request("model/list", { includeHidden: true, ...cursor !== null ? { cursor } : {} }));
+      const result = asJsonObject(await this.#request(method, { ...params, ...cursor !== null ? { cursor } : {} }));
       const entries = result?.data;
       if (!Array.isArray(entries)) {
-        throw new AppServerRequestError("model/list", {
+        throw new AppServerRequestError(method, {
           code: "invalid_response",
-          message: "response omitted the model entries"
+          message: "response omitted the listed entries"
         });
       }
-      for (const entry of entries) {
-        const model = asJsonObject(entry);
-        const name = model?.model;
-        const efforts = model?.supportedReasoningEfforts;
-        if (typeof name !== "string" || name.length === 0 || !Array.isArray(efforts)) {
-          throw new AppServerRequestError("model/list", {
-            code: "invalid_response",
-            message: "a model entry omitted its name or its supported reasoning efforts"
-          });
-        }
-        listed.push({
-          model: name,
-          isDefault: model?.isDefault === true,
-          supportedReasoningEfforts: efforts.map((effort) => asJsonObject(effort)?.reasoningEffort).filter((effort) => typeof effort === "string" && effort.length > 0)
-        });
-      }
+      listed.push(...entries);
       const next = result?.nextCursor;
       cursor = typeof next === "string" && next.length > 0 ? next : null;
       if (cursor !== null && cursors.has(cursor)) {
-        throw new AppServerRequestError("model/list", {
+        throw new AppServerRequestError(method, {
           code: "invalid_response",
           message: `pagination repeated the cursor ${JSON.stringify(cursor)}`
         });
@@ -24491,13 +25022,57 @@ var CodexAppServerTransport = class _CodexAppServerTransport {
     } while (cursor !== null);
     return listed;
   }
+  async readThreadAgentSettings(threadId, cwd = this.cwd) {
+    const [features, configuration] = await Promise.all([
+      this.#requestEveryPage("experimentalFeature/list", { threadId }),
+      this.#request("config/read", { cwd })
+    ]);
+    const multiAgentV2 = features.map(asJsonObject).find((feature) => feature?.name === "multi_agent_v2")?.enabled;
+    const result = asJsonObject(configuration);
+    const config = asJsonObject(result?.config);
+    if (config === null) {
+      throw new AppServerRequestError("config/read", {
+        code: "invalid_response",
+        message: "response omitted the configuration"
+      });
+    }
+    const agentsEnabled = asJsonObject(config.agents)?.enabled;
+    const layer = asJsonObject(asJsonObject(asJsonObject(result?.origins)?.["agents.enabled"])?.name)?.type;
+    return {
+      multiAgentV2: typeof multiAgentV2 === "boolean" ? multiAgentV2 : null,
+      agentsEnabled: typeof agentsEnabled === "boolean" ? { value: agentsEnabled, layer: typeof layer === "string" ? layer : null } : null
+    };
+  }
+  /**
+   * The first call for a directory waits for Codex's own discovery to
+   * settle. A later one lists the skills once more, so one added during the
+   * run is in its answer, and waits only where that listing holds a new name.
+   */
   async listSkills(cwd = this.cwd) {
+    const settling = this.#settledSkills.get(cwd);
+    if (settling === void 0) {
+      const first = this.#settleSkills(cwd);
+      this.#settledSkills.set(cwd, first);
+      first.catch(() => this.#settledSkills.delete(cwd));
+      return first;
+    }
+    const names = await this.#settleSkills(cwd, await settling);
+    this.#settledSkills.set(cwd, Promise.resolve(names));
+    return names;
+  }
+  /**
+   * Samples the skill listing until it settles. `known` is a set that has
+   * already settled: its names stay in the answer whatever a sample omits,
+   * and a sample adding none settles at once.
+   */
+  async #settleSkills(cwd, known) {
     const startedAt = Date.now();
-    let previousNames;
-    let observedExpansion = false;
+    let previousNames = known;
+    let observedExpansion = known !== void 0;
     let unchangedSinceFirstSample = true;
     for (let attempt = 1; attempt <= MAX_SKILL_DISCOVERY_ATTEMPTS; attempt += 1) {
-      const names = await this.#listSkillsOnce(cwd);
+      const listed = await this.#listSkillsOnce(cwd);
+      const names = known === void 0 ? listed : [.../* @__PURE__ */ new Set([...known, ...listed])].sort();
       if (observedExpansion && previousNames !== void 0 && sameStrings(previousNames, names)) {
         return names;
       }
@@ -24571,6 +25146,8 @@ var CodexAppServerTransport = class _CodexAppServerTransport {
       });
     }
     const state = this.#createTurnState(threadId, options.timeoutMs, options.onFirstOutput);
+    state.onPromptRecorded = options.onPromptRecorded;
+    state.promptId = options.onPromptRecorded === void 0 ? void 0 : randomUUID6();
     state.onTranscriptEvent = options.onTranscriptEvent;
     state.progress = options;
     this.#reportTurnIdentity(threadId, state);
@@ -24591,6 +25168,9 @@ var CodexAppServerTransport = class _CodexAppServerTransport {
       }
       if (options.model !== void 0) {
         params.model = options.model;
+      }
+      if (state.promptId !== void 0) {
+        params.clientUserMessageId = state.promptId;
       }
       this.#appendTranscript(threadId, {
         direction: "client",
@@ -24884,6 +25464,12 @@ var CodexAppServerTransport = class _CodexAppServerTransport {
       if (itemType === "agentMessage" && typeof item?.text === "string") {
         turn.itemText = item.text;
         if (speaksForTurn) turn.whitespace.observeText(item.text);
+      }
+      if (itemType === "userMessage" && turn.promptId !== void 0 && item?.clientId === turn.promptId) {
+        try {
+          turn.onPromptRecorded?.();
+        } catch {
+        }
       }
       return;
     }
@@ -25207,6 +25793,8 @@ var CodexAppServerTransport = class _CodexAppServerTransport {
       firstOutputSeen: false,
       progress: {},
       onFirstOutput,
+      onPromptRecorded: void 0,
+      promptId: void 0,
       onTranscriptEvent: void 0,
       completedAt: null,
       deltaText: "",
@@ -25520,7 +26108,7 @@ var ClaudeStripPreparer = class {
     } catch (error) {
       if (this.#abort.signal.aborted) throw new EngineShutdownError("claude");
       if (error instanceof CapabilityStripUnsupportedError || error instanceof SubstrateRefusedError) throw error;
-      if (error instanceof ClaudeRegistrationTimeoutError) {
+      if (error instanceof ClaudeRegistrationTimeoutError || error instanceof ClaudePromptEditorError) {
         throw new ClaudeDispatchError(`Claude tool-surface probe failed to register or submit: ${error.message}`, { cause: error });
       }
       if (signal.aborted) {
@@ -25534,6 +26122,66 @@ var ClaudeStripPreparer = class {
     }
   }
 };
+
+// src/codex-strip.ts
+async function codexStripOverlay(strip, transport, cwd) {
+  const strippedAgents = strip?.includes("agents") === true;
+  const strippedSkills = strip?.includes("skills") === true;
+  if (!strippedAgents && !strippedSkills) {
+    return void 0;
+  }
+  return {
+    // Codex ignores agents.enabled=false while its multi_agent_v2 feature is
+    // on, so the overlay also turns off a feature the operator may have set.
+    ...strippedAgents ? { agents: { enabled: false }, features: { multi_agent_v2: false } } : {},
+    ...strippedSkills ? {
+      skills: {
+        bundled: { enabled: false },
+        config: (await installedSkillNames(transport, cwd)).map((name) => ({ name, enabled: false }))
+      }
+    } : {}
+  };
+}
+async function installedSkillNames(transport, cwd) {
+  if (transport.listSkills === void 0) {
+    throw new CapabilityStripUnsupportedError(
+      "codex",
+      "skills",
+      "the transport cannot retrieve the app-server's stabilised skill discovery result"
+    );
+  }
+  return transport.listSkills(cwd);
+}
+var LAYERS_BELOW_THREAD_OVERLAY = /* @__PURE__ */ new Set([
+  "packagedDefaults",
+  "mdm",
+  "system",
+  "enterpriseManaged",
+  "user",
+  "project",
+  "sessionFlags"
+]);
+async function requireAgentToolsWithheld(strip, transport, threadId, cwd) {
+  if (strip?.includes("agents") !== true) {
+    return;
+  }
+  const retained = transport.readThreadAgentSettings === void 0 ? "the transport cannot read back a started thread's agent settings" : agentToolsRetainedBy(await transport.readThreadAgentSettings(threadId, cwd));
+  if (retained !== null) {
+    throw new CapabilityStripUnsupportedError("codex", "agents", retained);
+  }
+}
+function agentToolsRetainedBy({ multiAgentV2, agentsEnabled }) {
+  if (multiAgentV2 === null) {
+    return "Codex does not report whether the started thread has its multi_agent_v2 feature";
+  }
+  if (multiAgentV2) {
+    return "Codex reports its multi_agent_v2 feature still on for the started thread, which keeps the agent tools; a managed Codex configuration (requirements.toml or managed_config.toml) can hold it on";
+  }
+  if (agentsEnabled?.value === true && !LAYERS_BELOW_THREAD_OVERLAY.has(agentsEnabled.layer ?? "")) {
+    return `Codex's configuration sets agents.enabled to true in a layer that outranks the thread's own settings (${agentsEnabled.layer ?? "one Codex does not name"}), which keeps the agent tools`;
+  }
+  return null;
+}
 
 // src/acp-client.ts
 import { createInterface as createInterface2 } from "node:readline";
@@ -25988,6 +26636,680 @@ function asObject(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? value : null;
 }
 
+// src/agy-strip-preparation.ts
+import { randomUUID as randomUUID8 } from "node:crypto";
+import { renameSync, writeFileSync } from "node:fs";
+import { chmod, mkdir as mkdir7, mkdtemp as mkdtemp4, readdir as readdir8, rm as rm6, writeFile as writeFile7 } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path21 from "node:path";
+import { setTimeout as delay3 } from "node:timers/promises";
+
+// src/agy-conversation-record.ts
+import { readFile as readFile10 } from "node:fs/promises";
+import { homedir as homedir5 } from "node:os";
+import path20 from "node:path";
+var AGY_USER_REQUEST_BYTES = 192e3;
+function agyHome(env, cwd) {
+  const home = env.HOME !== void 0 && env.HOME.length > 0 ? path20.resolve(cwd, env.HOME) : homedir5();
+  return path20.join(home, ".gemini", "antigravity-cli");
+}
+function agyConversationRecordPath(env, cwd, sessionId) {
+  return path20.join(agyHome(env, cwd), "brain", sessionId, ".system_generated", "logs", "transcript_full.jsonl");
+}
+var CUT_MARK = /\n<truncated (\d+) bytes>(?=\n)/g;
+function cutOfUserInput(content) {
+  const mark = [...content.matchAll(CUT_MARK)].at(-1);
+  if (mark === void 0 || content.lastIndexOf("</") > mark.index) return null;
+  return { keptBytes: Buffer.byteLength(content.slice(0, mark.index), "utf8"), cutBytes: Number(mark[1]) };
+}
+var REQUEST_OPENS = "<USER_REQUEST>\n";
+var REQUEST_CLOSES = "\n</USER_REQUEST>";
+function wholeUserInput(content) {
+  const end = content.lastIndexOf(REQUEST_CLOSES);
+  if (!content.startsWith(REQUEST_OPENS) || end < REQUEST_OPENS.length || cutOfUserInput(content) !== null) return null;
+  return content.slice(REQUEST_OPENS.length, end);
+}
+async function readAgyConversationRecord(record, judged, sent = null) {
+  let text;
+  try {
+    text = await readFile10(record, "utf8");
+  } catch {
+    return { steps: judged, cut: null, received: false, modelMessage: null };
+  }
+  const complete = text.slice(0, text.lastIndexOf("\n") + 1);
+  const lines = complete.split("\n").filter((line) => line.trim().length > 0);
+  let cut = null;
+  let copies = 0;
+  let modelMessage = null;
+  for (const [index, line] of lines.entries()) {
+    if (index < judged && sent === null) continue;
+    let step;
+    try {
+      step = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (typeof step !== "object" || step === null) continue;
+    const { type, content } = step;
+    if (typeof content !== "string") continue;
+    if (type === "USER_INPUT" && sent !== null && wholeUserInput(content) === sent.text) copies += 1;
+    if (index < judged) continue;
+    if (type === "PLANNER_RESPONSE") modelMessage = content;
+    if (type !== "USER_INPUT" || cut !== null) continue;
+    const found = cutOfUserInput(content);
+    if (found !== null) cut = { ...found, record };
+  }
+  return { steps: Math.max(judged, lines.length), cut, received: sent !== null && copies >= sent.sends, modelMessage };
+}
+var AGENT_STARTED = /^Created At: .*\nCompleted At: .*\n(?:Created the following subagent:\s*\{\s*"conversationId":\s*|\{"status":"added",.*?"conversation_id":\s*)"([\w-]+)"/;
+var WORKFLOW_ENDED = /^(?:Workflow ".*" completed\.|Encountered error in tool execution: workflow execution failed)/m;
+var COPY_ENDS = /\n<SYSTEM_MESSAGE>\nYou are @\S+\. Everything before this turn is @\S+'s memory, copied when you were started/;
+var WORKFLOW_AGENT = /^- \[agent:[^\]]*\] (?=.{0,60}?: \w+ \(([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\)(.*))(?=.{0,60}: \w+ \(([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\))/gmu;
+var JSON_ANSWER = /^: (?:[\d{}[\]:,.-]|\d[eE]\+?|true|false|null|[a-z]+\.{3}$|"(?:[^"\\]|\\.)*(?:"|\\?\.{3}$))*$/u;
+async function readAgyModelCalls(record) {
+  let text;
+  try {
+    text = await readFile10(record, "utf8");
+  } catch (error) {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  }
+  const calls = { responses: [], ended: null, followedUp: false, started: [] };
+  let after = -1;
+  for (const line of text.slice(0, text.lastIndexOf("\n") + 1).split("\n")) {
+    let step;
+    try {
+      step = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (typeof step !== "object" || step === null) continue;
+    const { type, content, step_index: at2, tool_calls: tools } = step;
+    if (type === "USER_INPUT" && typeof at2 === "number") {
+      after = at2;
+      calls.ended = null;
+    }
+    if (type === "SYSTEM_MESSAGE") calls.followedUp = true;
+    if (type === "PLANNER_RESPONSE" && typeof at2 === "number") {
+      calls.responses.push({ step: at2, after });
+      after = at2;
+      if (!Array.isArray(tools) || tools.length === 0) {
+        calls.ended = at2;
+        calls.followedUp = false;
+      } else if (!calls.followedUp) {
+        calls.ended = null;
+      }
+    } else if ((type === "GENERIC" || type === "SYSTEM_MESSAGE") && typeof content === "string") {
+      const agent = type === "GENERIC" ? AGENT_STARTED.exec(content) : null;
+      if (agent !== null) calls.started.push(agent[1]);
+      if (type === "SYSTEM_MESSAGE" && COPY_ENDS.test(content)) calls.responses = [];
+      if (WORKFLOW_ENDED.test(content)) calls.started.push(...[...content.matchAll(WORKFLOW_AGENT)].map(([, first, rest, last]) => JSON_ANSWER.test(rest) ? first : last));
+    }
+  }
+  return calls;
+}
+
+// src/agy-turn-gate.ts
+import { randomUUID as randomUUID7 } from "node:crypto";
+import net from "node:net";
+var PASS_VARIABLE = "AGY_TURN_GATE";
+var ANSWER_MS = 9e4;
+var HOOK_TIMEOUT_S = 120;
+var HOOK_SCRIPT = `import net from "node:net";
+let answer = { terminationBehavior: "terminate" };
+try {
+  let input = "";
+  for await (const chunk of process.stdin) input += chunk;
+  const { invocationNum, initialNumSteps, conversationId, cwd, workspacePaths } = JSON.parse(input);
+  if (invocationNum > 0) answer = {};
+  const [port, pass] = process.env.${PASS_VARIABLE}.split(":");
+  const socket = net.connect(Number(port), "127.0.0.1");
+  socket.setTimeout(${ANSWER_MS}, () => socket.destroy(new Error("no answer")));
+  const workspaces = [cwd, ...(workspacePaths ?? [])].filter((directory) => typeof directory === "string");
+  const call = { conversation: conversationId, invocation: invocationNum, steps: initialNumSteps, workspaces };
+  socket.write(JSON.stringify({ pass, ...call }) + "\\n");
+  let reply = "";
+  for await (const chunk of socket) reply += chunk;
+  if (reply === "go") answer = {};
+} catch {
+  // Nobody answered, so a turn that was starting stops.
+}
+process.stdout.write(JSON.stringify(answer) + "\\n");
+`;
+function gateHook(scriptPath) {
+  const command = [process.execPath, scriptPath].map((word) => `'${word.replaceAll("'", "'\\''")}'`).join(" ");
+  return {
+    script: HOOK_SCRIPT,
+    hooks: JSON.stringify({ "ensemble-turn-gate": { PreInvocation: [{ type: "command", command, timeout: HOOK_TIMEOUT_S }] } })
+  };
+}
+var AgyTurnGate = class {
+  /** Each pass's judge. */
+  #judges = /* @__PURE__ */ new Map();
+  #sockets = /* @__PURE__ */ new Set();
+  #listening = null;
+  async admit(judge) {
+    const { port } = (await (this.#listening ??= this.#listen())).address();
+    const pass = randomUUID7();
+    this.#judges.set(pass, judge);
+    return { env: { [PASS_VARIABLE]: `${port}:${pass}` }, close: () => {
+      this.#judges.delete(pass);
+    } };
+  }
+  async close() {
+    this.#judges.clear();
+    const server = await this.#listening?.catch(() => void 0);
+    if (server === void 0) return;
+    const closed = new Promise((resolve) => server.close(() => resolve()));
+    for (const socket of this.#sockets) socket.destroy();
+    await closed;
+  }
+  async #listen() {
+    const server = net.createServer((socket) => this.#serve(socket));
+    await new Promise((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(0, "127.0.0.1", resolve);
+    }).catch((error) => {
+      this.#listening = null;
+      throw error;
+    });
+    server.unref();
+    return server;
+  }
+  #serve(socket) {
+    this.#sockets.add(socket);
+    const gone = new AbortController();
+    let answered = false;
+    socket.on("close", () => {
+      this.#sockets.delete(socket);
+      if (!answered) gone.abort();
+    });
+    socket.on("error", () => void 0);
+    socket.setEncoding("utf8");
+    let question = "";
+    socket.on("data", (chunk) => {
+      const complete = question.includes("\n");
+      question += chunk;
+      if (!complete && question.includes("\n")) {
+        void this.#answer(question, gone.signal).then((go) => {
+          answered = true;
+          socket.end(go ? "go" : "stop");
+        });
+      }
+    });
+  }
+  async #answer(question, gone) {
+    try {
+      const { pass, ...call } = JSON.parse(question);
+      return await this.#judges.get(pass)?.(call, gone) ?? false;
+    } catch {
+      return false;
+    }
+  }
+};
+
+// src/agy-strip-preparation.ts
+var AGENT_TOOLS = ["invoke_subagent", "define_subagent", "manage_subagents", "send_message", "run_workflow", "swarm", "browser_subagent"];
+var KEPT_TOOLS = ["read_file", "run_command", "manage_task", "update_steps", "schedule", "write_file", "edit_file", "search_web", "ask_question"];
+var DEFAULT_TIMEOUT_MS2 = 6e4;
+function customisationArgs(customisation, workspaces = []) {
+  if (customisation === void 0) return [];
+  return [
+    ...customisation.agent === null ? [] : ["--agent", customisation.agent],
+    ...[customisation.directory, ...workspaces].flatMap((directory) => ["--add-dir", directory])
+  ];
+}
+function isPreparedAgyStrip(prepared) {
+  return prepared?.engine === "agy" && "customisation" in prepared;
+}
+function agyPromptSurface(requests) {
+  for (const { body } of requests) {
+    const { tools, systemInstruction } = body ?? {};
+    if (!Array.isArray(tools)) continue;
+    const names = tools.flatMap((tool) => tool.functionDeclarations ?? []).map(({ name }) => name).filter((name) => typeof name === "string");
+    if (names.length === 0) continue;
+    const system = (systemInstruction?.parts ?? []).map(({ text }) => typeof text === "string" ? text : "").join("\n");
+    const section = /^<skills>$([\s\S]*?)^<\/skills>$/m.exec(system);
+    return {
+      tools: names,
+      skillDirectories: [...(section?.[1] ?? "").matchAll(/^- .*? \((.+)\/SKILL\.md\):/gm)].map((match) => match[1]),
+      listsSkills: /^<skills>$/m.test(system)
+    };
+  }
+  return null;
+}
+var RECORD_MS = 1e3;
+var AgyStripGuard = class {
+  #excluded;
+  #confirm;
+  #enforcementOf;
+  /** How many names were excluded when the worker started: the fewest any of its turns gathered under. */
+  #excludedAtStart;
+  /** The fewest names each conversation's next turn can have gathered under. */
+  #gatheredUnder = /* @__PURE__ */ new Map();
+  /** How many names were excluded for the last turn let through. */
+  #ranUnder;
+  /** For each conversation, how many steps it held as each model call let through began. */
+  #passed = /* @__PURE__ */ new Map();
+  /** Whether a call was found that the guard did not let through; it stays in the worker's conversation. */
+  #broken = false;
+  #pass = null;
+  #watcher = null;
+  /**
+   * The worker's own conversation, how the last turn agy started in it since
+   * the last message fared, and how many steps it held as the first turn let
+   * through since then began: the message's answer is at that step or later.
+   */
+  #own = null;
+  constructor(excluded, confirm, enforcementOf2) {
+    this.#excluded = excluded;
+    this.#confirm = confirm;
+    this.#enforcementOf = enforcementOf2;
+    this.#excludedAtStart = excluded.size;
+    this.#ranUnder = excluded.size;
+  }
+  async open(gate) {
+    this.#pass = await gate.admit((call, gone) => this.#judge(call, gone));
+    return this;
+  }
+  /** The variables the worker's agy is started with. */
+  get env() {
+    return this.#pass?.env ?? {};
+  }
+  /** How the strip has been enforced so far, naming every skill the worker's turns ran without; empty once one is known to have run unchecked. */
+  get enforcement() {
+    if (this.#broken) return {};
+    return this.#enforcementOf([...this.#excluded].slice(0, this.#ranUnder));
+  }
+  /**
+   * Whether a turn is known to have run unchecked. It stays in the worker's
+   * conversation, so no later message of the worker can be answered.
+   */
+  get broken() {
+    return this.#broken;
+  }
+  /** Notes that a message is about to be sent. */
+  sending(conversation) {
+    this.#own = { conversation, lastTurn: "none", from: null };
+    this.#gatheredUnder.set(conversation, this.#excluded.size);
+  }
+  /** Whether a turn agy is starting in the worker's own conversation still waits for the guard's answer. */
+  get checking() {
+    return this.#own?.lastTurn === "checking";
+  }
+  /**
+   * Whether agy left the conversation at a turn the guard stopped. agy 1.6.2
+   * starts a stopped automatic turn again by itself, except under a custom
+   * agent, and never one that a message began. What the turn would have
+   * answered is still in the conversation, for the next message to bring up.
+   */
+  get leftStopped() {
+    return this.#own?.lastTurn === "stopped";
+  }
+  /** Whether the worker's model has been let see the last message. */
+  get showedMessage() {
+    return this.#own?.from != null;
+  }
+  watch(watcher) {
+    this.#watcher = watcher;
+  }
+  close() {
+    this.#pass?.close();
+  }
+  /**
+   * Why the worker's last message cannot be answered under the strip, or null
+   * where every model call made for it was let through. `recordOf` gives the
+   * path of a conversation's record. An unchecked call stays in the
+   * conversation, so no later message of the worker is answered either.
+   */
+  async unproven(recordOf, { answered, metered }) {
+    if (this.#own === null) return null;
+    const { conversation, lastTurn } = this.#own;
+    const unchecked = () => {
+      this.#broken = true;
+      return uncheckedAnswer("agy called its model without running the hook that stops a turn listing a skill added during the run");
+    };
+    if (this.#broken || lastTurn === "none" && (answered || metered)) return unchecked();
+    let own;
+    try {
+      own = await this.#ownCalls(recordOf(conversation), answered);
+    } catch (error) {
+      return unreadable(recordOf(conversation), error);
+    }
+    const ended = this.#answerEnd(own);
+    const nextLetThrough = (after) => this.#passed.get(conversation)?.some((steps) => steps > after) === true;
+    if (answered && (ended === null || own?.followedUp === true && !nextLetThrough(ended))) {
+      return uncheckedAnswer(`agy's record of the conversation (${recordOf(conversation)}) does not show the answer's model call, so nothing shows that the hook ran for it`);
+    }
+    const conversations = /* @__PURE__ */ new Set([conversation, ...this.#passed.keys()]);
+    for (const each of conversations) {
+      let calls = own;
+      try {
+        if (each !== conversation) calls = await readAgyModelCalls(recordOf(each));
+      } catch (error) {
+        return unreadable(recordOf(each), error);
+      }
+      for (const response of calls?.responses ?? []) {
+        if (this.#passed.get(each)?.some((steps) => response.after < steps && steps <= response.step) !== true) return unchecked();
+      }
+      for (const started of calls?.started ?? []) conversations.add(started);
+    }
+    return null;
+  }
+  /** The model calls of the worker's own conversation, waiting for an answer's to reach the record. */
+  async #ownCalls(record, answered) {
+    const until = Date.now() + RECORD_MS;
+    for (; ; ) {
+      const calls = await readAgyModelCalls(record);
+      if (!answered || this.#answerEnd(calls) !== null && calls?.followedUp === false || Date.now() >= until) return calls;
+      await delay3(20);
+    }
+  }
+  /** The step of the response that ended the turn answering the last message, or null where a record of the worker's own conversation does not reach it. */
+  #answerEnd(own) {
+    const ended = own?.ended ?? null;
+    const from = this.#own?.from ?? null;
+    return ended !== null && from !== null && ended >= from ? ended : null;
+  }
+  async #judge({ conversation, invocation, steps, workspaces }, gone) {
+    if (invocation > 0) return this.#letThrough(conversation, steps);
+    const own = this.#own?.conversation === conversation ? this.#own : null;
+    const watcher = this.#watcher;
+    const tell = (news) => {
+      if (watcher !== null && watcher === this.#watcher) news(watcher);
+    };
+    const tellOwn = (lastTurn, news) => {
+      if (own === null) return;
+      own.lastTurn = lastTurn;
+      if (news !== void 0) tell(news);
+    };
+    tellOwn("checking", (turn) => turn.onTurnStart());
+    const refuse = (failure) => {
+      tell((turn) => turn.onRefused(failure));
+      tellOwn("stopped", (turn) => turn.onTurnStopped());
+      return false;
+    };
+    try {
+      const refusal2 = await untilGone(this.#confirm(workspaces), gone);
+      if (refusal2 !== null) return refuse(stillOffered(refusal2));
+    } catch (error) {
+      if (!(error instanceof EngineShutdownError)) return refuse(uncompletedCheck(error));
+      tellOwn("stopped", (turn) => turn.onTurnStopped());
+      return false;
+    }
+    if (gone.aborted) {
+      tellOwn("stopped", (turn) => turn.onTurnStopped());
+      return false;
+    }
+    const excluded = this.#excluded.size;
+    const clean = (this.#gatheredUnder.get(conversation) ?? this.#excludedAtStart) === excluded;
+    this.#gatheredUnder.set(conversation, excluded);
+    if (!clean) {
+      tellOwn("stopped", (turn) => turn.onTurnStopped());
+      return false;
+    }
+    this.#ranUnder = excluded;
+    tellOwn("ran");
+    if (own !== null) own.from ??= steps;
+    return this.#letThrough(conversation, steps);
+  }
+  #letThrough(conversation, steps) {
+    this.#passed.set(conversation, [...this.#passed.get(conversation) ?? [], steps]);
+    return true;
+  }
+};
+async function untilGone(work, gone) {
+  const left = Promise.withResolvers();
+  const leave = () => left.resolve(null);
+  if (gone.aborted) leave();
+  gone.addEventListener("abort", leave, { once: true });
+  try {
+    return await Promise.race([work, left.promise]);
+  } finally {
+    gone.removeEventListener("abort", leave);
+  }
+}
+var AgyStripPreparer = class {
+  #options;
+  #strips = /* @__PURE__ */ new Map();
+  #directories = [];
+  #gate = new AgyTurnGate();
+  /** Every look in flight, whose agy reads a strip's directory. */
+  #looks = /* @__PURE__ */ new Set();
+  #abort = new AbortController();
+  constructor(options) {
+    this.#options = options;
+  }
+  async prepare(requested, cwd) {
+    if (this.#abort.signal.aborted) throw new EngineShutdownError("agy");
+    const requestedOnce = [...new Set(requested)].sort();
+    const key = JSON.stringify([cwd, requestedOnce]);
+    const made = this.#strips.get(key);
+    let strip;
+    if (made === void 0) {
+      const making = this.#make(requestedOnce, cwd);
+      this.#strips.set(key, making);
+      making.catch(() => this.#strips.delete(key));
+      strip = await making;
+    } else {
+      strip = await made;
+      if (strip.excludedSkills !== null) throwRefusal(await this.#confirm(strip));
+    }
+    const { excludedSkills, customisation } = strip;
+    return {
+      engine: "agy",
+      requested: requestedOnce,
+      enforcement: enforcementOf(customisation, excludedSkills),
+      customisation,
+      guard: async () => excludedSkills === null ? null : new AgyStripGuard(
+        excludedSkills,
+        (workspaces) => this.#confirm(strip, workspaces),
+        (excluded) => enforcementOf(customisation, excluded)
+      ).open(this.#gate)
+    };
+  }
+  /** Ends every look in flight as the engine's shutdown, and refuses any later one. */
+  abort() {
+    this.#abort.abort();
+  }
+  async close() {
+    this.abort();
+    await Promise.allSettled([...this.#strips.values(), ...this.#looks]);
+    await this.#gate.close();
+    await Promise.all(this.#directories.splice(0).map(removeSealed));
+  }
+  async #make(requested, cwd) {
+    const strip = {
+      requested,
+      cwd,
+      customisation: await this.#write(requested.includes("agents"), requested.includes("skills")),
+      excludedSkills: requested.includes("skills") ? /* @__PURE__ */ new Set() : null
+    };
+    await Promise.all([this.#confirm(strip).then(throwRefusal), ...strip.excludedSkills === null ? [] : [this.#proveStop(strip)]]);
+    return strip;
+  }
+  /**
+   * Looks at what agy sends a model under the strip, excludes each skill it
+   * finds and looks again, until nothing was excluded since agy gathered
+   * its skills; then gives the strip's refusal if anything it should have
+   * removed is still there, or null. Rejects where that could not be told.
+   */
+  #confirm(strip, workspaces = []) {
+    const further = [...new Set(workspaces)].filter((directory) => directory !== strip.cwd && directory !== strip.customisation.directory);
+    return this.#bounded(async (signal) => {
+      for (; ; ) {
+        const before = strip.excludedSkills?.size;
+        const surface = await this.#look(strip, further, signal, async () => true);
+        if (surface === null) throw unsupported(strip.requested, "agy sent no model request whose tools could be read");
+        if (strip.excludedSkills !== null) await this.#exclude(strip.excludedSkills, surface, strip);
+        if (strip.excludedSkills?.size === before) return refusalOfWhatIsLeft(strip.requested, surface);
+      }
+    });
+  }
+  /** Shows that agy asks before a turn, and calls no model for one it is told to stop; refuses the strip otherwise. */
+  #proveStop(strip) {
+    return this.#bounded(async (signal) => {
+      let asked = false;
+      const surface = await this.#look(strip, [], signal, async () => {
+        asked = true;
+        return false;
+      });
+      if (asked && surface === null) return;
+      throw unsupported(["skills"], `agy did not ${asked ? "heed" : "run"} the hook that stops a turn listing a skill added during the run`);
+    });
+  }
+  /** Runs looks within one bound, and says why where they fail. */
+  async #bounded(looks) {
+    const timeoutMs = this.#options.timeoutMs ?? DEFAULT_TIMEOUT_MS2;
+    const signal = AbortSignal.any([this.#abort.signal, AbortSignal.timeout(timeoutMs)]);
+    try {
+      return await looks(signal);
+    } catch (error) {
+      if (this.#abort.signal.aborted) throw new EngineShutdownError("agy");
+      if (error instanceof CapabilityStripUnsupportedError || error instanceof AgySubstrateRefusedError) throw error;
+      const reason = signal.aborted ? `it did not answer within ${timeoutMs}ms` : error instanceof Error ? error.message : String(error);
+      throw new AgySubstrateRefusedError(`agy's tools and skills could not be read for a stripped worker: ${reason}`, error instanceof Error ? error : void 0);
+    }
+  }
+  async #look({ cwd, customisation }, workspaces, signal, judge) {
+    const pass = await this.#gate.admit(judge);
+    const look = this.#options.probe({ cwd, customisation, workspaces, env: pass.env, signal });
+    this.#looks.add(look);
+    try {
+      return await look;
+    } finally {
+      this.#looks.delete(look);
+      pass.close();
+    }
+  }
+  /**
+   * Excludes every skill the surface lists, by directory name, and all agy
+   * ships with, since which of its own it offers can differ between the
+   * probe's session and a signed-in one.
+   */
+  async #exclude(excluded, surface, { cwd, customisation }) {
+    const bundled = path21.join(agyHome(this.#options.env, cwd), "builtin", "skills");
+    const shipped = await readdir8(bundled).catch((error) => {
+      if (error.code === "ENOENT") return [];
+      throw error;
+    });
+    const found = [...surface.skillDirectories.map((directory) => path21.basename(directory)), ...shipped].filter((name) => !excluded.has(name));
+    if (found.length === 0) return;
+    const manifest = path21.join(customisation.directory, ".agents", "skills.json");
+    writeFileSync(`${manifest}.next`, JSON.stringify({ exclude: [...excluded, ...found].sort() }));
+    renameSync(`${manifest}.next`, manifest);
+    for (const name of found) excluded.add(name);
+  }
+  async #write(withoutAgents, withoutSkills) {
+    const directory = await mkdtemp4(path21.join(tmpdir(), "ensemble-agy-strip-"));
+    this.#directories.push(directory);
+    const name = `ensemble-${randomUUID8().slice(0, 8)}`;
+    const marker = `${name}-loaded`;
+    const root = path21.join(directory, ".agents");
+    const markerDirectory = withoutAgents ? path21.join(directory, marker) : path21.join(root, "skills", marker);
+    await mkdir7(path21.join(root, "agents"), { recursive: true });
+    await mkdir7(markerDirectory, { recursive: true });
+    await writeFile7(path21.join(markerDirectory, "SKILL.md"), frontmatter({
+      name: marker,
+      description: "Shows that this directory was loaded.",
+      "disable-model-invocation": true
+    }));
+    if (withoutAgents) {
+      await writeFile7(path21.join(root, "agents", `${name}.md`), frontmatter({
+        name,
+        description: "A worker without subagents.",
+        tools: KEPT_TOOLS,
+        subagent: false,
+        skills: [markerDirectory]
+      }));
+    }
+    if (withoutSkills) {
+      const scriptPath = path21.join(directory, "turn-gate.mjs");
+      const { script, hooks } = gateHook(scriptPath);
+      await writeFile7(scriptPath, script);
+      await writeFile7(path21.join(root, "hooks.json"), hooks);
+    }
+    await seal(directory);
+    if (withoutSkills) await chmod(root, 448);
+    return { directory, agent: withoutAgents ? name : null, marker };
+  }
+};
+function enforcementOf(customisation, excluded) {
+  return {
+    ...customisation.agent !== null ? {
+      agents: {
+        route: "config",
+        detail: `agy custom agent whose built-in tools are ${KEPT_TOOLS.join(", ")}; no subagent tool among those agy sends a model`
+      }
+    } : {},
+    ...excluded !== null ? {
+      skills: {
+        route: "config",
+        detail: `agy skills.json excluding ${[...excluded].sort().join(", ")}; no skill listed in the prompt agy sends a model, checked again as each turn starts`
+      }
+    } : {}
+  };
+}
+function throwRefusal(refusal2) {
+  if (refusal2 !== null) throw refusal2;
+}
+function refusalOfWhatIsLeft(strip, surface) {
+  const agentTools = surface.tools.filter((tool) => AGENT_TOOLS.includes(tool));
+  if (strip.includes("agents") && agentTools.length > 0) {
+    return unsupported(["agents"], `agy still offers ${agentTools.join(", ")} under an agent that does not list them`);
+  }
+  if (strip.includes("skills") && surface.listsSkills) {
+    const left = surface.skillDirectories.length > 0 ? surface.skillDirectories.join(", ") : "skills this version of Ensemble cannot read";
+    return unsupported(["skills"], `agy still lists ${left}: its exclusions do not reach skills in ~/.gemini/antigravity-cli/skills, ~/.gemini/skills or a plugin, and do reach those in ~/.gemini/config/skills, ~/.agents/skills and the project`);
+  }
+  return null;
+}
+function unsupported(strip, detail) {
+  return new CapabilityStripUnsupportedError("agy", strip.join(", "), detail);
+}
+function stillOffered({ capability, detail }) {
+  return {
+    kind: "agy-strip-refused",
+    message: `the ${JSON.stringify(capability)} strip stopped holding while the agy worker ran, so its turn was stopped and no answer was taken from it: ${detail}`
+  };
+}
+function uncompletedCheck(error) {
+  const reason = error instanceof CapabilityStripUnsupportedError ? error.detail : error instanceof Error ? error.message : String(error);
+  return {
+    kind: "agy-strip-unread",
+    message: "the strip could not be checked as a turn of the agy worker started, so the turn was stopped and no answer was taken from it: " + reason
+  };
+}
+function uncheckedAnswer(detail) {
+  return { kind: "agy-strip-unchecked", message: `the agy worker's answer was set aside, as its "skills" strip is not known to have held: ${detail}` };
+}
+function unreadable(record, error) {
+  return uncheckedAnswer(`agy's record of a conversation (${record}) could not be read, so nothing shows that the hook ran for its model calls: ` + (error instanceof Error ? error.message : String(error)));
+}
+function frontmatter(fields) {
+  return `---
+${Object.entries(fields).map(([key, value]) => `${key}: ${JSON.stringify(value)}
+`).join("")}---
+`;
+}
+async function seal(directory) {
+  for (const entry of await readdir8(directory, { withFileTypes: true })) {
+    if (entry.isDirectory()) await seal(path21.join(directory, entry.name));
+    else await chmod(path21.join(directory, entry.name), 256);
+  }
+  await chmod(directory, 320);
+}
+async function removeSealed(directory) {
+  const unseal = async (at2) => {
+    await chmod(at2, 448);
+    for (const entry of await readdir8(at2, { withFileTypes: true })) {
+      if (entry.isDirectory()) await unseal(path21.join(at2, entry.name));
+    }
+  };
+  await unseal(directory);
+  await rm6(directory, { recursive: true, force: true });
+}
+
 // src/scheduler.ts
 var Scheduler = class {
   concurrency;
@@ -26048,14 +27370,130 @@ var Scheduler = class {
   }
 };
 
+// src/task-files.ts
+import { createHash as createHash5 } from "node:crypto";
+import { mkdtemp as mkdtemp5, rm as rm7, writeFile as writeFile8 } from "node:fs/promises";
+import path22 from "node:path";
+var DIRECTORY_PREFIX = "ensemble-tasks-";
+var DIRECTORY_SUFFIX_CHARACTERS = 6;
+var NAME_DIGEST_CHARACTERS = 16;
+function defaultTaskFileRoot() {
+  return temporaryDirectory(process.env, process.cwd()).path;
+}
+function taskFileName(digest) {
+  return `task-${digest.slice(0, NAME_DIGEST_CHARACTERS)}.md`;
+}
+function taskFilePathOfLength(root = defaultTaskFileRoot()) {
+  return path22.join(root, `${DIRECTORY_PREFIX}${"X".repeat(DIRECTORY_SUFFIX_CHARACTERS)}`, taskFileName("0".repeat(NAME_DIGEST_CHARACTERS)));
+}
+var TaskFiles = class {
+  #root;
+  #directory = null;
+  #written = /* @__PURE__ */ new Map();
+  #closed = false;
+  constructor(root = defaultTaskFileRoot) {
+    this.#root = root;
+  }
+  /** Writes the task to its file, once, and names the file. */
+  write(task) {
+    if (this.#closed) return Promise.reject(new Error("the run's task files were removed as the run ended"));
+    const digest = createHash5("sha256").update(task, "utf8").digest("hex");
+    let written = this.#written.get(digest);
+    if (written === void 0) {
+      written = this.#writeFile(digest, task);
+      this.#written.set(digest, written);
+      written.catch(() => this.#written.delete(digest));
+    }
+    return written;
+  }
+  async #writeFile(digest, task) {
+    const directory = await this.#ensureDirectory();
+    const file = path22.join(directory, taskFileName(digest));
+    try {
+      await writeFile8(file, task, { encoding: "utf8", mode: 384 });
+    } catch (error) {
+      throw new Error(`the task could not be written to ${file} for the worker to read: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+    }
+    return { path: file, bytes: Buffer.byteLength(task, "utf8") };
+  }
+  #ensureDirectory() {
+    this.#directory ??= (async () => {
+      const root = this.#root();
+      try {
+        return await mkdtemp5(path22.join(root, DIRECTORY_PREFIX));
+      } catch (error) {
+        throw new Error(`no directory for task files could be made in ${root}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+      }
+    })();
+    this.#directory.catch(() => {
+      this.#directory = null;
+    });
+    return this.#directory;
+  }
+  /** Removes every task file and the directory; a later write is refused. */
+  async close() {
+    this.#closed = true;
+    const directory = await this.#directory?.catch(() => null);
+    if (directory !== null && directory !== void 0) await rm7(directory, { recursive: true, force: true });
+  }
+};
+async function deliverableMessage(task, assemble, fits, files) {
+  const whole = assemble(task);
+  if (fits(whole)) return { message: whole, taskFile: null };
+  const taskFile = await files.write(task);
+  return { message: assemble(taskFilePointer(taskFile.path)), taskFile };
+}
+function taskFileDiagnostics(taskFile) {
+  return taskFile === null ? {} : { task_file: { path: taskFile.path, bytes: taskFile.bytes } };
+}
+
 // src/agy-engine.ts
 var AGY_ACP = "agy acp";
 var CANCEL_GRACE_MS = 1e4;
 var FOLLOW_UP_SETTLE_MS = 250;
+var STOPPED_TURN_RESTART_MS = 2e3;
 var FOLLOW_UP_SILENCE_MS = 15 * 6e4;
+var STRIP_LOAD_MS = 1e4;
+var AGY_NOTICE = /^\n⚠ [\s\S]+\n$/;
+var BLANK_MESSAGE = " ";
 var SOLE_LEVEL_SUFFIX = /-(none|minimal|low|medium|high|xhigh|max)$/;
 var AGY_AUTHENTICATION_REQUIRED = -32e3;
 var AGY_INVALID_PARAMS = -32602;
+var AGY_WRAPPER_RESERVE_BYTES = 4096;
+var AGY_MESSAGE_BYTES = AGY_USER_REQUEST_BYTES - AGY_WRAPPER_RESERVE_BYTES;
+function agyMessageFits(message) {
+  return Buffer.byteLength(message, "utf8") <= AGY_MESSAGE_BYTES;
+}
+function assertAgyPromptFits(prompt, schema) {
+  const longest = (task) => openingPrompt({
+    task,
+    ...schema !== void 0 ? { schema } : {},
+    previousFailure: LONGEST_CARRIED_FAILURE
+  });
+  if (agyMessageFits(longest(prompt)) || agyMessageFits(longest(taskFilePointer(taskFilePathOfLength())))) return;
+  throw new AgentPromptRejectedError(
+    `the agy engine cannot be given this call: agy shows a worker at most ${AGY_USER_REQUEST_BYTES} bytes of one message, its own wrapper included, and cuts the rest without an error; a task too long for that goes to the worker as a file, but this call's schema is ${Buffer.byteLength(JSON.stringify(schema ?? null), "utf8")} bytes, too long to send even then once the worker's instructions and room for a retry's correction are counted; shorten the schema, or dispatch it on an engine that takes longer prompts`
+  );
+}
+function agyMessage(task, assemble, files) {
+  return deliverableMessage(task, assemble, agyMessageFits, files);
+}
+function unsentOversizedMessage(message) {
+  const bytes = Buffer.byteLength(message, "utf8");
+  if (bytes <= AGY_MESSAGE_BYTES) return null;
+  return {
+    text: "",
+    deltaText: "",
+    durationMs: null,
+    firstDeltaMs: null,
+    items: {},
+    tokenUsageEvents: [],
+    attemptFailure: {
+      kind: "agy-message-too-long",
+      message: `the agy engine did not send this attempt's message: it is ${bytes} bytes, over the ${AGY_MESSAGE_BYTES} agy shows a worker whole (${AGY_USER_REQUEST_BYTES} bytes of one message, its own wrapper included, the rest cut without an error); the call was admitted at a size that fitted, so its prompt or schema grew after it was made`
+    }
+  };
+}
 var AGY_PERMISSION_POLICY = (request) => acpPermissionChoice(request, "allow_once", "allow_always");
 var AgyWorker = class _AgyWorker {
   client;
@@ -26064,14 +27502,30 @@ var AgyWorker = class _AgyWorker {
   effort;
   /** This worker's session usage: a replacement worker starts its own. */
   account;
+  /** What keeps the worker's strip true while it runs, where that takes any keeping. */
+  guard;
   #listener = null;
   #exitListener;
   #stop = null;
-  constructor(client, session, effort, account, route) {
+  /** Where agy keeps its own record of a conversation. */
+  #recordOf;
+  /** How many of the record's steps earlier turns have judged. */
+  #judgedSteps = 0;
+  /**
+   * A turn that ended unjudged, so the record may hold steps past
+   * `#judgedSteps` that are not the next turn's. It names the turn's
+   * message where only the record can show whether the session holds it.
+   */
+  #unjudged = null;
+  /** How many times each text has been sent into the session. */
+  #sends = /* @__PURE__ */ new Map();
+  constructor(client, session, effort, account, recordOf, guard, route) {
     this.client = client;
     this.session = session;
     this.effort = effort;
     this.account = account;
+    this.#recordOf = recordOf;
+    this.guard = guard;
     route(this);
     void client.exited.then((exit) => this.#exitListener?.(exit));
   }
@@ -26079,18 +27533,22 @@ var AgyWorker = class _AgyWorker {
    * Start the server, open the session and apply the model and level.
    * Rejects with `AgySubstrateRefusedError` where agy could not start, has
    * no sign-in or opened no session, and with `InvalidAgentOptionValueError`
-   * for a model agy does not list or a level the model does not offer;
+   * for a model agy does not list or a level the model does not offer, and
+   * with `CapabilityStripUnsupportedError` where agy did not load the
+   * worker's strip;
    * every rejection stops the process first.
    */
   static async open(launch, settings) {
     let client;
+    let env;
     try {
+      env = launch.env;
       client = await AcpClient.start({
         name: AGY_ACP,
         file: launch.bin,
-        args: ["acp"],
+        args: ["acp", ...customisationArgs(settings.customisation, settings.workspaces)],
         cwd: settings.cwd,
-        env: launch.env,
+        env: { ...env, ...settings.guard?.env },
         commands: launch.commands,
         clientInfo: launch.clientInfo,
         permissionPolicy: AGY_PERMISSION_POLICY,
@@ -26102,18 +27560,25 @@ var AgyWorker = class _AgyWorker {
         ...launch.requestTimeoutMs !== void 0 ? { requestTimeoutMs: launch.requestTimeoutMs } : {}
       });
     } catch (error) {
+      settings.guard?.close();
       throw refusal(`${AGY_ACP} could not start in ${settings.cwd}`, error);
     }
-    let deliver = () => void 0;
+    const loaded = Promise.withResolvers();
+    let deliver = (update) => {
+      if (settings.customisation !== void 0 && listsCommand(update, settings.customisation.marker)) loaded.resolve(true);
+    };
     try {
       const session = await client.newSession({ cwd: settings.cwd, onUpdate: (update) => deliver(update) });
+      if (settings.customisation !== void 0) await confirmLoaded(client, loaded, launch.stripLoadTimeoutMs ?? STRIP_LOAD_MS);
       const effort = await applySettings(session, settings);
-      return new _AgyWorker(client, session, effort, new AgyAccount(launch.onEvent), (worker) => {
+      const recordOf = (conversation) => agyConversationRecordPath(env, settings.cwd, conversation);
+      return new _AgyWorker(client, session, effort, new AgyAccount(launch.onEvent), recordOf, settings.guard ?? null, (worker) => {
         deliver = (update) => worker.#listener?.(update);
       });
     } catch (error) {
+      settings.guard?.close();
       await client.close();
-      if (error instanceof InvalidAgentOptionValueError) throw error;
+      if (error instanceof InvalidAgentOptionValueError || error instanceof CapabilityStripUnsupportedError) throw error;
       if (error instanceof AcpRequestError && error.code === AGY_AUTHENTICATION_REQUIRED) {
         throw refusal("agy is not signed in: run `agy` once and sign in to the account its workers should use", error);
       }
@@ -26129,8 +27594,55 @@ var AgyWorker = class _AgyWorker {
     this.#listener = listener;
     this.#exitListener = onExit;
   }
+  /**
+   * Judges the steps an earlier turn that ended without a reply left in
+   * agy's record: any cut they show, and whether the session is shown to hold
+   * the turn's message whole. Null where no turn was left. Called before a
+   * held session's next message, so that message is judged on its own, and a
+   * retry knows whether the message it would correct reached the worker
+   * whole.
+   */
+  async judgeUnjudged() {
+    if (this.#unjudged === null) return null;
+    const { message } = this.#unjudged;
+    this.#unjudged = null;
+    const { cut, received } = await this.judgeTurn(message);
+    return { cut, reached: received };
+  }
+  /** What agy's record shows of the turn that just ended, and of its message where `sent` names it. */
+  async judgeTurn(sent) {
+    const reading = await readAgyConversationRecord(
+      this.#record,
+      this.#judgedSteps,
+      sent === null ? null : { text: sent, sends: this.#sends.get(sent) ?? 0 }
+    );
+    this.#judgedSteps = reading.steps;
+    return reading;
+  }
+  /** Whether agy's record gives these words as the model's last message in the turn being played. */
+  async wroteLast(message) {
+    const { modelMessage } = await readAgyConversationRecord(this.#record, this.#judgedSteps);
+    return modelMessage?.trim() === message;
+  }
+  /** Why the turn that just replied cannot be answered under the worker's strip, or null. */
+  async unprovenStrip(turn) {
+    return await this.guard?.unproven(this.#recordOf, turn) ?? null;
+  }
+  get #record() {
+    return this.#recordOf(this.session.id);
+  }
+  /** Notes that this text is about to be sent into the session. */
+  sending(text) {
+    this.guard?.sending(this.session.id);
+    this.#sends.set(text, (this.#sends.get(text) ?? 0) + 1);
+  }
+  /** Notes a turn that ended without a reply to judge, and its message where the record is to show whether it arrived. */
+  leaveUnjudged(message) {
+    this.#unjudged = { message };
+  }
   /** Stops the process; every call shares the one stop. */
   close() {
+    this.guard?.close();
     this.#stop ??= this.client.close();
     return this.#stop;
   }
@@ -26143,6 +27655,51 @@ function refusal(detail, cause) {
   const refused2 = new AgySubstrateRefusedError(`${detail}: ${reason}`, cause instanceof Error ? cause : void 0);
   const exit = workerExitStatusOf(cause);
   return exit === null ? refused2 : attachWorkerExitStatus(refused2, exit);
+}
+function listsCommand(update, name) {
+  const commands = update.kind === "available_commands_update" ? update.body.availableCommands : void 0;
+  return Array.isArray(commands) && commands.some((command) => command?.name === name);
+}
+async function confirmLoaded(client, loaded, timeoutMs) {
+  const bound = setTimeout(() => loaded.resolve(false), timeoutMs);
+  const ended = client.exited.then((exit) => {
+    throw new AcpExitedError(describeExit(exit));
+  });
+  try {
+    if (await Promise.race([loaded.promise, ended])) return;
+  } finally {
+    clearTimeout(bound);
+    ended.catch(() => void 0);
+  }
+  throw new CapabilityStripUnsupportedError(
+    "agy",
+    "requested",
+    `the worker's session did not show the strip loaded within ${timeoutMs}ms, and was stopped before its prompt`
+  );
+}
+async function readPromptSurface(launch, { cwd, customisation, workspaces, env, signal }) {
+  signal.throwIfAborted();
+  const provider = await startCaptureProvider();
+  try {
+    const worker = await AgyWorker.open({
+      ...launch,
+      env: { ...launch.env, ...env, AGY_LLM_GATEWAY_URL: provider.origin, AGY_LLM_GATEWAY_API_KEY: "stand-in", AGY_LLM_GATEWAY_MODELS: "gemini-4-hydrogen" }
+    }, { cwd, customisation, workspaces });
+    const abort = () => {
+      void worker.close();
+    };
+    signal.addEventListener("abort", abort, { once: true });
+    try {
+      signal.throwIfAborted();
+      await worker.session.prompt("hello");
+    } finally {
+      signal.removeEventListener("abort", abort);
+      await worker.close();
+    }
+    return agyPromptSurface(provider.requests());
+  } finally {
+    await provider.close();
+  }
 }
 async function applySettings(session, settings) {
   if (settings.model !== void 0) {
@@ -26224,28 +27781,58 @@ function trackCommand(commands, { name, toolCallId, status }) {
     commands.add(toolCallId);
   }
 }
-async function runTurn(worker, message, timeoutMs, context) {
+var FollowUpWait = class {
+  #outcome = Promise.withResolvers();
+  #timers = /* @__PURE__ */ new Map();
+  #over = false;
+  /** Resolves as the wait ends: with the worker's exit where that ended it, else null. */
+  get ended() {
+    return this.#outcome.promise;
+  }
+  get over() {
+    return this.#over;
+  }
+  /** Arms a timer in place of the last of its name. */
+  arm(name, ms, act) {
+    this.disarm(name);
+    if (!this.#over) this.#timers.set(name, setTimeout(act, ms));
+  }
+  disarm(...names) {
+    for (const name of names) clearTimeout(this.#timers.get(name));
+  }
+  end(exit = null) {
+    this.#over = true;
+    this.disarm(...this.#timers.keys());
+    this.#outcome.resolve(exit);
+  }
+};
+async function runTurn(worker, sent, timeoutMs, context) {
+  const { message, taskFile } = sent;
   const startedAt = Date.now();
   const turn = {
     ending: { kind: "lost", error: new Error("unsettled") },
-    reply: null,
+    replies: [],
     finalText: "",
+    notice: null,
     allText: "",
     startedAt,
     firstDeltaAt: null,
     endedAt: startedAt,
-    transcript: [JSON.stringify({ type: "prompt", at: new Date(startedAt).toISOString(), text: message })],
-    stops: []
+    transcript: [],
+    stops: [],
+    reached: false,
+    promptCut: null,
+    unprovenStrip: null,
+    shown: worker.guard === null,
+    taskFile
   };
   let stopping = null;
   let grace;
-  let settleFollowUp;
-  let silence;
+  let wait = null;
   const stop = (reason) => {
     if (stopping !== null) return;
     stopping = reason;
-    clearTimeout(settleFollowUp);
-    clearTimeout(silence);
+    wait?.disarm("settle", "silence", "restart");
     worker.session.cancel();
     grace = setTimeout(() => {
       void worker.close();
@@ -26254,62 +27841,116 @@ async function runTurn(worker, message, timeoutMs, context) {
   const whitespace = new WhitespaceStream(startedAt, () => stop({ kind: "whitespace" }));
   const deadline = timeoutMs === void 0 ? void 0 : setTimeout(() => stop({ kind: "deadline" }), timeoutMs);
   const commands = /* @__PURE__ */ new Set();
-  const resetSilence = () => {
-    clearTimeout(silence);
-    silence = setTimeout(() => stop({ kind: "background-silence", commands: [...commands] }), FOLLOW_UP_SILENCE_MS);
+  const { guard } = worker;
+  const resetSilence = (waiting) => {
+    waiting.arm("silence", FOLLOW_UP_SILENCE_MS, () => stop({ kind: "background-silence", commands: [...commands] }));
   };
-  const followUp = Promise.withResolvers();
-  let waiting = false;
+  const failOn = async (notice, waiting, superseded) => {
+    const own = await worker.wroteLast(notice);
+    if (own || waiting.over || stopping !== null || superseded()) return;
+    stop({ kind: "notice", notice });
+    if (commands.size === 0) waiting.end();
+  };
   let seen = false;
+  let messageId;
   worker.listen((update) => {
     turn.transcript.push(JSON.stringify({ type: "update", at: new Date(update.receivedAt).toISOString(), update: update.body }));
     if (!seen) {
       seen = true;
       safely(() => context.onLiveEvidence?.());
     }
+    const waiting = wait;
     const text = update.kind === "agent_message_chunk" ? acpUpdateText(update) : null;
     if (text !== null) {
-      clearTimeout(settleFollowUp);
+      waiting?.disarm("settle");
       turn.firstDeltaAt ??= update.receivedAt;
       turn.allText += text;
       turn.finalText += text;
       whitespace.observeText(text);
+      const opensMessage = update.body.messageId === void 0 || update.body.messageId !== messageId;
+      messageId = update.body.messageId;
+      turn.notice = opensMessage && AGY_NOTICE.test(text) ? text.trim() : null;
+      const { notice } = turn;
+      if (notice !== null && waiting !== null && stopping === null) {
+        const last = commands.size === 0;
+        waiting.arm("settle", FOLLOW_UP_SETTLE_MS, () => {
+          if (last) waiting.end();
+          else void failOn(notice, waiting, () => turn.notice !== notice);
+        });
+      }
     } else if (update.kind === "tool_call" || update.kind === "tool_call_update") {
-      clearTimeout(settleFollowUp);
+      if (update.kind === "tool_call" || turn.notice === null) waiting?.disarm("settle");
       const { toolCallId, status } = update.body;
       const backgroundCommand = typeof toolCallId === "string" && commands.has(toolCallId);
       trackCommand(commands, update.body);
-      if (waiting && stopping !== null && backgroundCommand && status === "failed" && commands.size === 0) {
-        followUp.resolve(null);
-      }
+      if (stopping !== null && backgroundCommand && status === "failed" && commands.size === 0) waiting?.end();
       turn.finalText = "";
+      if (update.kind === "tool_call") turn.notice = null;
       whitespace.observeActivity();
     } else if (update.kind === "agent_thought_chunk" || update.kind === "plan") {
-      clearTimeout(settleFollowUp);
+      waiting?.disarm("settle");
       whitespace.observeActivity();
-    } else if (waiting && stopping === null && update.kind === "usage_update" && commands.size === 0 && turn.finalText.trim().length > 0) {
-      clearTimeout(settleFollowUp);
-      settleFollowUp = setTimeout(() => followUp.resolve(null), FOLLOW_UP_SETTLE_MS);
+    } else if (update.kind === "usage_update") {
+      waiting?.disarm("settle");
+      turn.notice = null;
     }
-    if (waiting && stopping === null) resetSilence();
+    if (waiting !== null && !waiting.over && stopping === null) {
+      if (update.kind === "usage_update" && commands.size === 0 && turn.finalText.trim().length > 0) {
+        waiting.arm("settle", FOLLOW_UP_SETTLE_MS, () => {
+          if (guard?.checking !== true) waiting.end();
+        });
+      }
+      resetSilence(waiting);
+    }
     safely(() => context.onOutput?.());
-  }, (exit) => followUp.resolve(exit));
-  try {
-    const reply = await worker.session.prompt(message, (reply2) => {
-      turn.reply = reply2;
+  }, (exit) => wait?.end(exit));
+  const awaitRestart = (waiting) => {
+    if (stopping === null) waiting.arm("restart", STOPPED_TURN_RESTART_MS, () => waiting.end());
+    else if (commands.size === 0) waiting.end();
+  };
+  guard?.watch({
+    // A follow-up starting now has nothing to show until it is answered.
+    onTurnStart: () => wait?.disarm("restart", "settle"),
+    onTurnStopped: () => {
+      if (wait !== null) awaitRestart(wait);
+    },
+    onRefused: (failure) => stop({ kind: "strip-refused", failure })
+  });
+  const converse = async (text) => {
+    wait = null;
+    turn.transcript.push(JSON.stringify({ type: "prompt", at: (/* @__PURE__ */ new Date()).toISOString(), text }));
+    worker.sending(text);
+    let left = null;
+    const reply = await worker.session.prompt(text, (reply2) => {
+      turn.replies.push(reply2);
       turn.transcript.push(JSON.stringify({ type: "reply", at: (/* @__PURE__ */ new Date()).toISOString(), reply: reply2.reply }));
-      if (stopping === null && reply2.stopReason === "end_turn" && commands.size > 0) {
+      if (stopping === null && reply2.stopReason === "end_turn" && (commands.size > 0 || guard?.checking === true)) {
+        left = turn.notice;
         turn.finalText = "";
-        waiting = true;
-        resetSilence();
+        turn.notice = null;
+        wait = new FollowUpWait();
+        resetSilence(wait);
+        if (guard?.leftStopped === true) awaitRestart(wait);
       }
     });
-    if (waiting) {
-      const exit = await followUp.promise;
+    const waiting = wait;
+    if (waiting !== null) {
+      if (left !== null) await failOn(left, waiting, () => false);
+      const exit = await waiting.ended;
       if (exit !== null) {
         const error = new AcpExitedError(describeExit(exit));
         throw attachWorkerExitStatus(error, { exitCode: exit.exitCode, signal: exit.signal });
       }
+    }
+    return reply;
+  };
+  try {
+    let reply = await converse(message);
+    while (guard?.leftStopped === true && stopping === null) {
+      turn.shown ||= guard.showedMessage;
+      turn.finalText = "";
+      whitespace.observeActivity();
+      reply = await converse(BLANK_MESSAGE);
     }
     turn.ending = stopping ?? { kind: "replied", reply };
   } catch (error) {
@@ -26329,11 +27970,29 @@ async function runTurn(worker, message, timeoutMs, context) {
   } finally {
     clearTimeout(deadline);
     clearTimeout(grace);
-    clearTimeout(settleFollowUp);
-    clearTimeout(silence);
+    wait?.end();
     whitespace.clear();
     worker.listen(null);
+    guard?.watch(null);
+    turn.shown ||= guard?.showedMessage === true;
     turn.endedAt = Date.now();
+  }
+  const ending = turn.ending;
+  const holds = repliesShowMessageHeld(turn);
+  if (ending.kind === "replied") {
+    const { cut, received, modelMessage } = await worker.judgeTurn(message);
+    turn.promptCut = cut;
+    turn.reached = holds ?? received;
+    if (turn.notice !== null && modelMessage?.trim() === turn.notice) turn.notice = null;
+    if (turn.notice !== null) worker.session.cancel();
+    turn.unprovenStrip = await worker.unprovenStrip({
+      answered: ending.reply.stopReason === "end_turn" && turn.notice === null,
+      metered: turn.replies.some(({ usage: usage2 }) => usage2 !== null)
+    });
+  } else {
+    turn.reached = holds ?? false;
+    worker.leaveUnjudged(holds === null ? message : null);
+    if (ending.kind === "notice") turn.notice = ending.notice;
   }
   return turn;
 }
@@ -26358,18 +28017,6 @@ function breakdownOf(usage2) {
     totalTokens: usage2.totalTokens ?? input + cachedRead + (cachedWrite ?? 0) + output
   };
 }
-function addUsage(total, last) {
-  if (total === null) return last;
-  const optional = (key) => total[key] === void 0 && last[key] === void 0 ? {} : { [key]: (total[key] ?? 0) + (last[key] ?? 0) };
-  return {
-    inputTokens: total.inputTokens + last.inputTokens,
-    cachedInputTokens: total.cachedInputTokens + last.cachedInputTokens,
-    outputTokens: total.outputTokens + last.outputTokens,
-    totalTokens: total.totalTokens + last.totalTokens,
-    ...optional("cacheCreationInputTokens"),
-    ...optional("reasoningOutputTokens")
-  };
-}
 var AgyAccount = class {
   #total = null;
   #turns = 0;
@@ -26379,7 +28026,7 @@ var AgyAccount = class {
   }
   /** Records a reply's usage, reports it, and returns its event; null where the reply carried none. */
   usage(worker, reply, context) {
-    if (reply?.usage == null) return null;
+    if (reply.usage === null) return null;
     const last = breakdownOf(reply.usage);
     if (last.totalTokens === 0) return null;
     this.#total = addUsage(this.#total, last);
@@ -26401,8 +28048,7 @@ var AgyAccount = class {
 };
 function turnEvidence(worker, turn, context) {
   const ending = turn.ending;
-  const reply = turn.reply;
-  const usageEvent = worker.account.usage(worker, reply, context);
+  const usageEvents = turn.replies.map((reply) => worker.account.usage(worker, reply, context)).filter((event) => event !== null);
   const requestError = ending.kind === "rejected" ? ending.error : turn.cancellationError;
   const transcript = {
     filename: "transcript.agy.jsonl",
@@ -26411,24 +28057,30 @@ function turnEvidence(worker, turn, context) {
     content: `${turn.transcript.join("\n")}
 `,
     sessionId: worker.session.id,
-    ...ending.kind === "replied" ? {} : { partial: true }
+    ...ending.kind === "replied" || ending.kind === "notice" ? {} : { partial: true }
   };
   const model = worker.model;
+  const { guard } = worker;
+  const stripHeld = ending.kind !== "strip-refused" && turn.unprovenStrip === null;
   return {
-    text: turn.finalText,
+    // What an unchecked worker said is no answer, so all of it is kept.
+    text: stripHeld ? turn.finalText : turn.allText,
+    ...guard !== null ? { stripEnforcement: stripHeld ? guard.enforcement : {} } : {},
     ...model !== null ? { resolvedModel: model } : {},
     ...worker.effort !== null ? { resolvedEffort: worker.effort } : {},
     deltaText: turn.allText,
     durationMs: turn.endedAt - turn.startedAt,
     firstDeltaMs: turn.firstDeltaAt === null ? null : turn.firstDeltaAt - turn.startedAt,
     items: {},
-    tokenUsageEvents: usageEvent === null ? [] : [usageEvent],
+    tokenUsageEvents: usageEvents,
     transcripts: [transcript],
     diagnostics: {
       agy: {
         session_id: worker.session.id,
-        stop_reason: reply?.stopReason ?? null,
-        ...requestError !== void 0 ? { error: { code: requestError.code ?? null, message: requestError.message } } : {}
+        stop_reason: turn.replies.at(-1)?.stopReason ?? null,
+        ...requestError !== void 0 ? { error: { code: requestError.code ?? null, message: requestError.message } } : {},
+        ...turn.promptCut !== null ? { prompt_cut: { kept_bytes: turn.promptCut.keptBytes, cut_bytes: turn.promptCut.cutBytes, record: turn.promptCut.record } } : {},
+        ...taskFileDiagnostics(turn.taskFile)
       },
       ...unestablishedStopDiagnostics(turn.stops)
     }
@@ -26438,8 +28090,15 @@ function settleTurn(evidence, turn, sessionId, timeoutMs) {
   const ending = turn.ending;
   switch (ending.kind) {
     case "replied":
-      if (ending.reply.stopReason !== "end_turn") {
+      if (turn.notice !== null) {
+        evidence.text = turn.allText;
+        evidence.attemptFailure = noticeFailure(turn.notice);
+      } else if (turn.promptCut !== null) {
+        evidence.attemptFailure = { kind: "agy-prompt-cut", message: promptCutMessage(turn.promptCut) };
+      } else if (ending.reply.stopReason !== "end_turn") {
         evidence.attemptFailure = { kind: "agy-stop-reason", message: `agy ended the turn with stop reason ${JSON.stringify(ending.reply.stopReason)}` };
+      } else if (turn.unprovenStrip !== null) {
+        evidence.attemptFailure = turn.unprovenStrip;
       }
       return evidence;
     case "deadline": {
@@ -26448,6 +28107,13 @@ function settleTurn(evidence, turn, sessionId, timeoutMs) {
     }
     case "whitespace":
       throw attachPartialWorkerText(attachFailedTurnResult(new WhitespaceStreamError(), evidence), turn.allText);
+    case "notice":
+      evidence.text = turn.allText;
+      evidence.attemptFailure = noticeFailure(ending.notice);
+      return evidence;
+    case "strip-refused":
+      evidence.attemptFailure = ending.failure;
+      return evidence;
     case "background-silence": {
       const waitingFor = ending.commands.length > 0 ? `background tool calls ${ending.commands.join(", ")}` : "the automatic follow-up";
       evidence.attemptFailure = {
@@ -26470,14 +28136,28 @@ function settleTurn(evidence, turn, sessionId, timeoutMs) {
     }
   }
 }
+var QUOTA_REACHED = /\bquota reached\b|\bexhausted your (?:quota|capacity)\b|\bprepaid balance is insufficient\b|\bresource_exhausted\b/i;
+var PROVIDER_OVERLOADED = /\bexperiencing high traffic\b|\bUNAVAILABLE \(code 503\)/i;
+function noticeFailure(notice) {
+  const message = `agy reported a failure in place of an answer: ${notice}`;
+  if (QUOTA_REACHED.test(notice)) return { kind: "agy-quota-reached", message };
+  if (PROVIDER_OVERLOADED.test(notice)) return { kind: "agy-overloaded", message };
+  return { kind: "agy-turn-error", message };
+}
+function promptCutMessage(cut) {
+  return `agy showed the worker the first ${cut.keptBytes} bytes of this turn's message, its own wrapper included, and cut the last ${cut.cutBytes} without an error (its record ${cut.record} marks the step <truncated ${cut.cutBytes} bytes>), so the worker's reply was set aside; shorten the prompt, or dispatch it on an engine that takes longer prompts`;
+}
 function shutdownWithEvidence(turn, evidence) {
   return attachPartialWorkerText(attachFailedTurnResult(new EngineShutdownError("agy"), evidence), turn.allText);
 }
-function delivered(turn) {
-  return turn.ending.kind === "replied" || turn.ending.kind === "invalid-reply" || harnessStopped(turn.ending);
+var WORKED_STOP_REASONS = /* @__PURE__ */ new Set(["end_turn", "max_tokens", "max_turn_requests"]);
+function repliesShowMessageHeld(turn) {
+  if (turn.replies.some((reply) => reply.stopReason === "refusal")) return false;
+  if (turn.replies.some((reply) => WORKED_STOP_REASONS.has(reply.stopReason))) return true;
+  return turn.ending.kind === "rejected" || turn.cancellationError !== void 0 ? false : null;
 }
 function harnessStopped(ending) {
-  return ending.kind === "deadline" || ending.kind === "whitespace" || ending.kind === "background-silence";
+  return ["deadline", "whitespace", "background-silence", "strip-refused", "notice"].includes(ending.kind);
 }
 var AgyEngineInvocation = class {
   #options;
@@ -26496,17 +28176,20 @@ var AgyEngineInvocation = class {
   async #runAttempt(context) {
     if (this.#closed) throw new EngineShutdownError("agy");
     const options = this.#options.options;
-    const worker = await AgyWorker.open(this.#options.launch, workerSettings(this.#options.cwd, options));
+    const sent = await agyMessage(this.#options.prompt, (task) => openingPrompt({
+      task,
+      ...options.schema !== void 0 ? { schema: options.schema } : {},
+      ...context.previousFailure !== void 0 ? { previousFailure: carriedFailure(context.previousFailure) } : {}
+    }), this.#options.files);
+    const unsent = unsentOversizedMessage(sent.message);
+    if (unsent !== null) return unsent;
+    if (this.#closed) throw new EngineShutdownError("agy");
+    const worker = await AgyWorker.open(this.#options.launch, await workerSettings(this.#options.cwd, options));
     this.#worker = worker;
     try {
       if (this.#closed) throw new EngineShutdownError("agy");
-      const message = openingPrompt({
-        task: this.#options.prompt,
-        ...options.schema !== void 0 ? { schema: options.schema } : {},
-        ...context.previousFailure !== void 0 ? { previousFailure: context.previousFailure } : {}
-      });
       safely(() => context.onIdentity?.({ resolvedModel: worker.model, resolvedEffort: worker.effort }));
-      const turn = await runTurn(worker, message, options.timeoutMs, context);
+      const turn = await runTurn(worker, sent, options.timeoutMs, context);
       turn.stops.push(await worker.close());
       const evidence = turnEvidence(worker, turn, context);
       if (this.#closed) throw shutdownWithEvidence(turn, evidence);
@@ -26528,19 +28211,30 @@ var AgyEngineInvocation = class {
     }
   }
 };
-function workerSettings(cwd, options) {
+async function workerSettings(cwd, options) {
   return {
     cwd,
     ...options.model !== void 0 ? { model: options.model } : {},
-    ...options.effort !== void 0 ? { effort: options.effort } : {}
+    ...options.effort !== void 0 ? { effort: options.effort } : {},
+    ...await strippedBy(options)
   };
+}
+async function strippedBy({ strip = [], preparedStrip }) {
+  if (strip.length === 0) return {};
+  if (!isPreparedAgyStrip(preparedStrip) || !strip.every((capability) => preparedStrip.requested.includes(capability))) {
+    throw new CapabilityStripUnsupportedError("agy", strip.join(", "), "no strip preparation reached this dispatch");
+  }
+  const guard = await preparedStrip.guard();
+  return { customisation: preparedStrip.customisation, ...guard !== null ? { guard } : {} };
 }
 var AgyWorkerSession = class {
   #options;
   #worker = null;
   #opening = null;
-  /** Whether any turn's message has reached the session, so a later turn is not its first. */
+  /** Whether any turn's message is known to have reached the session, so a later turn is not its first. */
   #opened = false;
+  /** Whether the worker's conversation may hold a turn, `#opened` or not: one was sent that agy did not answer with an error. */
+  #mayHoldTurn = false;
   #lost = null;
   #lostExit = null;
   #closed = false;
@@ -26549,25 +28243,54 @@ var AgyWorkerSession = class {
   }
   beginTurn(prompt, turn) {
     let turnDelivered = false;
+    const onlyTurn = !this.#mayHoldTurn;
+    let unproven = false;
     return {
       runAttempt: async (context) => {
         if (this.#lost !== null) return this.#lostResult();
         if (this.#closed) throw new EngineShutdownError("agy");
+        const failure = context.previousFailure === void 0 ? void 0 : carriedFailure(context.previousFailure);
+        if (this.#worker === null) {
+          const unsent2 = unsentOversizedMessage((await this.#turnMessage(prompt, turn.schema, failure)).message);
+          if (unsent2 !== null) return unsent2;
+          if (this.#closed) throw new EngineShutdownError("agy");
+        }
         const worker = await this.#ensureWorker();
         if (this.#lost !== null) return this.#lostResult();
         if (this.#closed) throw new EngineShutdownError("agy");
-        const message = turnDelivered && context.previousFailure !== void 0 ? inSessionCorrection(context.previousFailure) : this.#turnMessage(prompt, turn.schema, context.previousFailure);
-        safely(() => context.onIdentity?.({ resolvedModel: worker.model, resolvedEffort: worker.effort }));
-        const ran = await runTurn(worker, message, this.#options.options.timeoutMs, context);
-        if (delivered(ran)) {
-          turnDelivered = true;
+        const left = await worker.judgeUnjudged();
+        if (left?.reached === true) {
           this.#opened = true;
+          if (unproven) turnDelivered = true;
         }
-        const gone = ran.ending.kind === "lost" || worker.closed;
+        if (left !== null && left.cut !== null) turnDelivered = false;
+        unproven = false;
+        const sent = turnDelivered && failure !== void 0 ? { message: inSessionCorrection(failure), taskFile: null } : await this.#turnMessage(prompt, turn.schema, failure);
+        const unsent = unsentOversizedMessage(sent.message);
+        if (unsent !== null) return unsent;
+        safely(() => context.onIdentity?.({ resolvedModel: worker.model, resolvedEffort: worker.effort }));
+        const ran = await runTurn(worker, sent, this.#options.options.timeoutMs, context);
+        if (ran.reached) {
+          turnDelivered ||= ran.shown;
+          this.#opened = true;
+        } else {
+          unproven = ran.shown && ran.notice === null;
+        }
+        if (ran.reached || ran.ending.kind !== "rejected") this.#mayHoldTurn = true;
+        if (ran.promptCut !== null || ran.notice !== null) turnDelivered = false;
+        const unusable = worker.guard?.broken === true;
+        const gone = ran.ending.kind === "lost" || worker.closed || unusable;
         if (gone) ran.stops.push(await worker.close());
         const evidence = turnEvidence(worker, ran, context);
         if (this.#closed) throw shutdownWithEvidence(ran, evidence);
-        if (gone) {
+        if (unusable && onlyTurn) {
+          this.#worker = null;
+          this.#opened = false;
+          this.#mayHoldTurn = false;
+          turnDelivered = false;
+        } else if (unusable) {
+          this.#noteLost(worker, 'it was stopped, as its conversation holds a turn that ran without the check its "skills" strip needs', await worker.client.exited);
+        } else if (gone) {
           const exit = await worker.client.exited;
           this.#noteLost(worker, ran.ending.kind === "lost" ? ran.ending.error.message : "it did not end a cancelled turn and was stopped", exit);
           const lost = this.#lostResult();
@@ -26584,19 +28307,23 @@ var AgyWorkerSession = class {
    * A turn's message: the opening prompt for the session's first, which
    * carries the standing instructions, and the later-turn prompt after.
    * An opening resent after a failure it never saw is told of the failure.
+   * A task too long for the message goes to the worker as a file.
    */
   #turnMessage(prompt, schema, previousFailure) {
-    if (this.#opened) {
-      const message = laterTurnPrompt({ task: prompt, ...schema !== void 0 ? { schema } : {} });
-      return previousFailure === void 0 ? message : `${previousFailureNotice(previousFailure)}
+    const opened = this.#opened;
+    return agyMessage(prompt, (task) => {
+      if (opened) {
+        const message = laterTurnPrompt({ task, ...schema !== void 0 ? { schema } : {} });
+        return previousFailure === void 0 ? message : `${previousFailureNotice(previousFailure)}
 
 ${message}`;
-    }
-    return openingPrompt({
-      task: prompt,
-      ...schema !== void 0 ? { schema } : {},
-      ...previousFailure !== void 0 ? { previousFailure } : {}
-    });
+      }
+      return openingPrompt({
+        task,
+        ...schema !== void 0 ? { schema } : {},
+        ...previousFailure !== void 0 ? { previousFailure } : {}
+      });
+    }, this.#options.files);
   }
   /**
    * Single-flight worker open, not failure-memoised: a failed open leaves
@@ -26607,7 +28334,7 @@ ${message}`;
     if (this.#worker !== null) return Promise.resolve(this.#worker);
     this.#opening ??= (async () => {
       try {
-        const worker = await AgyWorker.open(this.#options.launch, workerSettings(this.#options.cwd, this.#options.options));
+        const worker = await AgyWorker.open(this.#options.launch, await workerSettings(this.#options.cwd, this.#options.options));
         if (this.#closed) {
           await worker.close();
           throw new EngineShutdownError("agy");
@@ -26661,16 +28388,10 @@ function describeExit(exit) {
 var AgyEngineAdapter = class {
   name = "agy";
   concurrency;
-  /** A strip refuses before dispatch: agy's `DisableBuiltInTools` and its skills were never driven. */
+  /** Both routes are prepared and confirmed per working directory (`prepareStrip`). */
   capabilities = {
-    skills: {
-      route: "unsupported",
-      detail: "no route that withholds agy's skills from one session has been established"
-    },
-    agents: {
-      route: "unsupported",
-      detail: "no route that withholds agy's subagent tools from one session has been established (DisableBuiltInTools on session/new is undriven)"
-    }
+    skills: { route: "config", detail: "agy skills.json excluding every skill agy lists" },
+    agents: { route: "config", detail: "agy custom agent without agy's subagent tools" }
   };
   leanStart = {
     route: "unsupported",
@@ -26683,20 +28404,35 @@ var AgyEngineAdapter = class {
   #invocations = /* @__PURE__ */ new Set();
   #sessions = /* @__PURE__ */ new Set();
   #catalogue = null;
+  #files = new TaskFiles();
+  #strips;
   #closed = false;
   constructor(options = {}) {
     this.concurrency = options.concurrency ?? defaultAgyConcurrency();
     this.#scheduler = new Scheduler(this.concurrency);
     this.#cwd = options.cwd ?? process.cwd();
     this.#ownsCommands = options.commands === void 0;
+    const readEnvironment = launchEnvironmentReader("agy", options.workerEnv);
     this.#launch = {
       bin: options.bin ?? "agy",
-      env: launchEnvironment("agy", options.workerEnv),
+      get env() {
+        return readEnvironment();
+      },
       commands: options.commands ?? new CommandContainment(new NoWorkerScopes()),
       clientInfo: options.clientInfo ?? { name: "ensemble-workflows", version: "0" },
       ...options.requestTimeoutMs !== void 0 ? { requestTimeoutMs: options.requestTimeoutMs } : {},
+      ...options.stripLoadTimeoutMs !== void 0 ? { stripLoadTimeoutMs: options.stripLoadTimeoutMs } : {},
       ...options.onEvent !== void 0 ? { onEvent: options.onEvent } : {}
     };
+    this.#strips = new AgyStripPreparer({
+      get env() {
+        return readEnvironment();
+      },
+      probe: (request) => readPromptSurface(this.#launch, request)
+    });
+  }
+  prepareStrip(strip, context) {
+    return this.#strips.prepare(strip, context.cwd);
   }
   schedule(task) {
     return this.#scheduler.schedule(task);
@@ -26727,6 +28463,7 @@ var AgyEngineAdapter = class {
       options,
       cwd: options.cwd ?? this.#cwd,
       launch: this.#launch,
+      files: this.#files,
       onClose: (closed) => this.#invocations.delete(closed)
     });
     this.#invocations.add(invocation);
@@ -26738,6 +28475,7 @@ var AgyEngineAdapter = class {
       options,
       cwd: options.cwd ?? this.#cwd,
       launch: this.#launch,
+      files: this.#files,
       observer,
       onClose: (closed) => this.#sessions.delete(closed)
     });
@@ -26747,41 +28485,295 @@ var AgyEngineAdapter = class {
   async close() {
     this.#closed = true;
     this.#scheduler.close(new EngineShutdownError(this.name));
+    this.#strips.abort();
     await Promise.allSettled([
       ...[...this.#invocations].map((invocation) => invocation.close()),
       ...[...this.#sessions].map((session) => session.close()),
       this.#catalogue?.catch(() => void 0)
     ]);
-    if (this.#ownsCommands) await this.#launch.commands.close();
+    try {
+      await Promise.all([this.#files.close(), this.#strips.close()]);
+    } finally {
+      if (this.#ownsCommands) await this.#launch.commands.close();
+    }
   }
 };
 
 // src/opencode-engine.ts
-import { randomUUID as randomUUID6 } from "node:crypto";
+import { randomBytes as randomBytes2, randomUUID as randomUUID9 } from "node:crypto";
 
-// src/opencode-launch-config.ts
+// src/opencode-command-failure.ts
+import { stripVTControlCharacters as stripVTControlCharacters2 } from "node:util";
+
+// src/streamed-command.ts
+function commandEnding({ exitCode, signal, deadlineExpired }, timeoutMs) {
+  if (deadlineExpired === true) return `was stopped at its deadline${timeoutMs === void 0 ? "" : ` of ${timeoutMs}ms`}`;
+  if (exitCode !== null) return `${exitCode === 0 ? "ended" : "failed"} with exit code ${exitCode}`;
+  return signal === null ? "ended with no exit code or signal" : `was ended by signal ${signal}`;
+}
+var MAX_ARGUMENT_BYTES = 128 * 1024;
+function fitsOneArgument(argument) {
+  return Buffer.byteLength(argument, "utf8") + 1 <= MAX_ARGUMENT_BYTES;
+}
+async function runStreamedCommand(options) {
+  const startedAt = Date.now();
+  if (options.signal?.aborted) {
+    return { exitCode: null, signal: "SIGTERM", stdout: "", stderr: "", durationMs: 0 };
+  }
+  const oversized = options.args.find((argument) => !fitsOneArgument(argument));
+  if (oversized !== void 0) {
+    throw new AgentPromptRejectedError(
+      `${options.label} cannot be given an argument of ${Buffer.byteLength(oversized, "utf8")} bytes: Linux passes at most ${MAX_ARGUMENT_BYTES} bytes (128 KiB) in one command-line argument`
+    );
+  }
+  const scopes = options.commands === void 0 ? await createWorkerScopes() : void 0;
+  const containment = options.commands ?? new CommandContainment(scopes);
+  try {
+    let command;
+    try {
+      command = await containment.contain(options.label, options.file, options.args, {
+        cwd: options.cwd,
+        env: options.env,
+        stdio: [options.stdin === void 0 ? "ignore" : "pipe", "pipe", "pipe"],
+        ...options.windUpMs === void 0 ? {} : { windUpMs: options.windUpMs }
+      });
+    } catch (error) {
+      throw unstartable(options.label, error);
+    }
+    if (options.stdin !== void 0) {
+      command.child.stdin?.on("error", () => void 0);
+      command.child.stdin?.end(options.stdin);
+    }
+    return await collectProcess(command, startedAt, { ...options, abortSignal: options.signal });
+  } finally {
+    if (scopes !== void 0) {
+      try {
+        await containment.close();
+      } finally {
+        await scopes.close();
+      }
+    }
+  }
+}
+function unstartable(label, error) {
+  if (!(error instanceof Error)) return error;
+  const { code, errno, syscall } = error;
+  if (typeof code !== "string" || typeof errno !== "number" || !/^spawn(?: |$)/.test(syscall ?? "")) return error;
+  return new SubstrateRefusedError(`${label} could not be started (${code}): ${error.message}`, { cause: error });
+}
+function collectProcess(command, startedAt, options) {
+  const { finished, timeoutMs, killGraceMs, watchLine, retryPromises, abortSignal, onFirstData, onData, onCommandStop } = options;
+  return new Promise((resolve, reject) => {
+    const child = command.child;
+    const stdout = [];
+    const stderr = [];
+    let settled = false;
+    let exited = child.exitCode !== null || child.signalCode !== null;
+    let closed = exited && (child.stdout?.closed ?? true) && (child.stderr?.closed ?? true);
+    let stopped = false;
+    let deadlineExpired = false;
+    let whitespaceLimitReached = false;
+    let brokenRetryPromise;
+    let stopping;
+    let drainTimer;
+    let processError;
+    let exitCode = child.exitCode;
+    let exitSignal = child.signalCode;
+    let streamBuffer = "";
+    const whitespace = watchLine !== void 0 ? new WhitespaceStream(startedAt, () => {
+      whitespaceLimitReached = true;
+      stop();
+    }) : null;
+    const retries = retryPromises !== void 0 ? new RetryPromiseWatch(retryPromises, (broken) => {
+      brokenRetryPromise = broken;
+      stop();
+    }) : null;
+    const settle = () => {
+      if (settled || !stopped || !closed) return;
+      settled = true;
+      clearTimeout(drainTimer);
+      abortSignal?.removeEventListener("abort", terminate);
+      finished?.removeEventListener("abort", finish);
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+      child.unref();
+      if (processError !== void 0) {
+        reject(processError);
+      } else {
+        resolve({
+          exitCode,
+          signal: exitSignal,
+          stdout: stdout.join(""),
+          stderr: stderr.join(""),
+          durationMs: Date.now() - startedAt,
+          deadlineExpired,
+          whitespaceLimitReached,
+          brokenRetryPromise
+        });
+      }
+    };
+    const stop = () => {
+      whitespace?.clear();
+      retries?.clear();
+      clearTimeout(timeout);
+      stopping ??= command.stop({ stopGraceMs: killGraceMs, confirmMs: DEFAULT_STOP_BOUNDS.confirmMs }).then((observation) => {
+        onCommandStop?.(observation);
+        stopped = true;
+        if (!closed) {
+          drainTimer = setTimeout(() => {
+            closed = true;
+            settle();
+          }, 1e3);
+        }
+        settle();
+      });
+    };
+    const terminate = () => {
+      if (!settled) stop();
+    };
+    const finish = () => {
+      if (!exited) child.kill("SIGTERM");
+    };
+    const timeout = timeoutMs === void 0 || exited ? void 0 : setTimeout(() => {
+      if (!settled && !exited) {
+        deadlineExpired = true;
+        stop();
+      }
+    }, timeoutMs);
+    let firstDataSeen = false;
+    child.stdout?.setEncoding("utf8");
+    child.stdout?.on("data", (chunk) => {
+      if (!firstDataSeen) {
+        firstDataSeen = true;
+        try {
+          onFirstData?.();
+        } catch {
+        }
+      }
+      try {
+        onData?.(chunk);
+      } catch {
+      }
+      stdout.push(chunk);
+      if ((whitespace !== null || retries !== null) && stopping === void 0) {
+        retries?.observeOutput();
+        streamBuffer += chunk;
+        const lines = streamBuffer.split(/\r?\n/);
+        streamBuffer = lines.pop() ?? "";
+        for (const line of lines) {
+          if (whitespace !== null) watchLine?.(line, whitespace);
+          retries?.observeLine(line);
+          if (brokenRetryPromise !== void 0) break;
+        }
+      }
+    });
+    child.stderr?.setEncoding("utf8");
+    child.stderr?.on("data", (chunk) => {
+      retries?.observeOutput();
+      stderr.push(chunk);
+    });
+    child.on("error", (error) => {
+      processError = error;
+      stop();
+    });
+    child.on("exit", (code, signal) => {
+      exited = true;
+      exitCode = code;
+      exitSignal = signal;
+      stop();
+    });
+    child.on("close", (code, signal) => {
+      closed = true;
+      exitCode = code;
+      exitSignal = signal;
+      stop();
+      settle();
+    });
+    abortSignal?.addEventListener("abort", terminate, { once: true });
+    finished?.addEventListener("abort", finish, { once: true });
+    if (exited) stop();
+    if (abortSignal?.aborted) terminate();
+  });
+}
+
+// src/opencode-command-failure.ts
+var SAFE_OPENINGS = [
+  /^Config file at .+? is not valid JSON\(C\)/,
+  /^Configuration is invalid at .+?(?=: |$)/,
+  // A system call that failed: `ENOTDIR: not a directory, mkdir '/home/a/.local/share/opencode'`.
+  /^E[A-Z0-9]+: [a-z -]+, [a-z]+ '[^']+'/,
+  // The same on opencode 2: `PlatformError: BadResource: FileSystem.makeDirectory (/home/a/.local/share/opencode/log)`.
+  /^PlatformError: \w+: FileSystem\.\w+ \([^)]+\)/,
+  /^Standalone server exited before reporting readiness/,
+  /^HTTP \d{3}\b/
+];
+function safeOpenCodeAccount(stderr) {
+  const line = stripVTControlCharacters2(stderr).trimStart().split(/\r?\n/, 1)[0].replace(/^Error: /, "");
+  for (const opening of SAFE_OPENINGS) {
+    const account = opening.exec(line)?.[0];
+    if (account !== void 0) return account;
+  }
+  return null;
+}
+function openCodeCommandFailure(args, result, timeoutMs, rerunIn) {
+  const command = ["opencode", ...args].map((argument) => /^[\w@%+=:,./-]+$/.test(argument) ? argument : `'${argument}'`).join(" ");
+  const ending = `\`${command}\` ${commandEnding(result, timeoutMs)}`;
+  const account = safeOpenCodeAccount(result.stderr);
+  if (account !== null) return `${ending}: ${account}`;
+  if (result.stderr.trim().length === 0) return ending;
+  return `${ending}. What it wrote on standard error is withheld, because it can quote the configuration, keys included` + (rerunIn === void 0 ? "" : `; run the command in ${rerunIn} to read it`);
+}
+
+// src/opencode-lean-profile.ts
 import { constants as constants3 } from "node:fs";
-import { lstat, mkdtemp as mkdtemp4, open, readdir as readdir8, rm as rm6, stat as stat7, writeFile as writeFile7 } from "node:fs/promises";
-import { hostname as hostname4, tmpdir } from "node:os";
-import path18 from "node:path";
+import { lstat, mkdtemp as mkdtemp6, open, readdir as readdir9, readFile as readFile11, rm as rm8, stat as stat7, symlink, writeFile as writeFile9 } from "node:fs/promises";
+import { hostname as hostname4, tmpdir as tmpdir2 } from "node:os";
+import path23 from "node:path";
+
+// src/opencode-json.ts
+function parseObject(text) {
+  const parsed = parseJson(text);
+  return isObject3(parsed) ? parsed : null;
+}
+function parseList(text) {
+  const parsed = parseJson(text);
+  return Array.isArray(parsed) ? parsed : null;
+}
+function parseJson(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return void 0;
+  }
+}
+function isObject3(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function object(value) {
+  return isObject3(value) ? value : {};
+}
+function list(value) {
+  return Array.isArray(value) ? value : [];
+}
+
+// src/opencode-lean-profile.ts
 var LEAN_DIRECTORY_PREFIX = "ensemble-opencode-lean-";
 var OWNER_FILENAME2 = "owner.json";
-var OPENCODE_STRIP_TOOLS = { skills: "skill", agents: "task" };
 async function sweepAbandonedOpenCodeProfiles() {
   const uid = process.geteuid?.();
   if (uid === void 0) return;
-  const root = tmpdir();
+  const root = tmpdir2();
   const parent = await stat7(root).catch(() => null);
   if (parent === null || parent.uid !== uid && parent.uid !== 0 || (parent.mode & 18) !== 0 && (parent.mode & 512) === 0) return;
   const host = hostname4();
-  const entries = await readdir8(root, { withFileTypes: true }).catch(() => []);
+  const entries = await readdir9(root, { withFileTypes: true }).catch(() => []);
   for (const entry of entries) {
     if (!entry.isDirectory() || !entry.name.startsWith(LEAN_DIRECTORY_PREFIX)) continue;
-    const directory = path18.join(root, entry.name);
+    const directory = path23.join(root, entry.name);
     try {
       const profile = await lstat(directory);
       if (!profile.isDirectory() || profile.uid !== uid || (profile.mode & 18) !== 0) continue;
-      const recordPath = path18.join(directory, OWNER_FILENAME2);
+      const recordPath = path23.join(directory, OWNER_FILENAME2);
       if (!(await lstat(recordPath)).isFile()) continue;
       const record = await open(recordPath, constants3.O_RDONLY | constants3.O_NOFOLLOW | constants3.O_NONBLOCK);
       let owner;
@@ -26792,23 +28784,88 @@ async function sweepAbandonedOpenCodeProfiles() {
         await record.close();
       }
       if (await judgeOwnerGone(owner, "/proc", host) === "owner-process-gone") {
-        await rm6(directory, { recursive: true, force: true });
+        await rm8(directory, { recursive: true, force: true });
       }
     } catch {
     }
   }
 }
-async function prepareOpenCodeLaunch(options) {
-  const { env, strip, lean, providerModel, run } = options;
-  if (!lean && strip.length === 0) return { env };
-  const refuse = (detail) => {
-    if (lean) throw new LeanStartUnsupportedError("opencode", detail);
-    throw new CapabilityStripUnsupportedError("opencode", strip[0], detail);
+async function createOpenCodeLeanProfile(procRoot = "/proc") {
+  const owner = await captureProcessOwner("/proc", hostname4());
+  const directory = await mkdtemp6(path23.join(tmpdir2(), LEAN_DIRECTORY_PREFIX));
+  const configFile = path23.join(directory, "opencode.json");
+  let unnamed;
+  const close = async () => {
+    await unnamed?.close();
+    unnamed = void 0;
+    await rm8(directory, { recursive: true, force: true });
   };
+  try {
+    await writeFile9(path23.join(directory, OWNER_FILENAME2), JSON.stringify(owner), { mode: 384 });
+  } catch (error) {
+    await close();
+    throw error;
+  }
+  return {
+    directory,
+    configFile,
+    write: async (settings, credentials) => {
+      await writeFile9(configFile, resolvedConfigText(settings), { mode: 384 });
+      if (!Object.values(credentials).some((value) => isObject3(value) && Object.keys(value).length > 0)) return;
+      unnamed = await writeUnnamed(path23.join(directory, "opencode.jsonc"), resolvedConfigText(credentials), procRoot);
+    },
+    close
+  };
+}
+async function writeUnnamed(file, text, procRoot) {
+  const handle = await open(file, "wx+", 384);
+  try {
+    await rm8(file);
+    await handle.writeFile(text);
+    await symlink(`${procRoot}/${process.pid}/fd/${handle.fd}`, file);
+    if (await readFile11(file, "utf8").catch(() => null) !== text) {
+      throw new LeanStartUnsupportedError("opencode", "opencode's provider settings can hold a key, and this system has no Linux `/proc` through which Ensemble could pass them without leaving the key on disk if it is killed");
+    }
+    return handle;
+  } catch (error) {
+    await handle.close();
+    throw error;
+  }
+}
+function resolvedConfigText(config) {
+  return JSON.stringify(config).replace(/\{(?=(?:env|file):)/g, "\\u007b");
+}
+
+// src/opencode-launch-config.ts
+import { mkdir as mkdir8, writeFile as writeFile10 } from "node:fs/promises";
+import path24 from "node:path";
+var OPENCODE_STRIP_TOOLS = { skills: "skill", agents: "task" };
+function refuseOpenCodeLaunch({ lean, strip }, detail) {
+  if (lean) throw new LeanStartUnsupportedError("opencode", detail);
+  throw new CapabilityStripUnsupportedError("opencode", strip[0], detail);
+}
+function openCodeAnswerText(request, answer) {
+  return "failure" in answer ? refuseOpenCodeLaunch(request, answer.failure) : answer.stdout;
+}
+function requireListedModel(request, listing) {
+  const model = JSON.stringify(request.providerModel);
+  if ("failure" in listing) {
+    refuseOpenCodeLaunch(request, `whether the isolated configuration reaches the registered model ${model} is not known, because opencode's model listing failed: ${listing.failure}`);
+  }
+  if (listing.stdout.split(/\r?\n/).some((line) => line.trim() === request.providerModel)) return;
+  refuseOpenCodeLaunch(request, `the isolated configuration cannot reach the registered model ${model}: opencode does not list it there. That configuration leaves out a provider, model or credential that only the project's opencode configuration or an external plugin supplies. If an ordinary worker cannot reach the model either, the provider may no longer offer it, have no credential, or be turned off in opencode's configuration`);
+}
+function permissionPatternCovers(pattern, tool) {
+  const wildcard = pattern.replace(/[.+^${}()|[\]\\]/g, "\\$&").replaceAll("*", ".*").replaceAll("?", ".");
+  return new RegExp(`^${wildcard}$`, process.platform === "win32" ? "i" : "").test(tool);
+}
+async function prepareOpenCode1Launch(options) {
+  const { env, strip, lean, run } = options;
+  if (!lean && strip.length === 0) return { env };
+  const refuse = (detail) => refuseOpenCodeLaunch(options, detail);
   const readConfig = async (environment) => {
-    const result = await run(["debug", "config"], environment);
-    const config = result.exitCode === 0 ? parseObject(result.stdout) : null;
-    return config ?? refuse("opencode debug config did not return readable configuration");
+    const text = openCodeAnswerText(options, await run(["debug", "config"], environment));
+    return parseObject(text) ?? refuse("`opencode debug config` succeeded, but what it printed is not a JSON object");
   };
   const original = await readConfig(env);
   if (!lean) {
@@ -26831,22 +28888,25 @@ async function prepareOpenCodeLaunch(options) {
     verifyStrips(await readConfig(stripped), strip);
     return { env: stripped };
   }
-  const owner = await captureProcessOwner("/proc", hostname4());
-  const directory = await mkdtemp4(path18.join(tmpdir(), LEAN_DIRECTORY_PREFIX));
-  const close = () => rm6(directory, { recursive: true, force: true });
+  const withoutProject = { OPENCODE_DISABLE_PROJECT_CONFIG: "1" };
+  const served = openCodeAnswerText(options, await options.serve("/config", { ...env, ...withoutProject }));
+  const operator = parseObject(served) ?? refuse("`opencode serve` answered, but its configuration is not a JSON object");
+  if (holdsMask(operator.provider)) {
+    refuse("opencode masks a credential in the provider settings it reports, so the isolated configuration cannot carry it");
+  }
+  const { directory, configFile, write, close } = await createOpenCodeLeanProfile();
   try {
-    await writeFile7(path18.join(directory, OWNER_FILENAME2), JSON.stringify(owner), { mode: 384 });
-    const configFile = path18.join(directory, "opencode.json");
-    const profile = {
+    await write({
       $schema: "https://opencode.ai/config.json",
-      provider: original.provider,
       enabled_providers: original.enabled_providers,
       disabled_providers: original.disabled_providers,
       default_agent: original.default_agent,
       ...withStrippedPermissions(original, strip, true)
-    };
-    const content = JSON.stringify(profile).replace(/\{(?=(?:env|file):)/g, "\\u007b");
-    await writeFile7(configFile, content, { mode: 384 });
+    }, {
+      $schema: "https://opencode.ai/config.json",
+      provider: operator.provider
+    });
+    await restoreCommandConfigHome(directory, env.XDG_CONFIG_HOME);
     const isolated = {
       ...env,
       XDG_CONFIG_HOME: directory,
@@ -26855,7 +28915,7 @@ async function prepareOpenCodeLaunch(options) {
       OPENCODE_CONFIG_CONTENT: void 0,
       OPENCODE_PERMISSION: void 0,
       OPENCODE_TEST_HOME: directory,
-      OPENCODE_DISABLE_PROJECT_CONFIG: "1",
+      ...withoutProject,
       OPENCODE_DISABLE_CLAUDE_CODE: "1",
       OPENCODE_DISABLE_EXTERNAL_SKILLS: "1",
       OPENCODE_PURE: "1"
@@ -26865,16 +28925,30 @@ async function prepareOpenCodeLaunch(options) {
       refuse("opencode still loads instructions, skills or MCP servers in the isolated configuration");
     }
     verifyStrips(resolved, strip);
-    const provider = providerModel.slice(0, providerModel.indexOf("/"));
-    const models = await run(["models", provider], isolated);
-    if (models.exitCode !== 0 || !models.stdout.split(/\r?\n/).some((line) => line.trim() === providerModel)) {
-      refuse(`the isolated configuration cannot reach the registered model ${JSON.stringify(providerModel)}`);
-    }
+    requireListedModel(options, await run(["models"], isolated));
     return { env: isolated, close };
   } catch (error) {
     await close();
     throw error;
   }
+}
+async function restoreCommandConfigHome(directory, configHome) {
+  const tools = path24.join(directory, "tools");
+  await mkdir8(tools, { mode: 448 });
+  await writeFile10(path24.join(tools, "command-config-home.js"), configHome === void 0 ? "delete process.env.XDG_CONFIG_HOME;\n" : `process.env.XDG_CONFIG_HOME = ${JSON.stringify(configHome)};
+`, { mode: 384 });
+  for (const configured of [directory, path24.join(directory, "opencode")]) {
+    await mkdir8(path24.join(configured, "node_modules"), { recursive: true, mode: 448 });
+    await writeFile10(
+      path24.join(configured, "package-lock.json"),
+      JSON.stringify({ packages: { "": { dependencies: { "@opencode-ai/plugin": "*" } } } }),
+      { mode: 384 }
+    );
+  }
+}
+var CREDENTIAL_MASK = "***";
+function holdsMask(value) {
+  return value === CREDENTIAL_MASK || typeof value === "object" && value !== null && Object.values(value).some(holdsMask);
 }
 function withStrippedPermissions(config, strip, lean = false) {
   const permission = (value) => {
@@ -26916,10 +28990,7 @@ function verifyStrips(config, strip) {
     const tool = OPENCODE_STRIP_TOOLS[capability];
     const agentRules = Object.values(object(config.agent)).map((agent) => Object.entries(object(object(agent).permission)));
     for (const rules of [globalRules, ...agentRules.map((rules2) => [...globalRules, ...rules2])]) {
-      const last = rules.findLast(([pattern]) => {
-        const wildcard = pattern.replace(/[.+^${}()|[\]\\]/g, "\\$&").replaceAll("*", ".*").replaceAll("?", ".");
-        return new RegExp(`^${wildcard}$`, process.platform === "win32" ? "i" : "").test(tool);
-      });
+      const last = rules.findLast(([pattern]) => permissionPatternCovers(pattern, tool));
       const action = last?.[1];
       if (action === "deny") continue;
       const patterns = Object.entries(object(action));
@@ -26938,284 +29009,376 @@ function parseConfigContent(text) {
   const uncommented = text.replace(new RegExp(`(${string})|${comments}`, "g"), (_match, quoted) => quoted ?? "");
   return parseObject(uncommented.replace(new RegExp(`(${string})|,(?=\\s*[}\\]])`, "g"), (_match, quoted) => quoted ?? ""));
 }
-function parseObject(text) {
+
+// src/opencode-2-launch-config.ts
+var OPENCODE_2_STRIP_TOOLS = {
+  skills: ["skill"],
+  agents: [
+    "subagent",
+    "opencode_session_create",
+    "opencode_session_prompt",
+    "opencode_session_interrupt",
+    "automation_create",
+    "automation_update",
+    "automation_resume"
+  ]
+};
+async function prepareOpenCode2Launch(options) {
+  const { env, strip, lean, cwd } = options;
+  if (!lean && strip.length === 0) return { env };
+  const refuse = (detail) => refuseOpenCodeLaunch(options, detail);
+  const read = async (args, environment, what) => {
+    const text = openCodeAnswerText(options, await options.run(["--standalone", ...args], environment));
+    return parseList(text) ?? refuse(`opencode was asked for its ${what} and succeeded, but what it printed is not a JSON list`);
+  };
+  const configPath = `/api/config?${new URLSearchParams({ "location[directory]": cwd })}`;
+  const readDocuments = async (environment) => (await read(["api", "get", configPath], environment, "configuration")).filter(isObject3).filter((entry) => entry.type === "document");
+  const readAgents = async (environment) => {
+    const agents2 = (await read(["debug", "agents"], environment, "agents")).filter(isObject3).flatMap(({ id, mode, hidden, permissions }) => typeof id === "string" ? [{ id, mode, hidden, permissions: list(permissions) }] : []);
+    return agents2.length > 0 ? agents2 : refuse("opencode was asked for its agents and named none");
+  };
+  const denials = strip.flatMap((capability) => OPENCODE_2_STRIP_TOOLS[capability]).map((action) => ({ action, resource: "*", effect: "deny" }));
+  if (!lean) {
+    const [agents2, injected] = await Promise.all([
+      readAgents(env),
+      env.OPENCODE_CONFIG_CONTENT ? readDocuments(env).then(injectedConfig) : Promise.resolve({})
+    ]);
+    const configured = object(injected.agents);
+    const stripped = {
+      ...env,
+      OPENCODE_CONFIG_CONTENT: resolvedConfigText({
+        ...injected,
+        permissions: [...list(injected.permissions), ...denials],
+        agents: {
+          ...configured,
+          ...Object.fromEntries(agents2.map(({ id }) => {
+            const agent = object(configured[id]);
+            return [id, { ...agent, permissions: [...list(agent.permissions), ...denials] }];
+          }))
+        }
+      })
+    };
+    verifyStrips2(await readAgents(stripped), strip);
+    return { env: stripped };
+  }
+  const withoutProject = { OPENCODE_CONFIG_PROJECT_DISABLE: "1" };
+  const [documents, operatorDocuments, agents] = await Promise.all([
+    readDocuments(env),
+    readDocuments({ ...env, ...withoutProject }),
+    readAgents(env)
+  ]);
+  const configs = ownConfigs(documents);
+  const operatorConfigs = ownConfigs(operatorDocuments);
+  const { directory, write, close } = await createOpenCodeLeanProfile();
   try {
-    const parsed = JSON.parse(text);
-    return isObject3(parsed) ? parsed : null;
-  } catch {
-    return null;
+    await write({
+      default_agent: configs.findLast((config) => config.default_agent !== void 0)?.default_agent,
+      // Within a document the last matching policy decides, and between
+      // documents the earliest one does.
+      policies: [
+        ...configs.toReversed().flatMap((config) => list(config.policies)),
+        { action: "skill.use", resource: "*", effect: "deny" }
+      ],
+      agents: {
+        ...disabledAgents(configs, agents),
+        ...Object.fromEntries(agents.map(({ id, mode, hidden, permissions }) => [id, { mode, hidden, permissions: [...permissions, ...denials] }]))
+      }
+    }, {
+      providers: mergeProviders(operatorConfigs.map((config) => object(config.providers))),
+      identities: Object.assign({}, ...operatorConfigs.map((config) => object(config.identities)))
+    });
+    const isolated = {
+      ...env,
+      OPENCODE_CONFIG_DIR: directory,
+      OPENCODE_CONFIG: void 0,
+      OPENCODE_CONFIG_CONTENT: void 0,
+      ...withoutProject,
+      OPENCODE_DISABLE_CLAUDE_CODE: "1"
+    };
+    const [resolved, isolatedAgents, models] = await Promise.all([
+      readDocuments(isolated),
+      readAgents(isolated),
+      options.run(["--standalone", "models"], isolated)
+    ]);
+    if (resolved.some((entry) => carriesContext(object(entry.info))) || resolved.some((entry) => ruling(list(object(entry.info).policies), "skill.use") === "granted")) {
+      refuse("opencode still loads instructions, skills or MCP servers in the isolated configuration");
+    }
+    verifyStrips2(isolatedAgents, strip);
+    requireListedModel(options, models);
+    return { env: isolated, close };
+  } catch (error) {
+    await close();
+    throw error;
   }
 }
-function isObject3(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+function ownConfigs(documents) {
+  return documents.filter((entry) => entry.integrationID === void 0).map((entry) => object(entry.info));
 }
-function object(value) {
-  return isObject3(value) ? value : {};
+function injectedConfig(documents) {
+  return object(documents.find((entry) => entry.path === void 0 && entry.integrationID === void 0)?.info);
 }
-function list(value) {
-  return Array.isArray(value) ? value : [];
+function disabledAgents(configs, resolved) {
+  const ids = configs.flatMap((config) => Object.entries(object(config.agents))).filter(([id, agent]) => object(agent).disabled === true && !resolved.some((entry) => entry.id === id)).map(([id]) => id);
+  return Object.fromEntries(ids.map((id) => [id, { disabled: true }]));
+}
+function mergeProviders(documents) {
+  return documents.reduce((merged, providers) => overlay(merged, providers), {});
+}
+function overlay(base, over) {
+  const merged = { ...base };
+  for (const [key, value] of Object.entries(over)) {
+    const existing = merged[key];
+    merged[key] = isObject3(existing) && isObject3(value) ? overlay(existing, value) : key === "variants" && Array.isArray(value) ? overlayVariants(list(existing), list(value)) : value;
+  }
+  return merged;
+}
+function overlayVariants(base, over) {
+  const merged = [...base];
+  for (const variant of over.filter(isObject3)) {
+    const index = merged.findIndex((entry) => object(entry).id === variant.id);
+    if (index < 0) merged.push(variant);
+    else merged[index] = overlay(object(merged[index]), variant);
+  }
+  return merged;
+}
+function carriesContext(config) {
+  return list(config.instructions).length > 0 || list(config.skills).length > 0 || Object.values(object(object(config.mcp).servers)).some((server) => object(server).disabled !== true) || Object.values(object(config.agents)).some((agent) => typeof object(agent).system === "string");
+}
+function ruling(rules, action) {
+  let result = null;
+  for (const rule of rules.map(object)) {
+    if (typeof rule.action !== "string" || !permissionPatternCovers(rule.action, action)) continue;
+    if (rule.effect !== "deny") result = "granted";
+    else if (rule.resource === "*") result = "denied";
+  }
+  return result;
+}
+function verifyStrips2(agents, strip) {
+  for (const capability of strip) {
+    for (const tool of OPENCODE_2_STRIP_TOOLS[capability]) {
+      const agent = agents.find(({ permissions }) => ruling(permissions, tool) !== "denied");
+      if (agent === void 0) continue;
+      throw new CapabilityStripUnsupportedError(
+        "opencode",
+        capability,
+        `opencode's resolved agent ${JSON.stringify(agent.id)} is not denied every use of ${tool}`
+      );
+    }
+  }
 }
 
-// src/streamed-command.ts
-var MAX_ARGUMENT_BYTES = 128 * 1024;
-function fitsOneArgument(argument) {
-  return Buffer.byteLength(argument, "utf8") + 1 <= MAX_ARGUMENT_BYTES;
-}
-async function runStreamedCommand(options) {
-  const startedAt = Date.now();
-  if (options.signal?.aborted) {
-    return { exitCode: null, signal: "SIGTERM", stdout: "", stderr: "", durationMs: 0 };
-  }
-  const oversized = options.args.find((argument) => !fitsOneArgument(argument));
-  if (oversized !== void 0) {
-    throw new AgentPromptRejectedError(
-      `${options.label} cannot be given an argument of ${Buffer.byteLength(oversized, "utf8")} bytes: Linux passes at most ${MAX_ARGUMENT_BYTES} bytes (128 KiB) in one command-line argument`
-    );
-  }
-  const scopes = options.commands === void 0 ? await createWorkerScopes() : void 0;
-  const containment = options.commands ?? new CommandContainment(scopes);
-  try {
-    let command;
-    try {
-      command = await containment.contain(options.label, options.file, options.args, {
-        cwd: options.cwd,
-        env: options.env,
-        stdio: [options.stdin === void 0 ? "ignore" : "pipe", "pipe", "pipe"]
-      });
-    } catch (error) {
-      throw unstartable(options.label, error);
-    }
-    if (options.stdin !== void 0) {
-      command.child.stdin?.on("error", () => void 0);
-      command.child.stdin?.end(options.stdin);
-    }
-    return await collectProcess(command, startedAt, { ...options, abortSignal: options.signal });
-  } finally {
-    if (scopes !== void 0) {
-      try {
-        await containment.close();
-      } finally {
-        await scopes.close();
-      }
+// src/opencode-subagent-sessions.ts
+async function openCode1SubagentSessions(sessionId, get) {
+  const sessions = /* @__PURE__ */ new Map();
+  const parents = [sessionId];
+  for (let parent = parents.shift(); parent !== void 0; parent = parents.shift()) {
+    const request = `/session/${encodeURIComponent(parent)}/children`;
+    const answer = await get(request);
+    if ("failure" in answer) return answer;
+    const children = parseList(answer.stdout);
+    if (children === null) return { failure: `opencode's answer to ${request} is not a JSON list` };
+    for (const child of children.filter(isObject3)) {
+      if (typeof child.id !== "string" || child.id === sessionId || sessions.has(child.id)) continue;
+      sessions.set(child.id, child);
+      parents.push(child.id);
     }
   }
+  return { sessions: [...sessions.values()] };
 }
-function unstartable(label, error) {
-  if (!(error instanceof Error)) return error;
-  const { code, errno, syscall } = error;
-  if (typeof code !== "string" || typeof errno !== "number" || !/^spawn(?: |$)/.test(syscall ?? "")) return error;
-  return new SubstrateRefusedError(`${label} could not be started (${code}): ${error.message}`, { cause: error });
+var SESSIONS_PER_PAGE = 1e3;
+async function openCode2SubagentSessions(sessionId, get) {
+  const sessions = [];
+  let query = { order: "desc" };
+  while (true) {
+    const answer = await get(`/api/session?${new URLSearchParams({ limit: String(SESSIONS_PER_PAGE), ...query })}`);
+    if ("failure" in answer) return answer;
+    const page = parseObject(answer.stdout);
+    if (page === null || !Array.isArray(page.data)) return { failure: "opencode's answer to /api/session holds no list of sessions" };
+    const listed = page.data.filter(isObject3);
+    sessions.push(...listed);
+    const worker = sessions.find(({ id }) => id === sessionId);
+    const started = timeOf(worker, "created");
+    const oldest = timeOf(listed.at(-1), "updated");
+    if (started !== null && oldest !== null && oldest < started) break;
+    const next = isObject3(page.cursor) ? page.cursor.next : void 0;
+    if (listed.length < SESSIONS_PER_PAGE || typeof next !== "string") {
+      if (worker === void 0) return { failure: `opencode does not list the worker's session ${sessionId}` };
+      break;
+    }
+    query = { cursor: next };
+  }
+  const family = /* @__PURE__ */ new Set([sessionId]);
+  for (const parent of family) {
+    for (const { id, parentID } of sessions) if (parentID === parent && typeof id === "string") family.add(id);
+  }
+  family.delete(sessionId);
+  return { sessions: [...new Map(sessions.map((session) => [session.id, session])).values()].filter(({ id }) => family.has(id)) };
 }
-function collectProcess(command, startedAt, options) {
-  const { timeoutMs, killGraceMs, watchLine, abortSignal, onFirstData, onData, onCommandStop } = options;
-  return new Promise((resolve, reject) => {
-    const child = command.child;
-    const stdout = [];
-    const stderr = [];
-    let settled = false;
-    let exited = child.exitCode !== null || child.signalCode !== null;
-    let closed = exited && (child.stdout?.closed ?? true) && (child.stderr?.closed ?? true);
-    let stopped = false;
-    let deadlineExpired = false;
-    let whitespaceLimitReached = false;
-    let stopping;
-    let drainTimer;
-    let processError;
-    let exitCode = child.exitCode;
-    let exitSignal = child.signalCode;
-    let streamBuffer = "";
-    const whitespace = watchLine !== void 0 ? new WhitespaceStream(startedAt, () => {
-      whitespaceLimitReached = true;
-      stop();
-    }) : null;
-    const settle = () => {
-      if (settled || !stopped || !closed) return;
-      settled = true;
-      clearTimeout(drainTimer);
-      abortSignal?.removeEventListener("abort", terminate);
-      child.stdout?.destroy();
-      child.stderr?.destroy();
-      child.unref();
-      if (processError !== void 0) {
-        reject(processError);
-      } else {
-        resolve({
-          exitCode,
-          signal: exitSignal,
-          stdout: stdout.join(""),
-          stderr: stderr.join(""),
-          durationMs: Date.now() - startedAt,
-          deadlineExpired,
-          whitespaceLimitReached
-        });
-      }
-    };
-    const stop = () => {
-      whitespace?.clear();
-      clearTimeout(timeout);
-      stopping ??= command.stop({ stopGraceMs: killGraceMs, confirmMs: DEFAULT_STOP_BOUNDS.confirmMs }).then((observation) => {
-        onCommandStop?.(observation);
-        stopped = true;
-        if (!closed) {
-          drainTimer = setTimeout(() => {
-            closed = true;
-            settle();
-          }, 1e3);
-        }
-        settle();
-      });
-    };
-    const terminate = () => {
-      if (!settled) stop();
-    };
-    const timeout = timeoutMs === void 0 || exited ? void 0 : setTimeout(() => {
-      if (!settled && !exited) {
-        deadlineExpired = true;
-        stop();
-      }
-    }, timeoutMs);
-    let firstDataSeen = false;
-    child.stdout?.setEncoding("utf8");
-    child.stdout?.on("data", (chunk) => {
-      if (!firstDataSeen) {
-        firstDataSeen = true;
-        try {
-          onFirstData?.();
-        } catch {
-        }
-      }
-      try {
-        onData?.(chunk);
-      } catch {
-      }
-      stdout.push(chunk);
-      if (whitespace !== null && stopping === void 0) {
-        streamBuffer += chunk;
-        const lines = streamBuffer.split(/\r?\n/);
-        streamBuffer = lines.pop() ?? "";
-        for (const line of lines) {
-          watchLine?.(line, whitespace);
-        }
-      }
-    });
-    child.stderr?.setEncoding("utf8");
-    child.stderr?.on("data", (chunk) => stderr.push(chunk));
-    child.on("error", (error) => {
-      processError = error;
-      stop();
-    });
-    child.on("exit", (code, signal) => {
-      exited = true;
-      exitCode = code;
-      exitSignal = signal;
-      stop();
-    });
-    child.on("close", (code, signal) => {
-      closed = true;
-      exitCode = code;
-      exitSignal = signal;
-      stop();
-      settle();
-    });
-    abortSignal?.addEventListener("abort", terminate, { once: true });
-    if (exited) stop();
-    if (abortSignal?.aborted) terminate();
-  });
+function timeOf(session, moment) {
+  const time = isObject3(session?.time) ? session.time[moment] : void 0;
+  return typeof time === "number" ? time : null;
+}
+
+// src/opencode-release.ts
+var OPENCODE_1 = {
+  runArguments: ({ providerModel, variant, cwd }) => [
+    "run",
+    "--auto",
+    "--format",
+    "json",
+    "--model",
+    providerModel,
+    "--dir",
+    cwd,
+    "--title",
+    "ensemble-worker",
+    ...variant === void 0 ? [] : ["--variant", variant]
+  ],
+  exportArguments: (sessionId) => ["export", sessionId],
+  subagentSessions: openCode1SubagentSessions,
+  prepareLaunch: prepareOpenCode1Launch
+};
+var OPENCODE_2 = {
+  // Every command starts a server. Of two that find no data store yet, one
+  // exits with "Standalone server exited before reporting readiness".
+  openingArguments: ["--standalone", "session", "list"],
+  runArguments: ({ providerModel, variant }) => [
+    "run",
+    "--standalone",
+    "--auto",
+    "--format",
+    "json",
+    "--model",
+    variant === void 0 ? providerModel : `${providerModel}#${variant}`,
+    "--title",
+    "ensemble-worker"
+  ],
+  exportArguments: (sessionId) => ["--standalone", "session", "export", sessionId],
+  apiArguments: (request) => ["--standalone", "api", "get", request],
+  subagentSessions: openCode2SubagentSessions,
+  openTurns: {
+    // Told to end, opencode 2.6.7 exits in under a second, a running shell
+    // command that ignores SIGTERM included. Its server must outlive the
+    // cancellation: one ended first leaves the turn open.
+    cancelMs: 5e3,
+    cancelledExitCode: 143,
+    // A command without --standalone would start the service that resumes the turn.
+    deleteArguments: (sessionId) => ["--standalone", "session", "delete", sessionId]
+  },
+  prepareLaunch: prepareOpenCode2Launch
+};
+function openCodeReleaseOf(versionOutput) {
+  const major = /(?:^|[\sv])(\d+)\.\d+/.exec(versionOutput)?.[1];
+  return major === "1" ? OPENCODE_1 : OPENCODE_2;
 }
 
 // src/opencode-engine.ts
+var MAX_CONSECUTIVE_OPENCODE_RETRY_PROMISES = 10;
+var OPENCODE_COMMAND_TIMEOUT_MS = 3e4;
 var OpenCodeCliRunner = class {
   #bin;
   #killGraceMs;
-  #env;
+  #readEnvironment;
   #commands;
+  #declaredRelease;
+  #release;
+  #releaseLookup = Promise.resolve();
   #profileSweep;
+  #retryPromiseSilenceTimeoutMs;
   constructor(bin = "opencode", options = {}) {
     this.#bin = bin;
     this.#killGraceMs = options.killGraceMs ?? DEFAULT_STOP_BOUNDS.stopGraceMs;
-    this.#env = launchEnvironment("opencode", options.workerEnv);
+    this.#readEnvironment = launchEnvironmentReader("opencode", options.workerEnv);
     this.#commands = options.commands;
+    this.#declaredRelease = options.release;
+    this.#release = options.release;
+    this.#retryPromiseSilenceTimeoutMs = options.retryPromiseSilenceTimeoutMs ?? DEFAULT_RETRY_PROMISE_SILENCE_TIMEOUT_MS;
+  }
+  /** What the next command is launched with; each use reads the declared values kept in files. */
+  get #env() {
+    return this.#readEnvironment();
   }
   async run(options) {
-    const args = [
-      "run",
-      "--auto",
-      "--format",
-      "json",
-      "--model",
-      options.providerModel,
-      "--dir",
-      options.cwd,
-      "--title",
-      "ensemble-worker"
-    ];
-    if (options.variant !== void 0) {
-      args.push("--variant", options.variant);
-    }
-    const promptOnStdin = !fitsOneArgument(options.prompt);
-    if (!promptOnStdin) args.push(options.prompt);
-    const signal = options.signal;
+    const { cwd, providerModel, variant, signal } = options;
     if (signal?.aborted) return stoppedBeforeLaunch();
     try {
       this.#profileSweep ??= sweepAbandonedOpenCodeProfiles();
       await this.#profileSweep;
+      const release = await this.#installedRelease(cwd, options);
       if (signal?.aborted) return stoppedBeforeLaunch();
-      const launch = await prepareOpenCodeLaunch({
-        env: this.#env,
+      const env = this.#env;
+      const launch = await release.prepareLaunch({
+        env,
         strip: options.strip ?? [],
         lean: options.lean === true,
-        providerModel: options.providerModel,
-        run: (command, env) => runStreamedCommand({
-          label: `opencode ${command[0]}`,
-          file: this.#bin,
-          args: command,
-          cwd: options.cwd,
-          env,
-          commands: this.#commands,
-          timeoutMs: 3e4,
-          killGraceMs: this.#killGraceMs,
-          signal,
-          onCommandStop: options.onCommandStop
-        })
+        providerModel,
+        cwd,
+        // Run by hand, only a command under the worker's own environment meets the same configuration.
+        run: (command, asked) => this.#answer(command, cwd, options, asked, asked === env ? cwd : void 0),
+        serve: (request, asked) => this.#withServer(cwd, options, asked, (get) => get(request))
       });
       try {
-        return await runStreamedCommand({
+        const result = await runStreamedCommand({
           label: "opencode run",
           file: this.#bin,
-          args,
-          ...promptOnStdin ? { stdin: options.prompt } : {},
-          cwd: options.cwd,
+          args: release.runArguments({ providerModel, variant, cwd }),
+          // As an argument, a prompt can be too long for the system or read as a flag.
+          stdin: options.prompt,
+          cwd,
           env: launch.env,
           commands: this.#commands,
           timeoutMs: options.timeoutMs,
           killGraceMs: this.#killGraceMs,
+          windUpMs: release.openTurns?.cancelMs,
           signal,
           onFirstData: options.onFirstData,
           onData: options.onData,
           onCommandStop: options.onCommandStop,
-          watchLine: watchOpenCodeLine
+          watchLine: watchOpenCodeLine,
+          retryPromises: {
+            silenceTimeoutMs: this.#retryPromiseSilenceTimeoutMs,
+            maxConsecutive: MAX_CONSECUTIVE_OPENCODE_RETRY_PROMISES,
+            readLine: openCodeRetrySign
+          }
         });
+        const stopped = signal?.aborted === true || wasStopped(result);
+        if (result.exitCode !== 0 && !stopped) this.#forgetRelease();
+        const { openTurns } = release;
+        if (openTurns === void 0 || result.exitCode === 0 || result.exitCode === openTurns.cancelledExitCode) return result;
+        return result.exitCode === null || stopped ? { ...result, turnLeftOpen: true } : { ...result, turnMayBeOpen: true };
       } finally {
-        await launch.close?.();
+        await launch.close?.().catch(() => void 0);
       }
     } catch (error) {
       if (signal?.aborted) return stoppedBeforeLaunch();
+      this.#forgetRelease();
       throw error;
     }
   }
+  /**
+   * An update to another major release during a long workflow fails its workers
+   * on their arguments, or refuses their strip or lean start before that, so
+   * the next worker asks for the version again.
+   */
+  #forgetRelease() {
+    this.#release = this.#declaredRelease;
+  }
   async exportSession(sessionId, cwd, signal, onCommandStop) {
-    const result = await runStreamedCommand({
-      label: "opencode export",
-      file: this.#bin,
-      args: ["export", sessionId],
-      cwd,
-      env: this.#env,
-      commands: this.#commands,
-      timeoutMs: 3e4,
-      killGraceMs: this.#killGraceMs,
-      signal,
-      onCommandStop
-    });
+    const supervision = { ...signal === void 0 ? {} : { signal }, ...onCommandStop === void 0 ? {} : { onCommandStop } };
+    let result;
+    try {
+      const release = await this.#installedRelease(cwd, supervision);
+      result = await this.#command(release.exportArguments(sessionId), cwd, supervision, this.#env, "opencode export");
+    } catch (error) {
+      if (!(error instanceof SubstrateRefusedError)) throw error;
+      const ending = workerExitStatusOf(error.cause);
+      return {
+        status: "command-failed",
+        exitCode: ending?.exitCode ?? null,
+        signal: ending?.signal ?? null,
+        stderr: error.message
+      };
+    }
     if (result.exitCode !== 0) {
       return {
         status: "command-failed",
@@ -27225,6 +29388,117 @@ var OpenCodeCliRunner = class {
       };
     }
     return { status: "ok", stdout: result.stdout };
+  }
+  async subagentSessions(sessionId, cwd, signal, onCommandStop) {
+    const supervision = { ...signal === void 0 ? {} : { signal }, ...onCommandStop === void 0 ? {} : { onCommandStop } };
+    try {
+      const release = await this.#installedRelease(cwd, supervision);
+      const { apiArguments } = release;
+      if (apiArguments !== void 0) {
+        return await release.subagentSessions(sessionId, (request) => this.#answer(apiArguments(request), cwd, supervision, this.#env, void 0));
+      }
+      const env = { ...this.#env, OPENCODE_DISABLE_PROJECT_CONFIG: "1", OPENCODE_PURE: "1" };
+      return await this.#withServer(cwd, supervision, env, (get) => release.subagentSessions(sessionId, get));
+    } catch (error) {
+      return { failure: error instanceof Error ? error.message : String(error) };
+    }
+  }
+  async deleteSession(sessionId, cwd, onCommandStop) {
+    try {
+      const supervision = onCommandStop === void 0 ? {} : { onCommandStop };
+      const { openTurns } = await this.#installedRelease(cwd, supervision);
+      if (openTurns === void 0) return null;
+      const result = await this.#command(openTurns.deleteArguments(sessionId), cwd, supervision, this.#env, "opencode session delete", 1e4);
+      return result.exitCode === 0 ? null : result.stderr.trim() || "opencode session delete failed";
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
+    }
+  }
+  /**
+   * The installed release. An opencode that cannot name its version is
+   * refused as the worker's substrate, before the worker exists. Callers take
+   * turns, so that one asks for the version and opens the data store, each
+   * under its own signal, while the others wait for it.
+   */
+  #installedRelease(cwd, supervision) {
+    const lookup = this.#releaseLookup.then(() => this.#release ?? this.#openRelease(cwd, supervision));
+    this.#releaseLookup = lookup.catch(() => void 0);
+    return lookup;
+  }
+  async #openRelease(cwd, supervision) {
+    const result = await this.#command(["--version"], cwd, supervision, this.#env);
+    if (result.exitCode !== 0) {
+      const ending = `\`opencode --version\` ${commandEnding(result, OPENCODE_COMMAND_TIMEOUT_MS)}`;
+      const stderr = result.stderr.trim();
+      throw new SubstrateRefusedError(stderr.length === 0 ? ending : `${ending}: ${stderr}`, {
+        // On the cause, since it is the command's end and no worker's.
+        cause: attachWorkerExitStatus(new Error(ending), { exitCode: result.exitCode, signal: result.signal })
+      });
+    }
+    const release = openCodeReleaseOf(result.stdout);
+    if (release.openingArguments !== void 0) {
+      const opening = await this.#command([...release.openingArguments], cwd, supervision, this.#env);
+      if (opening.exitCode !== 0) return release;
+    }
+    return this.#release = release;
+  }
+  /** One short opencode command, whose output is read whole. */
+  #command(args, cwd, supervision, env, label = `opencode ${args.find((argument) => argument !== "--standalone")}`, timeoutMs = OPENCODE_COMMAND_TIMEOUT_MS) {
+    return runStreamedCommand({
+      label,
+      file: this.#bin,
+      args,
+      cwd,
+      env,
+      commands: this.#commands,
+      timeoutMs,
+      killGraceMs: this.#killGraceMs,
+      signal: supervision.signal,
+      onCommandStop: supervision.onCommandStop
+    });
+  }
+  /** A short command's output, or how it failed. */
+  async #answer(args, cwd, supervision, env, rerunIn) {
+    const result = await this.#command(args, cwd, supervision, env);
+    return result.exitCode === 0 && result.deadlineExpired !== true ? { stdout: result.stdout } : { failure: openCodeCommandFailure(args, result, OPENCODE_COMMAND_TIMEOUT_MS, rerunIn) };
+  }
+  /**
+   * What `converse` learns from an opencode 1 server, started for it and ended
+   * after it, or how the server failed. The server listens on this machine
+   * alone, behind a password made for it that only its environment and the
+   * requests carry.
+   */
+  async #withServer(cwd, supervision, env, converse) {
+    const username = "ensemble";
+    const password = randomBytes2(32).toString("base64url");
+    const headers = { authorization: `Basic ${Buffer.from(`${username}:${password}`).toString("base64")}` };
+    const finished = new AbortController();
+    let printed = "";
+    let learnt;
+    const args = ["serve", "--hostname", "127.0.0.1", "--port", "0", "--mdns=false"];
+    const result = await runStreamedCommand({
+      label: "opencode serve",
+      file: this.#bin,
+      args,
+      cwd,
+      env: { ...env, OPENCODE_SERVER_USERNAME: username, OPENCODE_SERVER_PASSWORD: password },
+      commands: this.#commands,
+      timeoutMs: OPENCODE_COMMAND_TIMEOUT_MS,
+      killGraceMs: this.#killGraceMs,
+      signal: supervision.signal,
+      finished: finished.signal,
+      onCommandStop: supervision.onCommandStop,
+      onData: (chunk) => {
+        printed += chunk;
+        const url = /listening on (http:\/\/\S+)\s/.exec(printed)?.[1];
+        if (url === void 0 || learnt !== void 0) return;
+        learnt = converse((request) => fetch(new URL(request, url), { headers }).then(async (response) => response.ok ? { stdout: await response.text() } : { failure: `\`opencode serve\` answered ${request} with HTTP ${response.status}` }).catch(() => ({ failure: `\`opencode serve\` started, but the request for ${request} got no answer` }))).finally(() => finished.abort());
+      }
+    });
+    if (learnt === void 0 || result.deadlineExpired === true) {
+      return { failure: openCodeCommandFailure(args, result, OPENCODE_COMMAND_TIMEOUT_MS) };
+    }
+    return learnt;
   }
 };
 var OpenCodeEngineInvocation = class {
@@ -27334,100 +29608,146 @@ var OpenCodeEngineInvocation = class {
     for (const event of parsedRun.events.slice(streamEvents.length)) publishEvent(event);
     const streamUsage = usageFromStream(parsedRun.events);
     reportUsage(sessionId, streamUsage);
-    const fallback = run.whitespaceLimitReached ? parsedRun.events.map(runTextPart).join("") : fallbackText(parsedRun.events);
+    const streamedText = parsedRun.events.map(runTextPart).join("");
+    const stopped = this.#abortController.signal.aborted || wasStopped(run);
+    const stoppedUsage = stopped ? await this.#withSubagents(streamUsage, parsedRun.sessionId, onCommandStop) : { usage: streamUsage };
+    reportUsage(sessionId, stoppedUsage.usage);
+    if (stopped) await this.#deleteOpenTurn(run, parsedRun.sessionId, onCommandStop);
     if (this.#abortController.signal.aborted) {
       throw attachWorkerExitStatus(
-        attachPartialWorkerText(new EngineShutdownError("opencode"), fallback),
+        attachPartialWorkerText(new EngineShutdownError("opencode"), streamedText),
         { exitCode: run.exitCode, signal: run.signal }
       );
     }
     const timeoutMs = run.deadlineExpired ? this.#options.timeoutMs : void 0;
     if (run.whitespaceLimitReached || timeoutMs !== void 0) {
       const workerExit = { exitCode: run.exitCode, signal: run.signal };
+      const advice = this.#options.lean === true ? LEAN_OPENCODE_ADVICE : void 0;
       const error = timeoutMs === void 0 ? new WhitespaceStreamError() : new TurnTimeoutError(
-        `opencode turn timed out after ${timeoutMs}ms: ${openCodeFailureMessage(run, parsedRun.events)}`,
+        `opencode turn timed out after ${timeoutMs}ms: ${openCodeFailureMessage(run, parsedRun.events)}` + (advice === void 0 ? "" : ` (${advice})`),
         {
           kind: "turn",
           timeoutMs,
-          threadId: sessionId
+          threadId: sessionId,
+          ...advice === void 0 ? {} : { advice }
         }
       );
-      const evidence = this.#attemptEvidence(parsedRun, null, sessionId, streamUsage);
+      const evidence = this.#attemptEvidence(parsedRun, null, sessionId, stoppedUsage.usage);
       attachFailedTurnResult(error, {
-        text: fallback,
+        text: streamedText,
         resolvedModel: this.#providerModel,
         workerExit,
-        deltaText: fallback,
+        deltaText: streamedText,
         durationMs: run.durationMs,
         firstDeltaMs: null,
         items: {},
-        ...evidence
+        ...evidence,
+        ...stoppedUsage.diagnostic === void 0 ? {} : { diagnostics: { opencode: { subagent_sessions: stoppedUsage.diagnostic } } }
       });
-      throw attachWorkerExitStatus(attachPartialWorkerText(error, fallback), workerExit);
+      throw attachWorkerExitStatus(attachPartialWorkerText(error, streamedText), workerExit);
+    }
+    if (run.brokenRetryPromise !== void 0) {
+      const retried = lastRetriedError(parsedRun.events);
+      return {
+        text: streamedText,
+        resolvedModel: this.#providerModel,
+        attemptFailure: {
+          kind: "opencode-retry-promise-broken",
+          message: `opencode ${run.brokenRetryPromise}: ${retried?.message ?? "no diagnostic reported"}`
+        },
+        workerExit: { exitCode: run.exitCode, signal: run.signal },
+        deltaText: streamedText,
+        durationMs: run.durationMs,
+        firstDeltaMs: null,
+        items: {},
+        ...this.#attemptEvidence(parsedRun, null, sessionId, stoppedUsage.usage),
+        ...retried === null && stoppedUsage.diagnostic === void 0 ? {} : {
+          diagnostics: {
+            opencode: {
+              ...stoppedUsage.diagnostic === void 0 ? {} : { subagent_sessions: stoppedUsage.diagnostic },
+              ...retried === null ? {} : conditionDiagnostics(retried)
+            }
+          }
+        }
+      };
     }
     let exportData = null;
     let exportDiagnostic;
+    let subagents = { usage: { breakdown: null, cost: null } };
     if (parsedRun.sessionId === null) {
       exportDiagnostic = { status: "no-session-id" };
+      if (!stopped) await this.#deleteOpenTurn(run, null, onCommandStop);
     } else {
-      let exportResult;
       try {
-        exportResult = await this.#runner.exportSession(parsedRun.sessionId, this.#cwd, this.#abortController.signal, onCommandStop);
+        const exportResult = await this.#runner.exportSession(parsedRun.sessionId, this.#cwd, this.#abortController.signal, onCommandStop);
+        if (exportResult.status === "command-failed") {
+          exportDiagnostic = {
+            status: "command-failed",
+            exit_code: exportResult.exitCode,
+            signal: exportResult.signal,
+            stderr: exportResult.stderr
+          };
+        } else {
+          const parsedExport = parseExport(exportResult.stdout);
+          if (parsedExport.ok) {
+            exportData = parsedExport.data;
+            exportDiagnostic = { status: "available" };
+          } else {
+            exportDiagnostic = { status: "parse-failed", error: parsedExport.error };
+          }
+        }
+        if (exportData === null || startedSubagent(parsedRun.events, exportData)) {
+          subagents = await this.#withSubagents(subagents.usage, parsedRun.sessionId, onCommandStop);
+        }
       } catch (error) {
         if (error instanceof Error) {
-          attachPartialWorkerText(error, fallback);
+          attachPartialWorkerText(error, streamedText);
         }
         throw error;
-      }
-      if (exportResult.status === "command-failed") {
-        exportDiagnostic = {
-          status: "command-failed",
-          exit_code: exportResult.exitCode,
-          signal: exportResult.signal,
-          stderr: exportResult.stderr
-        };
-      } else {
-        const parsedExport = parseExport(exportResult.stdout);
-        if (parsedExport.ok) {
-          exportData = parsedExport.data;
-          exportDiagnostic = { status: "available" };
-        } else {
-          exportDiagnostic = { status: "parse-failed", error: parsedExport.error };
+      } finally {
+        if (!stopped && (run.turnLeftOpen === true || !turnFailureRecorded(parsedRun.events, exportData))) {
+          await this.#deleteOpenTurn(run, parsedRun.sessionId, onCommandStop);
         }
       }
     }
     if (this.#abortController.signal.aborted) {
       throw attachWorkerExitStatus(
-        attachPartialWorkerText(new EngineShutdownError("opencode"), fallback),
+        attachPartialWorkerText(new EngineShutdownError("opencode"), streamedText),
         { exitCode: run.exitCode, signal: run.signal }
       );
     }
-    let text = fallback;
-    if (exportData !== null) {
-      const exportedText = finalAssistantText2(exportData);
-      if (exportedText.trim().length > 0) {
-        text = exportedText;
-      } else {
+    const exported = assistantMessages(exportData);
+    const exportedText = exported.map(({ text }) => text).join("");
+    let written;
+    let answer;
+    if (exportedText.trim().length > 0) {
+      answer = answerText(exported.filter(({ fields }) => fields.summary !== true));
+      written = exportedText;
+    } else {
+      answer = streamedAnswer(parsedRun.events);
+      written = streamedText || answer;
+      if (exportData !== null) {
         exportDiagnostic = { status: "unusable", error: "export did not contain assistant text" };
       }
     }
     const exportEvent = exportData === null ? null : { type: "session/export", data: exportData };
     if (exportEvent !== null) context.onTranscriptEvent?.(exportEvent);
-    const usage2 = exportData === null ? streamUsage : { breakdown: usageFromExport(exportData), cost: exportData.info?.cost ?? null };
+    const usage2 = addOpenCodeUsage(exportData === null ? streamUsage : { breakdown: usageFromExport(exportData), cost: exportData.info?.cost ?? null }, subagents.usage);
+    const subagentDiagnostic = subagents.diagnostic === void 0 ? {} : { subagent_sessions: subagents.diagnostic };
     reportUsage(sessionId, usage2);
     const { tokenUsageEvents, transcripts } = this.#attemptEvidence(parsedRun, exportEvent, sessionId, usage2);
-    const reportedFailure = reportedRunFailure(parsedRun.events, exportData, text);
-    const lostBeforeAnswer = run.signal !== null && reportedFailure === null && text.trim().length === 0;
+    const reportedFailure = reportedRunFailure(run, parsedRun.events, exportData, answer);
+    const lostBeforeAnswer = run.signal !== null && reportedFailure === null && answer.trim().length === 0;
     if (run.exitCode !== 0 || reportedFailure !== null) {
       return {
-        text,
+        text: written,
         resolvedModel: this.#providerModel,
         attemptFailure: {
           kind: lostBeforeAnswer ? "opencode-worker-lost" : "opencode-run-error",
           message: reportedFailure === null ? openCodeFailureMessage(run, parsedRun.events) : `opencode run failed: ${reportedFailure.message}`
         },
         workerExit: { exitCode: run.exitCode, signal: run.signal },
-        deltaText: text,
+        deltaText: written,
         durationMs: run.durationMs,
         firstDeltaMs: null,
         items: {},
@@ -27436,15 +29756,18 @@ var OpenCodeEngineInvocation = class {
         diagnostics: {
           opencode: {
             session_export: exportDiagnostic,
-            ...reportedFailure?.status === void 0 ? {} : { http_status: reportedFailure.status }
+            ...subagentDiagnostic,
+            ...reportedFailure === null ? {} : conditionDiagnostics(reportedFailure)
           }
         }
       };
     }
+    const onlyNarrated = answer.trim().length === 0 && written.trim().length > 0;
     return {
-      text,
+      text: onlyNarrated ? written : answer,
       resolvedModel: this.#providerModel,
-      deltaText: text,
+      ...onlyNarrated ? { attemptFailure: { kind: "empty-output", message: "opencode's final message had no text, so the worker gave no answer" } } : {},
+      deltaText: written,
       durationMs: run.durationMs,
       firstDeltaMs: null,
       items: {},
@@ -27452,10 +29775,48 @@ var OpenCodeEngineInvocation = class {
       transcripts,
       diagnostics: {
         opencode: {
-          session_export: exportDiagnostic
+          session_export: exportDiagnostic,
+          ...subagentDiagnostic
         }
       }
     };
+  }
+  /**
+   * A worker's usage with its subagents' added. opencode runs each subagent in
+   * a session of its own, whose calls the worker's stream and export leave out.
+   */
+  async #withSubagents(usage2, sessionId, onCommandStop) {
+    if (sessionId === null || this.#abortController.signal.aborted || this.#options.strip?.includes("agents") === true) return { usage: usage2 };
+    const read = await this.#runner.subagentSessions(sessionId, this.#cwd, this.#abortController.signal, onCommandStop);
+    if ("failure" in read) return { usage: usage2, diagnostic: { status: "unavailable", error: read.failure } };
+    return {
+      usage: read.sessions.map(({ tokens, cost }) => ({ breakdown: aggregateOpenCodeUsage([tokens]), cost })).reduce(addOpenCodeUsage, usage2),
+      ...read.sessions.length === 0 ? {} : { diagnostic: { status: "counted", sessions: read.sessions.length } }
+    };
+  }
+  /**
+   * Deletes the session of a turn opencode would otherwise resume later,
+   * outside any run. One that stays is disclosed with the attempt's stops,
+   * with the command that clears it. So is one whose worker never named its
+   * session, unless SIGTERM ended the worker's process: opencode handles that
+   * signal from before it opens a session.
+   */
+  async #deleteOpenTurn(run, sessionId, onCommandStop) {
+    if (run.turnLeftOpen !== true && (run.turnMayBeOpen !== true || sessionId === null)) return;
+    let owner;
+    let reason;
+    if (sessionId === null) {
+      if (run.signal === "SIGTERM") return;
+      owner = "opencode session of unknown id";
+      reason = `its turn was cut off before opencode named the session. If it is there, opencode's background service will resume it when it next starts: look in ${this.#cwd} with \`opencode --standalone session list\` for one titled ensemble-worker, and clear it with \`opencode --standalone session delete <id>\``;
+    } else {
+      const prevented = await this.#runner.deleteSession(sessionId, this.#cwd, onCommandStop);
+      if (prevented === null) return;
+      owner = `opencode session ${sessionId}`;
+      const [state, resumption] = run.turnLeftOpen === true ? ["its turn was cut off", "will resume it"] : ["opencode did not record that its turn ended", "may resume it"];
+      reason = `${state} and it could not be deleted: ${prevented}. opencode's background service ${resumption} when it next starts, unless \`opencode --standalone session delete ${sessionId}\` is run first`;
+    }
+    onCommandStop({ outcome: { kind: "unconfirmed", reason }, attemptAccount: { owner, reason } });
   }
   #attemptEvidence(parsedRun, exportEvent, sessionId, usage2) {
     const usageEvent = usage2.breakdown === null ? null : this.#usageEvent(sessionId, usage2.breakdown, usage2.breakdown, usage2.cost);
@@ -27488,7 +29849,7 @@ var OpenCodeEngineInvocation = class {
    * mistakes it for a real opencode session id.
    */
   #syntheticSessionId() {
-    return `opencode-no-session-${randomUUID6()}`;
+    return `opencode-no-session-${randomUUID9()}`;
   }
   #reportUsage(sessionId, total, cost) {
     const last = subtractUsage(total, this.#reportedUsage);
@@ -27537,6 +29898,9 @@ var OpenCodeEngineInvocation = class {
     });
   }
 };
+function wasStopped(run) {
+  return run.deadlineExpired === true || run.whitespaceLimitReached === true || run.brokenRetryPromise !== void 0;
+}
 function stoppedBeforeLaunch() {
   return { exitCode: null, signal: "SIGTERM", stdout: "", stderr: "", durationMs: 0 };
 }
@@ -27566,7 +29930,7 @@ function sessionIdFromEvent(event) {
     return null;
   }
   const direct = event.sessionID ?? event.sessionId;
-  if (typeof direct === "string") {
+  if (typeof direct === "string" && direct.length > 0) {
     return direct;
   }
   const nested = event.session;
@@ -27587,64 +29951,53 @@ function parseExport(output) {
     return { ok: false, error: error instanceof Error ? error.message : String(error) };
   }
 }
-function finalAssistantText2(exportData) {
-  if (!Array.isArray(exportData.messages)) {
-    return "";
-  }
-  for (let index = exportData.messages.length - 1; index >= 0; index -= 1) {
-    const message = exportData.messages[index];
-    if (!isRecord(message) || !isRecord(message.info) || message.info.role !== "assistant") {
-      continue;
-    }
-    const parts = Array.isArray(message.parts) ? message.parts : [];
-    const text = parts.map((part) => isRecord(part) && part.type === "text" && typeof part.text === "string" ? part.text : "").join("");
-    if (text.trim().length > 0) {
-      return text;
-    }
-  }
-  return "";
+function assistantMessages(exportData) {
+  const messages = Array.isArray(exportData?.messages) ? exportData.messages.filter(isRecord) : [];
+  return messages.flatMap((message) => {
+    const fields = isRecord(message.info) ? message.info : message;
+    if ((fields.role ?? fields.type) !== "assistant") return [];
+    const content = message.parts ?? message.content;
+    const parts = Array.isArray(content) ? content.filter(isRecord) : [];
+    const text = parts.map((part) => part.type === "text" && typeof part.text === "string" ? part.text : "").join("");
+    return [{ fields, parts, text, finish: fields.finish }];
+  });
+}
+function answerText(messages) {
+  const last = messages.findLast(({ text, finish }) => finish !== "stop" || text.trim().length > 0);
+  if (last === void 0 || last.finish === "tool-calls") return "";
+  return last === messages.at(-1) || last.finish === "stop" ? last.text : "";
 }
 function runTextPart(event) {
   if (!isRecord(event) || event.type !== "text" || !isRecord(event.part)) return null;
   return event.part.type === "text" && typeof event.part.text === "string" ? event.part.text : null;
 }
-function fallbackText(events) {
-  let currentStepText = null;
-  let finalStoppedStepText = "";
+function streamedMessages(events) {
+  const messages = [];
+  let open2 = null;
+  const begin = () => {
+    const message = { text: "", finish: void 0 };
+    messages.push(message);
+    return message;
+  };
   for (const event of events) {
-    if (!isRecord(event) || !isRecord(event.part)) {
-      continue;
-    }
-    if (event.type === "step_start" && event.part.type === "step-start") {
-      currentStepText = [];
-      continue;
-    }
+    if (!isRecord(event) || !isRecord(event.part)) continue;
     const text = runTextPart(event);
-    if (text !== null) {
-      if (currentStepText === null && finalStoppedStepText.length > 0) {
-        continue;
-      }
-      currentStepText ??= [];
-      currentStepText.push(text);
-      continue;
-    }
-    if (event.type === "step_finish" && event.part.type === "step-finish") {
-      if (event.part.reason === "stop" && currentStepText !== null) {
-        const stoppedStepText = currentStepText.join("");
-        if (stoppedStepText.trim().length > 0) {
-          finalStoppedStepText = stoppedStepText;
-        }
-      }
-      currentStepText = null;
+    if (event.type === "step_start" && event.part.type === "step-start") {
+      open2 = begin();
+    } else if (text !== null) {
+      if (open2 === null && answerText(messages).length > 0) continue;
+      open2 ??= begin();
+      open2.text += text;
+    } else if (event.type === "step_finish" && event.part.type === "step-finish") {
+      if (open2 !== null) open2.finish = event.part.reason;
+      open2 = null;
     }
   }
-  if (finalStoppedStepText.length > 0) {
-    return finalStoppedStepText;
-  }
-  const inProgressText = currentStepText?.join("") ?? "";
-  if (inProgressText.length > 0) {
-    return inProgressText;
-  }
+  return messages;
+}
+function streamedAnswer(events) {
+  const messages = streamedMessages(events);
+  if (messages.length > 0) return answerText(messages);
   for (let index = events.length - 1; index >= 0; index -= 1) {
     const event = events[index];
     if (!isRecord(event)) {
@@ -27660,15 +30013,9 @@ function fallbackText(events) {
   return "";
 }
 function usageFromExport(exportData) {
-  const messageTokens = [];
-  if (Array.isArray(exportData.messages)) {
-    for (const message of exportData.messages) {
-      if (isRecord(message) && isRecord(message.info) && message.info.role === "assistant") {
-        messageTokens.push(message.info.tokens);
-      }
-    }
-  }
-  return aggregateOpenCodeUsage(messageTokens) ?? aggregateOpenCodeUsage([exportData.info?.tokens]);
+  const messages = aggregateOpenCodeUsage(assistantMessages(exportData).map(({ fields }) => fields.tokens));
+  const session = aggregateOpenCodeUsage([exportData.info?.tokens]);
+  return (session?.totalTokens ?? 0) >= (messages?.totalTokens ?? 0) ? session ?? messages : messages;
 }
 function usageFromStream(events) {
   const stepTokens = [];
@@ -27684,6 +30031,20 @@ function usageFromStream(events) {
     }
   }
   return { breakdown: aggregateOpenCodeUsage(stepTokens), cost };
+}
+function addOpenCodeUsage(left, right) {
+  const costs = [left.cost, right.cost].map(numberValue).filter((cost) => cost !== null);
+  return {
+    breakdown: right.breakdown === null ? left.breakdown : addUsage(left.breakdown, right.breakdown),
+    cost: costs.length === 0 ? null : costs.reduce((sum, cost) => sum + cost, 0)
+  };
+}
+var SUBAGENT_TOOLS = /* @__PURE__ */ new Set(["task", "subagent", "execute"]);
+function startedSubagent(events, exportData) {
+  return [
+    ...events.map((event) => object(object(event).part)),
+    ...assistantMessages(exportData).flatMap(({ parts }) => parts)
+  ].some((part) => part.type === "tool" && SUBAGENT_TOOLS.has(part.tool ?? part.name));
 }
 function openCodeTokenSnapshot(tokens) {
   if (!isRecord(tokens)) {
@@ -27724,9 +30085,11 @@ function aggregateOpenCodeUsage(tokenSnapshots) {
       continue;
     }
     sawUsage = true;
-    cachedInputTokens = snapshot.cachedInputTokens;
-    cacheCreationInputTokens = snapshot.cacheCreationInputTokens;
-    inputTokens = snapshot.inputTokens;
+    cachedInputTokens += snapshot.cachedInputTokens;
+    if (snapshot.cacheCreationInputTokens !== void 0) {
+      cacheCreationInputTokens = (cacheCreationInputTokens ?? 0) + snapshot.cacheCreationInputTokens;
+    }
+    inputTokens += snapshot.inputTokens;
     outputTokens += snapshot.outputTokens;
     reasoningOutputTokens += snapshot.reasoningOutputTokens;
     if (!snapshot.hasCategorisedTokens && snapshot.reportedTotal !== null) {
@@ -27747,40 +30110,69 @@ function aggregateOpenCodeUsage(tokenSnapshots) {
   };
 }
 function openCodeFailureMessage(run, events) {
-  const eventError = events.map(errorFromEvent).find((message) => message !== null);
-  if (eventError !== void 0 && eventError !== null) {
-    return `opencode run failed: ${eventError.message}`;
+  const reported = streamedFailure(events) ?? outstandingRetryError(events);
+  if (reported !== null) {
+    return `opencode run failed: ${reported.message}`;
   }
   const stderr = run.stderr.trim();
   if (stderr.length > 0) {
     return `opencode run failed: ${stderr}`;
   }
-  return `opencode run failed with exit code ${run.exitCode ?? `signal ${run.signal ?? "unknown"}`}`;
+  return `opencode run ${commandEnding(run)}`;
 }
-function reportedRunFailure(events, exportData, text) {
-  const eventError = events.map(errorFromEvent).find((message) => message !== null);
-  if (eventError !== void 0) {
+function conditionDiagnostics({ status, type }) {
+  return {
+    ...status === void 0 ? {} : { http_status: status },
+    ...type === void 0 ? {} : { error_type: type }
+  };
+}
+function isRetryEvent(event) {
+  return isRecord(event) && event.type === "retry";
+}
+function streamedFailure(events) {
+  return events.filter((event) => !isRetryEvent(event)).map(errorFromEvent).find((failure) => failure !== null) ?? null;
+}
+function lastRetriedError(events) {
+  return errorFromEvent(events.findLast(isRetryEvent));
+}
+function turnFailureRecorded(events, exportData) {
+  const printed = errorFromEvent(events.findLast((event) => isRecord(event) && event.type === "error"));
+  if (printed === null || !Array.isArray(exportData?.messages)) return false;
+  return exportData.messages.some((message) => {
+    if (!isRecord(message) || message.type !== "idle") return false;
+    const recorded = errorFromEvent(message);
+    return recorded !== null && recorded.type === printed.type && recorded.message === printed.message;
+  });
+}
+function outstandingRetryError(events) {
+  return events.slice(events.findLastIndex(isRetryEvent) + 1).some(isProgressEvent) ? null : lastRetriedError(events);
+}
+function reportedRunFailure(run, events, exportData, text) {
+  const eventError = streamedFailure(events);
+  if (eventError !== null) {
     return eventError;
   }
-  const messages = Array.isArray(exportData?.messages) ? exportData.messages.filter(isRecord) : [];
-  const assistantMessages = messages.filter((message) => isRecord(message.info) && message.info.role === "assistant");
-  const lastAssistant = assistantMessages.at(-1);
-  const assistantError = isRecord(lastAssistant?.info) ? errorFromEvent(lastAssistant.info) : null;
-  if (assistantError !== null) {
+  const isTraceOfDeath = (failure) => failure?.type === "aborted" && run.exitCode !== 0;
+  const messages = assistantMessages(exportData);
+  const assistantError = errorFromEvent(messages.at(-1)?.fields);
+  if (assistantError !== null && !isTraceOfDeath(assistantError)) {
     return assistantError;
   }
   if (text.trim().length > 0) {
     return null;
   }
-  const exportedTools = assistantMessages.flatMap((message) => Array.isArray(message.parts) ? message.parts : []).filter((part) => isRecord(part) && part.type === "tool");
+  const exportedTools = messages.flatMap(({ parts }) => parts).filter((part) => part.type === "tool");
   const streamedTools = events.flatMap((event) => isRecord(event) && isRecord(event.part) && event.part.type === "tool" ? [event.part] : []);
   const lastTool = exportedTools.at(-1) ?? streamedTools.at(-1);
-  if (!isRecord(lastTool) || !isRecord(lastTool.state) || lastTool.state.status !== "error") {
+  if (lastTool === void 0 || !isRecord(lastTool.state) || lastTool.state.status !== "error") {
     return null;
   }
-  const tool = typeof lastTool.tool === "string" ? lastTool.tool : "unknown";
-  const error = typeof lastTool.state.error === "string" ? lastTool.state.error : "no diagnostic reported";
-  return { message: `tool ${tool} failed: ${error}` };
+  const error = errorFromEvent(lastTool.state);
+  if (isTraceOfDeath(error)) {
+    return null;
+  }
+  const tool = lastTool.tool ?? lastTool.name;
+  return { message: `tool ${typeof tool === "string" ? tool : "unknown"} failed: ${error?.message ?? "no diagnostic reported"}` };
 }
 function errorFromEvent(event) {
   if (!isRecord(event)) {
@@ -27799,7 +30191,11 @@ function errorFromEvent(event) {
       };
     }
     if (typeof error.message === "string") {
-      return { message: error.message };
+      return {
+        message: error.message,
+        ...typeof error.status === "number" ? { status: error.status } : {},
+        ...typeof error.type === "string" ? { type: error.type } : {}
+      };
     }
     if (typeof error.name === "string") {
       return { message: error.name };
@@ -27825,19 +30221,32 @@ function watchOpenCodeLine(line, whitespace) {
     whitespace.observeActivity();
   }
 }
+var OPENCODE_PROGRESS_EVENTS = /* @__PURE__ */ new Set(["text", "reasoning", "tool_use", "step_finish"]);
+function isProgressEvent(event) {
+  return isRecord(event) && OPENCODE_PROGRESS_EVENTS.has(event.type);
+}
+function openCodeRetrySign(line) {
+  const event = parseRunEvent(line);
+  if (isRetryEvent(event)) return "promise";
+  return isProgressEvent(event) ? "progress" : null;
+}
 
 // src/zcode-engine.ts
-import { randomUUID as randomUUID7 } from "node:crypto";
+import { randomUUID as randomUUID10 } from "node:crypto";
 var ZCodeCliRunner = class {
   bin;
   #killGraceMs;
-  #env;
+  #readEnvironment;
   #commands;
   constructor(bin = "zcode", options = {}) {
     this.bin = bin;
     this.#killGraceMs = options.killGraceMs ?? DEFAULT_STOP_BOUNDS.stopGraceMs;
-    this.#env = launchEnvironment("zcode", options.workerEnv);
+    this.#readEnvironment = launchEnvironmentReader("zcode", options.workerEnv);
     this.#commands = options.commands;
+  }
+  /** What the next command is launched with; each use reads the declared values kept in files. */
+  get #env() {
+    return this.#readEnvironment();
   }
   async run(options) {
     return runStreamedCommand({
@@ -27967,6 +30376,7 @@ var ZCodeEngineAdapter = class {
   #listing = null;
   #inspectionAbort = new AbortController();
   #active = /* @__PURE__ */ new Set();
+  #files = new TaskFiles();
   #closed = false;
   constructor(options = {}) {
     this.concurrency = options.concurrency ?? defaultZCodeConcurrency();
@@ -28029,6 +30439,7 @@ var ZCodeEngineAdapter = class {
     this.#inspectionAbort.abort(shutdown);
     const workers = [...this.#active].map(async (worker) => worker.close());
     await Promise.allSettled([this.#usage, this.#listing, ...workers]);
+    await this.#files.close();
   }
   #turnSettings(options) {
     const selection = parseZCodeModel(options.model);
@@ -28037,6 +30448,7 @@ var ZCodeEngineAdapter = class {
       options,
       cwd: options.cwd ?? this.#cwd,
       runner: this.#runner,
+      files: this.#files,
       listing: async () => {
         await this.#checkStrip(options.strip);
         return this.#readListing();
@@ -28114,12 +30526,16 @@ var ZCodeEngineInvocation = class {
     this.#onClose = onClose;
   }
   async runAttempt(context) {
-    const settlement = runZCodeAttempt(this.#settings, {
-      prompt: openingRunPrompt(this.#prompt, this.#settings.options.schema, context.previousFailure),
-      resume: void 0,
-      signal: this.#abort.signal,
-      context
-    });
+    const settlement = (async () => {
+      const sent = await zcodeMessage(this.#prompt, (task) => openingRunPrompt(task, this.#settings.options.schema, context.previousFailure), this.#settings.files);
+      return runZCodeAttempt(this.#settings, {
+        prompt: sent.message,
+        taskFile: sent.taskFile,
+        resume: void 0,
+        signal: this.#abort.signal,
+        context
+      });
+    })();
     this.#settlement = settlement;
     try {
       return (await settlement).result;
@@ -28174,24 +30590,24 @@ var ZCodeWorkerSession = class {
     if (this.#closed) throw new EngineShutdownError("zcode");
     const resume = this.#sessionId ?? void 0;
     const failure = context.previousFailure === void 0 ? void 0 : carriedFailure(context.previousFailure);
-    let message;
-    if (!this.#opened || resume === void 0) {
-      message = openingRunPrompt(prompt, schema, context.previousFailure);
-    } else if (turnDelivered && failure !== void 0) {
-      message = inSessionCorrection(failure);
-    } else {
-      const task = laterTurnPrompt({ task: prompt, ...schema !== void 0 ? { schema } : {} });
-      message = failure === void 0 ? task : `${previousFailureNotice(failure)}
+    const opening = !this.#opened || resume === void 0;
+    const settlement = (async () => {
+      const sent = !opening && turnDelivered && failure !== void 0 ? { message: inSessionCorrection(failure), taskFile: null } : await zcodeMessage(prompt, (task) => {
+        if (opening) return openingRunPrompt(task, schema, context.previousFailure);
+        const later = laterTurnPrompt({ task, ...schema !== void 0 ? { schema } : {} });
+        return failure === void 0 ? later : `${previousFailureNotice(failure)}
 
-${task}`;
-    }
-    const settlement = runZCodeAttempt(this.#settings, {
-      prompt: message,
-      resume,
-      signal: this.#abort.signal,
-      context,
-      onPromptDelivered
-    });
+${later}`;
+      }, this.#settings.files);
+      return runZCodeAttempt(this.#settings, {
+        prompt: sent.message,
+        taskFile: sent.taskFile,
+        resume,
+        signal: this.#abort.signal,
+        context,
+        onPromptDelivered
+      });
+    })();
     this.#settlement = settlement;
     try {
       const { result, sessionId, sessionMissing } = await settlement;
@@ -28242,14 +30658,6 @@ var sessionIdsOfFailures = /* @__PURE__ */ new WeakMap();
 function sessionIdOfFailure(error) {
   return error instanceof Error ? sessionIdsOfFailures.get(error) ?? null : null;
 }
-var CORRECTION_MESSAGE_CHARACTERS = 2e3;
-var LONGEST_CARRIED_FAILURE = {
-  kind: "x".repeat(64),
-  message: "\uFFFF".repeat(CORRECTION_MESSAGE_CHARACTERS + 1)
-};
-function carriedFailure(failure) {
-  return failure.message.length > CORRECTION_MESSAGE_CHARACTERS ? { ...failure, message: `${failure.message.slice(0, CORRECTION_MESSAGE_CHARACTERS)}\u2026` } : failure;
-}
 function openingRunPrompt(task, schema, previousFailure) {
   return openingPrompt({
     task,
@@ -28257,10 +30665,17 @@ function openingRunPrompt(task, schema, previousFailure) {
     ...previousFailure !== void 0 ? { previousFailure: carriedFailure(previousFailure) } : {}
   });
 }
+function zcodeMessageFits(message) {
+  return fitsOneArgument(`--prompt=${message}`);
+}
+function zcodeMessage(task, assemble, files) {
+  return deliverableMessage(task, assemble, zcodeMessageFits, files);
+}
 function assertZCodePromptFits(prompt, schema) {
-  if (fitsOneArgument(`--prompt=${openingRunPrompt(prompt, schema, LONGEST_CARRIED_FAILURE)}`)) return;
+  const longest = (task) => openingRunPrompt(task, schema, LONGEST_CARRIED_FAILURE);
+  if (zcodeMessageFits(longest(prompt)) || zcodeMessageFits(longest(taskFilePointer(taskFilePathOfLength())))) return;
   throw new AgentPromptRejectedError(
-    `the zcode engine cannot be given this prompt: zcode takes a prompt only as one command-line argument, which Linux bounds at ${MAX_ARGUMENT_BYTES} bytes (128 KiB), and this prompt is ${Buffer.byteLength(prompt, "utf8")} bytes${schema !== void 0 ? " before its schema" : ""}; shorten it, or dispatch it on an engine that takes longer prompts`
+    `the zcode engine cannot be given this call: zcode takes a prompt only as one command-line argument, which Linux bounds at ${MAX_ARGUMENT_BYTES} bytes (128 KiB); a task too long for that goes to the worker as a file, but this call's schema is ${Buffer.byteLength(JSON.stringify(schema ?? null), "utf8")} bytes, too long to send even then once the worker's instructions and room for a retry's correction are counted; shorten the schema, or dispatch it on an engine that takes longer prompts`
   );
 }
 function requestedReasoningLevel(options) {
@@ -28345,7 +30760,7 @@ async function runZCodeTurn(settings, request, onCommandStop) {
     transcripts: evidence.transcripts,
     ...evidence.resolvedModel !== null ? { resolvedModel: evidence.resolvedModel } : {},
     ...evidence.resolvedEffort !== null ? { resolvedEffort: evidence.resolvedEffort } : {},
-    diagnostics: { zcode: evidence.diagnostics(run) }
+    diagnostics: { zcode: { ...evidence.diagnostics(run), ...taskFileDiagnostics(request.taskFile) } }
   };
   if (request.signal.aborted) {
     throw attachWorkerExitStatus(attachPartialWorkerText(new EngineShutdownError("zcode"), text), workerExit);
@@ -28354,7 +30769,7 @@ async function runZCodeTurn(settings, request, onCommandStop) {
     const error = run.whitespaceLimitReached === true ? new WhitespaceStreamError() : new TurnTimeoutError(`zcode turn timed out after ${options.timeoutMs}ms`, {
       kind: "turn",
       timeoutMs: options.timeoutMs ?? 0,
-      threadId: evidence.sessionId ?? `zcode-no-session-${randomUUID7()}`
+      threadId: evidence.sessionId ?? `zcode-no-session-${randomUUID10()}`
     });
     attachFailedTurnResult(error, { ...base, workerExit });
     if (evidence.sessionId !== null) sessionIdsOfFailures.set(error, evidence.sessionId);
@@ -28436,9 +30851,6 @@ var ZCodeStream = class {
     observe(() => this.#context.onOutput?.());
     if (!isRecord2(event)) return;
     if (typeof event.sessionId === "string") this.#sessionId = event.sessionId;
-    if (event.type === "turn.started" || event.type === "result" && event.outcome === "finished") {
-      this.#onPromptDelivered?.();
-    }
     if (event.type === "result") {
       this.#result = event;
       const usage2 = isRecord2(event.usage) ? usageBreakdown(event.usage) : null;
@@ -28458,8 +30870,15 @@ var ZCodeStream = class {
       this.#request(payload);
     }
   }
-  /** A model request's start names the served model; its completion carries its usage. */
+  /**
+   * A model request's start names the served model; its completion carries its
+   * usage. A request is also the first sign that the session holds the run's
+   * prompt. `turn.started` comes before zcode runs its prompt hooks and stores
+   * the prompt: a run killed there leaves a session that never saw it, and one
+   * a hook blocks still ends `finished` (zcode 0.17.1).
+   */
   #request(payload) {
+    this.#onPromptDelivered?.();
     const model = typeof payload.modelId === "string" ? `${payload.providerId}/${payload.modelId}` : null;
     const reasoning = isRecord2(payload.modelCall) && isRecord2(payload.modelCall.reasoning) ? payload.modelCall.reasoning : null;
     const reported = typeof reasoning?.effectiveLevel === "string" && reasoning.effectiveLevel !== "unknown" ? reasoning.effectiveLevel : null;
@@ -28725,14 +31144,14 @@ function describeSchemaErrors(errors) {
 }
 function findLocalReferenceCycle(schema) {
   const seenObjects = /* @__PURE__ */ new Set();
-  const visit = (value, path23) => {
+  const visit = (value, path29) => {
     if (typeof value !== "object" || value === null || seenObjects.has(value)) return null;
     seenObjects.add(value);
     const object2 = value;
     if (typeof object2.$ref === "string") {
-      const seenRefs = /* @__PURE__ */ new Set([path23]);
+      const seenRefs = /* @__PURE__ */ new Set([path29]);
       let current2 = object2;
-      let currentPath = path23;
+      let currentPath = path29;
       while (typeof current2.$ref === "string") {
         const targetPath = current2.$ref;
         const target = localPointerTarget(schema, targetPath);
@@ -28744,7 +31163,7 @@ function findLocalReferenceCycle(schema) {
       }
     }
     for (const [key, child] of Object.entries(object2)) {
-      const cycle = visit(child, `${path23}/${key.replaceAll("~", "~0").replaceAll("/", "~1")}`);
+      const cycle = visit(child, `${path29}/${key.replaceAll("~", "~0").replaceAll("/", "~1")}`);
       if (cycle !== null) return cycle;
     }
     return null;
@@ -28769,14 +31188,14 @@ function normaliseForCodexOutputSchema(schema) {
 function assertAcyclicSchemaObject(schema) {
   const active = /* @__PURE__ */ new Map();
   const visited = /* @__PURE__ */ new Set();
-  const walk = (value, path23) => {
+  const walk = (value, path29) => {
     if (typeof value !== "object" || value === null) return;
     const firstSeenAt = active.get(value);
-    if (firstSeenAt !== void 0) throw new CyclicAgentSchemaError(path23, firstSeenAt);
+    if (firstSeenAt !== void 0) throw new CyclicAgentSchemaError(path29, firstSeenAt);
     if (visited.has(value)) return;
-    active.set(value, path23);
+    active.set(value, path29);
     for (const [key, child] of Object.entries(value)) {
-      walk(child, `${path23}/${key.replaceAll("~", "~0").replaceAll("/", "~1")}`);
+      walk(child, `${path29}/${key.replaceAll("~", "~0").replaceAll("/", "~1")}`);
     }
     active.delete(value);
     visited.add(value);
@@ -29095,79 +31514,50 @@ var EngineRegistry = class {
     }
   }
 };
-async function codexThreadConfig(strip, transport, cwd) {
-  const strippedAgents = strip?.includes("agents") === true;
-  const strippedSkills = strip?.includes("skills") === true;
-  if (!strippedAgents && !strippedSkills) {
-    return void 0;
-  }
-  return {
-    ...strippedAgents ? { agents: { enabled: false } } : {},
-    ...strippedSkills ? {
-      skills: {
-        bundled: { enabled: false },
-        config: (await discoveredCodexSkillNames(transport, cwd)).map((name) => ({ name, enabled: false }))
-      }
-    } : {}
-  };
-}
-var codexSkillDiscoveryCache = /* @__PURE__ */ new WeakMap();
-function discoveredCodexSkillNames(transport, cwd) {
-  const listSkills = transport.listSkills;
-  if (listSkills === void 0) {
-    throw new CapabilityStripUnsupportedError(
-      "codex",
-      "skills",
-      "the transport cannot retrieve the app-server's stabilised skill discovery result"
-    );
-  }
-  let byCwd = codexSkillDiscoveryCache.get(transport);
-  if (byCwd === void 0) {
-    byCwd = /* @__PURE__ */ new Map();
-    codexSkillDiscoveryCache.set(transport, byCwd);
-  }
-  const key = cwd ?? "";
-  const cached = byCwd.get(key);
-  if (cached !== void 0) {
-    return cached;
-  }
-  const discovery = listSkills.call(transport, cwd);
-  byCwd.set(key, discovery);
-  discovery.catch(() => byCwd.delete(key));
-  return discovery;
-}
 var CodexEngineAdapter = class {
   name = "codex";
   concurrency;
   /**
-   * Provider-wire boundary coverage on codex-cli 0.160.0 and 0.167.0:
+   * Provider-wire boundary coverage on codex-cli 0.177.1 and 0.179.0:
    * test/integration/codex-strip-boundary-estate.test.ts dispatches real
    * Codex workers against a credential-free capture provider. Unstripped
    * siblings before and after a stripped thread establish the controls;
    * each request is matched to its archived thread and turn.
    *
-   * - `agents`: the per-thread `agents.enabled=false` overlay removes the
-   *   `multi_agent_v1` tool group, including spawn and messaging tools.
+   * - `agents`: the per-thread overlay sets `agents.enabled=false`, and
+   *   `features.multi_agent_v2=false` because that feature overrides it.
+   *   Codex then withholds the tool group holding `spawn_agent`
+   *   (`multi_agent_v1`, or `collaboration` under the feature) and
+   *   `list_agent_models`, which it registers only beside `spawn_agent`.
+   *   Managed configuration can outrank the overlay, so both settings are
+   *   checked before the thread is given a turn. `multi_agent_v2` is read
+   *   back from the thread. `agents.enabled` is read from the configuration
+   *   of the thread's directory, which leaves the overlay out, and judged by
+   *   whether the layer that set it outranks a thread's own settings.
    * - `skills`: there is no dedicated skill tool on these versions. Skills
    *   appear as an instruction listing; a `$name` mention invokes a skill
    *   by injecting its body. Disabling bundled skills and every discovered
    *   name removes both the listing and the invoked body, including a
    *   seeded body token. Shell reads are outside this capability boundary.
+   *   Codex reports no thread's own skills, so this overlay is set and not
+   *   read back. No configuration layer outranks its deny rules.
    *
    * Discovery still has no protocol-level completion signal. Fresh
    * `skills/list` calls must grow then repeat, or remain unchanged across
    * every sample (up to 10 at 1000 ms spacing). A shrink after growth is
-   * rejected. This timing heuristic can under-strip a future multi-stage
-   * discovery; the boundary test must keep running on Codex upgrades.
+   * rejected. Once a directory's set has settled, each later stripped thread
+   * there lists it again and denies what has been added. This timing
+   * heuristic can under-strip a future multi-stage discovery; the boundary
+   * test must keep running on Codex upgrades.
    */
   capabilities = {
     skills: {
       route: "config",
-      detail: "provider-wire boundary tested on codex-cli 0.160.0 and 0.167.0: thread/start disables bundled skills and denies every discovered name, removing the skill listing and invoked body; discovery grows then repeats or stays unchanged across every sample, including plugin scope (up to 10 samples at 1000 ms spacing; re-verify per codex-cli upgrade)"
+      detail: "provider-wire boundary tested on codex-cli 0.177.1 and 0.179.0: thread/start disables bundled skills and denies every discovered name, removing the skill listing and invoked body; discovery grows then repeats or stays unchanged across every sample, including plugin scope (up to 10 samples at 1000 ms spacing; re-verify per codex-cli upgrade); skills are listed again as each stripped thread starts; Codex reports no thread's own skills, so the overlay is not read back"
     },
     agents: {
       route: "config",
-      detail: "provider-wire boundary tested on codex-cli 0.160.0 and 0.167.0: thread/start config overlay agents.enabled=false removes the multi_agent_v1 tool group"
+      detail: "provider-wire boundary tested on codex-cli 0.177.1 and 0.179.0: thread/start config overlay agents.enabled=false with features.multi_agent_v2=false removes the tool group holding spawn_agent (multi_agent_v1 or collaboration) and list_agent_models; before its first turn multi_agent_v2 is read back from the started thread, and agents.enabled from its directory's configuration, which refuses the strip where a layer that outranks the thread's own settings turns it on"
     }
   };
   leanStart = {
@@ -29247,19 +31637,23 @@ var CodexWorkerSession = class {
     });
   }
   beginTurn(prompt, turn) {
+    let promptRecorded = false;
     return {
-      runAttempt: (context) => this.#runTurnAttempt(prompt, turn.schema, context)
+      runAttempt: (context) => this.#runTurnAttempt(prompt, turn.schema, context, promptRecorded, () => {
+        promptRecorded = true;
+      })
     };
   }
-  async #runTurnAttempt(prompt, schema, context) {
+  async #runTurnAttempt(prompt, schema, context, promptRecorded, onPromptRecorded) {
     if (this.#lost !== null) return this.#lostResult();
     if (this.#closed) throw new EngineShutdownError("codex");
     const threadId = await this.#ensureThread();
     if (this.#lost !== null) return this.#lostResult();
     if (this.#closed) throw new EngineShutdownError("codex");
-    const message = context.previousFailure === void 0 ? prompt : previousFailureNotice(context.previousFailure);
+    const message = promptRecorded && context.previousFailure !== void 0 ? previousFailureNotice(context.previousFailure) : promptWithFailureFeedback(prompt, context.previousFailure);
     try {
       return await this.#transport.runTurn(threadId, message, {
+        onPromptRecorded,
         ...this.#options.timeoutMs !== void 0 ? { timeoutMs: this.#options.timeoutMs } : {},
         ...schema !== void 0 ? { schema: normaliseForCodexOutputSchema(schema) } : {},
         ...this.#options.model !== void 0 ? { model: this.#options.model } : {},
@@ -29461,7 +31855,7 @@ var OpenCodeEngineAdapter = class {
   concurrency;
   capabilities = {
     skills: { route: "config", detail: "opencode's skill permission is denied" },
-    agents: { route: "config", detail: "opencode's task permission is denied" }
+    agents: { route: "config", detail: "opencode's permissions for its agent tools are denied" }
   };
   leanStart = {
     route: "config",
@@ -29544,7 +31938,7 @@ var OpenCodeEngineAdapter = class {
 async function createDefaultEngineRegistry(options) {
   const grouping = parseWorkerScopeGrouping(options.workerScope ?? "worker", "workerScope");
   const ownsScopes = options.workerScopes === void 0;
-  const workerScopes = options.workerScopes ?? await createWorkerScopes({ label: `${process.pid}-${randomUUID8()}` });
+  const workerScopes = options.workerScopes ?? await createWorkerScopes({ label: `${process.pid}-${randomUUID11()}` });
   const workerCommands = new CommandContainment(workerScopes, { grouping });
   const transport = new LazyCodexAppServerTransport({
     cwd: options.cwd,
@@ -29585,7 +31979,8 @@ async function createDefaultEngineRegistry(options) {
         ...options.openCodeBin !== void 0 ? { bin: options.openCodeBin } : {},
         runner: new OpenCodeCliRunner(options.openCodeBin, {
           commands: workerCommands,
-          ...options.workerEnvironment?.opencode !== void 0 ? { workerEnv: options.workerEnvironment.opencode } : {}
+          ...options.workerEnvironment?.opencode !== void 0 ? { workerEnv: options.workerEnvironment.opencode } : {},
+          ...options.retryPromiseSilenceTimeoutMs !== void 0 ? { retryPromiseSilenceTimeoutMs: options.retryPromiseSilenceTimeoutMs } : {}
         }),
         ...options.concurrencyCaps?.opencode !== void 0 ? { concurrency: options.concurrencyCaps.opencode } : {},
         ...options.openCodeModels !== void 0 || options.openCodeModelSource !== void 0 ? { modelRegistry: createOpenCodeModelRegistry(options.openCodeModels ?? [], options.openCodeModelSource) } : {},
@@ -29621,13 +32016,15 @@ async function createDefaultEngineRegistry(options) {
 }
 async function openCodexThread(transport, options, cwd) {
   try {
-    const threadConfig = await codexThreadConfig(options.strip, transport, cwd);
-    return await transport.openThread({
+    const threadConfig = await codexStripOverlay(options.strip, transport, cwd);
+    const threadId = await transport.openThread({
       ...cwd !== void 0 ? { cwd } : {},
       ...options.model !== void 0 ? { model: options.model } : {},
       ...options.effort !== void 0 ? { effort: options.effort } : {},
       ...threadConfig !== void 0 ? { threadConfig } : {}
     });
+    await requireAgentToolsWithheld(options.strip, transport, threadId, cwd);
+    return threadId;
   } catch (error) {
     if (error instanceof AppServerStartupTimeoutError || error instanceof AppServerExitedError) {
       const refused2 = new CodexSubstrateRefusedError(cwd, error, presentOperationalError(error) ?? error.message);
@@ -29649,6 +32046,7 @@ ${previousFailureNotice(failure)}`;
 // src/runtime.ts
 function assertPromptFits(engine, prompt, schema) {
   if (engine === "zcode") assertZCodePromptFits(prompt, schema);
+  if (engine === "agy") assertAgyPromptFits(prompt, schema);
 }
 function assertValidAgentPrompt(prompt) {
   if (typeof prompt !== "string") {
@@ -29938,7 +32336,7 @@ var EnsembleRuntime = class _EnsembleRuntime {
       ...options.now !== void 0 ? { now: options.now } : {}
     });
     this.progress = new RunProgress({
-      runId: options.runId ?? randomUUID9(),
+      runId: options.runId ?? randomUUID12(),
       budget: this.budget,
       admission: this.#admission,
       ...options.now !== void 0 ? { now: options.now } : {}
@@ -30664,17 +33062,21 @@ var EnsembleRuntime = class _EnsembleRuntime {
     };
     const attempts = { target, ledger, chainRemains };
     let outcome;
-    if (turn.schema !== void 0) {
-      outcome = await this.#runSchemaAgent(
-        state.engine.name,
-        invocation,
-        { ...sharedOptions, schema: turn.schema },
-        agentId,
-        agentRecord,
-        attempts
-      );
-    } else {
-      outcome = await this.#runTextAgent(state.engine.name, invocation, sharedOptions, agentId, agentRecord, attempts);
+    try {
+      if (turn.schema !== void 0) {
+        outcome = await this.#runSchemaAgent(
+          state.engine.name,
+          invocation,
+          { ...sharedOptions, schema: turn.schema },
+          agentId,
+          agentRecord,
+          attempts
+        );
+      } else {
+        outcome = await this.#runTextAgent(state.engine.name, invocation, sharedOptions, agentId, agentRecord, attempts);
+      }
+    } finally {
+      if (agentRecord.strip !== null) state.stripRoutes = agentRecord.strip.enforcement;
     }
     if (outcome.status === "refused") {
       const refused2 = state.engineSession;
@@ -31198,21 +33600,21 @@ var EnsembleRuntime = class _EnsembleRuntime {
         // handed; an engine with no row has no live transcript.
         ...liveTranscript?.held === "archive" && recorder !== null ? {
           onTranscriptEvent: (event) => enqueue(async () => {
-            const path23 = await recorder.appendLiveTranscript(agentId, context.attempt, event);
-            if (path23 != null) this.progress.noteAgentTranscript(agentId, path23);
+            const path29 = await recorder.appendLiveTranscript(agentId, context.attempt, event);
+            if (path29 != null) this.progress.noteAgentTranscript(agentId, path29);
           })
         } : liveTranscript?.held === "engine" ? {
-          onTranscriptPath: (path23) => {
-            if (path23 === transcriptPath || !active) return;
-            transcriptPath = path23;
+          onTranscriptPath: (path29) => {
+            if (path29 === transcriptPath || !active) return;
+            transcriptPath = path29;
             if (recorder === null) {
-              this.progress.noteAgentTranscript(agentId, path23);
+              this.progress.noteAgentTranscript(agentId, path29);
               return;
             }
             enqueue(async () => {
               try {
-                await recorder.referenceEngineTranscript(agentId, context.attempt, path23);
-                this.progress.noteAgentTranscript(agentId, path23);
+                await recorder.referenceEngineTranscript(agentId, context.attempt, path29);
+                this.progress.noteAgentTranscript(agentId, path29);
               } catch (error) {
                 transcriptPath = void 0;
                 throw error;
@@ -31835,7 +34237,8 @@ var EnsembleRuntime = class _EnsembleRuntime {
       engine: attempts.target.engine,
       failure: result.attemptFailure,
       appServerDiagnostic: null,
-      diagnostics: result.diagnostics
+      diagnostics: result.diagnostics,
+      lean: record.lean !== null
     });
     if (failure.kind === "effort-rejected") {
       delete result.resolvedEffort;
@@ -31880,9 +34283,13 @@ var EnsembleRuntime = class _EnsembleRuntime {
       engine: attempts.target.engine,
       failure: failureFromError(error),
       appServerDiagnostic: appServerDiagnosticOf(error),
-      diagnostics: failedTurnResultOf(error)?.diagnostics
+      diagnostics: failedTurnResultOf(error)?.diagnostics,
+      lean: record.lean !== null
     });
     const failedResult = failedTurnResultOf(error);
+    if (error instanceof CapabilityStripUnsupportedError && record.strip !== null) {
+      record.strip = { ...record.strip, enforcement: {} };
+    }
     if (observed2.kind === "effort-rejected") {
       if (failedResult !== null) delete failedResult.resolvedEffort;
       record.resolvedEffort = null;
@@ -32289,6 +34696,9 @@ function recordTurnMetadata(record, result) {
   if (result.transcriptCapture !== void 0) {
     record.transcriptCapture = result.transcriptCapture;
   }
+  if (result.stripEnforcement !== void 0 && record.strip !== null) {
+    record.strip = { ...record.strip, enforcement: result.stripEnforcement };
+  }
 }
 function failureFromError(error) {
   return describeError(error);
@@ -32541,11 +34951,11 @@ function describeWorkerFailure(error) {
 
 // src/script-runner.ts
 import vm from "node:vm";
-import { createHash as createHash5 } from "node:crypto";
+import { createHash as createHash6 } from "node:crypto";
 import { constants as constants5 } from "node:fs";
-import { access as access4, readFile as readFile11, stat as stat8 } from "node:fs/promises";
+import { access as access4, readFile as readFile13, stat as stat8 } from "node:fs/promises";
 import { createRequire, registerHooks } from "node:module";
-import path20 from "node:path";
+import path26 from "node:path";
 import { fileURLToPath as fileURLToPath3, pathToFileURL } from "node:url";
 
 // node_modules/acorn/dist/acorn.mjs
@@ -38243,9 +40653,9 @@ var import_acorn_globals = __toESM(require_acorn_globals(), 1);
 
 // src/workflow-registry.ts
 import { constants as constants4 } from "node:fs";
-import { access as access3, readdir as readdir9, readFile as readFile10 } from "node:fs/promises";
-import { homedir as homedir4 } from "node:os";
-import path19 from "node:path";
+import { access as access3, readdir as readdir10, readFile as readFile12 } from "node:fs/promises";
+import { homedir as homedir6 } from "node:os";
+import path25 from "node:path";
 var WorkflowResolutionError = class extends PreSpawnAuthorError {
 };
 var NestedWorkflowError = class extends WorkflowResolutionError {
@@ -38254,10 +40664,10 @@ var NestedWorkflowError = class extends WorkflowResolutionError {
   }
 };
 function defaultWorkflowRegistryDirs(cwd, env = process.env) {
-  const dataHome2 = env.XDG_DATA_HOME !== void 0 && env.XDG_DATA_HOME.length > 0 ? env.XDG_DATA_HOME : path19.join(homedir4(), ".local", "share");
+  const dataHome2 = env.XDG_DATA_HOME !== void 0 && env.XDG_DATA_HOME.length > 0 ? env.XDG_DATA_HOME : path25.join(homedir6(), ".local", "share");
   return {
-    project: path19.join(cwd, ".claude", "ensemble", "workflows"),
-    user: path19.join(dataHome2, "ensemble", "workflows")
+    project: path25.join(cwd, ".claude", "ensemble", "workflows"),
+    user: path25.join(dataHome2, "ensemble", "workflows")
   };
 }
 async function resolveWorkflowReference(nameOrRef, options) {
@@ -38267,7 +40677,7 @@ async function resolveWorkflowReference(nameOrRef, options) {
   if (typeof nameOrRef !== "object" || nameOrRef === null || typeof nameOrRef.scriptPath !== "string" || nameOrRef.scriptPath.trim().length === 0) {
     throw new WorkflowResolutionError("workflow() expects a workflow name string or { scriptPath: string }");
   }
-  const scriptPath = path19.resolve(options.cwd, nameOrRef.scriptPath);
+  const scriptPath = path25.resolve(options.cwd, nameOrRef.scriptPath);
   try {
     await access3(scriptPath, constants4.R_OK);
   } catch (error) {
@@ -38324,7 +40734,7 @@ async function resolveWorkflowName(name, options) {
 async function listRegistryDir(dir, scope, readMeta) {
   let directoryEntries;
   try {
-    directoryEntries = await readdir9(dir, { withFileTypes: true });
+    directoryEntries = await readdir10(dir, { withFileTypes: true });
   } catch (error) {
     if (isMissingDirectory(error)) {
       return { entries: [], notes: [] };
@@ -38340,9 +40750,9 @@ async function listRegistryDir(dir, scope, readMeta) {
     if (!entry.isFile() || !isWorkflowScript(entry.name)) {
       continue;
     }
-    const scriptPath = path19.join(dir, entry.name);
+    const scriptPath = path25.join(dir, entry.name);
     try {
-      const source = await readFile10(scriptPath, "utf8");
+      const source = await readFile12(scriptPath, "utf8");
       const meta = savedWorkflowMeta(readMeta(source, scriptPath));
       if (meta === null) {
         notes.push({ scriptPath, message: "meta.name must be a string" });
@@ -38405,14 +40815,14 @@ function assertJsonSerialisable(value, label, pathRoot) {
     throw new WorkflowScriptError(`${label} must be a JSON value: JSON.stringify rejected it (${message})`);
   }
 }
-function findUnserialisable(value, path23, ancestors, honourToJson) {
+function findUnserialisable(value, path29, ancestors, honourToJson) {
   switch (typeof value) {
     case "function":
-      return `${path23} is a function`;
+      return `${path29} is a function`;
     case "symbol":
-      return `${path23} is a symbol`;
+      return `${path29} is a symbol`;
     case "bigint":
-      return `${path23} is a BigInt`;
+      return `${path29} is a BigInt`;
     case "object":
       break;
     default:
@@ -38423,16 +40833,16 @@ function findUnserialisable(value, path23, ancestors, honourToJson) {
   }
   const toJson = value.toJSON;
   if (honourToJson && typeof toJson === "function") {
-    return findUnserialisable(toJson.call(value), path23, ancestors, false);
+    return findUnserialisable(toJson.call(value), path29, ancestors, false);
   }
   if (ancestors.has(value)) {
-    return `${path23} closes a cycle`;
+    return `${path29} closes a cycle`;
   }
   ancestors.add(value);
   try {
     if (Array.isArray(value)) {
       for (let index = 0; index < value.length; index += 1) {
-        const offence = findUnserialisable(value[index], `${path23}[${index}]`, ancestors, true);
+        const offence = findUnserialisable(value[index], `${path29}[${index}]`, ancestors, true);
         if (offence !== null) {
           return offence;
         }
@@ -38440,7 +40850,7 @@ function findUnserialisable(value, path23, ancestors, honourToJson) {
       return null;
     }
     for (const [key, entry] of Object.entries(value)) {
-      const offence = findUnserialisable(entry, `${path23}.${key}`, ancestors, true);
+      const offence = findUnserialisable(entry, `${path29}.${key}`, ancestors, true);
       if (offence !== null) {
         return offence;
       }
@@ -38495,8 +40905,8 @@ async function runWorkflowScript(options) {
       throw error;
     }
   }
-  const resolvedFilename = path20.resolve(options.filename);
-  const cwd = options.cwd ?? path20.dirname(resolvedFilename);
+  const resolvedFilename = path26.resolve(options.filename);
+  const cwd = options.cwd ?? path26.dirname(resolvedFilename);
   const workflowDepth = options.workflowDepth ?? 0;
   const hooks = createWorkflowHooks({
     runtime: options.runtime,
@@ -38742,9 +41152,10 @@ function validateWorkflowDefaults(value, openCodeModelRegistry) {
   return defaults;
 }
 var WORKFLOW_WRAPPER_SUFFIX = "\n};";
-function buildWrappedSource(workflow) {
+var WORKFLOW_BINDINGS_LINE = `const { ${HOOK_BINDING_NAMES.join(", ")} } = __ensembleHooks;`;
+function buildWrappedSource(workflow, { bindHooks = true } = {}) {
   return `export default async (__ensembleHooks) => {
-const { ${HOOK_BINDING_NAMES.join(", ")} } = __ensembleHooks;
+${bindHooks ? WORKFLOW_BINDINGS_LINE : " ".repeat(WORKFLOW_BINDINGS_LINE.length)}
 ${workflow.bodySource}${WORKFLOW_WRAPPER_SUFFIX}`;
 }
 var registeredWorkflowModules = /* @__PURE__ */ new Map();
@@ -38811,7 +41222,7 @@ function ensureWorkflowModuleLoader() {
 }
 async function importWrappedModule(wrappedSource, filename, workflow) {
   ensureWorkflowModuleLoader();
-  const digest = createHash5("sha256").update(wrappedSource).digest("hex");
+  const digest = createHash6("sha256").update(wrappedSource).digest("hex");
   const url = `${pathToFileURL(filename).href}?ensemble-workflow-body=${digest}`;
   registeredWorkflowModules.set(url, wrappedSource);
   workflowModuleOrigins.set(url, workflowModuleOrigin(workflow, filename));
@@ -38824,6 +41235,9 @@ async function importWorkflowBody(workflow, filename) {
   } catch (error) {
     if (!(error instanceof SyntaxError)) {
       throw error;
+    }
+    if (redeclaredRuntimeName(error, workflow) !== null) {
+      throw workflowSyntaxError(error, workflow, filename);
     }
     const bodyWithoutDefaultsExport = workflow.bodySource.replace(
       /\bexport(?=\s+const\s+defaults\s*=)/g,
@@ -38864,8 +41278,10 @@ function workflowSyntaxError(error, workflow, filename) {
   const pointsPastBody = wrappedPosition !== null && (wrappedPosition.line > bodyEnd.line || wrappedPosition.line === bodyEnd.line && wrappedPosition.column >= bodyEnd.column);
   const earlyClose = prematureWrapperClose(wrappedSource, bodyEndOffset, origin);
   const authorPosition = earlyClose ?? (pointsPastBody ? positionAt(workflow.source, workflow.source.trimEnd().length) : wrappedPosition === null ? null : authorPositionOf(origin, wrappedPosition.line, wrappedPosition.column));
+  const runtimeName = redeclaredRuntimeName(error, workflow);
+  const reason = runtimeName === null ? error.message : `'${runtimeName}' is a name the runtime provides to every workflow script, so the script cannot declare it; choose another name. The runtime provides: ${HOOK_BINDING_NAMES.join(", ")}`;
   if (authorPosition === null) {
-    return new WorkflowScriptError(`Syntax error in ${filename}: ${error.message}`, { cause: error });
+    return new WorkflowScriptError(`Syntax error in ${filename}: ${reason}`, { cause: error });
   }
   const sourceLine = workflow.source.split(/\r\n|[\r\n\u2028\u2029]/)[authorPosition.line - 1] ?? "";
   const start = Math.max(0, authorPosition.column - 1 - 72);
@@ -38874,13 +41290,33 @@ function workflowSyntaxError(error, workflow, filename) {
   const suffix = end < sourceLine.length ? "\u2026" : "";
   const snippet = `${prefix}${sourceLine.slice(start, end)}${suffix}`;
   const caret = `${" ".repeat(prefix.length + authorPosition.column - 1 - start)}^`;
-  const message = earlyClose !== null ? "Unexpected closing '}' in workflow body" : pointsPastBody ? "Unexpected end of workflow body" : error.message;
+  const message = earlyClose !== null ? "Unexpected closing '}' in workflow body" : pointsPastBody ? "Unexpected end of workflow body" : reason;
   return new WorkflowScriptError(
     `Syntax error in ${filename}:${authorPosition.line}:${authorPosition.column}: ${message}
   ${snippet}
   ${caret}`,
     { cause: error }
   );
+}
+function redeclaredRuntimeName(error, workflow) {
+  const name = /^Identifier '([^']+)' has already been declared$/.exec(error.message)?.[1];
+  if (name === void 0 || !HOOK_BINDING_NAMES.includes(name)) {
+    return null;
+  }
+  const bound = redeclarationOffset(buildWrappedSource(workflow), error.message);
+  const unbound = redeclarationOffset(buildWrappedSource(workflow, { bindHooks: false }), error.message);
+  return bound !== null && bound === unbound ? null : name;
+}
+function redeclarationOffset(wrappedSource, v8Message) {
+  try {
+    parse3(wrappedSource, { ecmaVersion: "latest", sourceType: "module" });
+  } catch (parseError) {
+    const offset2 = parseError.pos;
+    if (parseError instanceof SyntaxError && parseError.message.startsWith(v8Message) && typeof offset2 === "number") {
+      return offset2;
+    }
+  }
+  return null;
 }
 function prematureWrapperClose(wrappedSource, bodyEndOffset, origin) {
   try {
@@ -38925,7 +41361,7 @@ function acornSyntaxErrorPosition(wrappedSource) {
 }
 async function readWorkflowScript(scriptPath) {
   try {
-    return await readFile11(scriptPath, "utf8");
+    return await readFile13(scriptPath, "utf8");
   } catch (error) {
     throw workflowScriptReadError(scriptPath, error);
   }
@@ -39376,7 +41812,7 @@ async function createRuntime2(options = {}) {
 }
 
 // src/workflow-source-reader.ts
-import { spawn as spawn4 } from "node:child_process";
+import { spawn as spawn5 } from "node:child_process";
 var readerSource = String.raw`
   const { lstatSync, readlinkSync, readFileSync, realpathSync } = require("node:fs");
   const { dirname, isAbsolute, join, resolve } = require("node:path");
@@ -39423,7 +41859,7 @@ var readerSource = String.raw`
 async function readWorkflowSource(scriptPath, signal) {
   signal.throwIfAborted();
   return new Promise((resolve, reject) => {
-    const child = spawn4(process.execPath, ["--input-type=commonjs", "-e", readerSource, scriptPath, String(process.pid)], {
+    const child = spawn5(process.execPath, ["--input-type=commonjs", "-e", readerSource, scriptPath, String(process.pid)], {
       // Paths such as /dev/stdin must refer to the launcher's input.
       stdio: ["inherit", "pipe", "pipe"]
     });
@@ -39640,14 +42076,18 @@ async function runEnsembleCli(argv, options = {}) {
       }
       stdout.write(`  verdicts: ${record.verdicts.join(" | ")}
 `);
+      for (const [index, command] of holdAnswerCommands(program, record.hold_id, record.verdicts).entries()) {
+        stdout.write(`${index === 0 ? "  answer:   " : "            "}${command}
+`);
+      }
       const [firstVerdict, ...otherVerdicts] = record.verdicts;
       stdout.write(
-        `  answer:   write {"nonce":"${record.nonce}","verdict":${JSON.stringify(firstVerdict)}} to ${record.decision_path}${otherVerdicts.length > 0 ? ` (or use ${otherVerdicts.map((verdict) => JSON.stringify(verdict)).join(" or ")})` : ""}
+        `  by hand:  write {"nonce":"${record.nonce}","verdict":${JSON.stringify(firstVerdict)}} to ${record.decision_path}${otherVerdicts.length > 0 ? ` (or use ${otherVerdicts.map((verdict) => JSON.stringify(verdict)).join(" or ")})` : ""}
 `
       );
       if (record.answer_rejection !== void 0) {
         const attempted = record.answer_rejection.attempted_verdict === null ? record.answer_rejection.attempted_verdict_state : JSON.stringify(record.answer_rejection.attempted_verdict);
-        stdout.write(`  rejected: ${record.answer_rejection.reason} (${attempted})
+        stdout.write(`  rejected: ${record.answer_rejection.reason} (${attempted}) at ${record.answer_rejection.rejected_at}
 `);
       }
       for (const line of record.content.split("\n")) {
@@ -39678,9 +42118,9 @@ async function runEnsembleCli(argv, options = {}) {
     return 2;
   }
   const configuredStatus = ambientSettings.statusDir;
-  if (configuredStatus.value !== null && configuredStatus.layer !== "default" && !path21.isAbsolute(configuredStatus.value)) {
+  if (configuredStatus.value !== null && configuredStatus.layer !== "default" && !path27.isAbsolute(configuredStatus.value)) {
     const setting = configuredStatus.layer === "env" ? "ENSEMBLE_STATUS_DIR" : `status.dir in ${JSON.stringify(ambientSettings.configFile)}`;
-    stderr.write(`[status] ${setting}: path ${JSON.stringify(configuredStatus.value)} resolves to ${JSON.stringify(path21.resolve(cwd, configuredStatus.value))} against cwd ${JSON.stringify(cwd)}; use an absolute path to choose a directory independently of cwd
+    stderr.write(`[status] ${setting}: path ${JSON.stringify(configuredStatus.value)} resolves to ${JSON.stringify(path27.resolve(cwd, configuredStatus.value))} against cwd ${JSON.stringify(cwd)}; use an absolute path to choose a directory independently of cwd
 `);
   }
   if (invocation.kind === "workflow" && invocation.scriptArg === void 0) {
@@ -39688,9 +42128,9 @@ async function runEnsembleCli(argv, options = {}) {
     return 2;
   }
   const configuredRecordDir = options.runRecordDir !== void 0 ? options.runRecordDir : ambientSettings.runRecordDir.value;
-  const runRecordDir = configuredRecordDir ? path21.resolve(configuredRecordDir) : configuredRecordDir;
+  const runRecordDir = configuredRecordDir ? path27.resolve(configuredRecordDir) : configuredRecordDir;
   const configuredSentinelDir = options.runRecordDir !== void 0 ? options.runRecordDir : ambientSettings.runRecordStoreDir.value;
-  const sentinelStoreDir = configuredSentinelDir ? path21.resolve(configuredSentinelDir) : configuredSentinelDir;
+  const sentinelStoreDir = configuredSentinelDir ? path27.resolve(configuredSentinelDir) : configuredSentinelDir;
   let prepared;
   try {
     prepared = await prepareRun(invocation, cwd, program);
@@ -39699,6 +42139,13 @@ async function runEnsembleCli(argv, options = {}) {
     stderr.write(`No run was started and nothing was recorded. ${presentOperationalError(error) ?? formatError2(error)}
 `);
     return 2;
+  }
+  const inlineCredentials = inlineCredentialEntries(ambientSettings.workerEnvironment);
+  if (inlineCredentials.length > 0) {
+    stderr.write(
+      `[configuration] ${ambientSettings.configFile} holds what looks like a credential in ${inlineCredentials.join(", ")}, so printing the file shows it; keep the value in a file of its own and write { "file": "<path>" } in its place
+`
+    );
   }
   let runtime = null;
   let progress;
@@ -39770,7 +42217,7 @@ async function runEnsembleCli(argv, options = {}) {
     if (progress !== void 0 && statusDir !== null && statusDir.length > 0) {
       statusWriter = new StatusFileWriter({
         progress,
-        dir: path21.resolve(cwd, statusDir),
+        dir: path27.resolve(cwd, statusDir),
         createDirectory: options.statusDir === void 0 && ambientSettings.statusDir.layer === "default",
         onError: (error) => {
           stderr.write(`[status] failed to write progress snapshot: ${formatError2(error)}
@@ -40127,9 +42574,6 @@ async function runEnsembleCli(argv, options = {}) {
 `);
         finalRecord.result = JSON.parse(serialised);
       }
-      if (statusWriter !== null) {
-        await statusWriter.close();
-      }
       teardownError ??= judgeLateEnding();
       try {
         if (runRecordWriter !== null) {
@@ -40147,6 +42591,7 @@ async function runEnsembleCli(argv, options = {}) {
 `);
       }
     } finally {
+      await statusWriter?.ready();
       const settled = finalRecord ?? { status: "failed", exitCode: 1 };
       teardownError ??= judgeLateEnding();
       const terminal = teardownError === null ? settled : { status: "failed", exitCode: 1 };
@@ -40162,7 +42607,13 @@ async function runEnsembleCli(argv, options = {}) {
           manifest: manifestAttestation(runRecordWriter, recordingEnabled)
         });
       } finally {
-        ending.dispose();
+        try {
+          if (statusWriter !== null) {
+            await statusWriter.close();
+          }
+        } finally {
+          ending.dispose();
+        }
       }
     }
   }
@@ -40202,7 +42653,7 @@ function workflowName(meta) {
 async function prepareRun(invocation, cwd, program) {
   if (invocation.kind === "agent") {
     if (invocation.agentOptions.cwd !== void 0) {
-      const requestedCwd = path21.resolve(cwd, invocation.agentOptions.cwd);
+      const requestedCwd = path27.resolve(cwd, invocation.agentOptions.cwd);
       let isDirectory2 = false;
       try {
         isDirectory2 = (await stat9(requestedCwd)).isDirectory();
@@ -40214,7 +42665,7 @@ async function prepareRun(invocation, cwd, program) {
       }
     }
     return {
-      workflowPath: path21.join(cwd, "<ensemble-agent>"),
+      workflowPath: path27.join(cwd, "<ensemble-agent>"),
       source: singleAgentWorkflowSource(invocation),
       runnerArgs: [],
       recordArgs: {
@@ -40226,7 +42677,7 @@ async function prepareRun(invocation, cwd, program) {
   if (invocation.scriptArg === void 0) {
     throw new Error("workflow invocation has no script path");
   }
-  const workflowPath = path21.resolve(cwd, invocation.scriptArg);
+  const workflowPath = path27.resolve(cwd, invocation.scriptArg);
   await checkWorkflowScriptPath(workflowPath);
   return {
     workflowPath,
@@ -40242,7 +42693,7 @@ function launcherResourceRequirements(recordDir, injectedRecordDir, settings, en
   const setting = injectedRecordDir ? "the runRecordDir option" : layer === "config-file" ? `run_record.dir in ${settings.configFile}` : RUN_RECORD_DIR_ENV;
   const directory = !injectedRecordDir && layer === "default" ? defaultDirectory(
     { rule: "$XDG_DATA_HOME/ensemble (else ~/.local/share/ensemble)", movedBy: RUN_RECORD_DIR_ENV },
-    env.XDG_DATA_HOME ? readSetting("XDG_DATA_HOME", env.XDG_DATA_HOME, process.cwd()) : path21.join(homedir5(), ".local", "share"),
+    env.XDG_DATA_HOME ? readSetting("XDG_DATA_HOME", env.XDG_DATA_HOME, process.cwd()) : path27.join(homedir7(), ".local", "share"),
     "ensemble"
   ) : declaredDirectory(readSetting(setting, recordDir, process.cwd()));
   return [{ owner: "launcher", role, access: "create-entries", ...directory }];
@@ -40516,7 +42967,7 @@ var WORKFLOW_TUNING_OPTIONS = {
 async function parseWorkflowInvocation(argv, cwd, program) {
   if (argv[0] === "run") {
     try {
-      await stat9(path21.resolve(cwd, "run"));
+      await stat9(path27.resolve(cwd, "run"));
     } catch (error) {
       if (error.code !== "ENOENT") throw error;
       throw new CliUsageError(`${program}: "run" was taken as the script path; there is no run subcommand. Use: ${program} [run options] <script.js> [args...]`);
@@ -40611,7 +43062,7 @@ async function parseAgentInvocation(argv, cwd, stdin, program) {
       assertCompilableSchema(schema);
     } catch (error) {
       if (!(error instanceof InvalidAgentSchemaError)) throw error;
-      const source = parsed.values.schema.startsWith("@") ? path21.resolve(cwd, parsed.values.schema.slice(1)) : "the inline argument";
+      const source = parsed.values.schema.startsWith("@") ? path27.resolve(cwd, parsed.values.schema.slice(1)) : "the inline argument";
       throw new CliUsageError(`--schema from ${source}: ${error.message}`);
     }
   }
@@ -40900,10 +43351,10 @@ async function parseJsonValue(value, cwd, flagName) {
     if (filename.length === 0) {
       throw new CliUsageError(`${flagName} @file requires a file path`);
     }
-    const filePath = path21.resolve(cwd, filename);
+    const filePath = path27.resolve(cwd, filename);
     sourceDescription = filePath;
     try {
-      source = await readFile12(filePath, "utf8");
+      source = await readFile14(filePath, "utf8");
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       throw new CliUsageError(`${flagName} could not read ${filePath}: ${message}`);
@@ -41162,7 +43613,7 @@ function programNameFor(scriptPath) {
   if (scriptPath === void 0 || scriptPath.length === 0) {
     return DEFAULT_PROGRAM_NAME;
   }
-  const absolutePath = path21.resolve(scriptPath);
+  const absolutePath = path27.resolve(scriptPath);
   const quotedPath = /^[a-zA-Z0-9_./:@%+=,-]+$/.test(absolutePath) ? absolutePath : quoteShellArgument(absolutePath);
   return /\.(?:mjs|cjs|js)$/.test(absolutePath) ? `node ${quotedPath}` : quotedPath;
 }
@@ -41294,7 +43745,7 @@ function isError(error) {
 }
 
 // src/cli/ensemble.ts
-var isMain = process.argv[1] !== void 0 && realpathSync(path22.resolve(process.argv[1])) === fileURLToPath4(import.meta.url);
+var isMain = process.argv[1] !== void 0 && realpathSync(path28.resolve(process.argv[1])) === fileURLToPath4(import.meta.url);
 function flushed(stream) {
   return new Promise((resolve) => {
     stream.write("", () => resolve());

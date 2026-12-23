@@ -144,7 +144,7 @@ test("an undivided change is one general leg on the proposer's route, its findin
   assert.doesNotMatch(calls[2].prompt, /wholeScope|underBrief|`brief`/);
   assert.deepEqual(calls[2].opts.schema, ARGS.contracts.verifierSchema);
   const verifier = calls[2].opts;
-  assert.deepEqual([verifier.engine, verifier.model, verifier.effort], ["claude", "claude-opus-5-5", "medium"]);
+  assert.deepEqual([verifier.engine, verifier.model, verifier.effort], ["claude", "claude-opus-5-6", "medium"]);
   assert.equal(result.mode, "quick");
   assert.equal(result.incomplete, undefined);
   assert.deepEqual(result.requiredModelEvidence.map((leg) => [leg.label, leg.role]), [

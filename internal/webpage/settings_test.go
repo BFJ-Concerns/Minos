@@ -172,14 +172,14 @@ func TestSettingsPagesShowEachRoutingRolesOwnDefault(t *testing.T) {
 		response := visit(site, path, session)
 		assertMonitoringPage(t, response.Code, response.Body.String())
 		for role, want := range map[string]string{
-			"exploration":          "Codex · gpt-6.1-sol · high with both engines provisioned, or Claude · claude-opus-5-5 · high with only Claude",
-			"proposer":             "Codex · gpt-6.2-sol · medium with both engines provisioned, or Claude · claude-opus-5-5 · medium with only Claude",
-			"verifier":             "Claude · claude-opus-5-5 · medium with both engines provisioned, or Codex · gpt-6.1-sol · medium with only Codex",
-			"brief-planner":        "Codex · gpt-6.1-sol · high with both engines provisioned, or Claude · claude-opus-5-5 · high with only Claude",
-			"judgement":            "Claude · claude-opus-5-5 · medium with both engines provisioned, or Codex · gpt-6.1-sol · medium with only Codex",
-			"description":          "Claude · claude-opus-5-5 · medium with both engines provisioned, or Codex · gpt-6.1-sol · medium with only Codex",
-			"walkthrough":          "Claude · claude-opus-5-5 · xhigh with both engines provisioned, or Codex · gpt-6.1-sol · xhigh with only Codex",
-			"walkthrough-diagrams": "Codex · gpt-6.1-sol · xhigh with both engines provisioned, or Claude · claude-opus-5-5 · xhigh with only Claude",
+			"exploration":          "Codex · gpt-6.2-sol · high with both engines provisioned, or Claude · claude-opus-5-6 · high with only Claude",
+			"proposer":             "Codex · gpt-6.2-sol · medium with both engines provisioned, or Claude · claude-opus-5-6 · medium with only Claude",
+			"verifier":             "Claude · claude-opus-5-6 · medium with both engines provisioned, or Codex · gpt-6.2-sol · medium with only Codex",
+			"brief-planner":        "Codex · gpt-6.2-sol · high with both engines provisioned, or Claude · claude-opus-5-6 · high with only Claude",
+			"judgement":            "Claude · claude-opus-5-6 · medium with both engines provisioned, or Codex · gpt-6.2-sol · medium with only Codex",
+			"description":          "Claude · claude-opus-5-6 · medium with both engines provisioned, or Codex · gpt-6.2-sol · medium with only Codex",
+			"walkthrough":          "Claude · claude-opus-5-6 · xhigh with both engines provisioned, or Codex · gpt-6.2-sol · xhigh with only Codex",
+			"walkthrough-diagrams": "Codex · gpt-6.2-sol · xhigh with both engines provisioned, or Claude · claude-opus-5-6 · xhigh with only Claude",
 		} {
 			row := settingRowHTML(t, response.Body.String(), "routing."+role)
 			if summary := settingSummary(t, row); !strings.HasSuffix(summary, " "+want) {
@@ -673,7 +673,7 @@ func TestStructuredSettingFormsSaveAndReloadCleanly(t *testing.T) {
 		"setting":        {"routing.verifier"},
 		"format":         {"structured"},
 		"routing_engine": {"claude"},
-		"routing_model":  {"claude-opus-5-5"},
+		"routing_model":  {"claude-opus-5-6"},
 		"routing_effort": {"high"},
 	}, session)
 	if resp.Code != http.StatusSeeOther {
@@ -763,7 +763,7 @@ func TestStructuredSettingFormsSaveAndReloadCleanly(t *testing.T) {
 	if strings.Join(repo.WorkInProgressBranchPrefixes, ",") != "wip/,draft/" {
 		t.Errorf("work-in-progress-branch-prefixes = %v, want [wip/ draft/]", repo.WorkInProgressBranchPrefixes)
 	}
-	if repo.Routing.Verifier != (shell.RoleRouting{Engine: "claude", Model: "claude-opus-5-5", Effort: "high"}) {
+	if repo.Routing.Verifier != (shell.RoleRouting{Engine: "claude", Model: "claude-opus-5-6", Effort: "high"}) {
 		t.Errorf("routing.verifier = %+v", repo.Routing.Verifier)
 	}
 	if repo.FilingDestination != (shell.FilingDestination{Kind: "file", Repository: "bfj/estate-annexe", Path: "ISSUES.md"}) {
@@ -790,7 +790,7 @@ func TestStructuredSettingFormsSaveAndReloadCleanly(t *testing.T) {
 	for name, want := range map[string]string{
 		"push-inspection.outcomes":         "Incremental · Full review",
 		"work-in-progress-branch-prefixes": "wip/, draft/",
-		"routing.verifier":                 "Claude · claude-opus-5-5 · high effort",
+		"routing.verifier":                 "Claude · claude-opus-5-6 · high effort",
 		"filing-destination":               "File: ISSUES.md (bfj/estate-annexe)",
 		"admission":                        "Ready and draft PRs · Forks allowed · Labels: ready, review",
 		"markers":                          `While reviewing: label "reviewing" · When clean: rocket reaction`,
@@ -936,14 +936,14 @@ func TestStructuredSettingFallsBackToRawTOMLForUnknownKeysAndPreservesRefusedEdi
 		"setting":        {"routing.verifier"},
 		"format":         {"structured"},
 		"routing_engine": {""},
-		"routing_model":  {"claude-opus-5-5"},
+		"routing_model":  {"claude-opus-5-6"},
 		"routing_effort": {"high"},
 	}, session)
 	if refused.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("model without engine answered %d", refused.Code)
 	}
 	row = settingRowHTML(t, refused.Body.String(), "routing.verifier")
-	if !hasAttribute(row, "open") || !strings.Contains(row, `value="claude-opus-5-5"`) || !strings.Contains(row, "needs routing.verifier.engine") {
+	if !hasAttribute(row, "open") || !strings.Contains(row, `value="claude-opus-5-6"`) || !strings.Contains(row, "needs routing.verifier.engine") {
 		t.Errorf("refused structured routing edit did not preserve input and refusal:\n%s", row)
 	}
 }
