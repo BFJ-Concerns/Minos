@@ -513,7 +513,7 @@ func TestRoutingDefaultsSayWhatTheProvisionedEnginesGive(t *testing.T) {
 	site, _ := testSite(t, read, write)
 	session := signIn(t, site)
 	row := settingRowHTML(t, visit(site, "/settings", session).Body.String(), "routing.proposer")
-	if want := "Claude · claude-opus-5-5 · medium, the one engine run-body.env provisions"; !strings.HasSuffix(settingSummary(t, row), " "+want) {
+	if want := "Claude · claude-opus-5-6 · medium, the one engine run-body.env provisions"; !strings.HasSuffix(settingSummary(t, row), " "+want) {
 		t.Errorf("with only Claude provisioned the proposer's default is not shown as %q:\n%s", want, settingSummary(t, row))
 	}
 }

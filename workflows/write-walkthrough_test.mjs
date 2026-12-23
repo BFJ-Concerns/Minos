@@ -107,7 +107,7 @@ function settledFor(run, reviewBase = run.target) {
 test("a reviewed head's walkthrough goes into the summary in the state the run ended on, and is kept for the next head", async (t) => {
   const fake = fakeRun(t, {
     answers: { walkthrough: written(), "walkthrough-diagrams": drawn },
-    models: { walkthrough: "claude-opus-5-5-served", "walkthrough-diagrams": "claude-opus-5-5-fallback" },
+    models: { walkthrough: "claude-opus-5-6-served", "walkthrough-diagrams": "claude-opus-5-6-fallback" },
   });
   const { run } = fake;
   const problems = [];
@@ -142,13 +142,13 @@ test("a reviewed head's walkthrough goes into the summary in the state the run e
   assert.equal(body.split("### Walkthrough")[0].trimEnd(), fake.summaries[0].body.trimEnd());
   assert.match(body, /### Walkthrough\n\nThe parser gains its first file and a test\./);
   assert.match(body, /```mermaid\nsequenceDiagram\n    participant p1 as Client\n/);
-  assert.match(body, /The review read the whole change against `.{7}`\. Written by `claude-opus-5-5-served`; diagrams traced by `claude-opus-5-5-fallback`\./);
+  assert.match(body, /The review read the whole change against `.{7}`\. Written by `claude-opus-5-6-served`; diagrams traced by `claude-opus-5-6-fallback`\./);
 
   const kept = JSON.parse(readFileSync(fake.recordPath, "utf8"));
   assert.equal(kept.kind, RECORD_KIND);
   assert.equal(kept.head, run.head);
   assert.equal(kept.reviewBase, run.target);
-  assert.deepEqual(kept.models, { walkthrough: "claude-opus-5-5-served", diagrams: "claude-opus-5-5-fallback" });
+  assert.deepEqual(kept.models, { walkthrough: "claude-opus-5-6-served", diagrams: "claude-opus-5-6-fallback" });
   assert.equal(kept.diagrams.length, 1);
 });
 
@@ -180,7 +180,7 @@ test("the walkthrough names the routed models where the stages' results named no
   assert.deepEqual(problems, []);
   assert.deepEqual(fake.asked.map(({ stage }) => stage), ["walkthrough"]);
   assert.equal(fake.asked[0].input.diagrams, false);
-  assert.match(fake.summaries[0].body, /Written by `claude-opus-5-5`\.$/m);
+  assert.match(fake.summaries[0].body, /Written by `claude-opus-5-6`\.$/m);
 });
 
 test("an increment's walkthrough revises the kept one and says the review read the increment", async (t) => {
@@ -191,7 +191,7 @@ test("an increment's walkthrough revises the kept one and says the review read t
     kind: RECORD_KIND, head: earlierHead, target: run.target, reviewBase: run.target,
     overview: "The parser gains its first file.",
     groups: [{ title: "Parser", summary: "A package.", files: ["parser.go"] }],
-    diagrams: [], models: { walkthrough: "claude-opus-5-5" },
+    diagrams: [], models: { walkthrough: "claude-opus-5-6" },
   };
   execFileSync("mkdir", ["-p", join(fake.recordPath, "..")]);
   writeFileSync(fake.recordPath, JSON.stringify(earlier));
@@ -230,7 +230,7 @@ test("a diagrams stage that fails leaves a walkthrough without diagrams and one 
   assert.deepEqual(problems, ["The walkthrough's diagrams were not drawn. stage walkthrough-diagrams gave no answer"]);
   assert.equal(fake.summaries.length, 1);
   assert.doesNotMatch(fake.summaries[0].body, /mermaid/);
-  assert.match(fake.summaries[0].body, /Written by `claude-opus-5-5`\.$/m);
+  assert.match(fake.summaries[0].body, /Written by `claude-opus-5-6`\.$/m);
 });
 
 test("a flow the diagrams stage left undrawn is left out without an anomaly", async (t) => {
@@ -354,7 +354,7 @@ test("a summary write for a head with no new walkthrough shows the kept one with
     overview: "The parser gains its first file.",
     groups: [{ title: "Parser", summary: "A package.", files: ["parser.go"] }],
     diagrams: [{ title: drawn.diagrams[0].flow, participants: drawn.diagrams[0].participants, steps: drawn.diagrams[0].steps }],
-    models: { walkthrough: "claude-opus-5-5", diagrams: "gpt-6.1-sol" },
+    models: { walkthrough: "claude-opus-5-6", diagrams: "gpt-6.2-sol" },
   }));
 
   await writeSummary(run, CLEAN, { sections: [], outstanding: [] });

@@ -24,7 +24,7 @@ const workflowArgs = {
   stage: "sample-stage",
   prompt: "Decide.",
   schema: answerSchema,
-  routing: { engine: "claude", model: "claude-opus-5-5", effort: "medium" },
+  routing: { engine: "claude", model: "claude-opus-5-6", effort: "medium" },
 };
 
 // A push-inspection input, the one shipped stage, for the parts of the
@@ -58,7 +58,7 @@ const { result } = await invokeWorkflow(loadWorkflow("judgement.js"), args, () =
   identityEnvelope: {
     output: answer,
     failure: answer ? null : { kind: "session-lost", message: "the worker session ended" },
-    answeredBy: answer ? { engine: "codex", model: "gpt-6.1-sol" } : null,
+    answeredBy: answer ? { engine: "codex", model: "gpt-6.2-sol" } : null,
   },
 }));
 process.stdout.write(JSON.stringify(result) + "\\n");
@@ -73,7 +73,7 @@ test("the judgement workflow sends the prompt it was handed on the stage's routi
   assert.deepEqual(calls[0].opts, {
     engine: "claude",
     schema: answerSchema,
-    model: "claude-opus-5-5",
+    model: "claude-opus-5-6",
     effort: "medium",
     strip: ["skills", "agents"],
     identity: true,
@@ -86,11 +86,11 @@ test("the judgement workflow names the model that answered, which may be another
   const { result } = await invokeWorkflow(script, workflowArgs, (label) => ({
     identityEnvelope: {
       label, phase: "Judge", output: { choice: "this" }, failure: null,
-      answeredBy: { engine: "codex", model: "gpt-6.1-sol", family: "gpt" },
+      answeredBy: { engine: "codex", model: "gpt-6.2-sol", family: "gpt" },
     },
   }));
 
-  assert.deepEqual(result, { stage: "sample-stage", answer: { choice: "this" }, answeredBy: "gpt-6.1-sol", failure: null });
+  assert.deepEqual(result, { stage: "sample-stage", answer: { choice: "this" }, answeredBy: "gpt-6.2-sol", failure: null });
 });
 
 test("a failed leg carries the runtime's failure reason", async () => {
@@ -122,7 +122,7 @@ test("the runner prints a stage's answer and fails a stage that gave none with n
   const answer = { outcome: "full", reason: "The push changes a parser." };
   const answered = runner({ LAUNCHER_ANSWER: JSON.stringify(answer) });
   assert.equal(answered.status, 0, answered.stderr);
-  assert.deepEqual(JSON.parse(answered.stdout), { stage: "push-inspection", answer, answeredBy: "gpt-6.1-sol" });
+  assert.deepEqual(JSON.parse(answered.stdout), { stage: "push-inspection", answer, answeredBy: "gpt-6.2-sol" });
 
   const unanswered = runner({});
   assert.equal(unanswered.status, 1);
@@ -190,10 +190,10 @@ test("the driver records the answering model and gets a failed leg's reason, and
   });
 
   assert.deepEqual(await run.judge(stage, inspectionInput), JSON.parse(run.env.LAUNCHER_ANSWER));
-  assert.equal(run.judgementModels.get(stage.name), "gpt-6.1-sol");
+  assert.equal(run.judgementModels.get(stage.name), "gpt-6.2-sol");
   const record = JSON.parse(readFileSync(join(root, "judgements", "push-inspection.json"), "utf8"));
-  assert.equal(record.routing.model, "claude-opus-5-5");
-  assert.equal(record.answeredBy, "gpt-6.1-sol");
+  assert.equal(record.routing.model, "claude-opus-5-6");
+  assert.equal(record.answeredBy, "gpt-6.2-sol");
 
   run.env.LAUNCHER_ANSWER = JSON.stringify({ outcome: "full", reason: " " });
   await assert.rejects(run.judge(stage, inspectionInput),
@@ -265,7 +265,7 @@ test("a stage's arguments carry its input, its complete prompt, the answer's sch
   assert.doesNotMatch(args.prompt, /\{\{[a-z-]+\}\}/, "no slot is sent unfilled");
   assert.match(args.prompt, new RegExp(inspectionInput.head));
   assert.equal(args.schema.type, "object");
-  assert.deepEqual(args.routing, { engine: "claude", model: "claude-opus-5-5", effort: "medium" });
+  assert.deepEqual(args.routing, { engine: "claude", model: "claude-opus-5-6", effort: "medium" });
 });
 
 test("an input its stage refuses builds no arguments", async () => {
@@ -316,7 +316,7 @@ test("a replay puts a record's input to its stage through the runner and prints 
     stage: "push-inspection",
     recorded,
     replayed: replayedAnswer,
-    routing: { engine: "claude", model: "claude-opus-5-5", effort: "medium" },
+    routing: { engine: "claude", model: "claude-opus-5-6", effort: "medium" },
   });
 
   assert.equal(replay(recordFile, {}).status, 1, "a stage with no answer fails the replay");

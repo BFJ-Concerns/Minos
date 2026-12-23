@@ -130,10 +130,7 @@ var forgeSettings = []Setting{
 // engine: with both engines provisioned, the role's paired engine; with one,
 // that engine.
 func routingRoleRoute(role, engine string) string {
-	model := map[string]string{"claude": "claude-opus-5-5", "codex": "gpt-6.1-sol"}[engine]
-	if role == "proposer" && engine == "codex" {
-		model = "gpt-6.2-sol"
-	}
+	model := map[string]string{"claude": "claude-opus-5-6", "codex": "gpt-6.2-sol"}[engine]
 	effort := "medium"
 	switch role {
 	case "exploration", "brief-planner":

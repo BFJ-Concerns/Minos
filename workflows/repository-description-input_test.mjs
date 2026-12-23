@@ -26,7 +26,7 @@ test("the unit asks the stage about its commit with the kept description as the 
   const args = JSON.parse(readFileSync(join(runDir, "repository-description-args.json"), "utf8"));
   assert.equal(args.stage, "repository-description");
   assert.deepEqual(args.input, { commit, earlier: { commit: earlierCommit, description: "A parser." } });
-  assert.deepEqual(args.routing, { engine: "claude", model: "claude-opus-5-5", effort: "low" });
+  assert.deepEqual(args.routing, { engine: "claude", model: "claude-opus-5-6", effort: "low" });
   assert.match(args.prompt, new RegExp(`<earlier-description commit="${earlierCommit}">`));
   assert.deepEqual(JSON.parse(readFileSync(join(runDir, "repository-description-input.json"), "utf8")), args.input);
 });

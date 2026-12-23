@@ -27,7 +27,7 @@ test("a routed concern replaces only the fields it sets, taking the proposer's d
       failure: { engine: "codex", model: "gpt-6.2-astra" },
     },
   });
-  assert.deepEqual(routing.security, { engine: "claude", model: "claude-opus-5-5", effort: "high" });
+  assert.deepEqual(routing.security, { engine: "claude", model: "claude-opus-5-6", effort: "high" });
   assert.deepEqual(routing.logic, { engine: "codex", model: "gpt-6.1-sol", effort: "low" });
   assert.deepEqual(routing.failure, { engine: "codex", model: "gpt-6.2-astra", effort: "high" });
 });
@@ -40,7 +40,7 @@ test("concern routing that cannot be honoured is refused", () => {
     [{ logic: { engine: "opencode" } }, /routing\.concerns\.logic\.engine must be one of claude, codex/],
     [{ logic: { engine: "claude", model: "" } }, /routing\.concerns\.logic\.model must be a non-empty string/],
     [{ logic: { effort: "maximal" } }, /routing\.concerns\.logic\.effort must be one of/],
-    [{ logic: { model: "claude-opus-5-5" } }, /routing\.concerns\.logic\.model needs routing\.concerns\.logic\.engine/],
+    [{ logic: { model: "claude-opus-5-6" } }, /routing\.concerns\.logic\.model needs routing\.concerns\.logic\.engine/],
     [[], /concern routing must be an object keyed by concern/],
   ]) assert.throws(() => resolveConcernRouting({ configured, concerns: CONCERNS, proposer, provisioned: BOTH }), message);
   assert.throws(

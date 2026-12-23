@@ -10,14 +10,14 @@ test("both engines provisioned and nothing configured is the cross-family pairin
   const routing = resolveRouting({ provisioned: ["claude", "codex"] });
   assert.deepEqual(Object.keys(routing), ROLES);
   assert.deepEqual(routing, {
-    exploration: { engine: "codex", model: "gpt-6.1-sol", effort: "high" },
+    exploration: { engine: "codex", model: "gpt-6.2-sol", effort: "high" },
     proposer: { engine: "codex", model: "gpt-6.2-sol", effort: "medium" },
-    verifier: { engine: "claude", model: "claude-opus-5-5", effort: "medium" },
-    "brief-planner": { engine: "codex", model: "gpt-6.1-sol", effort: "high" },
-    judgement: { engine: "claude", model: "claude-opus-5-5", effort: "medium" },
-    description: { engine: "claude", model: "claude-opus-5-5", effort: "medium" },
-    walkthrough: { engine: "claude", model: "claude-opus-5-5", effort: "xhigh" },
-    "walkthrough-diagrams": { engine: "codex", model: "gpt-6.1-sol", effort: "xhigh" },
+    verifier: { engine: "claude", model: "claude-opus-5-6", effort: "medium" },
+    "brief-planner": { engine: "codex", model: "gpt-6.2-sol", effort: "high" },
+    judgement: { engine: "claude", model: "claude-opus-5-6", effort: "medium" },
+    description: { engine: "claude", model: "claude-opus-5-6", effort: "medium" },
+    walkthrough: { engine: "claude", model: "claude-opus-5-6", effort: "xhigh" },
+    "walkthrough-diagrams": { engine: "codex", model: "gpt-6.2-sol", effort: "xhigh" },
   });
 });
 
@@ -26,7 +26,7 @@ test("one provisioned engine routes every role to it, on the model each role tak
     const routing = resolveRouting({ provisioned: [engine] });
     assert.ok(ROLES.every((role) => routing[role].engine === engine), engine);
     for (const role of ROLES) {
-      const expected = engine === "claude" ? "claude-opus-5-5" : role === "proposer" ? "gpt-6.2-sol" : "gpt-6.1-sol";
+      const expected = engine === "claude" ? "claude-opus-5-6" : "gpt-6.2-sol";
       assert.equal(routing[role].model, expected, `${engine} ${role}`);
     }
   }
@@ -37,9 +37,9 @@ test("a configured role overrides only the fields it sets, the model defaulting 
     provisioned: ["claude", "codex"],
     configured: { verifier: { engine: "codex", effort: "low" }, proposer: { engine: "claude", model: "claude-sonnet-5-5" } },
   });
-  assert.deepEqual(routing.verifier, { engine: "codex", model: "gpt-6.1-sol", effort: "low" });
+  assert.deepEqual(routing.verifier, { engine: "codex", model: "gpt-6.2-sol", effort: "low" });
   assert.deepEqual(routing.proposer, { engine: "claude", model: "claude-sonnet-5-5", effort: "medium" });
-  assert.deepEqual(routing.exploration, { engine: "codex", model: "gpt-6.1-sol", effort: "high" });
+  assert.deepEqual(routing.exploration, { engine: "codex", model: "gpt-6.2-sol", effort: "high" });
 });
 
 test("routing that cannot be honoured is refused before any dispatch could read it", () => {
@@ -62,7 +62,7 @@ test("routing that cannot be honoured is refused before any dispatch could read 
 test("the environment form reads the provisioned list and the optional routing JSON", () => {
   assert.deepEqual(
     routingFromEnvironment({ MINOS_PROVISIONED_ENGINES: "  codex " }).verifier,
-    { engine: "codex", model: "gpt-6.1-sol", effort: "medium" },
+    { engine: "codex", model: "gpt-6.2-sol", effort: "medium" },
   );
   assert.equal(
     routingFromEnvironment({ MINOS_PROVISIONED_ENGINES: "claude codex", MINOS_ROUTING: '{"verifier":{"engine":"codex"}}' }).verifier.engine,

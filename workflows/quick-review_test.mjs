@@ -134,7 +134,7 @@ test("an undivided change is one general leg on the proposer's route, its findin
   assert.match(general.prompt, new RegExp(`git diff ${ARGS.target}\\.\\.\\.${ARGS.head}`));
   assert.doesNotMatch(general.prompt, /\{\{[a-z-]+\}\}/);
   const verifier = calls[2].opts;
-  assert.deepEqual([verifier.engine, verifier.model, verifier.effort], ["claude", "claude-opus-5-5", "medium"]);
+  assert.deepEqual([verifier.engine, verifier.model, verifier.effort], ["claude", "claude-opus-5-6", "medium"]);
   assert.equal(result.mode, "quick");
   assert.equal(result.incomplete, undefined);
   assert.deepEqual(result.requiredModelEvidence.map((leg) => [leg.label, leg.role]), [
