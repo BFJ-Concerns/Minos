@@ -245,15 +245,20 @@ export function reviewStages({ agent, parallel, log, routing, contracts, prompts
       batches.push({ items, label, findingIds });
       addLeg(label, "verifier", route.model, findingIds);
     }
-    const settlements = await parallel(batches.map((batch) => () =>
-      agent(
+    // A batch holding a finding made under a `.review/` brief is told how
+    // to judge under one and answers for `underBrief`. No other batch is:
+    // the main review's findings carry no brief.
+    const settlements = await parallel(batches.map((batch) => () => {
+      const underBriefs = batch.items.some((item) => item.brief !== undefined);
+      return agent(
         fillPrompt(prompts.verifier, {
           ...reviewedChangeValues,
           findings: JSON.stringify(batch.items.map(shownToVerifier), null, 2),
+          "findings-under-briefs": underBriefs ? "true" : "",
         }),
         {
           engine: route.engine,
-          schema: contracts.verifierSchema,
+          schema: underBriefs ? contracts.briefVerifierSchema : contracts.verifierSchema,
           model: route.model,
           effort: route.effort,
           strip: ["skills", "agents"],
@@ -261,8 +266,8 @@ export function reviewStages({ agent, parallel, log, routing, contracts, prompts
           label: batch.label,
           phase: phaseName,
         }
-      )
-    ));
+      );
+    }));
     const raised = [];
     batches.forEach((batch, index) => {
       const response = legOutput(settlements[index], batch.label);

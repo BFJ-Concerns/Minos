@@ -745,6 +745,16 @@ test("only discoveries under the same rule and directory inherit either kind of 
     { title: "unnamed fault", wholeScope: undefined, brief: undefined },
   ];
   const scopeOf = ({ title, wholeScope, brief }) => ({ title, wholeScope, brief });
+  // A verifier is told of briefs, and asked for `underBrief`, exactly when
+  // a finding in its batch was made under one.
+  const contracts = shippedContracts();
+  for (const { prompt, opts } of calls.filter((call) => call.opts.label?.startsWith("verify-brief"))) {
+    const underBriefs = findingsFromVerifierPrompt(prompt).some((entry) => entry.brief !== undefined);
+    assert.equal(prompt.includes("An entry that carries `brief` was made under one of the project's own review briefs"), underBriefs, opts.label);
+    assert.equal(prompt.includes("Set `underBrief` to `true` only when"), underBriefs, opts.label);
+    assert.deepEqual(opts.schema, underBriefs ? contracts.briefVerifierSchema : contracts.verifierSchema, opts.label);
+    assert.doesNotMatch(prompt, /\{\{[#/]?[a-z-]+\}\}/);
+  }
   const secondRound = calls.filter((call) => call.opts.label?.startsWith("verify-brief-round-2"));
   assert.equal(secondRound.length, 2);
   const shown = secondRound.flatMap(({ prompt }) => findingsFromVerifierPrompt(prompt));

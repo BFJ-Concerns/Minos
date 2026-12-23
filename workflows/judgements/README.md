@@ -42,7 +42,11 @@ A stage is two files here, both named for it.
 share (`{{reviewed-change}}`, `{{writing-a-finding}}`, `{{severity-scale}}`,
 from `workflows/review-briefs/`); every other `{{slot}}` is a run slot the
 definition fills. File slots are filled first and run slots after, in one
-pass, so a value is never itself read for slots.
+pass, so a value is never itself read for slots. A passage between
+`{{#name}}` and `{{/name}}` is dropped where the run value `name` is empty,
+as that directory's `README.md` says under *Slots*: the reviewed-change
+section and the walkthrough prompts use it for the repository description
+and the author's description, which a run may have been set up without.
 
 `NAME.mjs` exports the definition as `stage`:
 

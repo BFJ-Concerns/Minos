@@ -164,6 +164,7 @@ test("both workflows dispatch with the contracts they are handed, keeping no cop
   const contracts = shippedContracts();
   contracts.specialistSchema.properties.findings.items.properties.title = { type: "string", minLength: 7 };
   contracts.verifierSchema.properties.verdicts.items.properties.reason = { type: "string", minLength: 3 };
+  contracts.briefVerifierSchema.properties.verdicts.items.properties.reason = { type: "string", minLength: 4 };
   contracts.verifierBatchSize = 1;
 
   for (const [name, run] of Object.entries(workflows)) {
@@ -174,8 +175,11 @@ test("both workflows dispatch with the contracts they are handed, keeping no cop
     for (const { opts } of specialists)
       assert.deepEqual(opts.schema, contracts.specialistSchema, `${name} specialist schema`);
     assert.equal(verifiers.length, twoFindings.findings.length * specialists.length, `${name} batches one finding per verifier`);
+    // A brief's findings are verified on the schema that asks for
+    // `underBrief`.
+    const verifierSchema = name === "briefs" ? contracts.briefVerifierSchema : contracts.verifierSchema;
     for (const { opts } of verifiers)
-      assert.deepEqual(opts.schema, contracts.verifierSchema, `${name} verifier schema`);
+      assert.deepEqual(opts.schema, verifierSchema, `${name} verifier schema`);
     const merges = calls.filter(({ opts }) => opts.label === "merge" || opts.label === "brief-merge");
     assert.equal(merges.length, 1, `${name} merges once`);
     assert.deepEqual(merges[0].opts.schema, contracts.mergeSchema, `${name} merge schema`);

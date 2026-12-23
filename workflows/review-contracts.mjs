@@ -255,20 +255,28 @@ export const verifierVerdictShape = {
 // One finding a verifier raises, as verifier.md's `newFindings` takes it: a
 // proposed finding and, in `foundWhileChecking`, the id of the finding in
 // its batch that the verifier was checking when it established the defect.
-// A discovery inherits the brief only when it falls under the same rule
-// and directory. The workflow derives the directory and extent itself.
 export const raisedFindingShape = {
   ...findingShape,
-  required: [...findingShape.required, "foundWhileChecking", "underBrief"],
-  properties: { ...findingShape.properties, foundWhileChecking: { type: "string" }, underBrief: { type: "boolean" } },
+  required: [...findingShape.required, "foundWhileChecking"],
+  properties: { ...findingShape.properties, foundWhileChecking: { type: "string" } },
+};
+
+// The same from a verifier whose batch holds a finding made under a
+// `.review/` brief: `underBrief` says whether the discovery falls under
+// the rule of the brief the checked finding names. A discovery inherits
+// the brief only when it does and lies in the brief's directory. The
+// workflow derives the directory and extent itself.
+export const briefRaisedFindingShape = {
+  ...raisedFindingShape,
+  required: [...raisedFindingShape.required, "underBrief"],
+  properties: { ...raisedFindingShape.properties, underBrief: { type: "boolean" } },
 };
 
 // What a verifier leg returns, on verifier.md. A `newFindings` entry is a
-// different defect the verifier established in the changed code, or under
-// the directory of a whole-scope finding it was checking. It is a proposed
-// finding whose proposer is that verifier leg, and it reaches the author
-// only with a verdict of its own from a leg other than the one that raised
-// it.
+// different defect the verifier established in the changed code. It is a
+// proposed finding whose proposer is that verifier leg, and it reaches the
+// author only with a verdict of its own from a leg other than the one that
+// raised it.
 export const verifierSchema = {
   type: "object",
   additionalProperties: false,
@@ -278,6 +286,15 @@ export const verifierSchema = {
     newFindings: { type: "array", items: raisedFindingShape },
     outOfScopeObservations: { type: "array", items: outOfScopeObservationShape },
   },
+};
+
+// What a verifier leg returns when a finding in its batch was made under a
+// brief, which is when verifier.md tells it of briefs at all: its
+// discoveries say whether each falls under the brief, and one may lie
+// under the directory of a whole-scope finding it was checking.
+export const briefVerifierSchema = {
+  ...verifierSchema,
+  properties: { ...verifierSchema.properties, newFindings: { type: "array", items: briefRaisedFindingShape } },
 };
 
 // The `args.contracts` value, as the builders emit it: plain JSON. The
@@ -291,6 +308,7 @@ export function reviewContracts(concernNames) {
     explorationSchema: explorationSchema(concernNames),
     findingShape,
     raisedFindingShape,
+    briefRaisedFindingShape,
     outOfScopeObservationShape,
     applicabilityShape,
     specialistSchema,
@@ -302,6 +320,7 @@ export function reviewContracts(concernNames) {
     verifierFindingFields: VERIFIER_FINDING_FIELDS,
     verifierVerdictShape,
     verifierSchema,
+    briefVerifierSchema,
   }));
 }
 
@@ -319,6 +338,7 @@ export function contractsFromInput(input) {
     "explorationSchema",
     "findingShape",
     "raisedFindingShape",
+    "briefRaisedFindingShape",
     "outOfScopeObservationShape",
     "applicabilityShape",
     "specialistSchema",
@@ -328,6 +348,7 @@ export function contractsFromInput(input) {
     "mergeSchema",
     "verifierVerdictShape",
     "verifierSchema",
+    "briefVerifierSchema",
   ]) {
     const shape = contracts[name];
     if (

@@ -20,7 +20,7 @@
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-import { fillPrompt, slotNames } from "./review-prompts.mjs";
+import { fillSlots, slotNames } from "./review-prompts.mjs";
 
 const SHIPPED = new URL("./publication-templates/", import.meta.url);
 
@@ -155,6 +155,6 @@ function laidOutText(name, parts, facts, { required, settings, hide }) {
   const laidOut = template.split("\n")
     .filter((line) => !(/^\{\{[a-z-]+\}\}$/.test(line.trim()) && rendered[line.trim().slice(2, -2)] === ""))
     .join("\n");
-  const text = fillPrompt(laidOut, rendered).replace(/\n{3,}/g, "\n\n").trim();
+  const text = fillSlots(laidOut, rendered).replace(/\n{3,}/g, "\n\n").trim();
   return { text, shown, problems };
 }
