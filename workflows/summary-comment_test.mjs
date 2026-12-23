@@ -110,12 +110,22 @@ test("a repository's own template lays the parts out, and a toggle hides the sec
   assert.match(text, /^\| Section \| Findings \|\n\|---\|---\|\n\| correctness \| none \|\n\nOur house note\.\n\n\*\*No blocking findings\.\*\*/);
   assert.doesNotMatch(summary(facts, ownTemplate(t, undefined, { "summary-sections": false })), /Section/);
   assert.match(summary(facts, ownTemplate(t, undefined)), /\| correctness \| none \|/);
+  // A template is posted as written around its slots, block markers included,
+  // paired or not and whatever the part they name holds.
+  for (const marked of ["{{#sections}}Sections:{{/sections}}", "{{#banner}}Note:{{/banner}}", "{{/sections}}"])
+    assert.ok(summary(facts, ownTemplate(t, `{{state}}\n\n${marked}\n\n{{outstanding}}\n`)).includes(`\n\n${marked}`), marked);
 });
 
 test("no template and no toggle keeps the state or the outstanding findings from the author", (t) => {
   assert.deepEqual(REQUIRED_PARTS, ["state", "outstanding"]);
   const facts = { state: CHANGES_REQUESTED, head, target, outstanding: [{ path: "lexer.go", line: 5, head: raisedOn, title: "Lost token" }] };
-  for (const template of ["{{state}}\n\nNothing else.", "{{outstanding}}", "{{state}}\n\n{{outstanding}}\n\n{{banner}}"]) {
+  for (const template of [
+    "{{state}}\n\nNothing else.",
+    "{{outstanding}}",
+    "{{state}}\n\n{{outstanding}}\n\n{{banner}}",
+    // A block marker is no slot: it places nothing.
+    "{{state}}\n\n{{#outstanding}}See the review.{{/outstanding}}",
+  ]) {
     const { text, problems } = composeSummary(facts, { settings: ownTemplate(t, template) });
     assert.equal(text, summary(facts), template);
     assert.equal(problems.length, 1, template);

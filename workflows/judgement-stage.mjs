@@ -28,7 +28,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { fillFileSlots, fillPrompt, sharedSections, slotNames } from "./review-prompts.mjs";
+import { fillFileSlots, fillPrompt, runValueNames, sharedSections } from "./review-prompts.mjs";
 import { ROLES, routingFromEnvironment } from "./role-routing.mjs";
 
 export const JUDGEMENTS_DIRECTORY = "workflows/judgements";
@@ -66,7 +66,7 @@ export async function loadStage(name) {
 function promptTemplate(stage) {
   const text = readFileSync(join(repositoryRoot, JUDGEMENTS_DIRECTORY, `${stage.name}.md`), "utf8").trim();
   const template = fillFileSlots(text, sharedSections(repositoryRoot));
-  const unknown = slotNames(template).filter((name) => !stage.slots.includes(name));
+  const unknown = runValueNames(template).filter((name) => !stage.slots.includes(name));
   if (unknown.length > 0)
     throw new Error(`judgement prompt ${stage.name}.md carries slots its stage never fills: ${unknown.join(", ")}`);
   return template;

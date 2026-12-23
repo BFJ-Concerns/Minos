@@ -10,7 +10,9 @@
 // fillPrompt, in one pass, once the values it alone knows exist, so that a
 // value is never itself read for slots. A passage that applies only where
 // a run value is not empty sits in a block named for the value, which
-// fillPrompt drops where it is empty. workflows/review-briefs/README.md
+// fillPrompt drops where it is empty. Blocks are a prompt's alone: a
+// publication template (publication-layout.mjs) has slots and no blocks,
+// and reads through slotNames and fillSlots. workflows/review-briefs/README.md
 // is the slot contract, and STAGE_RUN_SLOTS here is its one list.
 
 import { readdirSync, readFileSync } from "node:fs";
@@ -48,9 +50,14 @@ const BLOCK = /\{\{#([a-z-]+)\}\}([\s\S]*?)\{\{\/\1\}\}/g;
 const BLOCK_MARKER = /\{\{[#/]([a-z-]+)\}\}/g;
 const MARKER_LINE = /^(\{\{[#/][a-z-]+\}\})\n/gm;
 
-// Every run value a text asks for: its slots and the names of its blocks.
+// The slots a text places a value in.
 export function slotNames(text) {
-  return [...new Set([...text.matchAll(SLOT), ...text.matchAll(BLOCK_MARKER)].map((match) => match[1]))];
+  return [...new Set([...text.matchAll(SLOT)].map((match) => match[1]))];
+}
+
+// Every run value a prompt asks for: its slots and the names of its blocks.
+export function runValueNames(text) {
+  return [...new Set([...slotNames(text), ...[...text.matchAll(BLOCK_MARKER)].map((match) => match[1])])];
 }
 
 // A concern file opens with front matter carrying only `summary`.
@@ -86,7 +93,18 @@ export function sharedSections(repositoryRoot) {
 // carrying no slot but the stage's run slots.
 export function promptFits(text, stage) {
   return typeof text === "string" && text.trim() !== "" &&
-    slotNames(text).every((name) => STAGE_RUN_SLOTS[stage].includes(name));
+    runValueNames(text).every((name) => STAGE_RUN_SLOTS[stage].includes(name));
+}
+
+function valueOf(values, whole, name) {
+  if (!Object.hasOwn(values, name)) throw new Error(`prompt slot ${whole} has no value`);
+  return values[name];
+}
+
+// The text with every slot filled from `values`, and all else as written.
+// A slot with no value throws.
+export function fillSlots(template, values) {
+  return template.replace(SLOT, (whole, name) => valueOf(values, whole, name));
 }
 
 // The prompt with every run slot filled from `values`, and each block kept
@@ -95,19 +113,15 @@ export function promptFits(text, stage) {
 // value throws, as does a block marker left without its pair, so a prompt
 // is never sent with either still in it.
 export function fillPrompt(template, values) {
-  const valueOf = (whole, name) => {
-    if (!Object.hasOwn(values, name)) throw new Error(`prompt slot ${whole} has no value`);
-    return values[name];
-  };
   const settled = template.replace(MARKER_LINE, "$1")
-    .replace(BLOCK, (whole, name, body) => (valueOf(`{{#${name}}}`, name) === "" ? "" : body));
+    .replace(BLOCK, (whole, name, body) => (valueOf(values, `{{#${name}}}`, name) === "" ? "" : body));
   const unpaired = settled.match(BLOCK_MARKER);
   if (unpaired) throw new Error(`prompt block marker ${unpaired[0]} has no pair`);
-  return settled.replace(SLOT, valueOf);
+  return fillSlots(settled, values);
 }
 
 function checkedPrompt(stage, label, text) {
-  const unknown = slotNames(text).filter((name) => !STAGE_RUN_SLOTS[stage].includes(name));
+  const unknown = runValueNames(text).filter((name) => !STAGE_RUN_SLOTS[stage].includes(name));
   if (unknown.length > 0)
     throw new Error(`review prompt ${label} carries slots its stage never fills: ${unknown.join(", ")}`);
   return text;

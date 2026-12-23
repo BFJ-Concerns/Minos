@@ -160,7 +160,10 @@ A block holds a passage that applies only where a run value is not empty:
 where the value `name` is empty. A marker alone on its line takes the line
 with it, and one inside a line leaves the line as it is. Blocks are settled
 on the prompt before any value goes into it, they do not nest, and a
-block's name counts among the run slots its stage may carry.
+block's name counts among the run slots its stage may carry. Only a
+review or judgement prompt has blocks: a publication template
+(`workflows/publication-templates/`) is posted as written around its
+slots, block markers included.
 
 - `reviewed-change.md` holds its section on the repository description in
   `{{#repository-description}}` and its section on the author's description

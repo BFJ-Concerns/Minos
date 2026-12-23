@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 
 import { promptSettingsFromEnvironment } from "./prompt-settings.mjs";
-import { STAGE_RUN_SLOTS, fillPrompt, parseConcern, promptFits, reviewPrompts, slotNames } from "./review-prompts.mjs";
+import { STAGE_RUN_SLOTS, fillPrompt, fillSlots, parseConcern, promptFits, reviewPrompts, runValueNames, slotNames } from "./review-prompts.mjs";
 
 const repositoryRoot = fileURLToPath(new URL("..", import.meta.url));
 // Every prompt setting as it stands when a repository sets none.
@@ -40,7 +40,7 @@ test("every shipped prompt has its file slots filled and carries only its stage'
   for (const [stage, text] of stages) {
     for (const file of ["reviewed-change", "what-makes-a-finding", "writing-a-finding", "severity-scale", "concern"])
       assert.ok(!text.includes(`{{${file}}}`), `${stage} has ${file} filled`);
-    assert.ok(slotNames(text).every((name) => STAGE_RUN_SLOTS[stage].includes(name)), stage);
+    assert.ok(runValueNames(text).every((name) => STAGE_RUN_SLOTS[stage].includes(name)), stage);
   }
   assert.match(prompts.specialist.security, /## Your concern: \{\{concern-name\}\}\n\n/);
   assert.doesNotMatch(prompts.specialist.security, /^---$/m, "a concern's front matter stays out of its prompt");
@@ -64,8 +64,16 @@ test("a block is shown where its run value is not empty and dropped where it is"
   assert.throws(() => fillPrompt("{{#extra}}text", { extra: "x" }), /block marker \{\{#extra\}\} has no pair/);
   // A block asks for its value as a slot does, so a stage that never fills
   // it is refused the prompt.
-  assert.deepEqual(slotNames("{{#extra}}text{{/extra}} {{other}}").sort(), ["extra", "other"]);
+  assert.deepEqual(runValueNames("{{#extra}}text{{/extra}} {{other}}").sort(), ["extra", "other"]);
   assert.ok(!promptFits("Group these. {{#project-documents}}x{{/project-documents}} {{findings}}", "merge"));
+});
+
+test("a block places no value, and a text filled for its slots alone keeps block markers as written", () => {
+  const text = "{{#extra}}text{{/extra}} {{other}}";
+  assert.deepEqual(slotNames(text), ["other"]);
+  assert.equal(fillSlots(text, { other: "value" }), "{{#extra}}text{{/extra}} value");
+  assert.equal(fillSlots("text {{/extra}}", {}), "text {{/extra}}");
+  assert.throws(() => fillSlots(text, {}), /prompt slot \{\{other\}\} has no value/);
 });
 
 test("the shipped prompts show a section about what a run may lack only in a block of its name", () => {
